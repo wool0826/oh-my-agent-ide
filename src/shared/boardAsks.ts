@@ -115,4 +115,4 @@ export function editedCard(d: Pick<Decision, 'title' | 'detail' | 'options'> & P
 export const closeRefusal = (d: Card, id: string): string | null =>
   d.script ? `${id} asks to run a saved script; only the user's own Run press on the card answers it. Leave it open.`
   : d.appUpdate ? `${id} asks to update the app; only the user's own press on the card answers it. Leave it open.`
-  : d.mergeHold ? `${id} asks whether to merge a PR whose screens could not be compared; only the user's own press on the card answers it. Leave it open.` : null;
+  : d.mergeHold ? `${id} asks whether to merge a PR whose ${d.mergeHold.kind === 'e2e' ? 'e2e files could not be run' : 'screens could not be compared'}; only the user's own press on the card answers it. Leave it open.` : null;

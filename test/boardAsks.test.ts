@@ -31,4 +31,7 @@ test('merge hold: the Dispatcher cannot withdraw, change or close the card of a 
   assert.match(cardRefusal(d, 'd')!, /only the user's own answer/);
   assert.match(cardRefusal(d, 'd', true)!, /only the user's own answer/);
   assert.match(closeRefusal(d, 'd')!, /only the user's own press/);
+  // The reason said is the card's own (T-0570).
+  assert.match(closeRefusal(d, 'd')!, /screens could not be compared/);
+  assert.match(closeRefusal({ ...d, mergeHold: { ...d.mergeHold, kind: 'e2e' as const } }, 'd')!, /e2e files could not be run/);
 });
