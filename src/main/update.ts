@@ -160,8 +160,8 @@ async function checkMain() {
   if (fake) { set({ state: 'behind', version: 'abc1234', commits: fake.commits }); return; }
   const commit = thisBuild().commit;
   const c = updateCheckOf(await readMain(commit), !!commit);
-  // A build started while main was read (the fetch takes a moment): its row stays.
-  if (state === 'building' || state === 'downloading' || state === 'ready' || state === 'buildFailed') return;
+  // While main was read (the fetch takes a moment) a build started, or the source moved to releases: that row stays.
+  if (!fromMain() || state === 'building' || state === 'downloading' || state === 'ready' || state === 'buildFailed') return;
   if (c.kind === 'failed') {
     problem = c.problem;
     log.warn('update check', c.problem);

@@ -32,9 +32,14 @@ async function fromClone(dir: string, commit: string | null, name: string): Prom
   if (!head) return null;
   const source = `clone of ${name}${fetched ? '' : ', as of its last fetch'}`;
   if (!commit) return { head, between: [], onMain: null, source, stale: !fetched };
-  const between = logCommits((await git(dir, ['log', LOG_FORMAT, `${commit}..origin/main`])).stdout);
-  const anc = (await git(dir, ['merge-base', '--is-ancestor', commit, 'origin/main'])).code;
-  return { head, between, onMain: anc === 0 ? true : anc === 1 ? false : null, source, stale: !fetched };
+  // A git that failed or timed out is a failed reading: its empty output is not "nothing new".
+  const failed = (problem: string): MainRead => ({ head, between: [], onMain: null, source, stale: !fetched, problem });
+  const past = await git(dir, ['log', LOG_FORMAT, `${commit}..origin/main`]);
+  if (past.code !== 0) return failed('git log failed in the clone');
+  const base = await git(dir, ['merge-base', commit, 'origin/main']);
+  const at = base.stdout.trim();
+  if (base.code !== 0 || !at) return failed('git merge-base failed in the clone');
+  return { head, between: logCommits(past.stdout), onMain: at === commit, source, stale: !fetched };
 }
 
 const getJson = async (url: string) => fetch(url, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'oh-my-agent-ide' }, signal: AbortSignal.timeout(15_000) });
@@ -55,7 +60,7 @@ async function fromGitHub(commit: string | null): Promise<MainRead> {
     }
     const c = compareCommits(await res.json());
     // Over 250 commits behind, the compare does not reach main's head: it is read on its own.
-    if (c && !c.head) c.head = headOf(await (await getJson(MAIN_API)).json());
+    if (c && !c.head) c.head = await getJson(MAIN_API).then(async (r) => (r.ok ? headOf(await r.json()) : null)).catch(() => null);
     return c ? { ...c, source: 'GitHub' } : failed('an answer it could not read');
   } catch (e) {
     log.warn('build status', (e as Error).message);
@@ -67,9 +72,25 @@ async function fromGitHub(commit: string | null): Promise<MainRead> {
  * Main for a build's commit (null: not known, so main's head only): from a registered clone of the app's repository,
  * else GitHub. app_build_status and the update check both read it here (T-0566).
  */
-export async function readMain(commit: string | null): Promise<MainRead> {
+export function readMain(commit: string | null): Promise<MainRead> {
+  // One reading at a time per commit: the timed check, update_app and app_build_status never fetch the clone at once.
+  const key = commit ?? '';
+  let p = reading.get(key);
+  if (!p) {
+    p = readMainNow(commit).finally(() => reading.delete(key));
+    reading.set(key, p);
+  }
+  return p;
+}
+const reading = new Map<string, Promise<MainRead>>();
+
+async function readMainNow(commit: string | null): Promise<MainRead> {
   const repo = store.data.repos.find((r) => !r.local && isAppRepo(r.url) && fs.existsSync(r.path)) ?? null;
-  return (repo && await fromClone(repo.path, commit, repo.name)) || await fromGitHub(commit);
+  const clone = repo && await fromClone(repo.path, commit, repo.name);
+  if (clone) return clone;
+  const hub = await fromGitHub(commit);
+  // The clone had no answer (the build's commit is not in it, or it has no origin/main): said beside GitHub's failure.
+  return repo && hub.problem ? { ...hub, problem: `${hub.problem}; the clone of ${repo.name} does not have the build's commit or main` } : hub;
 }
 
 export async function appBuildStatus(): Promise<BuildStatus> {

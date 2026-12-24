@@ -120,7 +120,8 @@ export type UpdateCheck = { kind: 'behind'; sha: string; commits: number | null 
  */
 export function updateCheckOf(m: MainRead, known: boolean): UpdateCheck {
   const n = m.total ?? m.between.length;
-  const sha = m.head?.sha ?? m.between[0]?.sha ?? '';
+  // Main's head, or none: past GitHub's 250 listed commits the newest listed one is not it.
+  const sha = m.head?.sha ?? (n === m.between.length ? m.between[0]?.sha : undefined) ?? '';
   if (m.problem || (!m.head && !n)) return { kind: 'failed', problem: m.problem ?? 'main could not be read' };
   if (!known) return { kind: 'behind', sha, commits: null };
   if (n > 0) return { kind: 'behind', sha, commits: n };

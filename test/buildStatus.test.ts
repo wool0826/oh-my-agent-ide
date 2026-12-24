@@ -76,6 +76,7 @@ test('buildStatus: the update check finds newer commits on main from the reading
   assert.match(rebuildVerdict({ ...m, build: { commit: A, subject: null, dirty: false, builtAt: null }, tasks: new Map() }), /^Yes: 2 commit/);
   // Over 250 behind GitHub lists a part only: the count is the total. As of a clone's last fetch, newer is still newer.
   assert.deepEqual(updateCheckOf(read({ between: [head], total: 300, source: 'GitHub' }), true), { kind: 'behind', sha: C, commits: 300 });
+  assert.deepEqual(updateCheckOf(read({ head: null, between: [head], total: 300, source: 'GitHub' }), true), { kind: 'behind', sha: '', commits: 300 });
   assert.deepEqual(updateCheckOf(read({ between: [head], stale: true }), true), { kind: 'behind', sha: C, commits: 1 });
   // A build with no commit recorded: main's head alone, the distance unknown.
   assert.deepEqual(updateCheckOf(read({ onMain: null }), false), { kind: 'behind', sha: C, commits: null });
@@ -96,4 +97,6 @@ test('buildStatus: an update check that could not read main fails with the reaso
   // A clone that could not fetch and shows nothing new proves nothing.
   assert.deepEqual(updateCheckOf(read({ stale: true, source: 'clone of app, as of its last fetch' }), true), { kind: 'failed', problem: 'git fetch failed (clone of app, as of its last fetch)' });
   assert.equal(updateCheckOf(read({ onMain: null }), true).kind, 'failed');
+  // A git command that failed in the clone: its empty list is not "nothing new".
+  assert.deepEqual(updateCheckOf(read({ onMain: null, problem: 'git log failed in the clone' }), true), { kind: 'failed', problem: 'git log failed in the clone' });
 });
