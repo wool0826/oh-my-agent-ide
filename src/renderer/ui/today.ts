@@ -5,14 +5,16 @@
 // when the view is wide, above the cards otherwise. What a topic is and when its summary is stale is in
 // shared/today.ts; main/today.ts writes the summaries and each task's change.
 import { failed, type CheckFailed } from '../../shared/checkResult';
-import { COUNTED, areaTag, countRows, dayDate, dayDigest, dayGroups, dayKey, dayLook, dayRepos, dayTurned, digestDays, mainFiles, noteFor, noteParts, rowState, rowsOf, staleTopics, stepDay, topicSig, whatOf, worthNote, type Counts, type DayNotes, type Digest, type Group, type RowState, type Topic } from '../../shared/today';
+import { COUNTED, areaTag, countRows, dayDate, dayDigest, dayGroups, dayKey, dayLook, dayRepos, dayTurned, digestDays, askingTasks, keepUnfolded, mainFiles, noteFor, noteParts, rowAnswer, rowCards, rowState, rowsOf, staleTopics, stepDay, topicSig, whatOf, worthNote, type Counts, type DayNotes, type Digest, type Group, type RowState, type Topic } from '../../shared/today';
 import { stepView } from '../../shared/steps';
 import { stepText } from '../../shared/workerState';
 import { phaseGlyph, taskPhase } from '../../shared/taskPhase';
-import type { Task } from '../../shared/types';
+import type { Decision, Task } from '../../shared/types';
+import type { Key } from '../../shared/i18n';
 import { refChip, refsHtml } from './taskRef';
 import { ddTrigger, esc, ic, iconButton, locale, patchInto, S, spinner, sym, t, taskStatus, tryCall, ui, when } from './core';
 import { openPop } from './controls';
+import { decisionHtml, tickDecisions } from './chat';
 
 /** The day shown; null follows today, past midnight too. */
 let shownDay: string | null = null;
@@ -39,6 +41,10 @@ let pending = '';
 let shownRepo: string | null = null;
 /** The cards: one a topic, or one an area of a repository. */
 let groupBy: 'topic' | 'area' = 'topic';
+/** The rows (by task id) whose cards are unfolded under them (T-0581); a row with no card left folds (shared/today.ts keepUnfolded). */
+let unfolded = new Set<string>();
+/** The day being drawn, for the rows' answer chips. */
+let drawing = '';
 
 const dayLabel = (day: string) => dayDate(day).toLocaleDateString(locale(), { weekday: 'short', month: 'short', day: 'numeric' });
 
@@ -60,12 +66,44 @@ export function renderToday() {
   // A filter on a repository with nothing that day (another day shown) is let go.
   if (shownRepo && !repos.includes(shownRepo)) shownRepo = null;
   const groups = dayGroups(d, groupBy, shownRepo);
+  drawing = day;
+  unfolded = keepUnfolded(unfolded, askingTasks(S.decisions));
   const body = d.topics.length
     ? `${topHtml(d, repos)}<div class="tdy-body"><div class="tdy-cards">${groups.map((g) => cardHtml(g, kept, repos.length > 1 && !shownRepo)).join('')}</div><aside class="tdy-side">${runningHtml(d)}</aside></div>${footHtml(d, kept)}`
     : `<div class="empty-view">${sym('s-tick')}<b>${esc(t('today.none'))}</b></div>`;
   midnight(now);
+  // The focus inside a card that this draw takes away (answered, withdrawn) goes to its row, not to the page.
+  const at = document.activeElement;
+  const from = at && el.contains(at) ? at.closest<HTMLElement>('.tdy-card-in')?.dataset.task ?? null : null;
   patchInto(el, `${headHtml(day, days)}<div class="tdy-scroll scroll"><article class="tdy-doc" data-day="${day}">${body}</article></div>`);
+  tickDecisions(el);
+  if (from && !el.contains(document.activeElement)) {
+    // A card that is still open keeps the keyboard (the last pick of several questions enables its send button).
+    const card = el.querySelector<HTMLElement>(`#tdy-in-${CSS.escape(from)}`);
+    (card?.querySelector<HTMLElement>('[data-action="dec-send"]:not(:disabled)') ?? card?.querySelector<HTMLElement>('button:not(:disabled)') ?? rowStop(el, from))?.focus({ preventScroll: true });
+  }
   want(day, d);
+}
+
+/** Where the keyboard stands on a task's row: its answer button, else its task chip or its Running row. */
+function rowStop(el: HTMLElement, id: string) {
+  const k = CSS.escape(id);
+  return el.querySelector<HTMLElement>(`[data-action="today-unfold"][data-id="${k}"]`) ?? el.querySelector<HTMLElement>(`.tdy-task[data-id="${k}"] .tref, .tdy-run[data-task="${k}"]`);
+}
+
+/** A row's answer button: it unfolds the task's cards under the row. Only a row with a card has it. */
+const unfoldBtn = (id: string, open: boolean) => iconButton('today-unfold', 's-chev', t('today.answer'), { place: 'row', ghost: true, cls: 'tog tdy-unf', attrs: ` data-id="${esc(id)}" aria-expanded="${open}"${open ? ` aria-controls="tdy-in-${esc(id)}"` : ''}` });
+
+/** The inbox's own cards (ui/chat.ts decisionHtml) under the row, so every kind is answered here as it is there. */
+const cardsHtml = (id: string, cards: Decision[]) => `<div class="tdy-card-in" id="tdy-in-${esc(id)}" data-task="${esc(id)}">${cards.map((c) => decisionHtml(c, 'today')).join('')}</div>`;
+
+/** The answer a row keeps as a chip (shared/today.ts rowAnswer): a button's name, or the answer's words with the whole of it as the tooltip. */
+function answerHtml(x: Task) {
+  const a = S ? rowAnswer(x, S.decisions, drawing) : null;
+  if (!a) return '';
+  const text = a.key ? t(a.key as Key) : a.text;
+  const whole = a.key ? text : a.full;
+  return `<span class="pill tdy-ans" role="img" aria-label="${esc(`${t('today.answered')}: ${whole}`)}"${whole === text ? '' : ` data-tip="${esc(whole)}"`}>${sym('s-tick-xs')}<span>${esc(text)}</span></span>`;
 }
 
 /**
@@ -100,16 +138,23 @@ function runningHtml(d: Digest) {
   if (!list.length) return '';
   // Its icon and state as the sidebar's rows have them (shared/taskPhase.ts): one waiting for a decision is not running.
   const row = (x: Task) => {
-    const p = taskPhase(x);
+    const cards = rowCards(x, S!.decisions);
+    const p = taskPhase(x, cards.length > 0);
     const v = stepView(x);
     const state = p === 'ask' ? t('st.waitingMe') : p === 'asked' ? t('st.awaitDispatcher') : p === 'paused' ? taskStatus('paused') : v ? stepText(t, v) : '';
     const small = [x.id, x.workerId, state].filter(Boolean).join(' · ');
-    return `<div tabindex="0" role="button" class="row tdy-run" data-action="open-worker" data-id="${esc(x.workerId ?? '')}">${ic(phaseGlyph(p))}<span class="t"><b>${esc(x.title)}</b><small>${refsHtml(esc(small), { inert: true })}</small></span></div>`;
+    const line = `<div tabindex="0" role="button" class="row tdy-run" data-action="open-worker" data-id="${esc(x.workerId ?? '')}" data-task="${esc(x.id)}">${ic(phaseGlyph(p))}<span class="t"><b>${esc(x.title)}</b><small>${refsHtml(esc(small), { inert: true })}</small>${answerHtml(x)}</span></div>`;
+    if (!cards.length) return line;
+    // A row with a card: its answer button stands beside it (the row itself opens the Worker), the cards under both.
+    const open = unfolded.has(x.id);
+    return `<div class="tdy-runw" data-key="ask-${esc(x.id)}"><div class="tdy-runh">${line}${unfoldBtn(x.id, open)}</div>${open ? cardsHtml(x.id, cards) : ''}</div>`;
   };
   return `<section class="rg tdy-runs"><div class="rg-h">${ic('run')}<b>${esc(t('side.running'))}</b><span class="n">${list.length}</span></div>${list.map(row).join('')}</section>`;
 }
 
 const STATE_ICON: Record<RowState, string> = { merged: 'e-merged', running: 'g-run', ask: 'g-ask', paused: 'e-pause', queued: 'e-queued', doc: 's-doc', done: 'g-done', failed: 'e-failed' };
+/** A card of the task waits for the user: its row and the counts show it as a decision, as the sidebar does. */
+const asks = (x: Task) => !!S && rowCards(x, S.decisions).length > 0;
 const stateLabel = (s: RowState) => t(`today.st.${s}`);
 
 /** A count with its state's icon; the label is the tooltip. */
@@ -118,7 +163,7 @@ const countHtml = (c: Counts) => COUNTED.filter((s) => c[s]).map((s) => `<span c
 /** The counts of the day and of each repository, each tile a filter; then the grouping. */
 function topHtml(d: Digest, repos: string[]) {
   const rows = d.topics.flatMap(rowsOf);
-  const tile = (repo: string | null, name: string) => `<button type="button" class="tdy-tile" data-action="today-repo" data-v="${esc(repo ?? '')}" aria-pressed="${shownRepo === repo}"><b>${esc(name)}</b><span class="tdy-cs">${countHtml(countRows(repo ? rows.filter((x) => x.repo === repo) : rows))}</span></button>`;
+  const tile = (repo: string | null, name: string) => `<button type="button" class="tdy-tile" data-action="today-repo" data-v="${esc(repo ?? '')}" aria-pressed="${shownRepo === repo}"><b>${esc(name)}</b><span class="tdy-cs">${countHtml(countRows(repo ? rows.filter((x) => x.repo === repo) : rows, asks))}</span></button>`;
   const tiles = `${tile(null, t('today.all'))}${repos.length > 1 ? repos.map((r) => tile(r, r)).join('') : ''}`;
   const seg = (['topic', 'area'] as const).map((v) => `<button type="button" role="radio" aria-checked="${groupBy === v}" data-action="today-group" data-v="${v}">${esc(t(`today.by.${v}`))}</button>`).join('');
   return `<div class="tdy-top"><div class="tdy-tiles" role="group" aria-label="${esc(t('today.repos'))}">${tiles}</div><span class="seg seg-s" role="radiogroup" aria-label="${esc(t('today.group'))}">${seg}</span></div>`;
@@ -137,11 +182,13 @@ function rowHtml(x: Task, g: Group, mixed: boolean) {
   const area = g.topic ? areaTag(x, g.name) : null;
   const fl = mainFiles(x.changedFiles);
   const files = fl.files.length ? `<span class="tdy-files" data-tip="${esc((x.changedFiles ?? []).join('\n'))}">${esc(fl.files.join(' · '))}${fl.more ? ` · +${fl.more}` : ''}</span>` : '';
-  const where = `${area ? `<span class="pill tdy-area">${esc(area)}</span>` : ''}${mixed && x.repo ? `<span class="tdy-repo">${esc(x.repo)}</span>` : ''}${files}`;
+  const where = `${area ? `<span class="pill tdy-area">${esc(area)}</span>` : ''}${mixed && x.repo ? `<span class="tdy-repo">${esc(x.repo)}</span>` : ''}${files}${answerHtml(x)}`;
   const repo = x.repo ? S?.repos.find((r) => r.name === x.repo) : null;
   const commit = !x.prUrl && x.mergeCommit ? `<span class="tdy-ref tdy-sha" data-tip="${esc(`${x.repo ?? ''} ${repo?.defaultBranch ?? ''} ${x.mergeCommit}`.trim())}">${esc(x.mergeCommit.slice(0, 7))}</span>` : '';
-  const s = rowState(x);
-  return `<div class="tdy-task" data-st="${s}" data-id="${esc(x.id)}">${stateHtml(s)}<span class="tdy-what"><b>${esc(whatOf(x))}</b>${where ? `<small>${where}</small>` : ''}</span><span class="tdy-links">${refChip(x.id) ?? esc(x.id)}${x.prUrl ? prLink(x.prUrl) : commit}</span></div>`;
+  const cards = rowCards(x, S!.decisions);
+  const s = rowState(x, cards.length > 0);
+  const open = cards.length > 0 && unfolded.has(x.id);
+  return `<div class="tdy-task" data-st="${s}" data-id="${esc(x.id)}">${stateHtml(s)}<span class="tdy-what"><b>${esc(whatOf(x))}</b>${where ? `<small>${where}</small>` : ''}</span><span class="tdy-links">${refChip(x.id) ?? esc(x.id)}${x.prUrl ? prLink(x.prUrl) : commit}${cards.length ? unfoldBtn(x.id, open) : ''}</span>${open ? cardsHtml(x.id, cards) : ''}</div>`;
 }
 
 /** A card: a topic with its summary (two lines), or an area; its counts, then a row a task. */
@@ -149,7 +196,7 @@ function cardHtml(g: Group, kept: DayNotes | undefined, many: boolean) {
   const repos = g.topic ? [...new Set(g.rows.map((x) => x.repo).filter(Boolean))] : [g.repo];
   const mixed = repos.length > 1;
   const name = g.topic ? g.name : g.area ?? t('today.noArea');
-  const meta = `<small><span class="tdy-cs">${countHtml(countRows(g.rows))}</span>${many && !mixed && repos[0] ? `<span class="tdy-repo">${esc(repos[0])}</span>` : ''}</small>`;
+  const meta = `<small><span class="tdy-cs">${countHtml(countRows(g.rows, asks))}</span>${many && !mixed && repos[0] ? `<span class="tdy-repo">${esc(repos[0])}</span>` : ''}</small>`;
   const note = g.topic ? noteHtml(g.topic, kept) : '';
   const run = g.running ? ic('run') : '';
   return `<section class="tdy-card" data-topic="${esc(g.key)}"><h3><span class="tdy-name">${esc(name)}</span>${meta}${run}</h3>${note}<div class="tdy-rows">${g.rows.map((x) => rowHtml(x, g, mixed)).join('')}</div></section>`;
@@ -273,4 +320,11 @@ export function todayRepo(repo: string) {
 export function todayGroup(by: string) {
   groupBy = by === 'area' ? 'area' : 'topic';
   renderToday();
+}
+
+/** A row's answer button: its cards unfold under it, or fold away. The focus stays on the button. */
+export function todayUnfold(id: string) {
+  if (!unfolded.delete(id)) unfolded.add(id);
+  renderToday();
+  document.getElementById(`tdy-in-${id}`)?.scrollIntoView({ block: 'nearest' });
 }

@@ -5,7 +5,7 @@
 // T-0514 (option A of T-0508): the same pass writes each task's change (a short area tag and a "what" noun phrase),
 // and the view draws topic cards of task rows, by topic or by area, with counts by repository.
 import { inProgress, taskPhase } from './taskPhase';
-import type { Task, TaskChange, TextEdit } from './types';
+import { ALLOW, ALLOW_TASK, DENY, type Decision, type Task, type TaskChange, type TextEdit } from './types';
 
 /** The model that writes the summaries: one short pass, for the topics that changed only. */
 export const TODAY_MODEL = 'claude-haiku-5-5';
@@ -478,9 +478,12 @@ export function mainFiles(files: readonly string[] | null | undefined, n = 3): {
 /** What a row shows a task as. */
 export type RowState = 'merged' | 'running' | 'ask' | 'paused' | 'queued' | 'doc' | 'done' | 'failed';
 
-/** By the task's phase (shared/taskPhase.ts): one waiting for the user's decision is not drawn as running. */
-export function rowState(x: Task): RowState {
-  const p = taskPhase(x);
+/**
+ * By the task's phase (shared/taskPhase.ts): one waiting for the user's decision is not drawn as running. `asking`: a
+ * card of the task waits (rowCards), which holds a task in review up too.
+ */
+export function rowState(x: Task, asking = false): RowState {
+  const p = taskPhase(x, asking);
   if (p === 'queued') return 'queued';
   if (p === 'ask' || p === 'paused') return p;
   if (p === 'run' || p === 'asked') return 'running';
@@ -494,10 +497,10 @@ export function rowState(x: Task): RowState {
 export const COUNTED = ['merged', 'running', 'ask', 'paused', 'queued', 'doc'] as const;
 export type Counts = Record<(typeof COUNTED)[number], number>;
 
-export function countRows(list: readonly Task[]): Counts {
+export function countRows(list: readonly Task[], asking: (x: Task) => boolean = () => false): Counts {
   const c: Counts = { merged: 0, running: 0, ask: 0, paused: 0, queued: 0, doc: 0 };
   for (const x of list) {
-    const s = rowState(x);
+    const s = rowState(x, asking(x));
     if (s in c) c[s as keyof Counts]++;
   }
   return c;
@@ -540,4 +543,53 @@ export function dayGroups(d: Digest, by: 'topic' | 'area', repo: string | null):
   for (const [k, g] of groups) if (!g.rows.length) groups.delete(k);
   // Tasks with no area yet come last.
   return [...groups.values()].sort((a, b) => Number(!a.area) - Number(!b.area));
+}
+
+// A row's decisions (T-0581, option B of T-0577): the cards that wait for the user on a task's row, and the answer
+// the row keeps once they are answered.
+
+/** A card is on the row of its task; a Dispatcher's card that picks from a mock-up (T-0520) is on the mock-up task's row. */
+const onRow = (d: Decision, id: string) => (d.taskId ? d.taskId === id : d.mockupTask === id);
+
+/** The cards waiting for the user on a task's row, in the inbox's order. */
+export const rowCards = (x: Pick<Task, 'id'>, decisions: readonly Decision[]): Decision[] =>
+  decisions.filter((d) => d.status === 'pending' && onRow(d, x.id));
+
+/** The tasks whose row has a card waiting. */
+export const askingTasks = (decisions: readonly Decision[]): Set<string> =>
+  new Set(decisions.flatMap((d) => (d.status !== 'pending' ? [] : d.taskId ? [d.taskId] : d.mockupTask ? [d.mockupTask] : [])));
+
+/** The rows that stay unfolded: those whose task still has a card. One answered or withdrawn (here, in the inbox, on the phone) folds. */
+export const keepUnfolded = (open: ReadonlySet<string>, asking: ReadonlySet<string>): Set<string> =>
+  new Set([...open].filter((id) => asking.has(id)));
+
+/** An answer chip holds this many characters; the whole answer is its tooltip. */
+export const ANSWER_MAX = 32;
+
+/** What an answer chip says: a button's name (`key`, an i18n key) or the answer's own words (`text`); `full` is the whole answer. */
+export interface RowAnswer { id: string; key: string | null; text: string; full: string }
+
+const ANSWER_KEYS: Partial<Record<Decision['source'], Record<string, string>>> = {
+  permission: { [ALLOW]: 'allowOnce', [ALLOW_TASK]: 'allowTask', [DENY]: 'deny' },
+  plan: { [ALLOW]: 'plan.approve', [DENY]: 'deny' },
+  bot: { [ALLOW]: 'bot.approve', [DENY]: 'bot.reject' },
+};
+
+/**
+ * The answer a row shows as a chip: the last answered card of the row, while none waits and the answer was given on
+ * the day shown. A card with several questions shows each answer. A task that has ended shows its result instead,
+ * but for a mock-up's pick, which is answered after the mock-up is done.
+ */
+export function rowAnswer(x: Task, decisions: readonly Decision[], day: string): RowAnswer | null {
+  const mine = decisions.filter((d) => onRow(d, x.id));
+  if (!mine.length || mine.some((d) => d.status === 'pending')) return null;
+  const p = taskPhase(x);
+  const ended = p === 'merged' || p === 'done' || p === 'failed' || p === 'stopped';
+  const last = mine.filter((d) => d.status === 'answered' && d.answer !== null && d.answeredAt).sort((a, b) => a.answeredAt!.localeCompare(b.answeredAt!)).pop();
+  if (!last || dayOfIso(last.answeredAt) !== day || (ended && last.taskId === x.id)) return null;
+  const key = ANSWER_KEYS[last.source]?.[last.answer!] ?? null;
+  const picked = last.parts?.length && last.parts.every((q) => q.answer) ? last.parts.map((q) => q.answer).join(' · ') : last.answer!;
+  const full = picked.replace(/\s+/g, ' ').trim();
+  if (!key && !full) return null;
+  return { id: last.id, key, text: full.length > ANSWER_MAX ? `${full.slice(0, ANSWER_MAX - 1).trimEnd()}…` : full, full };
 }

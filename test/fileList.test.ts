@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { datedFiles, fileDays, fileEntries, filesOrder, filterFiles, groupFiles, type FileDaysView } from '../src/shared/fileList';
+import { FILE_DAYS_KEY, datedFiles, fileDays, fileDaysToStore, storedFileDays, fileEntries, filesOrder, filterFiles, groupFiles, type FileDaysView } from '../src/shared/fileList';
 
 const task = (id: string, files: string[], at: string, workerId: string | null = 'W-01', title = `Task ${id}`) =>
   ({ id, title, workerId, files, finishedAt: at, updatedAt: at });
@@ -126,4 +126,35 @@ test('fileList: the viewer\'s order holds every file as drawn, folded days and f
     new Map([['/a/1.md', at(22, 9)], ['/a/2.md', at(20, 10)], ['/b/3.md', at(22, 12)]]));
   assert.deepEqual(fileDays(list, view({ shown: () => 1 })).days.map((d) => d.open), [true, false, false]);
   assert.deepEqual(filesOrder(list, NOW), ['/b/3.md', '/a/1.md', '/a/2.md', '/c/4.md']);
+});
+
+// The days kept across restarts (T-0581).
+test('fileList: the kept days are only those the user pressed, so a day open by the rule folds once it is older', () => {
+  const list = [...many(1, 22, 'T-3'), ...many(1, 21, 'T-2'), ...many(1, 19, 'T-1')];
+  const now = new Date(2026, 11, 22, 12);
+  // Today and yesterday are open by the rule; only the older day was pressed.
+  const picked = new Map([['2026-12-19', true]]);
+  assert.deepEqual(fileDays(list, view({ now, picked })).days.map((d) => d.open), [true, true, true]);
+  const kept = fileDaysToStore(picked, list);
+  assert.equal(kept, '{"2026-12-19":true}');
+  // Two days later, read back: the days that were open by the rule are folded, the pressed one is as it was left.
+  const later = new Date(2026, 11, 24, 12);
+  assert.deepEqual(fileDays(list, view({ now: later, picked: storedFileDays(kept) })).days.map((d) => d.open), [false, false, true]);
+  // Today, pressed open and folded again, is kept as the user left it.
+  assert.deepEqual([...storedFileDays(fileDaysToStore(new Map([['2026-12-22', true]]), list))], [['2026-12-22', true]]);
+});
+
+test('fileList: a kept day that is no longer in the list is dropped', () => {
+  const list = [...many(1, 22, 'T-2'), ...many(1, 20, 'T-1')];
+  const picked = new Map([['2026-12-22', false], ['2026-12-10', true], ['2026-12-20', true]]);
+  assert.equal(fileDaysToStore(picked, list), '{"2026-12-20":true,"2026-12-22":false}');
+  assert.equal(fileDaysToStore(picked, []), '{}');
+  // While the files' days are not all known, nothing is dropped.
+  assert.equal(fileDaysToStore(picked, null), '{"2026-12-10":true,"2026-12-20":true,"2026-12-22":false}');
+});
+
+test('fileList: a stored value that is missing, broken or of another shape gives no kept days, so the rule stands in', () => {
+  for (const raw of [null, undefined, '', '{broken', 'null', '[]', '"2026-12-20"', '5', '["2026-12-20"]']) assert.equal(storedFileDays(raw).size, 0, String(raw));
+  assert.deepEqual([...storedFileDays('{"2026-12-20":true,"2026-12-19":"yes","yesterday":false,"2026-12-18":false,"2026-12-17":1}')], [['2026-12-20', true], ['2026-12-18', false]]);
+  assert.equal(FILE_DAYS_KEY, 'oma.fileDays');
 });

@@ -36,6 +36,7 @@ import { keepThreadFocus } from './thread';
 import { countsAsAct, receive, type Held, type Part, type StateMsg } from '../../shared/stateSync';
 import { INS_TABS, type InsTab } from '../../shared/insRail';
 import { focusSelectors } from '../../shared/focusKey';
+import { FILE_DAYS_KEY, storedFileDays } from '../../shared/fileList';
 import { ddCls, iconBtnCls, type CtlPlace } from '../../shared/controlSize';
 
 declare global {
@@ -131,6 +132,11 @@ export const t = (key: Key, vars?: Record<string, string | number>) => tr(lang()
 /** A yes/no kept in this window's storage; false when storage is not available. */
 export function stored(key: string) {
   try { return localStorage.getItem(key) === '1'; } catch { return false; }
+}
+
+/** A text kept in this window's storage; null when there is none or storage is not available. */
+export function readStored(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
 }
 
 export function store(key: string, on: boolean) {
@@ -278,8 +284,8 @@ export const ui = {
   insTab: 'inbox' as InsTab,
   /** The Files tab: what is typed in its search (ui/files.ts). */
   filesQ: '',
-  /** Its days (YYYY-MM-DD) the user opened or folded, while the app runs; with a search, the ones folded since it was typed. */
-  fileDays: new Map<string, boolean>(),
+  /** Its days (YYYY-MM-DD) the user opened or folded, kept across restarts (T-0581); with a search, the ones folded since it was typed, which are not kept. */
+  fileDays: storedFileDays(readStored(FILE_DAYS_KEY)),
   fileFolds: new Set<string>(),
   /** Bookmarks (ui/marks.ts): the list from main, what is typed in the tab's search, and the message opened from it (ringed). */
   marks: [] as Bookmark[],
