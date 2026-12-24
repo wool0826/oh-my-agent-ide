@@ -66,7 +66,8 @@ export function registerAppIpc() {
   // The pointer or the focus is on the viewer (T-0506): the zoom keys zoom the file there, not the window.
   handle('files:zoomKeys', (on: unknown) => { viewerZoom.keys = on === true; });
   // Its HTML pages, through their own scheme (T-0503): the same files only.
-  servePages(reported);
+  // And the image files beside them (T-0564), by the reported HTML files' folders.
+  servePages(reported, () => (store.loaded ? store.data.tasks.flatMap((x) => (x.files ?? []).map((y) => y.trim())) : []));
   handle('app:version', () => app.getVersion());
   // The waiting decisions on the taskbar button or the Dock, with the overlay image the window drew for Windows.
   handle('app:badge', (n: number, png: string) => setBadge(n, String(png ?? '')));
