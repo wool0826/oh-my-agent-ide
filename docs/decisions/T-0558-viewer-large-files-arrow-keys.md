@@ -44,6 +44,9 @@
 7. **Find joins the text, with a line end between blocks.**
    - A match may now cross coloured spans, and a plain chunk and its colours give the same matches. Matches are mapped
      back to text nodes by binary search. `matchRanges` lower-cases the whole text at once unless it holds İ or Σ.
+   - The matches are found again once painting's slices are done, not after each slice. Ranges are added to the
+     `Highlight` one by one, because spreading 100k of them overflows the stack.
+   - A plain chunk where a selection starts or ends is not painted until the selection lets go of it.
 
 8. **Left and Right follow the list the file was opened from, as it was shown.**
    - The open-file links are read when one is clicked: in the Files tab every tile in screen order (so a grouping by

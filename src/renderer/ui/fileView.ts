@@ -91,7 +91,7 @@ export async function openViewer(p: string, redraw: () => void, list: string[] |
   draw = redraw;
   const keep = view?.path === p ? view : null;
   // Another file's matches are not this one's.
-  if (!keep) clearMarks();
+  if (!keep) { clearMarks(); dropFill(); }
   view = { path: p, list: list?.includes(p) ? list : null, file: keep?.file ?? null, doc: keep?.doc ?? null, page: keep?.page ?? null, toc: keep?.toc ?? view?.toc ?? true, find: false, q: '', cur: 0, count: 0, folds: keep?.folds ?? new Map() };
   const seq = ++opened;
   draw();
@@ -155,6 +155,7 @@ export function viewerBack(): boolean {
 export function closeViewer() {
   view = null;
   clearMarks();
+  dropFill();
   setTimeout(syncKeys);
 }
 
@@ -234,7 +235,7 @@ function headHtml(v: View) {
 
 function findHtml(v: View) {
   if (!v.find || !v.doc) return '';
-  return `<div class="findbar fv-find" role="search" aria-label="${esc(t('files.find'))}"><label class="find-q">${sym('s-search')}<input id="fv-q" type="text" spellcheck="false" data-keep="fv-q" aria-label="${esc(t('files.find'))}" value="${esc(v.q)}"></label><span class="cnt" aria-live="polite">${findCount(v.cur, v.count)}</span><i class="vr"></i>${ub('find-step', 's-up', t('find.prev'), '', ' data-dir="-1"')}${ub('find-step', 's-up', t('find.next'), 'flip', ' data-dir="1"')}${ub('find', 's-x', t('find.close'))}</div>`;
+  return `<div class="findbar fv-find" data-key="fv-find" role="search" aria-label="${esc(t('files.find'))}"><label class="find-q">${sym('s-search')}<input id="fv-q" type="text" spellcheck="false" data-keep="fv-q" aria-label="${esc(t('files.find'))}" value="${esc(v.q)}"></label><span class="cnt" aria-live="polite">${findCount(v.cur, v.count)}</span><i class="vr"></i>${ub('find-step', 's-up', t('find.prev'), '', ' data-dir="-1"')}${ub('find-step', 's-up', t('find.next'), 'flip', ' data-dir="1"')}${ub('find', 's-x', t('find.close'))}</div>`;
 }
 
 function bodyHtml(v: View) {
@@ -254,14 +255,14 @@ function bodyHtml(v: View) {
 // Put in once an article is drawn. A file in chunks starts as their plain text; the chunks on or near the screen are
 // coloured as they come close, and the colours of ones far away go back to plain text (shared/docChunks.ts).
 
-let filled: { art: HTMLElement; doc: Doc; chunks: HTMLElement[]; io: IntersectionObserver | null; painted: Set<number>; near: Set<number>; slice: number; fill: number } | null = null;
+let filled: { art: HTMLElement; doc: Doc; chunks: HTMLElement[]; io: IntersectionObserver | null; painted: Set<number>; near: Set<number>; slice: number; fill: number; refind: boolean } | null = null;
 
 function fillDoc() {
   const art = document.querySelector<HTMLElement>('#chat-ins .fv-doc[data-fill]');
   const d = view?.doc;
   if (!art || !d || (filled?.art === art && filled.doc === d)) return;
-  if (filled) { filled.io?.disconnect(); clearTimeout(filled.slice); clearTimeout(filled.fill); }
-  const f = filled = { art, doc: d, chunks: [] as HTMLElement[], io: null as IntersectionObserver | null, painted: new Set<number>(), near: new Set<number>(), slice: 0, fill: 0 };
+  dropFill();
+  const f = filled = { art, doc: d, chunks: [] as HTMLElement[], io: null as IntersectionObserver | null, painted: new Set<number>(), near: new Set<number>(), slice: 0, fill: 0, refind: false };
   const c = d.chunks;
   if (!c) {
     const html = view?.file?.state === 'ok' && view.file.kind === 'json' ? jsonFolds(d.html, view.folds) : d.html;
@@ -293,6 +294,15 @@ function fillDoc() {
     else if (view?.find && view.q) markFind(false);
   };
   more();
+}
+
+/** The file put in last lets go of its observer, its timers and its nodes (the viewer closed or on another file). */
+function dropFill() {
+  if (!filled) return;
+  filled.io?.disconnect();
+  clearTimeout(filled.slice);
+  clearTimeout(filled.fill);
+  filled = null;
 }
 
 /** A long Markdown file's blocks in groups of MD_GROUP_BLOCKS, each laid out and styled only near the screen. */
@@ -335,7 +345,11 @@ function paintSome() {
   f.slice = 0;
   const near = [...f.near];
   const mid = near.length ? (Math.min(...near) + Math.max(...near)) / 2 : 0;
-  const todo = near.filter((i) => !f.painted.has(i)).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
+  // A plain chunk where the selection starts or ends keeps its text node until the selection lets go of it.
+  const sel = getSelection();
+  const r = sel?.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : null;
+  const ends = r ? [r.startContainer, r.endContainer] : [];
+  const todo = near.filter((i) => !f.painted.has(i) && !ends.some((n) => f.chunks[i].contains(n))).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
   const t0 = performance.now();
   let changed = false;
   for (const i of todo) {
@@ -346,16 +360,15 @@ function paintSome() {
     changed = true;
   }
   // A chunk the selection reaches keeps its nodes, so the selection does too.
-  const sel = getSelection();
-  const r = sel?.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : null;
   const held = new Set(r ? [...f.painted].filter((i) => r.intersectsNode(f.chunks[i])) : []);
   for (const i of chunksToPlain([...f.painted], [...f.near], held)) {
     f.chunks[i].textContent = c.text(i);
     f.painted.delete(i);
     changed = true;
   }
-  // The found matches were ranges in the nodes just replaced.
-  if (changed && view?.find && view.q) markFind(false);
+  // The found matches were ranges in the nodes just replaced: found again once, when the slices are done.
+  if (changed) f.refind = true;
+  if (f.refind && !f.slice && view?.find && view.q) { f.refind = false; markFind(false); }
 }
 
 /** Puts the focus in the viewer's text, so Up and Down scroll it and Left and Right step files (T-0558). */
@@ -429,7 +442,10 @@ function markFind(scroll: boolean) {
   const cnt = document.querySelector('#chat-ins .fv-find .cnt');
   if (cnt) cnt.textContent = findCount(view.cur, view.count);
   if (!ranges.length) return;
-  reg.set('fv-find', new Highlight(...ranges));
+  // Added one by one: a spread of a hundred thousand matches would overflow the stack.
+  const all = new Highlight();
+  for (const x of ranges) all.add(x);
+  reg.set('fv-find', all);
   reg.set('fv-find-cur', new Highlight(ranges[view.cur]));
   if (!scroll) return;
   const cur = ranges[view.cur];

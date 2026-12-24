@@ -180,7 +180,8 @@ export function diffRowChunks(code: string): ChunkedDoc | null {
       const r = rows[i];
       if ('head' in r) { flush(); out += headRow(r.head); continue; }
       if (r.file !== at) { flush(); at = r.file; }
-      seg.push(r.line);
+      // Coloured by its place in the segment, which is the line's index here (not in its file's whole patch).
+      seg.push({ ...r.line, i: seg.length });
     }
     flush();
     return out;

@@ -510,6 +510,26 @@ flow('a large YAML file keeps a bounded number of elements, is left alone by boa
   await app.until(`return (() => { const r = [...CSS.highlights.get('fv-find-cur')][0]?.getBoundingClientRect(); const b = ${box}.getBoundingClientRect(); return !!r && r.top >= b.top && r.bottom <= b.bottom; })()`, 'the match on screen');
 });
 
+flow('a long patch in the viewer colours every chunk with its own lines, past the first one too (T-0558)', {}, async (app) => {
+  const n = 3_000;
+  const f = path.join(app.home, 'long.diff');
+  fs.writeFileSync(f, `diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -0,0 +1,${n} @@\n${Array.from({ length: n }, (_, i) => `+const line${i} = ${i};`).join('\n')}\n`);
+  await app.say(`@fake task - Long diff\n@@fake result Done.\n@@fake file ${f}`);
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
+  await app.click('#ins-tab-files');
+  await app.until(`!!document.querySelector('${ROWS}[data-path$="long.diff"]')`, 'the file on its tile');
+  await app.click(`${ROWS}[data-path$="long.diff"]`);
+  const box = "document.querySelector('#chat-ins .fv-main')";
+  await app.until("!!document.querySelector('#chat-ins .fv-doc .fv-ch .dr')", 'the patch in the viewer, coloured');
+  await app.evaluate(`const s = ${box}; s.scrollTop = (s.scrollHeight - s.clientHeight) / 2; return 1;`);
+  // Each coloured row in a chunk far from the first shows its own line: the numbers in a row, none blank.
+  const rows = `[...document.querySelectorAll('#chat-ins .fv-ch')].filter((c) => Number(c.dataset.c) > 2 && c.querySelector('.dr')).flatMap((c) => [...c.querySelectorAll('.dr:not(.h) .dc')].map((d) => d.textContent))`;
+  await app.until(`${rows}.length > 0`, 'a chunk in the middle coloured');
+  const seen = await app.evaluate(`return ${rows}`);
+  const nums = seen.map((s) => Number(/line(\d+) =/.exec(s)?.[1] ?? NaN));
+  assert.ok(nums.every((k, i) => Number.isInteger(k) && (i === 0 || k === nums[i - 1] + 1 || k > nums[i - 1])), `rows show their own lines: ${seen.slice(0, 3).join(' | ')}`);
+});
+
 flow('Left and Right open the previous and next file of the list it was opened from, stop at the ends and leave fields alone (T-0558)', {}, async (app) => {
   const kinds = ['md', 'yaml', 'html', 'json'];
   const files = kinds.map((k, i) => {

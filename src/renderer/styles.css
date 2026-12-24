@@ -1049,6 +1049,8 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .fv-code { margin: 0; padding: var(--space-12) var(--space-16) var(--space-32); font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; user-select: text; }
 /* A long file's chunks (T-0558): laid out only near the screen; off it, each keeps its last height (its lines at first). */
 .fv-chg, .fv-ch { content-visibility: auto; contain-intrinsic-block-size: auto calc(var(--n, 1) * 1lh); }
+/* A chunk that ends in an empty line draws it (pre-wrap draws no line after a last line end), not copied or found. */
+.fv-code:not(.fv-diff) .fv-ch::after { content: '\200b'; }
 .fv-json .j-in { padding-left: 2ch; }
 .fv-json .j-r { padding-left: 1.4em; }
 .fv-json summary { margin-left: -1.4em; cursor: pointer; }
