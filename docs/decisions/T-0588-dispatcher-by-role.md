@@ -26,6 +26,10 @@
    - Before, every board file took `ok`, `fail` and the helpers from `dispatcher.ts`, which imports the board: a
      cycle. They now come from where they live (`board/reply.ts`, `dispatcher/lines.ts`, `tasks.ts`, `cards.ts`,
      `prompt.ts`), and `dispatcher.ts` is the last of them to load.
+   - One older cycle is left as it was: `workers.ts` imports `botBuild.ts`, which needs `createTask`, which needs
+     `workers` (through `dispatcher.ts` before, through `dispatcher/tasks.ts` and `lines.ts` now). Nothing in it
+     reads another module's value while loading. Rejected here: handing `botBuild.ts` its `createTask` at start-up
+     (a change to how bots are built, outside a move).
    - `test/dispatcherRoles.test.ts` fails on a value import of `../dispatcher` in either folder, and on a function
      that takes the Dispatcher first without its method on the class.
 
