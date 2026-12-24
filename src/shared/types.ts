@@ -318,12 +318,16 @@ export type MergeQueuePhase = 'waiting' | 'updating' | 'checks' | 'testing' | 'v
 
 /**
  * Why a PR left the merge queue without being merged. tests: they failed on what would merge; testsError: they could
- * not run; visualError: its screens could not be compared, and the user is asked (T-0569).
+ * not run; visualError: its screens could not be compared, and the user is asked (T-0569); e2eError: the e2e files of
+ * what it changes could not be run, and the user is asked (T-0570).
  */
-export type MergeQueueLeft = 'ciFailed' | 'conflict' | 'changes' | 'review' | 'worker' | 'timeout' | 'baseMoved' | 'updateFailed' | 'mergeFailed' | 'visual' | 'visualError' | 'tests' | 'testsError';
+export type MergeQueueLeft = 'ciFailed' | 'conflict' | 'changes' | 'review' | 'worker' | 'timeout' | 'baseMoved' | 'updateFailed' | 'mergeFailed' | 'visual' | 'visualError' | 'tests' | 'testsError' | 'e2eError';
 
-/** A card that asks whether to merge a PR held because its screens could not be compared (T-0569, shared/mergeHold.ts). */
-export interface MergeHold { taskId: string; prUrl: string }
+/**
+ * A card that asks whether to merge a PR held because a check of it could not run (shared/mergeHold.ts): its screens
+ * could not be compared (T-0569; no `kind`), or the e2e files of what it changes could not be run (T-0570, 'e2e').
+ */
+export interface MergeHold { taskId: string; prUrl: string; kind?: 'e2e' }
 
 /** One PR in the merge queue, or one that left it and still says why. */
 export interface MergeQueueEntry {
@@ -353,6 +357,8 @@ export interface MergeQueueEntry {
   moving?: { commit: string; at: string } | null;
   /** The user said to merge it though its screens could not be compared (T-0569): no screen check for this entry. */
   noVisual?: boolean;
+  /** The user said to merge it though its e2e files could not be run (T-0570): its tests and build run without them. */
+  noE2e?: boolean;
   left?: { why: MergeQueueLeft; at: string; detail?: string } | null;
 }
 

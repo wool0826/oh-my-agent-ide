@@ -69,3 +69,26 @@ test('merge hold: the Dispatcher hears of a merge that was not compared, or has 
   assert.match(mergedNote(task(1), { noVisual: true, fresh: [] })!, /^T-1 "Change 1" was merged; its screens were not compared \(the user said to merge it anyway\)\.$/);
   assert.match(mergedNote(task(1), { noVisual: false, fresh: ['menu-dark', 'menu-light'] })!, /was merged; new screens with no baseline picture: menu-dark, menu-light/);
 });
+
+test('merge hold: a PR whose e2e files could not be run is held the same way, and merges without them on the user\'s word', () => {
+  const e2e = { ...hold, kind: 'e2e' as const };
+  const heldE2e = leave([entry(1), entry(2)], 'T-1', 'e2eError', NOW, 'the build failed');
+  // A hold asks about its own reason only.
+  assert.equal(holdLive(e2e, heldE2e), true);
+  assert.equal(holdLive(hold, heldE2e), false);
+  assert.equal(holdLive(e2e, held), false);
+  assert.equal(holdAsked([card('a')], e2e), false);
+  assert.equal(holdAsked([card('a', { mergeHold: e2e })], e2e), true);
+  assert.deepEqual(staleHolds([card('a', { mergeHold: e2e })], held), ['a']);
+  const q = mergeAnyway(heldE2e, [task(1), task(2)], 'T-1', NOW, 'e2e');
+  assert.deepEqual(q.map((e) => `${e.taskId}${e.noVisual ? ':noVisual' : ''}${e.noE2e ? ':noE2e' : ''}`), ['T-2', 'T-1:noE2e']);
+  // Held next because its screens could not be compared: what the user allowed before stays allowed.
+  const again = mergeAnyway(leave(q, 'T-1', 'visualError', NOW), [task(1), task(2)], 'T-1', NOW);
+  assert.deepEqual(again.map((e) => `${e.taskId}${e.noVisual ? ':noVisual' : ''}${e.noE2e ? ':noE2e' : ''}`), ['T-2', 'T-1:noVisual:noE2e']);
+  assert.match(holdHeard('Merge anyway', 'merge', 'e2e'), /merges without its e2e files; its other checks still run/);
+  assert.match(holdHeard('Keep held', 'held', 'e2e'), /runs its e2e files again/);
+  assert.match(mergedNote(task(1), { noVisual: false, noE2e: true, fresh: [] })!, /was merged; its e2e files were not run on what merged \(the user said to merge it anyway\)\.$/);
+  // The queue leaves on it, like on tests that could not run.
+  const facts = { state: 'OPEN' as const, headSha: 'a', behind: 0, mergeable: 'MERGEABLE', checks: { ci: 'passing' as const, failed: [], conflicts: false, review: null }, names: [], busy: false, tests: { state: 'e2eError' as const } };
+  assert.deepEqual(nextStep(entry(1), facts, Date.parse(NOW)), { do: 'leave', why: 'e2eError' });
+});

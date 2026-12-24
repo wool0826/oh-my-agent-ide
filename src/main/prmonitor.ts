@@ -36,7 +36,7 @@ import { localTestKey, moveDefault, prTestKey, runFacts, startLocalTests, startP
 import { RECOVER_FORMAT, RECOVER_LOG, movingEntry, queueCommitOf, recoverStep, recovered } from '../shared/queueRecovery';
 import { markLocalMerge } from '../shared/localMerge';
 import { isLocalRepo } from '../shared/localRepo';
-import type { Decision, MergeQueueEntry, MergeQueueLeft, Task } from '../shared/types';
+import type { Decision, MergeHold, MergeQueueEntry, MergeQueueLeft, Task } from '../shared/types';
 
 /**
  * Watch open PRs.
@@ -411,17 +411,19 @@ function leaveQueue(task: Task, why: MergeQueueLeft, detail = '') {
  * A PR left because its screens could not be compared (T-0569): one card asks the user whether to merge it anyway.
  * Only their own answer settles it (`userOnly`: it waits while they are away), and the PR stays out meanwhile.
  */
-function askHold(task: Task, detail: string) {
-  if (!task.prUrl || holdAsked(store.data.decisions, { taskId: task.id, prUrl: task.prUrl })) return;
+function askHold(task: Task, detail: string, kind?: MergeHold['kind']) {
+  const hold: MergeHold = { taskId: task.id, prUrl: task.prUrl ?? '', ...(kind ? { kind } : {}) };
+  if (!task.prUrl || holdAsked(store.data.decisions, hold)) return;
   const num = prNumber(task.prUrl) ?? '?';
-  const why = t('mq.hold.why', { detail: detail || t('mq.left.visualError') });
+  const e2e = kind === 'e2e';
+  const why = t(e2e ? 'mq.holdE2e.why' : 'mq.hold.why', { detail: detail || t(e2e ? 'mq.left.e2eError' : 'mq.left.visualError') });
   createDecision({
-    source: 'dispatcher', workerId: null, taskId: null, title: t('mq.hold.q', { num, title: task.title }),
+    source: 'dispatcher', workerId: null, taskId: null, title: t(e2e ? 'mq.holdE2e.q' : 'mq.hold.q', { num, title: task.title }),
     detail: [task.prUrl, why].join('\n'), code: null, questionKey: null, msgs: [], userOnly: true,
-    mergeHold: { taskId: task.id, prUrl: task.prUrl },
+    mergeHold: hold,
     options: [{ label: t('mq.hold.merge') }, { label: t('mq.hold.keep') }],
     reason: dispatcherReason(t, why),
-    brief: dispatcherBrief({ what: t('mq.hold.what', { num }), why, risk: t('mq.hold.risk'), outcome: '' }),
+    brief: dispatcherBrief({ what: t(e2e ? 'mq.holdE2e.what' : 'mq.hold.what', { num }), why, risk: t(e2e ? 'mq.holdE2e.risk' : 'mq.hold.risk'), outcome: '' }),
   });
 }
 
@@ -434,10 +436,10 @@ export function answerHoldCard(d: Decision, answer: string): { heard: string } {
   const v = holdAnswer(hold, answer, d.options[0]?.label ?? '', queue(), store.task(hold.taskId));
   log.info('merge hold', `${hold.prUrl}: ${v}`);
   if (v === 'merge') {
-    setQueue(mergeAnyway(queue(), store.data.tasks, hold.taskId, nowIso()));
+    setQueue(mergeAnyway(queue(), store.data.tasks, hold.taskId, nowIso(), hold.kind));
     void runMergeQueue();
   }
-  return { heard: holdHeard(answer, v) };
+  return { heard: holdHeard(answer, v, hold.kind) };
 }
 
 /**
@@ -483,7 +485,7 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
   const repo = task.repo ? store.repo(task.repo) ?? null : null;
   const visual = j.state === 'OPEN' ? visualFacts(repo, url, head, files) : null;
   // The repository's tests and build on that head (T-0522).
-  const testKey = prTestKey(url, head);
+  const testKey = prTestKey(url, head, !!cur.noE2e);
   const tests = j.state === 'OPEN' && head ? testFacts(repo, testKey) : null;
   const step = nextStep(cur, { state: j.state, headSha: head, behind, mergeable: j.mergeable ?? 'UNKNOWN', checks, names, busy, visual, tests }, Date.now());
   // The task the PR watch hands a conflict to, so the same conflict is not sent a second time by it.
@@ -519,7 +521,7 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
     }
     case 'test': {
       putEntry(inPhase(cur, 'testing', nowIso()));
-      startPrTests(repo!, { url, head, num: Number(p.num) }, () => void runMergeQueue());
+      startPrTests(repo!, { url, head, num: Number(p.num), base, noE2e: !!cur.noE2e }, () => void runMergeQueue());
       return MERGE_QUEUE.tick;
     }
     case 'visual': {
@@ -537,19 +539,22 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
       // Merged for certain: where the branch has GitHub's own merge queue, gh says yes when the PR only joined it.
       if (repo && base === repo.defaultBranch && await prIsMerged(url, env)) afterMerge.onMerge({ repo: repo.name, task: task.id, pr: url, key: mergeKey({ pr: url, task: task.id }) });
       // Said only of a merge that succeeded (T-0569): it was not compared, or it has screens with no baseline yet.
-      const note = mergedNote(task, { noVisual: !!cur.noVisual, fresh: cur.noVisual ? [] : visualFresh(url, head) });
+      const note = mergedNote(task, { noVisual: !!cur.noVisual, noE2e: !!cur.noE2e, fresh: cur.noVisual ? [] : visualFresh(url, head) });
       if (note) store.pushUpdate(note);
       // Read it at once, whenever the last round was: the task shows as merged now, not at the next round.
       void checkPrs();
       return null;
     }
     case 'leave': {
-      const tested = step.why === 'tests' || step.why === 'testsError' ? testResult(testKey) : null;
+      const tested = step.why === 'tests' || step.why === 'testsError' || step.why === 'e2eError' ? testResult(testKey) : null;
+      const notRun = tested?.state === 'e2eError' ? tested.detail : '';
       const notCompared = step.why === 'visualError' ? visualError(url, head) ?? '' : '';
-      leaveQueue(task, step.why, step.why === 'visual' ? visualOutside(url, head).join(', ') : step.why === 'visualError' ? notCompared : tested?.state === 'fail' ? tested.cmd : tested?.state === 'error' ? tested.detail : '');
+      leaveQueue(task, step.why, step.why === 'visual' ? visualOutside(url, head).join(', ') : step.why === 'visualError' ? notCompared : tested?.state === 'fail' ? tested.cmd : tested?.state === 'error' ? tested.detail : notRun);
       // Put back, it is compared again (on the base it has then).
       if (step.why === 'visual' || step.why === 'visualError') visualForget(url, head);
       if (step.why === 'visualError') askHold(task, notCompared);
+      // The e2e files of what it changes could not be run (T-0570): the same card, about them.
+      if (step.why === 'e2eError') askHold(task, notRun, 'e2e');
       if (step.why === 'conflict') conflict();
       if (tested) {
         if (tested.state === 'fail') handBack(task, testsBody({ cmd: tested.cmd, tail: tested.tail, base, local: false }));

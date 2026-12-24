@@ -10,7 +10,7 @@ import path from 'node:path';
 import { runLine } from './cmdLine';
 import { log } from './log';
 import { run } from './util';
-import { checkCommands, installsPackages, outputTail, type TestState } from '../shared/mergeQueue';
+import { E2E_COMMAND, E2E_MS, checkCommands, e2eEnd, installsPackages, outputTail, type TestState } from '../shared/mergeQueue';
 import { cutMerge, nameStatus, staleLock, statusPaths } from '../shared/queueRecovery';
 import type { Repo } from '../shared/types';
 
@@ -20,7 +20,9 @@ type Result =
   | { state: 'pass'; commit?: string }
   | { state: 'fail'; cmd: string; tail: string }
   | { state: 'conflict'; files: string[] }
-  | { state: 'error'; detail: string };
+  | { state: 'error'; detail: string }
+  /** The tests and the build passed; the e2e files of what it changes could not be run (T-0570). */
+  | { state: 'e2eError'; detail: string };
 
 const results = new Map<string, Result>();
 const MAX_KEPT = 100;
@@ -31,7 +33,8 @@ const ROOT = path.join(BASE, String(process.pid));
 /** Longest one command may take. */
 const COMMAND_MS = 20 * 60_000;
 
-export const prTestKey = (url: string, head: string) => `${url.toLowerCase()}#${head}`;
+/** `noE2e`: a run without the e2e files (the user said to merge without them) is another run of the same head. */
+export const prTestKey = (url: string, head: string, noE2e = false) => `${url.toLowerCase()}#${head}${noE2e ? ':noe2e' : ''}`;
 export const localTestKey = (repo: string, branch: string, sha: string, base: string) => `local:${repo}/${branch}#${sha}:${base}`;
 
 /** The scripts in a checkout's package.json, or null. */
@@ -105,15 +108,27 @@ function lock(dir: string): string | null {
   try { return fs.readFileSync(path.join(dir, 'package-lock.json'), 'utf8').replace(/\r\n/g, '\n'); } catch { return null; }
 }
 
-/** The checkout's tests and build, one command after another until one fails. */
-async function runChecks(repo: Repo, dir: string): Promise<Result> {
+/**
+ * The checkout's tests and build, one command after another until one fails; last, the e2e files of what it changes
+ * since `e2e.base` (T-0570, with a time limit of its own). `e2e.hold`: a run of them that could not happen is told
+ * apart (`e2eError`: a card asks the user); without it, it is an error like any other. Null: no e2e files.
+ */
+async function runChecks(repo: Repo, dir: string, e2e: { base: string; hold: boolean } | null): Promise<Result> {
   const scripts = scriptsIn(dir);
-  const cmds = checkCommands(scripts);
+  const cmds = checkCommands(scripts, !!e2e);
   if (!cmds.length) return { state: 'skip' };
   const modules = path.join(repo.path, 'node_modules');
   // Scripts that install packages get no link: they would install into the main checkout's node_modules.
   if (!installsPackages(scripts) && fs.existsSync(modules) && !fs.existsSync(path.join(dir, 'node_modules'))) fs.symlinkSync(modules, path.join(dir, 'node_modules'), 'junction');
   for (const cmd of cmds) {
+    if (cmd === E2E_COMMAND && e2e) {
+      const r = await runLine(cmd, dir, E2E_MS, { env: { CI: '1', OMA_E2E_BASE: e2e.base } });
+      const end = e2eEnd(r);
+      if (end === 'pass') continue;
+      if (end === 'fail' && lock(dir) === lock(repo.path)) return { state: 'fail', cmd, tail: outputTail(r.out) };
+      const detail = r.timedOut || r.code === null ? `${cmd} did not finish in ${E2E_MS / 60_000} minutes` : end === 'fail' ? `${cmd} failed, and its dependencies differ from the main checkout's node_modules` : `${cmd} could not run its files (exit ${r.code}): ${outputTail(r.out).split('\n').filter((l) => l.trim()).pop()?.slice(0, 160) ?? ''}`;
+      return { state: e2e.hold ? 'e2eError' : 'error', detail };
+    }
     const r = await runLine(cmd, dir, COMMAND_MS);
     if (r.timedOut || r.code === null) return { state: 'error', detail: `${cmd} did not finish in ${COMMAND_MS / 60_000} minutes` };
     if (r.code !== 0) {
@@ -152,20 +167,23 @@ function start(repo: Repo, key: string, name: string, at: () => Promise<string |
     results.set(key, r);
     while (results.size > MAX_KEPT) results.delete(results.keys().next().value!);
     running = null;
-    log.info('merge tests', key, r.state, r.state === 'fail' ? r.cmd : r.state === 'error' ? r.detail : '');
+    log.info('merge tests', key, r.state, r.state === 'fail' ? r.cmd : r.state === 'error' || r.state === 'e2eError' ? r.detail : '');
     done();
   });
 }
 
 /** Test a PR at the head the queue read: GitHub says its base is in it, so the head is what would merge. */
-export function startPrTests(repo: Repo, a: { url: string; head: string; num: number }, done: () => void) {
-  start(repo, prTestKey(a.url, a.head), `pr${a.num}`, async () => {
+export function startPrTests(repo: Repo, a: { url: string; head: string; num: number; base: string; noE2e?: boolean }, done: () => void) {
+  start(repo, prTestKey(a.url, a.head, a.noE2e), `pr${a.num}`, async () => {
     const git = (args: string[]) => run('git', args, { cwd: repo.path, timeoutMs: 120_000 });
     const have = async () => (await git(['cat-file', '-e', `${a.head}^{commit}`])).code === 0;
     if (!(await have())) await git(['fetch', '-q', 'origin', `pull/${a.num}/head`]);
     if (!(await have())) await git(['fetch', '-q', 'origin', a.head]);
+    // The base as GitHub has it now: the head holds it, so against an older `origin/<base>` the commits the PR took
+    // in would count as its own changes and call for e2e files it never touched. Not fetched: the older one serves.
+    if (!a.noE2e) await git(['fetch', '-q', 'origin', a.base]);
     return (await have()) ? a.head : null;
-  }, (dir) => runChecks(repo, dir), done);
+  }, (dir) => runChecks(repo, dir, a.noE2e ? null : { base: `origin/${a.base}`, hold: true }), done);
 }
 
 /**
@@ -181,7 +199,8 @@ export function startLocalTests(repo: Repo, a: { branch: string; sha: string; ba
       return files.length ? { state: 'conflict', files } : { state: 'error', detail: (squash.stderr || squash.stdout).trim().split('\n')[0]?.slice(0, 200) || 'squash failed' };
     }
     if ((await git(['diff', '--cached', '--quiet'], dir)).code === 0) return { state: 'error', detail: `nothing to merge: its changes are on ${a.base} already` };
-    const checked = await runChecks(repo, dir);
+    // The squash is staged on the base's tip: the e2e files of what is staged. No card for a local branch.
+    const checked = await runChecks(repo, dir, { base: a.baseSha, hold: false });
     if (checked.state !== 'pass' && checked.state !== 'skip') return checked;
     // Build output the checks wrote must not go into the commit: only what the squash staged does.
     const commit = await run('git', ['commit', '-q', '--no-verify', '-F', '-'], { cwd: dir, timeoutMs: 120_000, input: a.message });

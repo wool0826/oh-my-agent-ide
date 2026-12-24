@@ -312,3 +312,45 @@ flow('a PR whose screens could not be compared is checked twice, then held for t
     fs.rmSync(path.dirname(other), { recursive: true, force: true });
   }
 });
+
+flow('the e2e files of what a PR changes run on what would merge: a failing flow goes to its Worker, a run that could not start is held for the user', {
+  repos: ['demo'],
+  gh: { prs: { [pr(1)]: open({ head: 'e2e-1', files: ['src/main/x.ts'] }), [pr(2)]: open({ head: 'e2e-2', files: ['src/main/x.ts'] }), [pr(3)]: open({ head: 'e2e-3', files: ['src/main/x.ts'] }) } },
+}, async (app) => {
+  // The repository has the script (T-0570); each branch's stand-in for it ends as a real run would.
+  const pkg = JSON.stringify({ name: 'demo', scripts: { 'e2e:affected': 'node e2e.js' } });
+  fs.writeFileSync(path.join(app.dir, 'repos', 'demo', 'package.json'), pkg);
+  const runs = path.join(app.dir, 'e2e-runs.txt');
+  const ran = (n, more) => `require('fs').appendFileSync(${JSON.stringify(runs)}, '${n}:' + process.env.OMA_E2E_BASE + ' '); ${more}\n`;
+  await app.ghPr(pr(1), { headOid: visualBranch(app, 'e2e-1', { 'package.json': pkg, 'e2e.js': ran(1, "console.log('✖ the chat opens (test/e2e/chat.e2e.mjs:3)'); process.exit(1);") }) });
+  // The second has a real commit again once the queue takes the base in, so its tests find it after "Merge anyway".
+  const second = (name, more) => visualBranch(app, name, { 'package.json': pkg, 'e2e.js': ran(2, "console.error('e2e:affected could not run: the build failed'); process.exit(3);"), ...more });
+  await app.ghPr(pr(2), { headOid: second('e2e-2', {}), afterUpdate: { headOid: second('e2e-2-updated', { 'base.txt': 'taken in' }) } });
+  await app.ghPr(pr(3), { headOid: visualBranch(app, 'e2e-3', { 'package.json': pkg, 'e2e.js': ran(3, 'process.exit(0);') }) });
+  await queueAll(app, 3);
+  await app.until(mergedCount(1), 'the third PR merged');
+  // Each ran once, told what the change is measured from.
+  assert.equal(fs.readFileSync(runs, 'utf8'), '1:origin/main 2:origin/main 3:origin/main ');
+  let s = await app.state();
+  const left = (n) => s.mergeQueue.find((e) => e.prUrl === pr(n))?.left;
+  // A failing flow: like a failing test, back to the PR's Worker with the end of the output.
+  assert.deepEqual([left(1)?.why, left(1)?.detail], ['tests', 'npm run e2e:affected']);
+  const wid = task(s, 'Change 1').workerId;
+  await app.until(`return (await window.ide.call('worker:log', ${JSON.stringify(wid)})).items.some((x) => x.text.includes('The merge queue handed the merge back'));`, 'the failed flow with its Worker');
+  // A run that could not start: held, with one card that only the user answers.
+  assert.equal(left(2)?.why, 'e2eError');
+  assert.match(left(2)?.detail, /could not run its files \(exit 3\): e2e:affected could not run: the build failed/);
+  await app.until(`${ROWS}.some((r) => /#2 Change 2 demo · Left: e2e could not run/.test(r))`, 'the reason on its row');
+  const cards = () => s.decisions.filter((d) => d.status === 'pending' && d.mergeHold);
+  assert.deepEqual(cards().map((d) => [d.title, d.mergeHold.kind, d.userOnly, d.options.map((o) => o.label)]), [['The e2e files of #2 "Change 2" could not be run. Merge anyway?', 'e2e', true, ['Merge anyway', 'Keep held']]]);
+  assert.deepEqual(asked(app).filter((x) => x.startsWith('merge')), ['merge 3']);
+  // "Merge anyway": it merges after its tests and build, without the e2e files.
+  await app.evaluate(`await window.ide.call('decision:answer', ${JSON.stringify(cards()[0].id)}, 'Merge anyway'); return 1;`);
+  await app.until(mergedCount(2), 'the second PR merged on the user\'s word');
+  assert.equal(fs.readFileSync(runs, 'utf8').split('2:').length - 1, 1, 'its e2e files not run again');
+  const told = await app.evaluate("return await window.ide.call('e2e:updates')");
+  assert.ok(told.some((u) => /Change 2" was merged; its e2e files were not run on what merged \(the user said to merge it anyway\)/.test(u)), told.join('\n'));
+  s = await app.state();
+  assert.equal(cards().length, 0);
+  assert.equal(app.gh().prs[pr(1)].state, 'OPEN');
+});
