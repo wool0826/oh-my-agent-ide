@@ -1,7 +1,8 @@
 // Screen history: every navigation goes through go(), so Back and Forward can retrace it.
 import { History, NavInput, sameScreen, type NavDir, type NavSource, type Screen } from '../../shared/history';
 import { onePerPane } from '../../shared/split';
-import { autosize, setView, swapDraft } from '../app';
+import { autosize, swapDraft } from './composer';
+import { setView } from './draw';
 import { closePop } from './controls';
 import { $, call, isMac, S, ui, worker } from './core';
 import { renderMemory } from './memory';

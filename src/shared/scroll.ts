@@ -1,7 +1,7 @@
 // Scroll positions kept across a re-render that replaces the scrolled elements.
 // The renderer rebuilds lists and cards with innerHTML on every state push, so an element that scrolls
 // (a list, a plan, a diff) is a new element at offset 0 each time. Elements that should keep their place carry
-// a data-scroll key unique within the rendered root; keepScroll() in app.ts saves their offsets before
+// a data-scroll key unique within the rendered root; keepScroll() in ui/core.ts saves their offsets before
 // the render and puts them back on the new elements with the same key. Pure, so it is testable without a DOM.
 
 /** What saving and restoring reads and writes on an element. */

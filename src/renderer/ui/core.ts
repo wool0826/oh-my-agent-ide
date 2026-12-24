@@ -408,7 +408,7 @@ export function md(src: string) {
 }
 
 /**
- * The bar over a code block in a message: its language and a copy button (app.ts, code-copy), keyed by its code. A
+ * The bar over a code block in a message: its language and a copy button (actions/chat.ts, code-copy), keyed by its code. A
  * patch's bar has its counts and, when it is long, a fold button (ui/chatDiff.ts). A block with no language has no bar,
  * only the copy button over its code (`.code.bare`, T-0472).
  */

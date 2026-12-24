@@ -37,7 +37,7 @@ function swatch(a: HTMLElement) {
   return a.isConnected ? a : document.querySelector<HTMLElement>(`[data-te="${CSS.escape(a.dataset.te ?? '')}"][data-tok="${CSS.escape(a.dataset.tok ?? '')}"]`);
 }
 
-/** Escape, through the app's layer chain (app.ts closeLayer, C14): closes it and gives the focus back to its swatch. */
+/** Escape, through the app's layer chain (ui/close.ts closeLayer, C14): closes it and gives the focus back to its swatch. */
 export function escColorPick() {
   if (!cur) return;
   const a = cur.anchor;

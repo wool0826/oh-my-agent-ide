@@ -517,7 +517,7 @@ export async function setNightly(id: string, on: boolean) {
   if (!r.ok) { toast(r.error, true); redraw(); }
 }
 
-/* ---------- actions (app.ts) ---------- */
+/* ---------- actions (actions/bots.ts) ---------- */
 
 /** Reads again what failed: the runs, the script, the run open below the table or the version compared. */
 export function retryRead(id: string, what: string | undefined) {

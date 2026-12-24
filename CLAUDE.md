@@ -83,6 +83,12 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
 - **Workers.** `src/main/agents/workers.ts` holds the Workers' state, their sessions and the public methods; what they
   do goes into its area file under `src/main/agents/workers/` (permissions, questions, plans, results, queue, messages,
   cancel, archive) as a function that takes the manager first and calls public methods back through it.
+- **Window.** `src/renderer/app.ts` is start-up and wiring only (T-0587); nothing imports it. What a control does
+  (`data-action`) is a `case` in its view's file under `src/renderer/actions/` (frame, chat, dock, inspector, files,
+  decisions, workers, bots, repos, memory, settings, today, monitor): one owner per action, and the handler's
+  `default: pass();` stays, before any `await` (`npm test` checks both). A new file there gets its handler in
+  `setHandlers` of `app.ts` and its line in `ACTIONS` of `test/e2e/areas.mjs`. What draws a screen is in
+  `src/renderer/ui/`; the window's own listeners are there too (`events`, `keys`, `ctxmenu`), registered in `init()`.
 - **CSS.** The stylesheet is one file per screen area in `src/renderer/styles/` (`chat.css`, `sidebar.css`,
   `board.css`, …; T-0586). `index.css` there names them in load order, which is the cascade; the build joins them in
   that order into `dist/renderer/styles.css`. Add rules to the area's file next to the group for the same component

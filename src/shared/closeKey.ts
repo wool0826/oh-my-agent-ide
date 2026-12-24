@@ -1,7 +1,7 @@
 // Ctrl+W (Cmd+W on macOS) closes the closable part of the window that has the focus (T-0313), never the window.
 // The window catches the key before the page and the menu do (main/index.ts, before-input-event), so a terminal tab
 // with the focus does not hand it to its shell and the default menu's Close does not shut the app; the page then
-// asks closeAction what to close (app.ts: closeFocused).
+// asks closeAction what to close (ui/close.ts: closeFocused).
 
 /** The part of a key press the match reads: Electron's `Input` or a page KeyboardEvent, in Electron's names. */
 export interface CloseInput {

@@ -84,7 +84,7 @@ function makeView(id: string): View {
     if (k === 'shell') return true;
     if (k === 'copy' && e.type === 'keydown') { e.preventDefault(); copy(v); }
     if (k === 'find' && e.type === 'keydown') { e.preventDefault(); openTermFind(); }
-    // Paste: the page's own paste reaches xterm (bracketed). The app's keys go on to app.ts.
+    // Paste: the page's own paste reaches xterm (bracketed). The app's keys go on to keys.ts.
     return false;
   });
   // What xterm leaves goes no further than the terminal, but the app's own keys.

@@ -75,6 +75,44 @@ export const SHEETS = {
   runcard: ['workers', 'chat'],
 };
 
+/**
+ * The window's action modules (src/renderer/actions/<name>.ts, T-0587) with the e2e files of the views whose controls
+ * they answer. Each also runs `render`, as app.ts did when it held them all, and what AREAS names for its file.
+ */
+export const ACTIONS = {
+  frame: ['access', 'away', 'layout', 'popups', 'search', 'strip'],
+  chat: ['chat', 'events', 'skills', 'terminal'],
+  dock: ['layout', 'terminal'],
+  inspector: ['inbox', 'layout', 'marks', 'prs', 'terminal'],
+  files: ['files', 'marks', 'shots'],
+  decisions: ['decisions', 'inbox'],
+  workers: ['board', 'chat', 'prs', 'workers'],
+  bots: ['bots', 'strip'],
+  repos: ['afterMerge', 'mergeQueue', 'prs', 'skills'],
+  memory: ['memory', 'skills'],
+  settings: ['settings', 'update'],
+  today: ['today'],
+  monitor: ['monitor', 'settings'],
+};
+
+/**
+ * The window-wide modules that came out of app.ts with them (src/renderer/ui/<name>.ts): the listeners, the keys, the
+ * menus, the composer. They run `render` and the files that drive what they hold; any view can break through them, so
+ * the full run before the PR stays the real check.
+ */
+export const WINDOW = {
+  act: ['access'],
+  close: ['access', 'popups'],
+  draw: ['layout', 'strip'],
+  goto: ['inbox', 'search', 'workers'],
+  ctxmenu: ['files', 'popups', 'workers'],
+  composer: ['chat', 'files', 'voice', 'workers'],
+  session: ['layout'],
+  events: ['access', 'popups', 'settings'],
+  usagePop: ['monitor', 'settings'],
+  keys: ['access', 'layout', 'popups', 'search'],
+};
+
 /** Run with any change to the app's code: the app starts, takes a task through to its result, and keeps its state. */
 export const SMOKE = ['crash', 'storage', 'realuse'];
 
@@ -93,7 +131,8 @@ const APP = /^src\//;
  * of `all`:
  * - an e2e file that changed runs itself (the screen comparison is the screen check's own, and is left out);
  * - a change to the runner, the build or the installed packages runs everything (`all: true`);
- * - app code runs the files whose area names it, plus the smoke files; an area's sheet also runs its screens' files;
+ * - app code runs the files whose area names it, plus the smoke files; an area's sheet also runs its screens' files,
+ *   and a module of the window's actions or its listeners those of its views;
  * - docs, unit tests, scripts and the like run nothing.
  */
 export function affected(changed, all = Object.keys(AREAS)) {
@@ -109,6 +148,9 @@ export function affected(changed, all = Object.keys(AREAS)) {
     for (const [name, re] of Object.entries(AREAS)) if (re.test(below)) hit.add(name);
     const sheet = /^renderer\/styles\/([^/]+)\.css$/.exec(below);
     for (const name of (sheet && Object.hasOwn(SHEETS, sheet[1]) ? SHEETS[sheet[1]] : [])) hit.add(name);
+    const part = /^renderer\/(actions|ui)\/([^/]+)\.ts$/.exec(below);
+    const views = part && (part[1] === 'actions' ? ACTIONS : WINDOW);
+    for (const name of (views && Object.hasOwn(views, part[2]) ? ['render', ...views[part[2]]] : [])) hit.add(name);
   }
   return { all: false, files: all.filter((n) => hit.has(n)) };
 }
