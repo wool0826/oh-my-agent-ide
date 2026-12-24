@@ -815,7 +815,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
    line when a step is done. Colour is the state. "Just done" motions are from-only keyframes on a class the sidebar sets
    for one render, so the resting look is the base style. */
 .stp { --c: var(--state-run); }
-.stp.wait { --c: var(--state-wait); } .stp.err { --c: var(--state-error); } .stp.all { --c: var(--state-done); }
+.stp.wait { --c: var(--state-wait); } .stp.err { --c: var(--state-error); } .stp.all { --c: var(--state-done); } .stp.paused { --c: var(--state-idle); }
 /* Padded out to the left so the current dot's halo and the pop are not cut by the clip. */
 /* The rows follow the text size: their height, the "more" line and the roll are in the scaled unit. */
 :is(.row .t, .bsteps) .stp { display: block; height: calc(var(--n) * 16 * var(--px)); margin: var(--space-4) 0 0 calc(-1 * var(--space-6)); padding-left: var(--space-6); overflow: hidden; }

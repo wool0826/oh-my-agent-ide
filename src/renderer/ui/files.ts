@@ -181,11 +181,15 @@ document.addEventListener('error', (e) => {
 }, true);
 
 /** The Today and Yesterday headings turn at midnight, with or without a change of state. */
-let turn = 0;
+let turn = 0, drawnOn = '', turned = () => {};
 function midnight(now: Date, redraw: () => void) {
+  drawnOn = dayKey(now);
+  turned = () => { if (ui.insTab === 'files') redraw(); };
   clearTimeout(turn);
-  turn = window.setTimeout(() => { if (ui.insTab === 'files') redraw(); }, toMidnight(now) + 1000);
+  turn = window.setTimeout(turned, toMidnight(now) + 1000);
 }
+// A timer stands still while the computer sleeps: coming back on another day draws the list again.
+window.addEventListener('focus', () => { if (drawnOn && drawnOn !== dayKey(new Date())) turned(); });
 
 /** A day's name and, beside it, the rest of its date: Today with its date, an earlier day with its weekday. */
 function dayNames(key: string, now: Date): [string, string] {

@@ -332,7 +332,7 @@ const pausedState = () => {
   return JSON.stringify({
     version: 1, counters: { task: 1, worker: 1 },
     workers: [{ id: 'W-01', title: 'Held work', model: 'opus', accountId: null, sessionId: null, cwd: os.tmpdir(), repo: 'demo', status: 'idle', statusText: '', contextTokens: 0, taskIds: ['T-0001'], createdAt: at(60), lastActiveAt: at(5), knowledge: '' }],
-    tasks: [{ id: 'T-0001', title: 'Held work', prompt: 'Do it.', kind: 'code', repo: 'demo', workerId: 'W-01', status: 'paused', branch: null, prUrl: null, prState: null, summary: null, files: [], createdAt: at(60), updatedAt: at(5), finishedAt: null, reviewSyncedAt: null, seenCommentIds: [], afterTaskId: null }],
+    tasks: [{ id: 'T-0001', title: 'Held work', prompt: 'Do it.', kind: 'code', repo: 'demo', workerId: 'W-01', status: 'paused', steps: [{ title: 'Read', doneAt: at(30) }, { title: 'Write', doneAt: null }], branch: null, prUrl: null, prState: null, summary: null, files: [], createdAt: at(60), updatedAt: at(5), finishedAt: null, reviewSyncedAt: null, seenCommentIds: [], afterTaskId: null }],
     chat: [{ id: 'c1', ts: at(60), kind: 'event', sub: 'handout', ref: 'T-0001', text: 'Gave T-0001 to W-01' }],
   });
 };
@@ -347,6 +347,8 @@ flow('a paused task shows the pause icon and Paused in the sidebar, the Workers 
   await app.until("!!document.querySelector('#chat-thread .hrow')", 'its row');
   assert.deepEqual(await app.evaluate(`return [document.querySelector('#chat-thread .hand-h > span').textContent, document.querySelector('#chat-thread .hrow .pill').textContent, ${mark('#chat-thread .hrow')}, !!document.querySelector('#chat-thread .hrow .ic.run')];`), ['1 paused', 'Paused', '#g-pause', false]);
   await app.until(`${mark('#side .row-main[data-id="W-01"]')} === '#g-pause'`, 'the icon in the left sidebar', undefined, mark('#side .row-main[data-id="W-01"]'));
+  // Its steps are in the paused colour, and the current one does not pulse.
+  assert.deepEqual(await app.evaluate("const s = document.querySelector('#side .row[data-id=\"W-01\"] .stp'); return [s.classList.contains('paused'), s.classList.contains('run'), getComputedStyle(s.querySelector('.cur i'), '::after').animationName];"), [true, false, 'none']);
   await app.click('#views button[data-v="worker"]');
   const row = '#wk-list .wrow[data-key="W-01"]';
   await app.until(`!!document.querySelector('${row}')`, 'the Workers list');

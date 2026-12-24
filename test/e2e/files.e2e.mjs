@@ -98,7 +98,7 @@ const daysState = () => {
 };
 
 flow('the Files tab has a heading a day, older days folded: each opens with its own page, by the keyboard too, and stays so; a search shows the matches in all (T-0563)', { repos: ['demo'], files: { get 'data/state.json'() { return daysState(); } } }, async (app) => {
-  const date = (back) => app.evaluate(`return new Date(${JSON.stringify(noon(back))}).toLocaleDateString('en', { month: 'short', day: 'numeric' });`);
+  const date = (back) => app.evaluate(`const d = new Date(${JSON.stringify(noon(back))}); return d.toLocaleDateString('en', { month: 'short', day: 'numeric', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });`);
   const [d3, d5] = [await date(3), await date(5)];
   const daysAre = (list, what) => app.until(`${DAYS}.join('|') === '${list.join('|')}'`, what, undefined, DAYS);
   const tiles = (n, what) => app.until(`document.querySelectorAll('${ROWS}').length === ${n}`, what);
