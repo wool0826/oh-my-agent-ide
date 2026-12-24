@@ -1,4 +1,5 @@
 // The Dispatcher's board tools for decision cards, notices to the user and script runs (split from dispatcher.ts, T-0523).
+import { notSentNote } from '../../../shared/tgAttach';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { store } from '../../store';
@@ -84,7 +85,10 @@ export function decisionsTools(d: Dispatcher) {
       files: z.array(z.string()).max(10).optional().describe('Absolute paths of screenshots (PNG/JPG) or reports (HTML/MD/PDF) to attach: the phone gets images as photos and the rest as documents. Only files in Worker worktrees, workspaces or scratchpads go; secrets never.'),
     }, async (a) => {
       const r = d.notifyUser(a.text, a.links ?? [], a.files ?? []);
-      return 'error' in r ? fail(r.error) : ok(r.phone ? 'Shown in the chat and sent to the phone.' : 'Shown in the chat; Telegram is not connected, so it did not go to the phone.');
+      if ('error' in r) return fail(r.error);
+      // Files that did not go with it (T-0573): said here, so the answer can point to them on the computer.
+      const left = notSentNote(r.skipped);
+      return ok(r.phone ? `Shown in the chat and sent to the phone.${left ? ` ${left}` : ''}` : 'Shown in the chat; Telegram is not connected, so it did not go to the phone.');
     }),
     tool('run_script', 'Ask to run one of the user\'s saved scripts (the Scripts tab, the ones they run themselves as [Shell run]), such as "deploy" or "release". It never runs at once: a card in the inbox and on the phone shows the exact command, and only the user\'s own approval runs it, never an answer on their behalf, also while they are away. Once it has run, its output comes to you as a [Shell run]; a "[Decision answer]" means it was not run. Only a saved script by its name; no other command.', {
       script_name: z.string().describe('The saved script\'s name.'),
