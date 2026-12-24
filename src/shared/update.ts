@@ -149,8 +149,6 @@ export function sourcePick(sent: unknown, inUse: UpdateSource): UpdateSource | n
 export const REPO_GIT = `https://github.com/${RELEASE_REPO}.git`;
 /** Main's newest commit, for a build whose commit is not known. */
 export const MAIN_API = `https://api.github.com/repos/${RELEASE_REPO}/commits/main`;
-/** How far main is past the installed commit. */
-export const compareApi = (base: string) => `https://api.github.com/repos/${RELEASE_REPO}/compare/${encodeURIComponent(base)}...main`;
 
 /** Asked by the installer (build/installer.nsh), through a second launch: quit as the user would, then the files are replaced. */
 export const QUIT_ARG = '--quit-for-update';
@@ -167,23 +165,7 @@ export function mainVersion(pkg: string, count: number): string | null {
   return `${v[0]}.${v[1]}.${Math.max(count, v[2])}`;
 }
 
-/** Main as the check found it: its newest commit and how many commits it is past the installed one (null: not known). */
-export interface MainInfo { sha: string; commits: number | null }
-
 const SHA = /^[0-9a-f]{40}$/;
-
-/**
- * Main from GitHub's answer: a compare of the installed commit with main (`ahead_by`, the last of `commits`), or main's
- * commit when the installed one is not known. Null for anything else (a rate limit, an unknown commit).
- */
-export function mainFrom(answer: unknown, compared: boolean): MainInfo | null {
-  const a = (answer ?? {}) as { sha?: unknown; ahead_by?: unknown; commits?: unknown };
-  if (!compared) return typeof a.sha === 'string' && SHA.test(a.sha) ? { sha: a.sha, commits: null } : null;
-  if (typeof a.ahead_by !== 'number' || !Number.isInteger(a.ahead_by) || a.ahead_by < 0 || !Array.isArray(a.commits)) return null;
-  const last = a.commits.at(-1) as { sha?: unknown } | undefined;
-  const sha = typeof last?.sha === 'string' && SHA.test(last.sha) ? last.sha : '';
-  return { sha, commits: a.ahead_by };
-}
 
 /** The installed build's commit, as a main build writes it into package.json (`omaCommit`); null for any other build. */
 export function installedCommit(pkg: unknown): string | null {
