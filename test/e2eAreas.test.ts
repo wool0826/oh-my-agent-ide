@@ -43,7 +43,7 @@ test('e2e areas: docs, unit tests and scripts run nothing', () => {
 });
 
 test('e2e areas: the runner, the build and the installed packages run everything', () => {
-  for (const f of ['test/e2e/harness.mjs', 'test/e2e/run.mjs', 'test/e2e/gh-stub.mjs', 'build.mjs', 'package.json', 'package-lock.json', 'src/main/paths.ts', 'src/main/ipc/handle.ts']) {
+  for (const f of ['test/e2e/harness.mjs', 'test/e2e/run.mjs', 'test/e2e/gh-stub.mjs', 'build.mjs', 'package.json', 'package-lock.json', 'src/main/paths.ts', 'src/main/ipc/handle.ts', 'test/e2e/png.mjs', 'test/reporter.mjs', 'src/preload/index.ts']) {
     assert.deepEqual(affected([f, 'docs/x.md'], ALL), { all: true, files: ALL }, f);
   }
 });

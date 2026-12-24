@@ -47,12 +47,12 @@ export const AREAS = {
 export const SMOKE = ['crash', 'storage', 'realuse'];
 
 /**
- * A change here can break any flow: every file runs. The runner, its stand-ins, the build, what is installed, and
- * what every flow starts through. Not the main process's wiring, the e2e hooks or the fake agent's script: nearly a
+ * A change here can break any flow: every file runs. The runner and every helper beside the flows (the harness, the
+ * stand-ins, the reporter), the build, what is installed, the preload, and what every flow starts through. Not the main process's wiring, the e2e hooks or the fake agent's script: nearly a
  * third of the PRs add a line to one of them for a flow of their own (which runs, being a changed e2e file), and the
  * smoke files start the app and take a task to its result through all of them.
  */
-const EVERYTHING = /^(test\/e2e\/(harness|run|pool|areas|affected|gh-stub|mcp-stub|ollama-stub|telegram-stub|no-dialogs|still)\.[cm]?js|build\.mjs|package\.json|package-lock\.json|src\/main\/paths\.ts|src\/main\/ipc\/(handle|index)\.ts)$/;
+const EVERYTHING = /^(test\/e2e\/(?![^/]+\.e2e\.mjs$)[^/]+\.[cm]?js|test\/reporter\.mjs|build\.mjs|package\.json|package-lock\.json|src\/preload\/.*|src\/main\/paths\.ts|src\/main\/ipc\/(handle|index)\.ts)$/;
 /** The app's code: what the window, the main process and both use. */
 const APP = /^src\//;
 
