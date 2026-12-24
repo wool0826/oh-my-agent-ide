@@ -15,6 +15,7 @@ import { workers } from './agents/workers';
 import { runs } from './runs';
 import { tries } from './tryBranch';
 import { shell as shellRuns } from './shell';
+import { afterMerge } from './afterMerge';
 import { terminal } from './terminal';
 import { ptys } from './pty';
 import { side } from './side';
@@ -449,6 +450,7 @@ else {
     destroyQuick();
     runs.stopAll();
     tries.stopAll();
+    afterMerge.stop();
     shellRuns.stopAll();
     terminal.stopAll();
     ptys.stopAll();

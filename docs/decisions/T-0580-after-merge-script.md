@@ -1,7 +1,8 @@
 # T-0580: A repository's after-merge script
 
 1. **Only a merge the app's own merge queue makes, into the repository's default branch, runs the script.**
-   - Hooked where the queue merges (`main/prmonitor.ts`: after `gh pr merge` succeeds, and after a local squash-merge).
+   - Hooked where the queue merges (`main/prmonitor.ts`: after `gh pr merge` succeeds and GitHub says the PR is
+     merged, so a PR that only joined GitHub's own merge queue runs nothing; and after a local squash-merge).
    - A PR merged on GitHub, by someone else, by `gh` in a terminal, or found already merged when the app looks, runs
      nothing. The task asked for the narrower rule when in doubt: the wider one would run the user's command for
      changes the app never checked.
@@ -11,10 +12,10 @@
 2. **A merge runs it at most once, and nothing waits across a restart.**
    - Each merge has a key (the PR's URL, or `local:<task>:<commit>`). The key is written to the repository's record
      and the state is flushed to disk before any file is read or the script starts; a key seen again is skipped. The
-     last 50 are kept.
+     last 50 are kept. When the state cannot be written, it does not run.
    - Merges waiting for their turn are kept in memory only. After a restart there is no list of merges to catch up
      on, so merges made while the app was closed (which the queue did not make anyway, rule 1) never start a row of
-     runs. A run the quit cut short is not repeated.
+     runs. A run the quit cut short is not repeated, and nothing starts once the app is quitting.
    - Rejected: catching up on merges found at start. It is the case the task warns about.
 
 3. **One run at a time for a repository.**
@@ -34,11 +35,16 @@
      the repository, its blob (or tree, for a folder) in the default branch as merged (`origin/<default>` after a
      fetch; the local branch for a local-only repository). Any difference, a file that appeared or went included,
      is a change.
+   - A name with no extension (`node scripts/deploy`, `.deploy`) is also checked as the files it may start: the
+     name with `.js .mjs .cjs .ts .ps1 .cmd .bat .exe .sh` and the `index` file of a folder of that name.
+   - When the merged branch cannot be fetched or read, nothing is known to be as approved: the merge does not run
+     (Changed, "Merged branch not read"), and an approval is refused until it can be. Rejected: reading the state
+     fetched last, which would run the approved command over files the merge just changed.
+   - The script is compared again after the files were read, so an edit during the wait does not run.
    - Not covered, and said so in the report: files that a named file imports or runs; dependencies
      (`node_modules`); programs on the PATH; environment variables; words with a variable, a glob, `~` or a quoted
      space; paths made at run time; a `cd` inside the command; what a URL serves; paths past the 40th; files over
-     20 MB (told by size only); a change between the check and the start; a failed fetch (the last fetched state is
-     read); an edit of the app's state file by hand.
+     20 MB (told by size only); a change between the check and the start; an edit of the app's state file by hand.
    - Rejected: hashing the whole repository tree (every merge would change it, so it would never run unasked).
 
 6. **When something approved changed, the failure paused it, or the day's limit is reached, it does not run and

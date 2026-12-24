@@ -758,8 +758,8 @@ export interface AfterMerge {
   last?: { at: string; code: number | null; stopped?: true };
   /** A failed run paused it; only the user resumes. */
   paused?: { at: string; code: number | null; pr?: string };
-  /** Named files found changed at a merge, and when. */
-  changed?: { at: string; files: string[] };
+  /** What a merge found changed, and when: the named files, or (`why`) where the folder is or a merged state not read. */
+  changed?: { at: string; files: string[]; why?: 'folder' | 'unread' };
   /** Merges handled, by key (newest last). */
   seen: string[];
   /** The cause the last "not run" block was posted for. */

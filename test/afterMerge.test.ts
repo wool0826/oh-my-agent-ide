@@ -8,11 +8,11 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   AM_FILES_MAX, AM_LIMIT_DEFAULT, AM_SEEN_MAX, amChange, amCounted, amDecide, amEnded, amLimit, amOffered, amSaid, amSeen, amState, amToday,
-  cmdDiff, filesChanged, mergeKey, namedPaths,
+  cmdDiff, filesChanged, mergeKey, namedCandidates, namedPaths,
 } from '../src/shared/afterMerge';
 import { handOver } from '../src/shared/shell';
 import { store } from '../src/main/store';
-import { afterMerge } from '../src/main/afterMerge';
+import { afterMerge, readNamed } from '../src/main/afterMerge';
 import { mintPress } from '../src/main/userPress';
 import { addScript, updateScript } from '../src/main/scripts';
 import type { AfterMerge, ChatItem, Repo } from '../src/shared/types';
@@ -276,6 +276,67 @@ test('after-merge: a named file that a merge changed stops it, in the folder or 
   assert.deepEqual(lines(), ['start', 'end']);
   assert.deepEqual(record()!.changed?.files, ['step.mjs']);
   git('checkout', '-q', '--', 'step.mjs');
+});
+
+test('after-merge: a name with no extension is checked as the files it may start', async () => {
+  assert.deepEqual(namedCandidates('scripts/deploy').slice(0, 2), ['scripts/deploy.js', 'scripts/deploy.mjs']);
+  assert.ok(namedCandidates('.\\deploy').includes('.\\deploy.cmd'));
+  assert.deepEqual(namedCandidates('step.mjs'), []);
+  const repo = store.repo('shop')!;
+  const was = await readNamed('node step', repoDir, repo);
+  assert.deepEqual(was.map((f) => f.path), ['node', 'step', 'step.mjs']);
+  assert.ok(was[2].tree && was[2].merged);
+  const file = path.join(repoDir, 'step.mjs');
+  const text = fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, `${text}// more
+`);
+  assert.deepEqual(filesChanged(was, await readNamed('node step', repoDir, repo)), ['step.mjs']);
+  fs.writeFileSync(file, text);
+  // One that appears later is a change too.
+  fs.writeFileSync(path.join(repoDir, 'step.cmd'), 'echo ok');
+  assert.deepEqual(filesChanged(was, await readNamed('node step', repoDir, repo)), ['step.cmd']);
+  fs.rmSync(path.join(repoDir, 'step.cmd'));
+});
+
+test('after-merge: a merged branch that cannot be fetched is not approved over, and a merge then does not run', async () => {
+  fs.rmSync(logFile, { force: true });
+  const repo = store.repo('shop')!;
+  await afterMerge.approve(press(), 'shop', scriptId, show(), 10);
+  // The repository now has a remote that does not answer.
+  git('remote', 'add', 'origin', path.join(tmp, 'no-such-remote'));
+  git('update-ref', `refs/remotes/origin/${repo.defaultBranch}`, 'HEAD');
+  repo.local = false;
+  repo.url = 'https://github.com/o/shop';
+  try {
+    afterMerge.onMerge(merge());
+    await afterMerge.idle();
+    assert.deepEqual(lines(), []);
+    assert.equal(record()!.changed?.why, 'unread');
+    assert.equal(blocks().at(-1)!.shell!.merge!.notRun, 'changed');
+    assert.equal(amState(record()!, store.data.scripts!.find((x) => x.id === scriptId)), 'changed');
+    await assert.rejects(afterMerge.approve(press(), 'shop', scriptId, show(), 10), /could not be fetched/);
+    assert.equal(record()!.changed?.why, 'unread');
+  } finally {
+    repo.local = true;
+    repo.url = '';
+    git('remote', 'remove', 'origin');
+  }
+  await afterMerge.approve(press(), 'shop', scriptId, show(), 10);
+  assert.equal(record()!.changed, undefined);
+});
+
+test('after-merge: a script edited while the files are read does not run', async () => {
+  fs.rmSync(logFile, { force: true });
+  await afterMerge.approve(press(), 'shop', scriptId, show(), 10);
+  afterMerge.onMerge(merge());
+  // The merge is reading the files now.
+  const s = store.data.scripts!.find((x) => x.id === scriptId)!;
+  const cmd = s.cmd;
+  s.cmd = 'node fail.mjs';
+  await afterMerge.idle();
+  s.cmd = cmd;
+  assert.deepEqual(lines(), []);
+  assert.equal(blocks().at(-1)!.shell!.merge!.notRun, 'changed');
 });
 
 test('after-merge: the first failure pauses it until the user resumes', async () => {

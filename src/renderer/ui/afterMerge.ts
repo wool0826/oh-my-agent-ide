@@ -49,12 +49,14 @@ export function afterMergeHtml(r: Repo): string {
   const folder = (f: string) => esc(f || t('shell.home'));
   const limit = String(amLimit(draft ? draft.limit : a!.limit));
   const rows = [
-    row(t('am.folder'), change === 'folder' ? `<span class="am-del">− ${folder(a!.folder)}</span><span class="am-add">+ ${folder(s!.repo)}</span>` : folder(s ? s.repo : a!.folder)),
+    row(t('am.folder'), change === 'folder' && a!.folder !== s!.repo ? `<span class="am-del">− ${folder(a!.folder)}</span><span class="am-add">+ ${folder(s!.repo)}</span>` : folder(s ? s.repo : a!.folder)),
     row(t('am.limit'), segc('am-limit', limit, AM_LIMITS.map((n) => ({ value: String(n), label: String(n) })), t('am.limit'), `data-id="${esc(r.name)}"`)),
   ];
   if (a && !draft) {
     rows.push(row(t('am.approved'), esc(when(a.approvedAt))));
     if (change === 'gone') rows.push(row(t('am.change'), t('am.gone')));
+    else if (change === 'unread') rows.push(row(t('am.change'), t('am.unread')));
+    else if (change === 'folder' && a.changed) rows.push(row(t('am.change'), esc(when(a.changed.at))));
     else if (change === 'files') rows.push(row(t('am.files'), a.changed!.files.map((f) => `<code>${esc(f)}</code>`).join('')), row(t('am.change'), esc(when(a.changed!.at))));
     else if (change) rows.push(row(t('am.change'), esc(when(s!.updatedAt))));
     else {

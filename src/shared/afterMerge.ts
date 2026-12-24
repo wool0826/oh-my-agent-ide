@@ -45,6 +45,15 @@ export function namedPaths(cmd: string): string[] {
   return [...out].slice(0, AM_FILES_MAX);
 }
 
+/** What a name with no extension may start: itself with a script's ending, or the index file of a folder. */
+const AM_ENDINGS = ['.js', '.mjs', '.cjs', '.ts', '.ps1', '.cmd', '.bat', '.exe', '.sh', '/index.js', '/index.mjs', '/index.cjs', '/index.ts'];
+
+/** The files a named path may stand for when it has no extension (`node scripts/deploy`, `.\\deploy`). */
+export function namedCandidates(p: string): string[] {
+  const last = p.split(/[\\/]/).pop() ?? '';
+  return !last || last === '.' || last === '..' || last.lastIndexOf('.') > 0 ? [] : AM_ENDINGS.map((e) => p.replace(/[\\/]+$/, '') + e);
+}
+
 /** The paths whose content is not what was approved: changed, gone, or there now and not then. */
 export function filesChanged(approved: readonly AfterMergeFile[], now: readonly AfterMergeFile[]): string[] {
   const was = new Map(approved.map((f) => [f.path, f]));
@@ -58,18 +67,21 @@ export function filesChanged(approved: readonly AfterMergeFile[], now: readonly 
   return out.sort();
 }
 
-/** Why an approval no longer holds: the script is gone, its command or folder differs, or a named file changed. */
-export type AmChange = 'gone' | 'cmd' | 'folder' | 'files';
+/**
+ * Why an approval no longer holds: the script is gone, its command or folder differs, a named file changed, or the
+ * merged state could not be read (`unread`), so nothing is known to be as approved.
+ */
+export type AmChange = 'gone' | 'cmd' | 'folder' | 'files' | 'unread';
 
 /**
  * What changed since the approval, from what is known without reading files: the script (by id) as it is now, where
- * its folder is now (`cwd`, null when it cannot be found), and the file change the last check wrote down.
+ * its folder is now (`cwd`, null when it cannot be found), and what the last check at a merge wrote down.
  */
 export function amChange(a: AfterMerge, script: Pick<ShellScript, 'cmd' | 'repo'> | null | undefined, cwd?: string | null): AmChange | null {
   if (!script) return 'gone';
   if (script.cmd !== a.cmd) return 'cmd';
   if (script.repo !== a.folder || (cwd !== undefined && cwd !== a.cwd)) return 'folder';
-  return a.changed?.files.length ? 'files' : null;
+  return a.changed ? a.changed.why ?? (a.changed.files.length ? 'files' : null) : null;
 }
 
 export type AmState = 'set' | 'changed' | 'paused';

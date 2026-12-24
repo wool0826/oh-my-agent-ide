@@ -190,14 +190,15 @@ for (const theme of ['dark', 'light']) {
     await app.until("document.activeElement?.id !== 'cmdk-q'", 'the palette closed');
 
     // A repository's after-merge script (T-0580): a script picked and waiting for the approval, then approved.
-    const sid = await app.evaluate("return await window.ide.call('script:add', { name: 'Deploy preview', cmd: 'npm run build\nnode scripts/deploy.mjs --preview', repo: 'demo' });");
+    const sid = await app.evaluate("return await window.ide.call('script:add', { name: 'Deploy preview', cmd: 'npm run build\\nnode scripts/deploy.mjs --preview', repo: 'demo' });");
     await app.click('#views button[data-v="repo"]');
     await app.until("!!document.querySelector('#repo-main [data-action=\"repo-select\"]')", 'the repository list');
     await app.click('#repo-main [data-action="repo-select"]');
     await app.until("!!document.querySelector('#repo-am [data-action=\"am-pick\"]')", 'the After merge section');
-    await app.click('#repo-am [data-action="am-pick"]');
-    await app.until(`!!document.querySelector('.menu.pop [data-v="${sid}"]')`, 'the script list');
-    await app.click(`.menu.pop [data-v="${sid}"]`);
+    // In view, and the scroll over: a scroll that moves its button closes the list.
+    await app.evaluate("document.querySelector('#repo-am').scrollIntoView({ block: 'start' }); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return 1;");
+    // The pane is drawn again as its lists load, which closes the script list: opened until the script is picked.
+    await app.until(`if (document.querySelector('#repo-am')?.dataset.state === 'need') return true; const it = document.querySelector('.menu.pop [data-v="${sid}"]'); if (it) it.click(); else document.querySelector('#repo-am [data-action="am-pick"]')?.click(); return false;`, 'the script picked from the list');
     await app.until("document.querySelector('#repo-am')?.dataset.state === 'need'", 'the picked script waiting for the approval');
     await app.evaluate("document.querySelector('#repo-am').scrollIntoView({ block: 'start' }); return 1;");
     await app.hover({ x: 3, y: 3 });

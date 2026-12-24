@@ -8,7 +8,7 @@ import { needPress } from './userPress';
 import { log } from './log';
 import { nowIso, run } from './util';
 import {
-  AM_FILE_BYTES, amChange, amCounted, amDecide, amEnded, amLimit, amOffered, amSaid, amSeen, amToday, filesChanged, namedPaths,
+  AM_FILE_BYTES, amChange, amCounted, amDecide, amEnded, amLimit, amOffered, amSaid, amSeen, amToday, filesChanged, namedCandidates, namedPaths,
   type AmChange, type AmMerge, type AmNotRun,
 } from '../shared/afterMerge';
 import type { AfterMerge, AfterMergeFile, ChatItem, Repo, ShellRun } from '../shared/types';
@@ -51,26 +51,39 @@ const mergedRef = (r: Repo) => (r.local ? r.defaultBranch : `origin/${r.defaultB
  * (a folder there counts by its tree). `repo` is the repository whose merges run the script.
  */
 export async function readNamed(cmd: string, cwd: string, repo: Repo): Promise<AfterMergeFile[]> {
-  const out: AfterMergeFile[] = [];
-  for (const p of namedPaths(cmd)) {
-    const abs = path.resolve(cwd, p);
-    const rel = path.relative(repo.path, abs);
-    const inside = !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
-    let merged: string | null = null;
-    if (inside) {
-      const r = await run('git', ['rev-parse', '--verify', '-q', `${mergedRef(repo)}:${rel.replace(/\\/g, '/')}`], { cwd: repo.path, timeoutMs: 10_000 });
-      merged = r.code === 0 ? r.stdout.trim() || null : null;
+  // Each name, and for one with no extension the files it may stand for (deploy: deploy.js, deploy.cmd, deploy/index.js).
+  const all = namedPaths(cmd).flatMap((p) => [{ path: p, named: true }, ...namedCandidates(p).map((c) => ({ path: c, named: false }))]);
+  const rels = new Map<string, string>();
+  for (const { path: p } of all) {
+    const rel = path.relative(repo.path, path.resolve(cwd, p));
+    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) rels.set(p, rel.replace(/\\/g, '/'));
+  }
+  // The merged branch's entry for every path inside the repository, a hundred paths a call.
+  const ids = new Map<string, string>();
+  const want = [...new Set(rels.values())];
+  for (let i = 0; i < want.length; i += 100) {
+    const r = await run('git', ['ls-tree', '-z', mergedRef(repo), '--', ...want.slice(i, i + 100)], { cwd: repo.path, timeoutMs: 20_000 });
+    if (r.code !== 0) throw new Error(`The merged branch could not be read: ${r.stderr.trim().slice(0, 200)}`);
+    for (const line of r.stdout.split('\0')) {
+      const hit = /^\S+ \S+ (\S+)\t(.*)$/s.exec(line);
+      if (hit) ids.set(hit[2], hit[1]);
     }
-    out.push({ path: p, tree: hashFile(abs), merged });
+  }
+  const out: AfterMergeFile[] = [];
+  for (const { path: p, named } of all) {
+    const f: AfterMergeFile = { path: p, tree: hashFile(path.resolve(cwd, p)), merged: ids.get(rels.get(p) ?? '') ?? null };
+    // A file a name may stand for is kept only while it is there.
+    if (named || f.tree || f.merged) out.push(f);
   }
   return out;
 }
 
-/** The merged state from the remote, so the files are read as the merge left them. A fetch that fails leaves what was fetched last. */
-async function fetchMerged(repo: Repo) {
-  if (repo.local) return;
+/** The merged state from the remote, so the files are read as the merge left them. False when it could not be fetched. */
+async function fetchMerged(repo: Repo): Promise<boolean> {
+  if (repo.local) return true;
   const r = await run('git', ['fetch', 'origin', repo.defaultBranch], { cwd: repo.path, env: ghEnv(), timeoutMs: 60_000 });
-  if (r.code !== 0) log.warn('after-merge: fetch failed, reading what was fetched last', repo.name, r.stderr.slice(0, 200));
+  if (r.code !== 0) log.warn('after-merge: fetch failed', repo.name, r.stderr.slice(0, 200));
+  return r.code === 0;
 }
 
 const cwdOf = (folder: string): string | null => {
@@ -82,6 +95,13 @@ class AfterMergeRuns {
   private waiting = new Map<string, AmMerge[]>();
   private busy = new Set<string>();
   private pumps = new Set<Promise<void>>();
+  private quitting = false;
+
+  /** The app is quitting: nothing more starts. */
+  stop() {
+    this.quitting = true;
+    this.waiting.clear();
+  }
 
   /**
    * The user approved `scriptId` for `repo` in the window, with `shown` in view: the script must still be what the
@@ -94,12 +114,16 @@ class AfterMergeRuns {
     const s = store.data.scripts?.find((x) => x.id === scriptId);
     if (!s || s.cmd !== shown?.cmd || s.repo !== shown?.folder) throw new Error('The script changed. Look at it again.');
     const cwd = shellCwd(s.repo || null).cwd;
-    await fetchMerged(repo);
+    const before = rec(repo.name);
+    // Not approved over a merged state that could not be read: the files would be those of an older one.
+    if (!(await fetchMerged(repo))) throw new Error('The merged branch could not be fetched. Try again.');
     const files = await readNamed(s.cmd, cwd, repo);
     // The script as it is after the wait: an edit meanwhile is not what was shown.
     const now = store.data.scripts?.find((x) => x.id === scriptId);
-    if (!now || now.cmd !== s.cmd || now.repo !== s.repo) throw new Error('The script changed. Look at it again.');
+    if (!now || now.cmd !== s.cmd || now.repo !== s.repo || cwdOf(now.repo) !== cwd) throw new Error('The script changed. Look at it again.');
+    // The repository and its setting too: removed or turned off meanwhile, this press is for something that went.
     const old = rec(repo.name);
+    if (store.repo(repo.name) !== repo || old?.approvedAt !== before?.approvedAt) throw new Error('The repository changed. Look at it again.');
     put(repo.name, { scriptId: s.id, name: s.name, cmd: s.cmd, folder: s.repo, cwd, files, limit: amLimit(limit), approvedAt: nowIso(), seen: old?.seen ?? [], ...(old?.runs ? { runs: old.runs } : {}) });
     log.info('after-merge approved', repo.name, s.name);
   }
@@ -139,7 +163,7 @@ class AfterMergeRuns {
    * waits until the run before it ended.
    */
   onMerge(m: AmMerge) {
-    if (!rec(m.repo)) return;
+    if (this.quitting || !rec(m.repo)) return;
     const list = this.waiting.get(m.repo) ?? [];
     if (list.some((x) => x.key === m.key)) return;
     this.waiting.set(m.repo, [...list, m]);
@@ -173,14 +197,19 @@ class AfterMergeRuns {
 
   /** What changed since the approval, reading the script and the named files now. */
   private async change(a: AfterMerge, repo: Repo): Promise<{ change: AmChange | null; files: string[] }> {
-    const script = store.data.scripts?.find((x) => x.id === a.scriptId);
-    const cwd = script ? cwdOf(script.repo) : null;
     const { changed: _changed, ...clean } = a;
-    const first = amChange(clean, script, cwd);
-    if (first || !cwd) return { change: first ?? 'folder', files: [] };
-    await fetchMerged(repo);
-    const files = filesChanged(a.files, await readNamed(a.cmd, cwd, repo));
-    return { change: files.length ? 'files' : null, files };
+    const look = (): AmChange | null => {
+      const script = store.data.scripts?.find((x) => x.id === a.scriptId);
+      return amChange(clean, script, script ? cwdOf(script.repo) : null);
+    };
+    const first = look();
+    if (first) return { change: first, files: [] };
+    // A merged state that cannot be read is not known to be as approved.
+    if (!(await fetchMerged(repo))) return { change: 'unread', files: [] };
+    let files: string[];
+    try { files = filesChanged(a.files, await readNamed(a.cmd, a.cwd, repo)); } catch (e) { log.warn('after-merge', repo.name, e); return { change: 'unread', files: [] }; }
+    // The script again, as it is after the wait.
+    return { change: look() ?? (files.length ? 'files' : null), files };
   }
 
   private async one(m: AmMerge) {
@@ -189,13 +218,17 @@ class AfterMergeRuns {
     if (!repo || !first || !amOffered(repo) || first.seen.includes(m.key)) return;
     // Remembered, and on disk, before anything is read or run: seen again, it does nothing.
     put(m.repo, amSeen(first, m.key));
-    flushNow();
+    // Not on disk (a read-only profile, a full disk): it could run again after a restart, so it does not run at all.
+    if (!flushNow()) { log.warn('after-merge: the merge could not be saved, not run', m.repo); return; }
     const { change, files } = await this.change(first, repo);
+    if (this.quitting) return;
     // The record as it is after the wait: the user may have turned it off or approved again meanwhile.
     let a = rec(m.repo);
     if (!a || a.approvedAt !== first.approvedAt) return;
     const { changed: _changed, ...rest } = a;
-    a = change === 'files' ? { ...rest, changed: { at: a.changed?.at ?? nowIso(), files } } : rest;
+    // Written down when the pane cannot see it from the script alone: a file, where the folder is, a state not read.
+    const why = change === 'files' || change === 'unread' || (change === 'folder' && a.folder === store.data.scripts?.find((x) => x.id === a!.scriptId)?.repo) ? change : null;
+    a = why ? { ...rest, changed: { at: a.changed?.why === why ? a.changed.at : nowIso(), files, ...(why === 'files' ? {} : { why }) } } : rest;
     const now = new Date();
     const d = amDecide({ ...a, seen: [] }, m, change, now);
     if (d.do === 'skip') { put(m.repo, a); return; }
