@@ -79,7 +79,7 @@ function unlinked(dir: string): boolean {
   return false;
 }
 
-const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } };
+export const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } };
 
 /**
  * Folders an earlier run left (the app closed during it), then git's note of them: this process's own (one run at a

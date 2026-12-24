@@ -264,11 +264,13 @@ export function nextStep(entry: MergeQueueEntry, f: QueueFacts, now: number): Qu
   // On the head that would merge: the repository's own tests and build, as there is no CI to run them (T-0522).
   const tested = testStep(f.tests?.state);
   if (tested) return tested;
-  // Last: only a screen the PR does not mean to change stops it (T-0427).
-  const v = f.visual?.state;
+  // Last: a screen the PR does not mean to change stops it (T-0427), and so does a check that could not compare
+  // (T-0569), like tests that could not run, unless the user said to merge it anyway.
+  const v = entry.noVisual ? undefined : f.visual?.state;
   if (v === 'todo') return { do: 'visual' };
   if (v === 'running') return { do: 'wait', phase: 'visual' };
   if (v === 'diff') return { do: 'leave', why: 'visual' };
+  if (v === 'error') return { do: 'leave', why: 'visualError' };
   return { do: 'merge' };
 }
 
@@ -387,7 +389,7 @@ const PHASE_KEY: Record<MergeQueuePhase, Key> = { waiting: 'mq.waiting', updatin
 const LEFT_KEY: Record<MergeQueueLeft, Key> = {
   ciFailed: 'mq.left.ciFailed', conflict: 'mq.left.conflict', changes: 'mq.left.changes', review: 'mq.left.review', worker: 'mq.left.worker',
   timeout: 'mq.left.timeout', baseMoved: 'mq.left.baseMoved', updateFailed: 'mq.left.updateFailed', mergeFailed: 'mq.left.mergeFailed',
-  visual: 'mq.left.visual', tests: 'mq.left.tests', testsError: 'mq.left.testsError',
+  visual: 'mq.left.visual', visualError: 'mq.left.visualError', tests: 'mq.left.tests', testsError: 'mq.left.testsError',
 };
 
 /** The text (its key) for where a PR is in the queue, and for why one left. */
@@ -405,6 +407,7 @@ const LEFT_NOTE: Record<MergeQueueLeft, string> = {
   updateFailed: 'the base could not be taken into its branch',
   mergeFailed: 'GitHub refused the merge',
   visual: 'on the new base, screens it does not change look different (local visual check)',
+  visualError: 'its screens could not be compared (local visual check, run twice), and a card asks the user whether to merge it anyway; it stays held until they answer',
   tests: 'the repository\'s tests or build failed on what would merge, and its Worker was told to fix them',
   testsError: 'the repository\'s tests and build could not be run',
 };

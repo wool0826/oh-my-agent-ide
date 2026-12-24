@@ -11,14 +11,14 @@ import { adoptBranch } from './taskBranch';
 import { log } from './log';
 import { setStatus } from '../shared/taskStatus';
 import { automations } from './automations';
-import { ask, waitFor } from './decisions';
+import { ask, createDecision, waitFor, withdraw } from './decisions';
 import { MAX_CI_FIXES, ciFixBody, failedLogTail, parseChecks, planCiFix, readiness, runsOf, type Check, type RollupItem } from './prchecks';
 import { ownsPr } from '../shared/prOwner';
 import { commentRef, sortComments, type PrComment } from '../shared/prComments';
 import { adoptSeen, isBot, keepAfterSettle, parsePages, prBusy, prsToWatch, type PrWatch } from '../shared/prs';
 import { branchTip, workSince } from './gitwork';
 import { MERGE_QUEUE, enqueue, headEntry, releaseHeld, inPhase, leave, leftKey, leftNote, localConflictBody, localStep, merged, newlyLeft, nextStep, prune, removeEntry, requestEntry, testsBody, tickAfter, turnOn, updateRefused, updating, type MergeRequest } from '../shared/mergeQueue';
-import { ciReason } from '../shared/askWhy';
+import { ciReason, dispatcherReason } from '../shared/askWhy';
 import { evAbout, prNumber } from '../shared/chatEvents';
 import { busyPrs, canMerge, conflictBody, mergeMethod, planConflictFix } from '../shared/prMerge';
 import { PR_POLL, eachLimited, isFullRound, isRateLimited, nextPollDelay, parsePrUrl, prStateQueries, readPrStates, type PrState } from '../shared/prPoll';
@@ -26,7 +26,9 @@ import { extraPrs, extrasToAsk, keepPrStates, nextMisses, type PrSt } from '../s
 import { eventWatches, freshEvents, needsLogin, parseEvents, watchArgs, watchKey } from '../shared/automations';
 import { ghRepoRef } from '../shared/issues';
 import { applyWaivers, checkMainRed, withMainCompare } from './ciGate';
-import { startVisual, visualError, visualFacts, visualForget, visualOutside } from './visualCheck';
+import { startVisual, visualError, visualFacts, visualForget, visualFresh, visualOutside } from './visualCheck';
+import { holdAnswer, holdAsked, holdHeard, mergeAnyway, mergedNote, staleHolds } from '../shared/mergeHold';
+import { dispatcherBrief } from '../shared/brief';
 import { localTestKey, moveDefault, prTestKey, runFacts, startLocalTests, startPrTests, startedMs, testFacts, testForget, testResult, undoMove } from './mergeTests';
 import { RECOVER_FORMAT, RECOVER_LOG, movingEntry, queueCommitOf, recoverStep, recovered } from '../shared/queueRecovery';
 import { markLocalMerge } from '../shared/localMerge';
@@ -309,6 +311,8 @@ function setQueue(next: readonly MergeQueueEntry[]) {
   if (next === queue()) return;
   store.data.mergeQueue = next.slice();
   store.changed();
+  // A held PR's card asks nothing once the PR is back in line, taken out, merged or closed (T-0569).
+  for (const id of staleHolds(store.data.decisions, next)) withdraw(id);
 }
 
 /** Put one entry in the place of the one it was made from, if that one is still in line. */
@@ -383,6 +387,39 @@ function leaveQueue(task: Task, why: MergeQueueLeft, detail = '') {
   const after = leave(before, task.id, why, nowIso(), detail);
   moveQueue(after);
   notifyInfo(t('noti.queueLeft'), `${task.title}: ${t(leftKey(why))}`, undefined, task.id);
+}
+
+/**
+ * A PR left because its screens could not be compared (T-0569): one card asks the user whether to merge it anyway.
+ * Only their own answer settles it (`userOnly`: it waits while they are away), and the PR stays out meanwhile.
+ */
+function askHold(task: Task, detail: string) {
+  if (!task.prUrl || holdAsked(store.data.decisions, task.id)) return;
+  const num = prNumber(task.prUrl) ?? '?';
+  const why = t('mq.hold.why', { detail: detail || t('mq.left.visualError') });
+  createDecision({
+    source: 'dispatcher', workerId: null, taskId: null, title: t('mq.hold.q', { num, title: task.title }),
+    detail: [task.prUrl, why].join('\n'), code: null, questionKey: null, msgs: [], userOnly: true,
+    mergeHold: { taskId: task.id, prUrl: task.prUrl },
+    options: [{ label: t('mq.hold.merge') }, { label: t('mq.hold.keep') }],
+    reason: dispatcherReason(t, why),
+    brief: dispatcherBrief({ what: t('mq.hold.what', { num }), why, risk: t('mq.hold.risk'), outcome: '' }),
+  });
+}
+
+/**
+ * The answer on a held PR's card (T-0569, rules in shared/mergeHold.ts): the first option puts it back in the queue
+ * to merge without the screen check. `heard`: the answer as the Dispatcher hears it.
+ */
+export function answerHoldCard(d: Decision, answer: string): { heard: string } {
+  const hold = d.mergeHold!;
+  const v = holdAnswer(hold, answer, d.options[0]?.label ?? '', queue(), store.task(hold.taskId));
+  log.info('merge hold', `${hold.prUrl}: ${v}`);
+  if (v === 'merge') {
+    setQueue(mergeAnyway(queue(), store.data.tasks, hold.taskId, nowIso()));
+    void runMergeQueue();
+  }
+  return { heard: holdHeard(answer, v) };
 }
 
 /**
@@ -473,22 +510,25 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
       return MERGE_QUEUE.tick;
     }
     case 'merge': {
-      const notRun = visualError(url, head);
-      if (notRun) store.pushUpdate(`${task.id} "${task.title}": the screen check could not compare its screens (${notRun}); merged on its checks alone.`);
       putEntry(inPhase(cur, 'merging', nowIso()));
       const err = await mergeNow(url, env, p, head, () => queue().some((e) => e.taskId === task.id && !e.left));
       if (err === false) return null;
       if (err) { leaveQueue(task, 'mergeFailed', err.slice(0, 200)); return null; }
       setQueue(merged(queue(), task.id));
+      // Said only of a merge that succeeded (T-0569): it was not compared, or it has screens with no baseline yet.
+      const note = mergedNote(task, { noVisual: !!cur.noVisual, fresh: cur.noVisual ? [] : visualFresh(url, head) });
+      if (note) store.pushUpdate(note);
       // Read it at once, whenever the last round was: the task shows as merged now, not at the next round.
       void checkPrs();
       return null;
     }
     case 'leave': {
       const tested = step.why === 'tests' || step.why === 'testsError' ? testResult(testKey) : null;
-      leaveQueue(task, step.why, step.why === 'visual' ? visualOutside(url, head).join(', ') : tested?.state === 'fail' ? tested.cmd : tested?.state === 'error' ? tested.detail : '');
+      const notCompared = step.why === 'visualError' ? visualError(url, head) ?? '' : '';
+      leaveQueue(task, step.why, step.why === 'visual' ? visualOutside(url, head).join(', ') : step.why === 'visualError' ? notCompared : tested?.state === 'fail' ? tested.cmd : tested?.state === 'error' ? tested.detail : '');
       // Put back, it is compared again (on the base it has then).
-      if (step.why === 'visual') visualForget(url, head);
+      if (step.why === 'visual' || step.why === 'visualError') visualForget(url, head);
+      if (step.why === 'visualError') askHold(task, notCompared);
       if (step.why === 'conflict') conflict();
       if (tested) {
         if (tested.state === 'fail') handBack(task, testsBody({ cmd: tested.cmd, tail: tested.tail, base, local: false }));

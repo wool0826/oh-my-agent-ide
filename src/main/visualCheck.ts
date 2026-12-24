@@ -1,6 +1,7 @@
 // The merge queue's screen check (T-0427, rules in shared/visualGate.ts): the repository's own visual e2e run locally
 // on the PR merged over its base, in a worktree of its own beside the app's data, before the queue merges it. One
-// run at a time; each head is checked once (kept in memory: after a restart it is checked again).
+// run at a time; each head is checked once (kept in memory: after a restart it is checked again). A run that could
+// not compare is made once more before the head counts as not compared (T-0569).
 
 import { runLine } from './cmdLine';
 import fs from 'node:fs';
@@ -8,10 +9,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { log } from './log';
 import { run } from './util';
-import { VISUAL_MAX_FILES, VISUAL_MAX_MS, VISUAL_OUT, VISUAL_SCRIPT, intentScreens, visualRelevant, visualVerdict, type VisualVerdict } from '../shared/visualGate';
+import { alive } from './mergeTests';
+import { VISUAL_MAX_FILES, VISUAL_MAX_MS, VISUAL_OUT, VISUAL_SCRIPT, VISUAL_TRIES, baselineNames, errorDetail, intentScreens, staleCheckDirs, visualRelevant, visualScript, visualVerdict, type VisualVerdict } from '../shared/visualGate';
 import type { Repo } from '../shared/types';
 
-type Result = { state: 'running' } | { state: VisualVerdict['state'] | 'skip'; detail?: string; screens?: string[]; outside?: string[] };
+type Result = { state: 'running' } | { state: VisualVerdict['state'] | 'skip'; detail?: string; screens?: string[]; outside?: string[]; fresh?: string[]; lost?: string[]; final?: boolean };
 
 /** By PR and head: `<url>#<sha>`. A head checked once keeps its result; a new head (the base taken in) is checked again. */
 const results = new Map<string, Result>();
@@ -41,8 +43,16 @@ export function visualOutside(url: string, head: string): string[] {
   return r && r.state !== 'running' ? r.outside ?? [] : [];
 }
 
+/** The new screens a finished check found (no baseline picture yet), for the queue's note after the merge. */
+export function visualFresh(url: string, head: string): string[] {
+  const r = results.get(keyOf(url, head));
+  return r && r.state !== 'running' ? r.fresh ?? [] : [];
+}
+
 const GIT_USER = ['-c', 'user.name=Oh My Agent IDE', '-c', 'user.email=visual-check@localhost'];
 const ROOT = path.join(os.tmpdir(), 'oma-visual');
+/** This process's own folder there: another app (an e2e run's) never clears it during a check (T-0569). */
+const OWN = path.join(ROOT, String(process.pid));
 
 /**
  * Take the repository's node_modules link out of a check's worktree. Whether the folder can now be removed: never
@@ -58,21 +68,31 @@ function unlinked(dir: string): boolean {
   return false;
 }
 
-/** Whether the checkout has the screen check's npm script. */
-function hasScript(dir: string): boolean {
-  try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
-    return !!pkg.scripts?.[VISUAL_SCRIPT];
-  } catch { return false; }
+/** Whether the checkout has the screen check's npm script; `unreadable` when its package.json is there and cannot be read. */
+function hasScript(dir: string): ReturnType<typeof visualScript> {
+  let text: string | null;
+  try { text = fs.readFileSync(path.join(dir, 'package.json'), 'utf8'); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return 'unreadable';
+    text = null;
+  }
+  return visualScript(text);
 }
 
-/** Worktrees an earlier run left (the app closed during it): their links taken out, then the folders and git's note of them. */
+/**
+ * Worktrees an earlier run left (the app closed during it): their links taken out, then the folders and git's note of
+ * them. Only this process's own and those of processes that ended (shared/visualGate.ts staleCheckDirs).
+ */
 async function sweep(repo: Repo) {
   let names: string[];
   try { names = fs.readdirSync(ROOT); } catch { return; }
-  for (const n of names) {
-    const dir = path.join(ROOT, n);
-    if (unlinked(dir)) try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* in use */ }
+  const age = (n: string) => { try { return Date.now() - fs.statSync(path.join(ROOT, n)).mtimeMs; } catch { return 0; } };
+  for (const n of staleCheckDirs(names.map((name) => ({ name, ageMs: age(name) })), process.pid, alive)) {
+    const at = path.join(ROOT, n);
+    const byPid = /^\d+$/.test(n);
+    let dirs = [at];
+    if (byPid) try { dirs = fs.readdirSync(at).map((d) => path.join(at, d)); } catch { continue; }
+    for (const dir of dirs) if (unlinked(dir)) try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* in use */ }
+    if (byPid && n !== String(process.pid)) try { fs.rmdirSync(at); } catch { /* not empty */ }
   }
   await run('git', ['worktree', 'prune'], { cwd: repo.path, timeoutMs: 60_000 });
 }
@@ -86,13 +106,13 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
   if (running || results.has(key)) return;
   running = key;
   results.set(key, { state: 'running' });
-  void (async (): Promise<Result> => {
-    const dir = path.join(ROOT, `${repo.name}-${a.num}-${Date.now()}`);
+  const once = async (): Promise<Result> => {
+    const dir = path.join(OWN, `${repo.name}-${a.num}-${Date.now()}`);
     let added = false;
     const git = (args: string[], cwd = repo.path) => run('git', args, { cwd, timeoutMs: 120_000 });
     try {
       await sweep(repo);
-      if (a.files.length >= VISUAL_MAX_FILES) return { state: 'error', detail: 'too many files to read what it changes' };
+      if (a.files.length >= VISUAL_MAX_FILES) return { state: 'error', detail: 'too many files to read what it changes', final: true };
       if ((await git(['fetch', '-q', 'origin', a.base])).code !== 0) return { state: 'error', detail: 'base not fetched' };
       // The very commit the queue read: fetched by its PR (or by itself), else already here (a local branch).
       const have = async () => (await git(['cat-file', '-e', `${a.head}^{commit}`])).code === 0;
@@ -105,7 +125,9 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
       added = true;
       const merge = await git([...GIT_USER, 'merge', '-q', '--no-ff', '--no-edit', ref], dir);
       if (merge.code !== 0) return { state: 'error', detail: 'does not merge cleanly' };
-      if (!hasScript(dir)) return { state: 'skip' };
+      const script = hasScript(dir);
+      if (script === 'unreadable') return { state: 'error', detail: 'package.json could not be read' };
+      if (script === 'no') return { state: 'skip' };
       const modules = path.join(repo.path, 'node_modules');
       if (fs.existsSync(modules) && !fs.existsSync(path.join(dir, 'node_modules'))) fs.symlinkSync(modules, path.join(dir, 'node_modules'), 'junction');
       const outDir = path.join(dir, VISUAL_OUT);
@@ -114,20 +136,22 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
       // A run stopped at the limit left only some pictures: not a verdict on the PR (on Windows its code is 1, T-0541).
       if (r.timedOut) return { state: 'error', screens: [], outside: [], detail: 'did not finish' };
       const actual = shots();
-      let v = visualVerdict(r.code, actual, intentScreens(a.files));
+      // The pictures the checkout tracks: one the run did not find though it is tracked was lost, not new.
+      const baselines = baselineNames((await git(['ls-files', '--', '*.png'], dir)).stdout.split(/\r?\n/));
+      let v = visualVerdict(r.code, actual, intentScreens(a.files), [], baselines);
       if (v.state === 'diff') {
         // Run once more on the base alone: a screen that differs there too is not this PR's doing.
         fs.rmSync(outDir, { recursive: true, force: true });
         if ((await git(['reset', '-q', '--hard', `origin/${a.base}`], dir)).code === 0) {
-          if (hasScript(dir)) {
+          if (hasScript(dir) === 'yes') {
             const b = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS);
             if (b.timedOut) return { state: 'error', screens: [], outside: [], detail: 'did not finish' };
-            v = visualVerdict(r.code, actual, intentScreens(a.files), b.code === 0 ? [] : shots());
+            v = visualVerdict(r.code, actual, intentScreens(a.files), b.code === 0 ? [] : shots(), baselines);
           }
         }
       }
       if (v.state === 'error') log.warn('visual check: no screen compared', a.url, r.out.slice(-600));
-      return { ...v, detail: v.state === 'error' ? (r.code === null ? 'did not finish' : 'failed before comparing') : undefined };
+      return { ...v, detail: v.state === 'error' ? errorDetail(v, r.code) : undefined };
     } catch (e) {
       return { state: 'error', detail: (e as Error).message.slice(0, 200) };
     } finally {
@@ -136,11 +160,20 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
         if (unlinked(dir)) await git(['worktree', 'remove', '--force', dir]);
       }
     }
+  };
+  void (async (): Promise<Result> => {
+    let r = await once();
+    // It could not compare: once more, in a new worktree, before the PR is held for it (T-0569).
+    for (let n = 1; n < VISUAL_TRIES && r.state === 'error' && !r.final; n++) {
+      log.info('visual check: could not compare, running it once more', a.url, r.detail ?? '');
+      r = await once();
+    }
+    return r;
   })().then((r) => {
     results.set(key, r);
     while (results.size > MAX_KEPT) results.delete(results.keys().next().value!);
     running = null;
-    log.info('visual check', a.url, r.state, 'detail' in r && r.detail ? r.detail : '', 'outside' in r && r.outside?.length ? r.outside.join(',') : '');
+    log.info('visual check', a.url, r.state, 'detail' in r && r.detail ? r.detail : '', 'outside' in r && r.outside?.length ? r.outside.join(',') : '', 'fresh' in r && r.fresh?.length ? `new: ${r.fresh.join(',')}` : '');
     done();
   });
 }

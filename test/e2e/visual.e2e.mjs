@@ -5,7 +5,8 @@
 // CI runs them as their own job (visual), and `npm run e2e` leaves them out. Run with `npm run e2e:visual`; after a change that is meant to change the
 // look, write the pictures again with `npm run e2e:visual:update` and look at them in the PR: it writes only the pictures
 // that differ, so the PR has only the screens that changed.
-// A screen that differs leaves <screen>-expected.png, -actual.png and -diff.png (in red) in test-results/visual/.
+// A screen that differs leaves <screen>-expected.png, -actual.png and -diff.png (in red) in test-results/visual/;
+// one with no picture yet leaves <screen>-new.png there.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
@@ -74,7 +75,11 @@ async function look(app, name, misses, clip = null) {
   const write = () => { fs.mkdirSync(BASE_DIR, { recursive: true }); fs.writeFileSync(file, png); };
   if (!fs.existsSync(file)) {
     write();
-    if (!UPDATE) misses.push(`${name}: no picture yet; wrote ${path.relative(process.cwd(), file)}`);
+    if (UPDATE) return;
+    // A copy beside the pictures that differ: the merge queue's check tells a new screen from a failed run by it (T-0569).
+    fs.mkdirSync(OUT_DIR, { recursive: true });
+    fs.writeFileSync(path.join(OUT_DIR, `${name}-new.png`), png);
+    misses.push(`${name}: no picture yet; wrote ${path.relative(process.cwd(), file)}`);
     return;
   }
   const expected = decode(fs.readFileSync(file)), actual = decode(png);
