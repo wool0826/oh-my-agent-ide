@@ -10,6 +10,7 @@ import { inboxButtons, inboxText, statusButtons, statusText } from '../../shared
 import { connectedMessage, decisionNews, platformName } from '../../shared/remoteNotice';
 import { Inbound } from './inbound';
 import { outbox } from './bridge';
+import { notSentNote } from '../../shared/tgAttach';
 import { telegram } from './telegramLink';
 import { onDecisionEdited, onDecisionSettled, stepDecision } from '../decisions';
 import { userAnswer } from '../ipc/decisions';
@@ -108,6 +109,8 @@ export function wireRemote() {
     flush: () => { try { store.flush(); } catch (e) { log.warn('telegram flush', (e as Error).message); } },
   });
   telegram.inbound = (u) => inbound.handle(u);
+  // Files that did not go with a message (T-0573): a line the Dispatcher reads with its next turn, waking nothing.
+  outbox.onUnsent = (skipped, about) => { const note = notSentNote(skipped, about); if (note) store.pushUpdate(note); };
   // After sleep the poll starts over at once instead of waiting on a connection that is gone.
   powerMonitor.on('resume', () => { void telegram.resume(); });
   // Answered or withdrawn anywhere: its message on the phone loses its buttons (decision 251).

@@ -132,6 +132,8 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
   task.finishedAt = nowIso();
   if (task.prUrl && !task.reviewSyncedAt) task.reviewSyncedAt = nowIso();
   const label = wasReview ? t('res.reviewLabel') : wasCi ? t('res.ciFixLabel') : wasFollowup ? t('res.followupLabel') : t('res.doneLabel');
+  // Before the news below: a file the phone does not get adds its line for the Dispatcher (T-0573), read in the same turn.
+  tellRemote({ type: 'result', task: task.id, who: w.id, title: task.title, summary, ok: true, label, code: task.kind === 'code', prUrl: task.prUrl, links: task.links, step: wasReview ? 'review' : wasCi ? 'ci' : wasFollowup ? 'followup' : 'done', repo: task.repo, files });
   const card = store.chat('result', wasReview ? t('res.review', { s: summary }) : wasCi ? t('res.ciFix', { s: summary }) : wasFollowup ? t('res.followup', { s: summary }) : summary, task.id);
   const news = `${task.id} "${task.title}" ${wasReview ? 'review fixed' : wasCi ? 'CI fixed' : wasFollowup ? 'follow-up done' : 'done'}: ${summary}${task.prUrl ? ` (PR ${task.prUrl})` : ''}${task.files.length ? `, ${task.files.length} file(s)` : ''}${task.links?.length ? `. Links: ${task.links.join(' ')}` : ''}`;
   // The card lists what this turn's report named; the task keeps them all (T-0263).
@@ -150,7 +152,6 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
   if (firstFinish) remember('task', `${task.id} ${task.title} (${w.id}${w.repo ? `, ${w.repo}` : ''}) ${summary}${task.prUrl ? ` ${task.prUrl}` : ''}${task.links?.length ? ` ${task.links.join(' ')}` : ''}${hasSpend(task.spend) ? ` · ${t('spend.memo', spendVars(task.spend))}` : ''}`);
   const n = doneNotice(t, { who: w.id, title: task.title, summary, ok: true, label, code: task.kind === 'code', prUrl: task.prUrl });
   notifyTaskEnd(n.title, n.body, w.id, task.id);
-  tellRemote({ type: 'result', task: task.id, who: w.id, title: task.title, summary, ok: true, label, code: task.kind === 'code', prUrl: task.prUrl, links: task.links, step: wasReview ? 'review' : wasCi ? 'ci' : wasFollowup ? 'followup' : 'done', repo: task.repo, files });
   followUp(m, task);
   store.changed();
   // After the change, so the history holds this end too.
