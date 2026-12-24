@@ -132,12 +132,15 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
       if (fs.existsSync(modules) && !fs.existsSync(path.join(dir, 'node_modules'))) fs.symlinkSync(modules, path.join(dir, 'node_modules'), 'junction');
       const outDir = path.join(dir, VISUAL_OUT);
       const shots = () => fs.existsSync(outDir) ? fs.readdirSync(outDir) : [];
+      // The pictures the checkout tracks, read before the run: one the run does not find though it is tracked was lost,
+      // not new.
+      const tracked = await git(['ls-files', '--', '*.png'], dir);
+      if (tracked.code !== 0) return { state: 'error', detail: 'baseline pictures not listed' };
+      const baselines = baselineNames(tracked.stdout.split(/\r?\n/));
       const r = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS);
       // A run stopped at the limit left only some pictures: not a verdict on the PR (on Windows its code is 1, T-0541).
       if (r.timedOut) return { state: 'error', screens: [], outside: [], detail: 'did not finish' };
       const actual = shots();
-      // The pictures the checkout tracks: one the run did not find though it is tracked was lost, not new.
-      const baselines = baselineNames((await git(['ls-files', '--', '*.png'], dir)).stdout.split(/\r?\n/));
       let v = visualVerdict(r.code, actual, intentScreens(a.files), [], baselines);
       if (v.state === 'diff') {
         // Run once more on the base alone: a screen that differs there too is not this PR's doing.

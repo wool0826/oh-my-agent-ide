@@ -6,6 +6,8 @@
 import type { Decision, MergeHold, MergeQueueEntry, Task } from './types';
 import { enqueue, entryKey } from './mergeQueue';
 
+const samePr = (a: string, b: string) => entryKey({ prUrl: a }) === entryKey({ prUrl: b });
+
 /** Whether a hold's card still asks about something: the PR's entry is still the one that left for that reason. */
 export function holdLive(hold: MergeHold, queue: readonly MergeQueueEntry[]): boolean {
   return queue.some((e) => e.taskId === hold.taskId && e.left?.why === 'visualError' && entryKey(e) === entryKey({ prUrl: hold.prUrl }));
@@ -17,17 +19,18 @@ export function staleHolds(decisions: readonly Pick<Decision, 'id' | 'status' | 
 }
 
 /** Whether a held PR already has its card: one hold, one card. */
-export function holdAsked(decisions: readonly Pick<Decision, 'status' | 'mergeHold'>[], taskId: string): boolean {
-  return decisions.some((d) => d.status === 'pending' && d.mergeHold?.taskId === taskId);
+export function holdAsked(decisions: readonly Pick<Decision, 'status' | 'mergeHold'>[], hold: MergeHold): boolean {
+  return decisions.some((d) => d.status === 'pending' && d.mergeHold?.taskId === hold.taskId && samePr(d.mergeHold.prUrl, hold.prUrl));
 }
 
 /**
  * What the answer on the card does: `merge` (the first option: back in the queue, without the screen check), `held`
- * (any other answer: it stays out), or `gone` when the PR is no longer held or no longer open.
+ * (any other answer: it stays out), or `gone` when the PR is no longer held, no longer open or no longer the task's.
  */
 export function holdAnswer(hold: MergeHold, answer: string, yes: string, queue: readonly MergeQueueEntry[], task: Pick<Task, 'prUrl' | 'prState'> | null | undefined): 'merge' | 'held' | 'gone' {
   if (answer !== yes) return 'held';
-  if (!holdLive(hold, queue) || !task?.prUrl || task.prState !== 'OPEN') return 'gone';
+  // The task may have opened another PR since: the answer was about this one only.
+  if (!holdLive(hold, queue) || !task?.prUrl || !samePr(task.prUrl, hold.prUrl) || task.prState !== 'OPEN') return 'gone';
   return 'merge';
 }
 

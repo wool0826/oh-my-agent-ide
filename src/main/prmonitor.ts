@@ -394,7 +394,7 @@ function leaveQueue(task: Task, why: MergeQueueLeft, detail = '') {
  * Only their own answer settles it (`userOnly`: it waits while they are away), and the PR stays out meanwhile.
  */
 function askHold(task: Task, detail: string) {
-  if (!task.prUrl || holdAsked(store.data.decisions, task.id)) return;
+  if (!task.prUrl || holdAsked(store.data.decisions, { taskId: task.id, prUrl: task.prUrl })) return;
   const num = prNumber(task.prUrl) ?? '?';
   const why = t('mq.hold.why', { detail: detail || t('mq.left.visualError') });
   createDecision({

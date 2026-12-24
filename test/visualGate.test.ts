@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { VISUAL_MAX_MS, VISUAL_TRIES, baselineNames, diffScreens, errorDetail, intentScreens, newPictures, staleCheckDirs, visualRelevant, visualScript, visualVerdict } from '../src/shared/visualGate';
+import { VISUAL_MAX_MS, VISUAL_TRIES, baselineNames, diffScreens, errorDetail, intentScreens, newPictures, staleCheckDirs, unfinished, visualRelevant, visualScript, visualVerdict } from '../src/shared/visualGate';
 
 test('visualGate: a PR is checked when its files can move the look', () => {
   assert.equal(visualRelevant(['src/renderer/styles.css']), true);
@@ -51,6 +51,21 @@ test('visualGate: a tracked baseline the run did not find is a check that could 
   assert.equal(errorDetail(v, 1), 'baseline pictures missing from the checkout: bots-fold-light, bots-light');
   assert.equal(errorDetail(visualVerdict(1, [], []), 1), 'failed before comparing');
   assert.equal(errorDetail(visualVerdict(null, [], []), null), 'did not finish');
+});
+
+test('visualGate: a run that stopped before its last screen compared only a part, whatever pictures it left', () => {
+  assert.deepEqual(unfinished(['dark.started', 'dark.compared', 'x/light.started', 'menu-dark-new.png']), ['light']);
+  assert.deepEqual(unfinished(['dark.started', 'dark.compared', 'light.started', 'light.compared']), []);
+  // A script that leaves no marks is judged by its pictures alone.
+  assert.deepEqual(unfinished(['board-dark-actual.png']), []);
+  // A new screen, or a diff the PR means, in a run whose light flow died: not a pass.
+  const v = visualVerdict(1, ['dark.started', 'dark.compared', 'light.started', 'menu-dark-new.png'], []);
+  assert.deepEqual(v, { state: 'error', screens: [], outside: [], cut: ['light'] });
+  assert.equal(errorDetail(v, 1), 'stopped before every screen was compared (light)');
+  assert.equal(visualVerdict(1, ['dark.started', 'chat-dark-actual.png'], ['chat']).state, 'error');
+  // Every flow reached its end: the pictures decide.
+  assert.equal(visualVerdict(1, ['dark.started', 'dark.compared', 'chat-dark-actual.png'], ['chat']).state, 'pass');
+  assert.deepEqual(visualVerdict(1, ['dark.started', 'dark.compared', 'menu-dark-new.png'], []).fresh, ['menu-dark']);
 });
 
 test('visualGate: a package.json that cannot be read is not "no screen check"', () => {

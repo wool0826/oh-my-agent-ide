@@ -21,9 +21,11 @@ test('merge hold: a held PR does not block the others in the queue', () => {
 
 test('merge hold: one card per held PR, withdrawn once the PR is no longer held', () => {
   assert.equal(holdLive(hold, held), true);
-  assert.equal(holdAsked([card('a')], 'T-1'), true);
-  assert.equal(holdAsked([card('a', { status: 'answered' })], 'T-1'), false);
-  assert.equal(holdAsked([card('a')], 'T-2'), false);
+  assert.equal(holdAsked([card('a')], hold), true);
+  assert.equal(holdAsked([card('a', { status: 'answered' })], hold), false);
+  assert.equal(holdAsked([card('a')], { taskId: 'T-2', prUrl: pr(2) }), false);
+  // The task's later PR is another hold: the card of the earlier one does not stand for it.
+  assert.equal(holdAsked([card('a')], { taskId: 'T-1', prUrl: pr(7) }), false);
   assert.deepEqual(staleHolds([card('a')], held), []);
   // Taken out of the queue, put back from its row, or out for another reason: the card asks nothing any more.
   assert.deepEqual(staleHolds([card('a')], removeEntry(held, 'T-1')), ['a']);
@@ -39,6 +41,8 @@ test('merge hold: only the first option merges, and only a PR still held and ope
   assert.equal(holdAnswer(hold, 'yes, go on', 'Merge anyway', held, task(1)), 'held');
   assert.equal(holdAnswer(hold, 'Merge anyway', 'Merge anyway', held, task(1, 'MERGED')), 'gone');
   assert.equal(holdAnswer(hold, 'Merge anyway', 'Merge anyway', held, null), 'gone');
+  // The task opened another PR since: the answer was not about that one.
+  assert.equal(holdAnswer(hold, 'Merge anyway', 'Merge anyway', held, { ...task(1), prUrl: pr(7) }), 'gone');
   assert.equal(holdAnswer(hold, 'Merge anyway', 'Merge anyway', [entry(1)], task(1)), 'gone');
   assert.match(holdHeard('Merge anyway', 'merge'), /back in the merge queue and merges without the screen check/);
   assert.match(holdHeard('Keep held', 'held'), /stays out of the merge queue/);

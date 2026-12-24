@@ -75,6 +75,15 @@ export function newPictures(names: readonly string[]): string[] {
   return [...out].sort();
 }
 
+/**
+ * The flows of a run that began and did not reach their last screen, from the marks the run left (`dark.started`
+ * with no `dark.compared`): what they did not look at was not compared. A script that leaves no marks is not judged.
+ */
+export function unfinished(names: readonly string[]): string[] {
+  const base = names.map((n) => n.replace(/\\/g, '/').split('/').pop() ?? '');
+  return base.filter((n) => /\.started$/i.test(n)).map((n) => n.replace(/\.started$/i, '')).filter((f) => !base.includes(`${f}.compared`)).sort();
+}
+
 /** The baseline pictures a checkout tracks, by name, from its file list (`test/e2e/visual/bots-light.png` → `bots-light`). */
 export function baselineNames(files: readonly string[]): string[] {
   const out = new Set<string>();
@@ -96,6 +105,8 @@ export interface VisualVerdict {
   fresh?: string[];
   /** Pictures whose baseline the repository tracks, yet the run did not find: the checkout was damaged, an error. */
   lost?: string[];
+  /** The flows that stopped before their last screen (`dark`): the run compared only a part. */
+  cut?: string[];
 }
 
 /**
@@ -108,6 +119,9 @@ export interface VisualVerdict {
 export function visualVerdict(code: number | null, actual: readonly string[], intent: readonly string[], onBase: readonly string[] = [], baselines: readonly string[] = []): VisualVerdict {
   const screens = diffScreens(actual);
   if (code === 0) return { state: 'pass', screens: [], outside: [] };
+  // A flow that stopped half-way: the screens after that were not compared, whatever the pictures it left say.
+  const cut = unfinished(actual);
+  if (cut.length) return { state: 'error', screens, outside: [], cut };
   const made = newPictures(actual);
   const lost = made.filter((n) => baselines.includes(n));
   const fresh = made.filter((n) => !baselines.includes(n));
@@ -121,7 +135,8 @@ export function visualVerdict(code: number | null, actual: readonly string[], in
 }
 
 /** Why a run could not compare, in a few words (shown on the card and to the Dispatcher). */
-export function errorDetail(v: Pick<VisualVerdict, 'lost'>, code: number | null): string {
+export function errorDetail(v: Pick<VisualVerdict, 'lost' | 'cut'>, code: number | null): string {
+  if (v.cut?.length) return `stopped before every screen was compared (${v.cut.join(', ')})`;
   if (v.lost?.length) return `baseline pictures missing from the checkout: ${v.lost.join(', ')}`;
   return code === null ? 'did not finish' : 'failed before comparing';
 }

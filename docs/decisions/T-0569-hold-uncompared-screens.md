@@ -35,5 +35,15 @@ point 5 of T-0427. The choices below are the ones the user did not make.
      lost: the check could not compare (retry, then hold).
    - Rejected: reading new screens from the run's text output (breaks with the reporter's wording).
 
-6. **A package.json that is there and cannot be read is a check that could not compare.**
+6. **A run that stopped before its last screen could not compare, whatever pictures it left.**
+   - Chosen: the visual e2e leaves `<theme>.started` when it loads and `<theme>.compared` after a flow's last screen. A
+     flow that began and did not end makes the check an error, even with a new-screen picture or a diff the PR means
+     (found in the self-review: such a run would otherwise pass). A script that leaves no marks is judged as before.
+   - The tracked baselines are listed before the run, and a list that cannot be read is an error.
+
+7. **A hold is about one PR.**
+   - A task that opens another PR while the first is held gets a card of its own for it; "Merge anyway" on the earlier
+     card does nothing.
+
+8. **A package.json that is there and cannot be read is a check that could not compare.**
    - No package.json at all is still "no screen check" (a repository without npm). The same on the base-alone run.

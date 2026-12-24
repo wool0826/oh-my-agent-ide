@@ -6,7 +6,8 @@
 // look, write the pictures again with `npm run e2e:visual:update` and look at them in the PR: it writes only the pictures
 // that differ, so the PR has only the screens that changed.
 // A screen that differs leaves <screen>-expected.png, -actual.png and -diff.png (in red) in test-results/visual/;
-// one with no picture yet leaves <screen>-new.png there.
+// one with no picture yet leaves <screen>-new.png there. Each theme's flow leaves <theme>.started when the file loads
+// and <theme>.compared once every screen was looked at: the merge queue's check reads a run that stopped half-way by them.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
@@ -109,6 +110,13 @@ for (const theme of ['dark', 'light']) {
     args: ['--disable-lcd-text', '--force-device-scale-factor=1', '--disable-gpu', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
       '--disable-background-timer-throttling', '--disable-features=CalculateNativeWinOcclusion'],
   };
+  // A run that stops before its last screen says nothing of the ones after it (T-0569).
+  const mark = (end) => path.join(OUT_DIR, `${theme}.${end}`);
+  if (process.platform === BASE_OS && !UPDATE) {
+    fs.mkdirSync(OUT_DIR, { recursive: true });
+    fs.rmSync(mark('compared'), { force: true });
+    fs.writeFileSync(mark('started'), '');
+  }
   const run = process.platform === BASE_OS ? flow : (name) => test.skip(`${name} (pictures are of ${BASE_OS})`);
   run(`the main screens look as they did, in the ${theme} theme`, opts, async (app) => {
     // A finished task with its result, and one waiting on a decision: something on every screen.
@@ -211,6 +219,7 @@ for (const theme of ['dark', 'light']) {
     await app.hover({ x: 3, y: 3 });
     await shot('bots-fold', '#side-sec-bots');
 
+    if (!UPDATE) { fs.mkdirSync(OUT_DIR, { recursive: true }); fs.writeFileSync(mark('compared'), ''); }
     assert.deepEqual(misses, [], `Screens that look different; their pictures are in ${OUT_DIR}`);
   });
 }

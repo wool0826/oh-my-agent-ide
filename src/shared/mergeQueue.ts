@@ -407,7 +407,7 @@ const LEFT_NOTE: Record<MergeQueueLeft, string> = {
   updateFailed: 'the base could not be taken into its branch',
   mergeFailed: 'GitHub refused the merge',
   visual: 'on the new base, screens it does not change look different (local visual check)',
-  visualError: 'its screens could not be compared (local visual check, run twice), and a card asks the user whether to merge it anyway; it stays held until they answer',
+  visualError: 'its screens could not be compared (local visual check), and a card asks the user whether to merge it anyway; it stays held until they answer',
   tests: 'the repository\'s tests or build failed on what would merge, and its Worker was told to fix them',
   testsError: 'the repository\'s tests and build could not be run',
 };
