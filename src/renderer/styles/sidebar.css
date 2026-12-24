@@ -1,0 +1,82 @@
+/* Left sidebar: the rail of sections, the panel and its rows, chevrons and status glyphs.
+   Loaded in the order of index.css (T-0586). */
+/* sidebar: the rail of sections (T-0248, shared/sideRail.ts) and the panel that lists them, two glass panels side by
+   side. The panel keeps its width while the column closes, so its rows never squeeze; it fades out over the chat as the
+   column closes; it leaves the tab order once it is gone. */
+.sidebar { grid-row: 2; grid-column: 1; position: relative; z-index: 1; margin: 0 0 var(--panel-inset) var(--panel-inset); display: flex; min-width: 0; min-height: 0; }
+.side-rail { flex: none; width: calc(var(--rail-w) - var(--panel-inset)); min-height: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: 0 0 var(--space-6); position: relative; z-index: 1; }
+/* The panel's top room is split with the scroll area, so a heading's button that reaches past its line (.bot-hacts,
+   .h-act) is not cut at the scroll area's top edge (T-0436). */
+.side-panel { flex: none; width: calc(var(--sidebar-w) - var(--panel-inset)); margin-left: var(--panel-inset); padding-top: var(--space-6); min-height: 0; display: flex; flex-direction: column; overflow: hidden; transition: opacity var(--dur-slow) var(--ease-standard), translate var(--dur-slow) var(--ease-standard), visibility 0s; }
+.win.side-min .side-panel { opacity: 0; translate: calc(-1 * var(--space-16)) 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-slow) var(--ease-standard), translate var(--dur-slow) var(--ease-standard), visibility 0s var(--dur-slow); }
+.side-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4) var(--space-10) var(--space-10); display: flex; flex-direction: column; gap: var(--side-sec-gap); }
+/* An empty section still has its heading, with its 0, for the rail to jump to. */
+.side-sec h4 .sec-n { margin-left: auto; font-weight: 500; font-variant-numeric: tabular-nums; }
+.side-sec h4 { margin: 0; font-size: var(--fs-caption2); font-weight: 600; color: var(--text-tertiary); padding: 0 var(--space-8) var(--side-head-gap); display: flex; align-items: center; gap: var(--space-6); }
+.side-sec.blink h4 { color: var(--accent-text); animation: pulse var(--dur-attention) var(--ease-in-out) 3; }
+.row { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-6) var(--space-8); border-radius: var(--radius-md); cursor: default; }
+.row:hover { background: var(--surface-hover); }
+.row .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.row .t b { font-weight: 500; font-size: var(--fs-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/*
+ * Malgun Gothic, which draws Hangul on Windows, has no 500: a title at 500 falls to 400 and reads like body text,
+ * where the Latin of the same row is medium (J1). In Korean on Windows those titles take 600, which Malgun draws bold.
+ */
+.platform-win32:lang(ko) :is(.row .t b, .hrow .t b, .cmdk-it b, #views button) { font-weight: 600; }
+.row .t small { font-size: var(--fs-caption2); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row.sel { box-shadow: inset 0 0 0 2px var(--accent); }
+.row .badge { font-size: var(--fs-caption2); font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+/* The rail's foot (T-0235): the button that folds the panel in the bottom corner, the gear right above it, and above
+   that a moon while do not disturb is on (sidebar.ts, renderDnd). The corner button is on the line of the right
+   rail's (#rail-toggle), open or folded: the rail does not move. */
+.side-foot { flex: none; margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); }
+.side-foot .btn svg { width: var(--icon-lg); height: var(--icon-lg); }
+.side-foot > #dnd-mark { order: -1; }
+/* A section's button: its rows' state glyph in their colour, the count on its corner (orange for decisions, red for
+   errors), dimmed with nothing in it. The section at the panel's top has the ring while the panel is open. A section
+   the panel does not show (T-0388) leaves its button inert: no hover, no pointer. */
+.side-rail .rail-btn.zero > .ic { --c: var(--state-idle); opacity: .7; }
+.side-rail .rail-btn[aria-disabled="true"] { cursor: default; }
+.side-rail .rail-btn[aria-disabled="true"]:hover { background: none; color: var(--text-secondary); }
+.side-rail .rail-btn.zero .k-run svg { animation: none; }
+.win:not(.side-min) .side-rail .rail-btn[aria-current] { box-shadow: 0 0 0 2px var(--accent); }
+.side-rail .rail-btn .n { min-width: calc(16px - 2 * var(--space-4)); height: 16px; padding: 0 var(--space-4); border-radius: var(--radius-full); background: linear-gradient(var(--neutral-soft), var(--neutral-soft)) var(--surface-panel-solid); color: var(--text-secondary); font-size: var(--fs-badge); line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.side-rail .rail-btn .n.ask { background: var(--state-ask); color: var(--text-on-ask); }
+.side-rail .rail-btn .n.err { background: var(--state-error); color: var(--text-on-accent); }
+/* A new decision: its button rings three times, as its heading blinks. */
+.side-rail .rail-btn.blink { animation: rail-ping var(--dur-attention) var(--ease-in-out) 3; }
+@keyframes rail-ping { 40%, 60% { box-shadow: 0 0 0 2px var(--state-ask), 0 0 0 6px color-mix(in srgb, var(--state-ask) 22%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .side-rail .rail-btn.blink { animation: none; } }
+/* Running Workers, one area per repository */
+.rg { background: var(--surface-card); box-shadow: var(--rim); border-radius: calc(var(--radius-sm) + var(--space-4)); padding: var(--space-4); display: flex; flex-direction: column; }
+.rg + .rg { margin-top: var(--space-6); }
+.rg-h { display: flex; align-items: center; gap: var(--space-6); padding: var(--space-6) var(--space-8); font-size: var(--fs-caption2); font-weight: 600; color: var(--text-secondary); }
+.rg-h .ic { width: var(--icon-sm); height: var(--icon-sm); }
+.rg-h .ic svg { width: var(--icon-sm); height: var(--icon-sm); }
+.rg-h b { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rg-h .n { flex: none; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.rg .row { border-radius: var(--radius-sm); }
+/* "Done today" opens to the latest finished tasks */
+/* A disclosure is a row's ghost icon button; in the row's line it takes --icon-lg, so the row is as tall as before. */
+.btn.disc { margin: calc((var(--icon-lg) - var(--ctl-row)) / 2) calc(-1 * var(--space-4)) calc((var(--icon-lg) - var(--ctl-row)) / 2) 0; color: var(--text-tertiary); }
+/* Chevrons (I13): one square size (--icon-chev; a `<use>` svg has no shape ratio of its own), turned with `rotate`; .chev-v points down, up when open. */
+svg.chev-v { width: var(--icon-chev); height: var(--icon-chev); rotate: 90deg; transition: rotate var(--dur-fast) var(--ease-standard); }
+svg.chev-v.up { rotate: -90deg; }
+.btn.disc svg { width: var(--icon-chev); height: var(--icon-chev); transition: rotate var(--dur-fast) var(--ease-standard); }
+.disc[aria-expanded="true"] svg { rotate: 90deg; }
+.sub { margin: var(--space-2) 0 var(--space-4) 17px; padding-left: var(--space-8); border-left: 1px solid var(--border-subtle); display: flex; flex-direction: column; }
+.sub .row { padding: var(--space-4) var(--space-8); align-items: flex-start; }
+.sub .row .t b { font-size: var(--fs-caption); }
+.sub .row time { flex: none; margin-top: 1px; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.sub .done-all { align-self: flex-start; margin: calc(var(--space-2) - var(--space-6)) 0 calc(-1 * var(--space-6)) var(--space-4); }
+
+/* Status glyphs: colored line icons; running is a spinning ring */
+.ic { --c: var(--state-idle); width: var(--icon-lg); height: var(--icon-lg); flex: none; display: grid; place-items: center; color: var(--c); }
+.ic svg { width: var(--icon-md); height: var(--icon-md); }
+.k-ask { --c: var(--state-ask); } .k-run { --c: var(--state-run); } .k-pr { --c: var(--pr-open); } .k-wait { --c: var(--state-wait); }
+.k-done { --c: var(--state-done); } .k-arch { --c: var(--state-idle); } .k-repo { --c: var(--kind-repo); } .k-pref { --c: var(--kind-pref); } .k-doc { --c: var(--kind-doc); } .k-err { --c: var(--state-error); } .k-idle, .k-pause { --c: var(--state-idle); }
+.k-run svg { animation: spin var(--dur-spin) linear infinite; transform-origin: 50% 50%; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+/* Motion reduced: nothing spins, pulses or flashes. The tokens already make every transition instant. */
+@media (prefers-reduced-motion: reduce) { .k-run svg, .side-sec.blink h4, .pulse, .dots i, .dec dd.wait .guess-mark, .dec.flash, .res.flash, .group.flash, .attach.flash, .bub.flash, .pips i.c { animation: none; } }

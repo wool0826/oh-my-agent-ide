@@ -1,0 +1,119 @@
+/* Right sidebar: fields, Worker rows and their steps, text buttons and links, the icon rail, memos.
+   Loaded in the order of index.css (T-0586). */
+/* inspector */
+.inspector { grid-row: 2; grid-column: 3; margin: 0 var(--panel-inset) var(--panel-inset) var(--panel-inset); min-height: 0; overflow-y: auto; padding: var(--space-12); display: flex; flex-direction: column; gap: var(--space-10); }
+.inspector > * { flex-shrink: 0; }
+.ins-h { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); padding: 0 var(--space-4); min-height: 18px; }
+.ins-h b { font-size: var(--fs-body); font-weight: 600; }
+.ins-h small { font-size: var(--fs-caption2); color: var(--text-secondary); }
+.ins-h .gap { flex: 1; }
+/* A field's own name above it, the same for every field of a form; "(optional)" is part of the name (B1). */
+.fld-l { display: block; padding: 0 var(--space-4); margin-bottom: calc(-1 * var(--space-4)); font-size: var(--fs-caption); font-weight: 600; color: var(--text-secondary); }
+.count { background: var(--state-ask); color: var(--text-on-ask); font-weight: 600; font-size: var(--fs-caption2); border-radius: var(--radius-full); padding: 0 var(--space-6); min-width: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.pulse { animation: pulse var(--dur-attention) var(--ease-in-out) 3; }
+.group { background: var(--surface-card); border-radius: var(--radius-lg); box-shadow: var(--rim); overflow: hidden; }
+.sect { display: flex; flex-direction: column; gap: var(--space-10); }
+.clear-x { opacity: 0; transition: opacity var(--dur-fast) var(--ease-standard); }
+.btn.clear-x svg, .btn.row-x svg { width: var(--icon-xs); height: var(--icon-xs); }
+:is(.sect, .row):is(:hover, :focus-within) .clear-x, .row.sel .clear-x, .clear-x:focus-visible { opacity: 1; }
+/* Stop / Open on a sidebar Worker row: they take room only while the row is hovered, so titles keep their width. */
+.row-acts { display: none; gap: var(--space-2); flex: none; margin-right: calc(-1 * var(--space-4)); }
+.row:hover .row-acts, .row:focus-within .row-acts, .row.sel .row-acts, .row-acts.on { display: flex; }
+/* In the sidebar a selected row's buttons take room only while it is pointed at or focused, so its title is not cut for them (T-0352). */
+#side .row.sel:not(:hover, :focus-within) .row-acts:not(.on) { display: none; }
+/* Stop and Open on a Worker row: ghost icon buttons at the row size; their box in the row's line stays --control-sm,
+   so a row is as tall with them as without (T-0401). */
+.btn.row-act { position: relative; margin-block: calc((var(--control-sm) - var(--ctl-row)) / 2); }
+.btn.row-act.stop:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger-text); }
+/* The steps a Worker planned, under its row: a three-line window on the plan (done last, current, next) that rolls up a
+   line when a step is done. Colour is the state. "Just done" motions are from-only keyframes on a class the sidebar sets
+   for one render, so the resting look is the base style. */
+.stp { --c: var(--state-run); }
+.stp.wait { --c: var(--state-wait); } .stp.err { --c: var(--state-error); } .stp.all { --c: var(--state-done); } .stp.paused { --c: var(--state-idle); }
+/* Padded out to the left so the current dot's halo and the pop are not cut by the clip. */
+/* The rows follow the text size: their height, the "more" line and the roll are in the scaled unit. */
+:is(.row .t, .bsteps) .stp { display: block; height: calc(var(--n) * 16 * var(--px)); margin: var(--space-4) 0 0 calc(-1 * var(--space-6)); padding-left: var(--space-6); overflow: hidden; }
+.row-main:has(.stp) > .ic { align-self: flex-start; margin-top: 1px; }
+.stp-in { display: block; }
+/* The count of steps a long plan's window hides, above and below it, in line with the step titles. */
+:is(.row .t, .bsteps) .stp-more { display: block; height: calc(14 * var(--px)); margin-top: var(--space-4); padding-left: calc(9px + var(--space-6)); font-size: var(--fs-caption2); line-height: calc(14 * var(--px)); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(.row .t, .bsteps) :is(.stp-more + .stp, .stp + .stp-more) { margin-top: 0; }
+.stp-in.adv { translate: 0 calc(-16 * var(--px)); animation: roll-up var(--dur-slow) var(--ease-standard); }
+.stp .s { display: flex; align-items: center; gap: var(--space-6); height: calc(16 * var(--px)); font-size: var(--fs-caption2); color: var(--text-tertiary); }
+.stp .s em { flex: 1; min-width: 0; font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stp .s i { position: relative; flex: none; width: 9px; height: 9px; display: grid; place-items: center; }
+.stp .s i::after { content: ''; width: 7px; height: 7px; border-radius: var(--radius-full); box-shadow: inset 0 0 0 1.5px var(--border-default); }
+.stp .s + .s i::before { content: ''; position: absolute; left: 4px; bottom: calc(100% + 1px); width: 1px; height: max(1px, calc(16 * var(--px) - 11px)); background: var(--border-default); }
+.stp .s i svg { position: absolute; inset: 0; width: 9px; height: 9px; color: var(--c); }
+.stp .s.done i::after { display: none; }
+.stp.run .s.done i svg, .stp.wait .s.done i svg { opacity: .8; }
+.stp .s.cur { color: var(--text-primary); }
+.stp .s.cur i::after { background: var(--c); box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--c) 28%, transparent); }
+.stp.run .s.cur i::after { animation: halo var(--dur-attention) var(--ease-in-out) infinite; }
+.stp.err .s.done i svg { color: var(--text-disabled); }
+.stp.err .s.cur { color: var(--danger-text); } .stp.err .s.cur i::after { display: none; }
+.stp.wait .s.cur { color: var(--warning-text); }
+.stp .s.just i { border-radius: var(--radius-full); animation: step-pop var(--dur-slow) var(--ease-spring); }
+@keyframes roll-up { from { translate: 0 0; } }
+@keyframes step-pop { 0% { scale: .3; box-shadow: 0 0 0 0 var(--c); } 55% { scale: 1.55; } 100% { scale: 1; box-shadow: 0 0 0 6px transparent; } }
+@keyframes halo { 0%, 100% { box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--c) 28%, transparent); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 6%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .stp-in.adv, .stp .s.just i, .stp.run .s.cur i::after { animation: none; } }
+/* "Clear" on the sidebar's Queue heading, and "Cancel task" in a Worker's task list */
+.side-sec h4 .h-act { margin-left: auto; margin-block: calc((var(--control-sm) - var(--ctl-row)) / 2 - var(--space-4)); }
+/* Start all held (T-0400): an icon beside Clear. */
+.side-sec h4 .h-act + .h-act { margin-left: 0; }
+/* A text button is pressed in 24px of height though its line is lower: the area over and under it is its own, and nothing moves (T-0352). */
+.linkbtn::after { content: ''; position: absolute; left: 0; right: 0; top: calc(-1 * var(--space-4)); bottom: calc(-1 * var(--space-4)); }
+.linkbtn { position: relative; padding: 0; border: 0; background: none; font: inherit; color: var(--text-link); cursor: pointer; }
+.linkbtn.danger { color: var(--danger-text); }
+.linkbtn:hover { text-decoration: underline; }
+.linkbtn:focus-visible { outline: var(--focus-outline); outline-offset: 1px; border-radius: var(--radius-xs); }
+/* A link that stands in a row or a meta line is one text line high. It keeps its look, and what takes the click
+   is 24px high and at least as wide. Links inside the sentences of a message keep the line's height. */
+:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-ask, .sh-fold,
+  a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"]) { position: relative; }
+:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-ask, .sh-fold,
+  a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"])::after { content: ''; position: absolute; left: 50%; top: 50%; width: 100%; min-width: 24px; height: 24px; translate: -50% -50%; }
+
+/* The chat's icon rail (T-0229, ui/rail.ts): one button an item, its groups between hairlines, the panel's button at
+   the foot. Above the panel, which slides out over its column when put away. The chosen item has the ring while the
+   panel is open. */
+.ins-rail { display: none; }
+.win.rail-on .ins-rail { grid-row: 2; grid-column: 4; position: relative; z-index: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); margin: 0 var(--panel-inset) var(--panel-inset) 0; padding: 0 0 var(--space-6); }
+.win.rail-on #ins-toggle { display: none; }
+.rail-tabs { align-self: stretch; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-8) 0 var(--space-4); }
+.rail-sep { flex: none; width: var(--space-20); border-top: 1px solid var(--border-default); margin: var(--space-4) 0; }
+.rail-btn { position: relative; flex: none; width: var(--control-lg); height: var(--control-lg); padding: 0; border: 0; border-radius: var(--radius-md); background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
+.rail-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.rail-btn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.rail-btn > svg { width: var(--icon-md); height: var(--icon-md); }
+.win:not(.ins-min) .rail-btn[aria-selected="true"] { color: var(--accent-text); box-shadow: 0 0 0 2px var(--accent); }
+.rail-btn .count { min-width: calc(16px - 2 * var(--space-4)); padding: 0 var(--space-4); line-height: 16px; font-size: var(--fs-badge); }
+/* A rail button's count (both rails, T-0311): up and right of the corner, cut out of the ring by a border in the
+   panel's colour and drawn over it, so the ring passes under the number. The tabs' top padding holds it unclipped. */
+.rail-btn :is(.count, .n) { position: absolute; z-index: var(--z-raised); top: calc(-1 * var(--space-8)); right: calc(-1 * var(--space-6)); border: var(--space-2) solid var(--surface-panel-solid); box-sizing: content-box; }
+#rail-toggle { margin-top: auto; }
+.memo-add { display: flex; gap: var(--space-6); align-items: flex-end; }
+/* One line to start with; Shift+Enter adds lines and the box grows with them. */
+.memo-add textarea.inp { min-height: var(--control-md); }
+.memo { position: relative; padding: var(--space-10) var(--space-12); display: flex; flex-direction: column; gap: var(--space-4); }
+.memo + .memo { border-top: .5px solid var(--border-subtle); }
+.memo p { font-size: var(--fs-body); line-height: var(--lh-body); user-select: text; overflow-wrap: anywhere; white-space: pre-wrap; }
+.memo .meta { display: flex; align-items: center; gap: var(--space-6); font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; min-height: var(--control-sm); }
+.memo .meta .sym { font-size: var(--fs-caption); color: var(--state-run); }
+.memo .acts { margin-left: auto; display: flex; gap: var(--space-4); opacity: 0; transition: opacity var(--dur-fast) var(--ease-standard); }
+.memo:hover .acts, .memo:focus-within .acts { opacity: 1; }
+.mact { height: var(--ctl-row); min-width: var(--ctl-row); padding: 0; border: 0; border-radius: var(--radius-full); background: var(--surface-selected); box-shadow: var(--rim); color: var(--text-primary); display: grid; place-items: center; cursor: pointer; font: inherit; font-size: var(--fs-caption2); font-weight: 600; transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), scale var(--dur-instant) var(--ease-out); }
+.mact svg { width: var(--icon-sm); height: var(--icon-sm); }
+.mact:hover, .mact.on { background: var(--accent-solid); color: var(--text-on-accent); }
+.mact.sure { padding: 0 var(--space-8); }
+/* Delete is one button: asked once, its X gives way to "Delete it?" and it widens and turns red. */
+/* Its width changes in one step and only colour and fade move (A12), so the row's other buttons are not pushed frame by frame. */
+.mact.del { display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; transition: background var(--dur-base) var(--ease-standard), color var(--dur-base) var(--ease-standard), scale var(--dur-instant) var(--ease-out); }
+.mact.del svg { flex: none; transition: opacity var(--dur-fast) var(--ease-standard); }
+.mact.del .lbl { max-width: 0; opacity: 0; transition: opacity var(--dur-base) var(--ease-standard); }
+.mact.del.sure svg { width: 0; opacity: 0; }
+.mact.del.sure .lbl { max-width: 9em; opacity: 1; }
+.memo:has(.mact.sure) .acts { opacity: 1; }
+.mact:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.memo textarea.inp { min-height: 64px; }

@@ -1,0 +1,286 @@
+/* Cards: decision, plan and bot proposal cards, buttons (one component), answer fields, swipe, the empty state.
+   Loaded in the order of index.css (T-0586). */
+/* A report card has a fill of its own, which the flash ends on. */
+.attach.flash { animation: flash-card var(--dur-attention) var(--ease-out); }
+@keyframes flash-card { 0%, 40% { background: var(--accent-soft); } 100% { background: var(--surface-card); } }
+@keyframes flash { 0%, 40% { background: var(--accent-soft); } 100% { background: transparent; } }
+.dec .src { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-6); font-size: var(--fs-caption2); color: var(--text-secondary); container-type: inline-size; }
+.dec .src .sym { font-size: var(--fs-body); }
+.dec .q { font-size: var(--fs-body); font-weight: 600; line-height: var(--lh-ui); user-select: text; overflow-wrap: anywhere; }
+.dec .d { font-size: var(--fs-caption); color: var(--text-secondary); user-select: text; }
+.dec .sug-near { display: flex; gap: var(--space-6); }
+.dec .sug-near b { flex: none; font-weight: 600; }
+.dec .reason { font-size: var(--fs-caption); line-height: var(--lh-ui); color: var(--text-secondary); user-select: text; overflow-wrap: anywhere; word-break: keep-all; }
+.dec .reason span { color: var(--text-primary); }
+.dec code { display: block; font-size: var(--fs-caption2); padding: var(--space-6) var(--space-8); word-break: break-all; user-select: text; }
+.dec .opt-d { font-size: var(--fs-caption2); color: var(--text-secondary); }
+/* The recommended option (T-0308): first, the one filled button, a star before its label. */
+.dec .btn.rec { font-weight: var(--fw-semibold); }
+.dec .btn.rec .rec-mark { display: inline-flex; flex: none; }
+.dec .btn.rec .opt-d { color: color-mix(in srgb, currentColor 80%, transparent); font-weight: 400; }
+/* Whole text on the card (decision 312, replaces the one-line rows of 226). A card that is not open clamps its question
+   to 3 lines and each field to 2; the selected card, the only one and a card in its Worker's panel show the question
+   to 12 lines and every field whole; the chevron opens the rest and the long text. A permission's command shows 3 lines,
+   its chevron the whole of it. Nothing is in a tooltip only. */
+.dec .qrow { display: flex; align-items: flex-start; gap: var(--space-8); }
+.dec .qrow .q { flex: 1; min-width: 0; }
+.dec .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.dec .q.clamp { -webkit-line-clamp: 3; }
+:is(.dec.sel, .dec.full, #sec-dec .pk:only-child .dec) .kv dd.clamp { display: block; -webkit-line-clamp: none; }
+:is(.dec.sel, .dec.full, #sec-dec .pk:only-child .dec) .q.clamp { -webkit-line-clamp: 12; }
+.dec.open .clamp, .dec .cmd.open .clamp { display: block; -webkit-line-clamp: none; }
+.dec.brief:not([data-fitted], .has-more) .qrow > .tog, .dec .cmd:not([data-fitted]) > .tog { display: none; }
+.dec .more { display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-8) var(--space-10); border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); font-size: var(--fs-caption); line-height: var(--lh-body); color: var(--text-secondary); overflow-wrap: anywhere; }
+.dec .more[hidden] { display: none; }
+.dec .tog svg { transition: transform var(--dur-fast) var(--ease-out); }
+.dec .tog[data-fold="more"][aria-expanded="true"] svg, .dec .tog[data-fold="cmd"][aria-expanded="true"] svg { rotate: 90deg; }
+.btns.stack { flex-direction: column; align-items: stretch; }
+.dec .kv { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-4) var(--space-10); align-items: baseline; font-size: var(--fs-caption); line-height: var(--lh-ui); }
+.dec .kv dt { color: var(--text-tertiary); white-space: nowrap; }
+.dec .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; word-break: keep-all; user-select: text; }
+.dec .kv dd.w { font-weight: var(--fw-semibold); }
+/* A line the small model wrote: dim, after its sparkle; the sparkle pulses while the model writes. No reason at all is dim too. */
+.dec .kv dd.guess, .dec .kv dd.none { color: var(--text-tertiary); }
+.dec .kv .guess-mark { display: inline-flex; vertical-align: text-bottom; margin-right: var(--space-4); color: var(--state-review); }
+.dec .kv .guess-mark svg { width: var(--icon-sm); height: var(--icon-sm); }
+.dec .kv dd.wait .guess-mark { animation: pulse var(--dur-attention) var(--ease-in-out) infinite; }
+.dec .kv dd > code { display: inline; padding: 0 var(--space-4); word-break: break-all; }
+/* A question's refs (T-0366): chips in its Refs row, the rest behind "+N"; a folded card has their count in its head. */
+.dec .kv dd.drefs .rfiles { margin-top: 0; gap: var(--space-4); }
+.dec .src > .drefs-n { display: none; flex: none; }
+.dec .risks { display: flex; flex-wrap: wrap; gap: var(--space-4); white-space: normal; }
+.dec .cmd { display: flex; align-items: flex-start; gap: var(--space-4); }
+.dec .cmd > code { flex: 1; min-width: 0; padding: var(--space-4) var(--space-8); white-space: pre-wrap; word-break: break-all; }
+.dec .cmd > code > .clamp { -webkit-line-clamp: 3; }
+.dec .cmd.open > code { max-height: calc(var(--space-48) * 5); overflow: auto; }
+/* Plan card (T-0236): headline, badges, risk list, how over numbered steps, result chips, the plan folded last. A card
+   in the inbox that is not selected keeps the headline (3 lines) and badges; its badge click selects the card. */
+.dec .pb-h { font-size: var(--fs-body); font-weight: 600; line-height: var(--lh-body); overflow-wrap: anywhere; word-break: keep-all; user-select: text; }
+.dec .pb-h code, .dec.plan .pb-body code, .dec .pb-risks code { display: inline; padding: 0 var(--space-4); word-break: break-all; }
+.dec .pb-meta { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.dec .pb-meta .pb-id { font-family: var(--font-mono); font-weight: 500; }
+.dec .pb-badge { position: relative; border: 0; cursor: pointer; font-family: inherit; }
+.dec .pb-badge:hover { filter: brightness(1.1); }
+.dec .pb-badge:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.dec .pb-badge::after { content: ""; position: absolute; inset: -3px 0; }
+.dec .pb-risks { margin: 0; padding: var(--space-6) var(--space-10) var(--space-6) var(--space-24); border-radius: var(--radius-md); background: var(--warning-soft); color: var(--warning-text); font-size: var(--fs-caption); line-height: var(--lh-ui); overflow-wrap: anywhere; word-break: keep-all; user-select: text; }
+.dec .pb-risks[hidden] { display: none; }
+.dec .pb-risks li { margin: var(--space-2) 0; }
+.dec .pb-body { display: flex; flex-direction: column; gap: var(--space-8); }
+.dec .pb-sec { display: flex; flex-direction: column; gap: var(--space-6); }
+.dec .pb-lab { display: flex; align-items: baseline; gap: var(--space-6); font-size: var(--fs-caption2); font-weight: 600; color: var(--text-tertiary); }
+.dec .pb-lab span { min-width: 0; font-size: var(--fs-caption); font-weight: 500; color: var(--text-secondary); overflow-wrap: anywhere; word-break: keep-all; user-select: text; }
+.dec .pb-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); }
+.dec .pb-steps li { display: grid; grid-template-columns: var(--icon-lg) minmax(0, 1fr); gap: var(--space-8); align-items: start; padding: var(--space-6) var(--space-10); font-size: var(--fs-caption); line-height: var(--lh-ui); overflow-wrap: anywhere; word-break: keep-all; user-select: text; }
+.dec .pb-steps li + li { border-top: .5px solid var(--border-subtle); }
+.dec .pb-steps[data-open="false"] li.x { display: none; }
+.dec .pb-steps li > i { display: grid; place-items: center; width: var(--icon-lg); height: var(--icon-lg); border-radius: var(--radius-full); box-shadow: inset 0 0 0 1px var(--border-default); font-style: normal; font-size: var(--fs-caption2); font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.dec .pb-steps li b { font-weight: 600; }
+.dec .pb-steps li small { display: block; color: var(--text-secondary); font-size: var(--fs-caption2); }
+.dec .pb-steps li.pb-rest { display: block; padding: 0; }
+.dec .pb-rest button { display: flex; align-items: center; gap: var(--space-8); width: 100%; padding: var(--space-6) var(--space-10); border: 0; border-radius: 0 0 var(--radius-md) var(--radius-md); background: none; color: var(--accent-text); font: inherit; cursor: pointer; text-align: left; }
+.dec .pb-rest button:hover { background: var(--surface-hover); }
+.dec .pb-rest button:focus-visible { outline: var(--focus-outline); outline-offset: calc(-1 * var(--space-2)); }
+.dec .pb-rest .sym { font-size: var(--icon-sm); transition: transform var(--dur-fast) var(--ease-out); }
+.dec .pb-rest button[aria-expanded="true"] .sym { rotate: 90deg; }
+.dec .pb-rest button[aria-expanded="true"] span { display: none; }
+.dec .pb-chips { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.dec .pb-chips .pill { white-space: normal; text-align: left; padding: var(--space-2) var(--space-8); font-weight: 500; overflow-wrap: anywhere; word-break: keep-all; flex-shrink: 1; min-width: 0; }
+/* A structured plan (T-0307): a row per step that opens its files, change, reason and test; its size in green and red;
+   then its checks, scope and questions as key-value rows. */
+.dec .pb-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); }
+.dec .pb-rows > li + li { border-top: .5px solid var(--border-subtle); }
+.dec .pb-st { display: grid; grid-template-columns: var(--icon-lg) minmax(0, 1fr) auto var(--icon-sm); gap: var(--space-8); align-items: center; width: 100%; min-height: var(--control-md); padding: var(--space-4) var(--space-10); border: 0; border-radius: var(--radius-md); background: none; color: var(--text-primary); font: inherit; font-size: var(--fs-caption); line-height: var(--lh-ui); text-align: left; }
+.dec button.pb-st { cursor: pointer; }
+.dec button.pb-st:hover { background: var(--surface-hover); }
+.dec button.pb-st:focus-visible { outline: var(--focus-outline); outline-offset: calc(-1 * var(--space-2)); }
+.dec .pb-st > i { display: grid; place-items: center; width: var(--icon-lg); height: var(--icon-lg); border-radius: var(--radius-full); box-shadow: inset 0 0 0 1px var(--border-default); font-style: normal; font-size: var(--fs-caption2); font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.dec .pb-st .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.dec .pb-rows > li.on .pb-st .t { white-space: normal; overflow-wrap: anywhere; word-break: keep-all; font-weight: 600; }
+.dec .pb-st .r { display: flex; gap: var(--space-8); color: var(--text-tertiary); font-size: var(--fs-caption2); white-space: nowrap; }
+.dec .pb-st .chev { width: var(--icon-chev); height: var(--icon-chev); color: var(--text-tertiary); transition: rotate var(--dur-fast) var(--ease-out); }
+.dec .pb-st[aria-expanded="true"] .chev { rotate: 90deg; }
+.dec .pb-det { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-4) var(--space-10); padding: 0 var(--space-10) var(--space-8) calc(var(--icon-lg) + var(--space-8) + var(--space-10)); font-size: var(--fs-caption); line-height: var(--lh-ui); }
+.dec .pb-det[hidden] { display: none; }
+.dec :is(.pb-det, .pb-kv) dt { color: var(--text-tertiary); white-space: nowrap; }
+.dec .pb-det dd { margin: 0; min-width: 0; overflow-wrap: anywhere; word-break: keep-all; user-select: text; }
+.dec .pb-files { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.dec .pb-file { min-width: 0; max-width: 100%; border-radius: var(--radius-sm); font-family: var(--font-mono); font-weight: 500; white-space: normal; overflow-wrap: anywhere; user-select: text; }
+.dec .pb-size { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.dec .pb-add { color: var(--success-text); }
+.dec .pb-del { color: var(--danger-text); }
+.dec .pb-kv dd > span + span::before { content: " · "; color: var(--text-tertiary); }
+.dec .pb-kv dd.pb-q { color: var(--warning-text); }
+.dec .pb-kv dd.pb-q > span { display: block; }
+.dec .pb-kv dd.pb-q > span + span::before { content: none; }
+.dec .pb-btns { justify-content: flex-start; align-items: center; flex-wrap: nowrap; }
+.dec .pb-btns > .btn-primary { flex: 1; }
+.dec.plan:not(.sel, .full):not(#sec-dec .pk:only-child .dec) > :is(.pb-body, .pb-risks) { display: none; }
+.dec.plan:not(.sel, .full):not(#sec-dec .pk:only-child .dec) .pb-h { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.dec.plan:not(.sel, .full):not(#sec-dec .pk:only-child .dec) .pb-badge { pointer-events: none; }
+/* Bot proposal card (T-0315): name and version, the settings side by side with a change marked, each file's diff, a
+   dry run. A card in the inbox that is not selected keeps its head line. */
+.dec .bc-h { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-6); font-size: var(--fs-body); }
+.dec .bc-h b { font-weight: 600; overflow-wrap: anywhere; }
+.dec .bc-h > .sym { color: var(--text-secondary); }
+.dec .bc-body { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
+.dec .bc-job { font-size: var(--fs-caption); color: var(--text-secondary); overflow-wrap: anywhere; user-select: text; }
+.dec .bc-tbl { overflow-x: auto; border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); }
+.dec .bc-tbl table { width: 100%; border-collapse: collapse; font-size: var(--fs-caption); line-height: var(--lh-ui); }
+.dec .bc-tbl :is(th, td) { padding: var(--space-4) var(--space-10); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.dec .bc-tbl thead th { color: var(--text-tertiary); font-size: var(--fs-caption2); font-weight: 600; }
+.dec .bc-tbl tbody th { color: var(--text-secondary); font-weight: 500; white-space: nowrap; }
+.dec .bc-tbl tr + tr > * { border-top: .5px solid var(--border-subtle); }
+.dec .bc-tbl tr.chg td:last-child { color: var(--accent-text); font-weight: 600; }
+:is(.dec, .bot-home) .bc-pills { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.dec .bc-files { align-self: flex-start; max-width: 100%; overflow-x: auto; }
+.dec .bc-files small { margin-left: var(--space-4); font-variant-numeric: tabular-nums; }
+.dec .bc-files small.add { color: var(--diff-add-text); }
+.dec .bc-files small.del { margin-left: var(--space-2); color: var(--diff-del-text); }
+:is(.dec, .bot-home) :is(.bc-diff, .bc-out) { margin: 0; max-height: 22em; overflow: auto; padding: var(--space-6) 0; border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); font-family: var(--font-mono); font-size: var(--fs-caption2); line-height: var(--lh-ui); user-select: text; }
+:is(.dec, .bot-home) .bc-out { padding: var(--space-6) var(--space-10); white-space: pre-wrap; overflow-wrap: anywhere; }
+:is(.dec, .bot-home) .bc-diff > span { display: block; padding: 0 var(--space-10); white-space: pre-wrap; overflow-wrap: anywhere; }
+:is(.dec, .bot-home) .bc-diff i { display: inline-block; width: 1.5em; font-style: normal; color: var(--text-tertiary); user-select: none; }
+:is(.dec, .bot-home) .bc-diff .add { background: var(--diff-add-bg); }
+:is(.dec, .bot-home) .bc-diff .add i { color: var(--diff-add-text); }
+:is(.dec, .bot-home) .bc-diff .del { background: var(--diff-del-bg); }
+:is(.dec, .bot-home) .bc-diff .del i { color: var(--diff-del-text); }
+:is(.dec, .bot-home) .bc-diff .bc-gap { background: var(--diff-hunk-bg); color: var(--text-tertiary); }
+:is(.dec, .bot-home) .bc-trial { display: flex; flex-direction: column; gap: var(--space-6); }
+.dec .bc-btns { justify-content: flex-start; align-items: center; flex-wrap: wrap; }
+.dec .bc-btns .gap { flex: 1; }
+.dec.botp:not(.sel, .full):not(#sec-dec .pk:only-child .dec) > .bc-body { display: none; }
+/* In a tray the answer row of a card with one row of answers (a bot, a plan, a permission) stays at its foot while the rest scrolls under it (T-0352). */
+.dtray .dec > :is(.bc-btns, .pb-btns, .btns.perm) { position: sticky; bottom: calc(-1 * var(--space-12)); z-index: 2; margin: 0 calc(-1 * var(--space-10)) calc(-1 * var(--space-10)); padding: var(--space-8) var(--space-10); border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--surface-raised-solid); box-shadow: 0 -1px 0 var(--border-subtle); }
+.dtray .dec > :is(.bc-btns, .pb-btns, .btns.perm):not(:last-child) { margin-bottom: 0; border-radius: 0; }
+.btns { display: flex; gap: var(--space-6); justify-content: flex-end; flex-wrap: wrap; }
+.btns.col { flex-direction: column; align-items: stretch; }
+/* Answer buttons are one row or a stack, never a broken row: stacked at full width, the default (last in the row) first. */
+.btns[data-fitted] { flex-direction: column; align-items: stretch; }
+.btns.col .btn { justify-content: flex-start; text-align: left; }
+/* Buttons: one component, three sizes, five intents (design system 2.9). The size is a least height, so a label that
+   wraps, or a larger text size, makes the button taller instead of spilling out of it. */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-4); min-height: var(--control-md); padding: var(--space-2) var(--space-12); border: 0; border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-caption); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast) var(--ease-standard), filter var(--dur-fast) var(--ease-standard), scale var(--dur-instant) var(--ease-out); }
+.btn:hover:not(:disabled) { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.btn svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.btn-sm { min-height: var(--ctl-row); padding: var(--space-2) var(--space-10); }
+.btn-lg { min-height: var(--ctl-bar); padding: var(--space-4) var(--space-16); font-size: var(--fs-body); }
+/* Icon-only buttons in two sizes by place (T-0433, shared/controlSize.ts): 28 in a row, card, list or popup; 32 in a
+   pane's head, Settings or a dialog foot. A ✕ or ↕ inside a field or chip is a 20 mark that is hit at 24. */
+.btn-icon { flex: none; width: var(--ctl-row); padding: 0; }
+.btn-icon.btn-sm { width: var(--ctl-row); }
+.btn-icon.btn-lg { width: var(--ctl-bar); }
+.btn-icon.btn-mark { position: relative; width: var(--ctl-mark); height: var(--ctl-mark); min-height: var(--ctl-mark); color: var(--text-tertiary); }
+.btn-icon.btn-mark::after { content: ""; position: absolute; inset: calc((var(--ctl-mark) - var(--control-sm)) / 2); border-radius: inherit; }
+.btn-icon.btn-mark svg { width: var(--icon-xs); height: var(--icon-xs); }
+.btn-primary { background: var(--accent-fill); box-shadow: var(--accent-rim); color: var(--text-on-accent); }
+.btn-primary:hover:not(:disabled) { background: var(--accent-fill); filter: brightness(.94); }
+.btn-danger { color: var(--danger-text); }
+.btn-danger-fill { background: var(--danger-fill); box-shadow: var(--danger-rim); color: var(--text-on-solid); font-weight: 600; }
+.btn-danger-fill:hover:not(:disabled) { background: var(--danger-fill); filter: brightness(.94); }
+.btn-ghost { background: transparent; box-shadow: none; color: var(--text-secondary); }
+.btn-ghost:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
+/* Armed by its first press (ui/sure.ts, shared/controlSize sureCls, UI audit C2): the same size, filled red to remove
+   or green to merge, until a second press, Escape, a press elsewhere or the lapse. */
+.btn.sure, .mact.sure, :is(.btn, .mact).sure:hover:not(:disabled) { background: var(--danger-solid); box-shadow: none; color: var(--text-on-solid); text-decoration: none; }
+.btn.sure.sure-go, .btn.sure.sure-go:hover:not(:disabled) { background: var(--success-solid); }
+/* Cards in narrow panels (decisions, "Remember this?", auto-answers): long text wraps inside the card, never past its edge. */
+.dec, .aa, .dec > *, .aa > *, .aa .fix > * { min-width: 0; max-width: 100%; }
+.dec .d, .aa .why { overflow-wrap: anywhere; }
+.dec .btns .btn, .aa .btns .btn { white-space: normal; overflow-wrap: anywhere; word-break: keep-all; min-width: 0; max-width: 100%; line-height: var(--lh-ui); text-align: center; }
+.dec .btns.col .btn { text-align: left; padding: var(--space-6) var(--space-10); border-radius: var(--radius-md); }
+/* A card's other answers sit on the track's fill: a white button on a white card had no edge in light (T-0396, audit L12). */
+.dec .btns .btn:not(.btn-primary, .btn-ghost, .btn-danger-fill) { background: var(--surface-track); }
+.dec .btns .btn:not(.btn-primary, .btn-ghost, .btn-danger-fill):hover:not(:disabled) { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-track); }
+/* An option with its own refs has its view button beside it (T-0366); an option without keeps the button's room. */
+.dec .btns.col > .orow { display: flex; gap: var(--space-4); align-items: stretch; min-width: 0; }
+.dec .btns.col > .orow > .btn:first-child { flex: 1; min-width: 0; }
+.dec .btns.col > .orow > .oview { flex: none; width: var(--control-lg); height: auto; padding: 0; justify-content: center; color: var(--text-secondary); }
+/* A card with several questions (T-0500): a tab per question and the summary, the question shown, the answers. The
+   option picked so far has a ring, never a fill. */
+.dec .dq-steps { align-self: flex-start; max-width: 100%; flex-wrap: wrap; height: auto; }
+.dec .dq-steps > button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.dec .dq-steps svg { width: var(--icon-xs); height: var(--icon-xs); }
+.dec .dq-steps .ok { color: var(--success-text); }
+.dec .dq-p { font-variant-numeric: tabular-nums; }
+.dec .dq-k { flex: none; min-width: 2.2em; padding: 0 var(--space-6); border-radius: var(--radius-xs); background: var(--neutral-soft); color: var(--text-secondary); font: 600 var(--fs-caption2)/var(--lh-ui) var(--font-mono); text-align: center; }
+.dec .dq-sub { display: flex; align-items: baseline; gap: var(--space-8); min-width: 0; font-size: var(--fs-body); font-weight: 600; }
+.dec .dq-t { min-width: 0; overflow-wrap: anywhere; }
+.dec .btns .btn.picked { box-shadow: inset 0 0 0 2px var(--accent); }
+.dec .btns .btn.rec:not(.btn-primary) .rec-mark { color: var(--accent-text); }
+.dec .dq-foot { align-items: center; justify-content: flex-end; }
+.dec .dq-nav { display: inline-flex; gap: var(--space-4); margin-right: auto; }
+.dec .dq-sum dt { display: flex; align-items: baseline; gap: var(--space-6); }
+.dec .dq-sum .rec-mark { display: inline-flex; margin-right: var(--space-4); color: var(--accent-text); vertical-align: -1px; }
+.dec .dq-sum .rec-mark svg { width: var(--icon-xs); height: var(--icon-xs); }
+.dec .dq-none { color: var(--warning-text); }
+.inp { font: inherit; font-size: var(--fs-caption); min-height: var(--control-md); padding: var(--space-4) var(--space-10); border-radius: var(--radius-md); border: 0; background: var(--surface-sunken); color: var(--text-primary); box-shadow: var(--well); width: 100%; user-select: text; }
+.inp:focus { outline: var(--focus-outline); outline-offset: 0; }
+.inp::placeholder, .search input::placeholder { color: var(--text-tertiary); }
+textarea.inp { resize: none; field-sizing: content; min-height: 60px; max-height: 40vh; line-height: var(--lh-body); }
+/* A card's answer field: one line that grows with its text in place, then scrolls; its send button sits on its last line. */
+textarea.inp.grow { min-height: var(--control-md); overflow-y: auto; overflow-wrap: anywhere; }
+.reply { display: flex; align-items: flex-end; gap: var(--space-6); }
+.reply > .inp { flex: 1; min-width: 0; }
+
+.res { display: flex; gap: var(--space-10); padding: var(--space-10) var(--space-12); align-items: flex-start; }
+.res + .res { border-top: .5px solid var(--border-subtle); }
+.res .tile { font-size: var(--fs-title); margin-top: 1px; }
+.res .body { flex: 1; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.res .res-t { display: flex; align-items: baseline; gap: var(--space-8); }
+.res .res-t b { flex: 1; min-width: 0; color: var(--text-primary); }
+.res .res-t time { flex: none; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.res .body b { font-size: var(--fs-caption); font-weight: 600; overflow-wrap: anywhere; }
+.res .body span { font-size: var(--fs-caption2); color: var(--text-secondary); overflow-wrap: anywhere; }
+
+.aa { position: relative; padding: var(--space-10) var(--space-12); display: flex; flex-direction: column; gap: var(--space-6); }
+.aa + .aa { border-top: .5px solid var(--border-subtle); }
+.aa .src { display: flex; align-items: center; gap: var(--space-6); font-size: var(--fs-caption2); color: var(--text-secondary); }
+.aa .q { font-size: var(--fs-caption); font-weight: 600; line-height: var(--lh-ui); padding-right: var(--space-24); overflow-wrap: anywhere; }
+.aa .q em { font-style: normal; color: var(--success-text); }
+.aa .q ins { text-decoration: none; color: var(--accent-text); }
+.aa.corrected .q em { text-decoration: line-through; color: var(--text-tertiary); }
+.why { font-size: var(--fs-caption2); color: var(--text-secondary); line-height: var(--lh-body); }
+.hov { position: absolute; top: var(--space-8); right: var(--space-8); opacity: 0; transition: opacity var(--dur-fast) var(--ease-standard); }
+.btn.hov svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.aa:is(:hover, :focus-within) .hov, .aa.sel .hov, .hov:focus-visible { opacity: 1; }
+.aa.editing .aa-pen, .aa.corrected .aa-pen { display: none; }
+/* A result's or an auto-answer's own buttons (✕ clears it, the pencil corrects it), top right: shown while the pointer
+   is on the row, while it or a button in it has the focus, and while it is selected. Under .res and .aa only: the
+   sidebar's rows have a .row-acts of their own, in the row's line. */
+.res { position: relative; }
+.res .res-t { margin-right: calc(var(--ctl-row) + var(--space-2)); }
+/* A task that can run again (4B) adds Run again and ⋯ before the ✕: they take the time's place while shown. */
+.res.can-run .res-t { margin-right: calc(2 * var(--ctl-row) + var(--space-4)); }
+.res.can-run:is(:hover, :focus-within, .sel) .res-t time { visibility: hidden; }
+.aa .q { padding-right: calc(2 * var(--ctl-row) + var(--space-4)); }
+:is(.res, .aa) > .row-acts { position: absolute; top: var(--space-6); right: var(--space-6); display: flex; gap: var(--space-2); opacity: 0; transition: opacity var(--dur-fast) var(--ease-standard); }
+:is(.res, .aa):is(:hover, :focus-within, .sel) > .row-acts { opacity: 1; }
+/* Swiping a Notifications row sideways (ui/swipe.ts): the row follows the pointer and the side it leaves shows red
+   with an ✕, solid once letting go clears it. Rows that cannot be cleared only give a little. Vertical drags stay scrolls. */
+#chat-ins .ins-list :is(.res, .aa, .dec, .away-row)[data-nav] { touch-action: pan-y; }
+body.swipe-drag, body.swipe-drag * { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+.swipe-host { position: relative; }
+.swiping { position: relative; z-index: 1; will-change: transform; }
+.swiping.swipe-close { padding-block: 0; overflow: hidden; }
+.swipe-under { position: absolute; left: 0; right: 0; z-index: 0; display: flex; align-items: center; justify-content: flex-start; padding: 0 var(--space-16); overflow: hidden; background: var(--danger-soft); color: var(--danger-text); pointer-events: none; transition: background var(--dur-fast) var(--ease-standard); }
+.swipe-under.right { justify-content: flex-end; }
+.swipe-under.armed { background: var(--danger-fill); color: var(--text-on-solid); }
+.swipe-under svg { flex: none; width: 12px; height: 12px; transition: scale var(--dur-fast) var(--ease-out); }
+.swipe-under.armed svg { scale: 1.25; }
+@media (prefers-reduced-motion: reduce) { .swipe-under, .swipe-under svg { transition: none; } }
+:is(.res, .aa)[data-nav]:focus-visible { outline: var(--focus-outline); outline-offset: -2px; border-radius: var(--radius-lg); }
+.fix { display: flex; flex-direction: column; gap: var(--space-8); padding-top: var(--space-2); }
+.lab { font-size: var(--fs-caption2); color: var(--text-secondary); }
+.fixed { font-size: var(--fs-caption); color: var(--success-text); font-weight: 600; }
+
+/* The large empty state, one component (C12): .allclear in a panel, .empty-view across a view. A small one is a
+   caption line in the tertiary colour (.cpop-none, .cmdk-none, .snav-none, .bempty, .bh-none, .tm-empty). */
+:is(.allclear, .empty-view) { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--space-6); padding: var(--space-24) var(--space-12); color: var(--text-secondary); }
+:is(.allclear svg.big, .empty-view > svg) { width: var(--icon-hero); height: var(--icon-hero); color: var(--text-tertiary); margin-bottom: var(--space-8); }
+:is(.allclear, .empty-view) > b { font-size: var(--fs-headline); font-weight: 600; color: var(--text-primary); }
+:is(.allclear, .empty-view) > span { font-size: var(--fs-caption); line-height: var(--lh-body); max-width: 26em; }
+.allclear .goto { margin-top: var(--space-12); }
+.allclear .goto .ic { --c: var(--accent); width: 14px; height: 14px; }

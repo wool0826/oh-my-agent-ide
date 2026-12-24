@@ -231,7 +231,7 @@ Nested corners stay concentric (inner ≈ outer − padding).
 | `--row-min` | 44 | settings rows |
 | `--icon-sm/md/lg/hero` | 13/16/18/44 | in-button icons / glyph art / glyph box / empty states |
 | Layout | 272 · 344 · 56 · 8 | sidebar, inspector, top strip height, panel inset. The strip runs across the window and is as tall as the window's own buttons over it (`STRIP_H` in `src/shared/theme.ts`); both sidebars and the main column start right below it, with no line or fill on the strip. Its buttons (32) and the window's own sit on its middle line, 12 from the window's top and 12 from the panels |
-| `--strip-start` · `--strip-end` (in `styles.css`, not tokens) | 12 · 12 | where the top strip's content starts and ends. macOS outside full screen: the traffic lights sit at (21, 21) (`lightsPosition`). Start = the box the window reports (`env(titlebar-area-x)`, 102 until it reports) minus 8, so a strip button's icon is the lights' margin past them. The strip's middle line is the box's (`env(titlebar-area-height)` / 2, within 12). Windows and Linux: end = the caption buttons as reported + 12, at least 150. Settings' strip starts at the same place |
+| `--strip-start` · `--strip-end` (in `styles/toolbar.css`, not tokens) | 12 · 12 | where the top strip's content starts and ends. macOS outside full screen: the traffic lights sit at (21, 21) (`lightsPosition`). Start = the box the window reports (`env(titlebar-area-x)`, 102 until it reports) minus 8, so a strip button's icon is the lights' margin past them. The strip's middle line is the box's (`env(titlebar-area-height)` / 2, within 12). Windows and Linux: end = the caption buttons as reported + 12, at least 150. Settings' strip starts at the same place |
 
 Targets smaller than 24px visually (chip remove 20, clear 24) get a transparent inset so the clickable area is ≥24×24 (WCAG 2.5.8). Link rows (`.linkbtn`, `.links a`, plan links) are one text line high and get the same 24px-high area through `::after`; links inside a sentence keep the height of their line.
 
@@ -380,7 +380,7 @@ All states below are shown in `design-system.html` (forced with `.is-hover` / `.
 - Group `.sgroup` radius 14 (same as inspector groups), rows min 44, padding 8/16, 0.5px separators.
 
 ### Popups — levels and parts
-Everything that opens on a click or a key is drawn on one of two surfaces, declared once each in `styles.css` ("Popups"); its markup and its closing rule come from `src/shared/popup.ts` through `src/renderer/ui/popup.ts`. Hover popups have their own section below.
+Everything that opens on a click or a key is drawn on one of two surfaces, declared once each in `styles/popups.css` ("Popups"); its markup and its closing rule come from `src/shared/popup.ts` through `src/renderer/ui/popup.ts`. Hover popups have their own section below.
 
 | | Level 1 | Level 2 |
 |---|---|---|

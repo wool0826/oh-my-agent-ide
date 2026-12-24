@@ -1,0 +1,171 @@
+/* Files: the Files and Bookmarks tabs, tiles and the file viewer.
+   Kept here in the cascade: the flash of a card gone to (.dec.flash, .res.flash, .group.flash), which belongs to cards.css.
+   Loaded in the order of index.css (T-0586). */
+/* The Files tab (ui/files.ts): the search and the count, then a row a file. Its buttons show on hover or focus. */
+.files-h { display: flex; flex-direction: column; gap: var(--space-8); }
+.files-h .ssearch { margin-bottom: 0; }
+.li.frow { cursor: default; }
+.frow .ti { color: var(--text-secondary); font-size: var(--fs-body); }
+.frow .r { gap: var(--space-2); }
+.frow .f-act { opacity: 0; }
+.frow:is(:hover, :focus-visible, :focus-within) .f-act { opacity: 1; }
+.frow.gone .m b { color: var(--text-tertiary); text-decoration: line-through; }
+.frow.gone .ti { color: var(--text-tertiary); }
+/* The Bookmarks tab (decision 322): the files' rows, with two lines of the message. */
+.li.mrow .m b { font-weight: 400; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.mrow.gone .m b { text-decoration: none; }
+/* The Files list by day (T-0563): a day a large heading, which stays at the top of the panel while its files scroll under
+   it and folds them; the task groups in it. */
+.fdl { display: flex; flex-direction: column; gap: var(--space-16); }
+.fdays { display: flex; flex-direction: column; gap: var(--space-10); }
+/* Folded days are a close list of headings. */
+.fdays:not(:has(> .fday-in)) + .fdays { margin-top: calc(-1 * var(--space-10)); }
+.fday-in { display: flex; flex-direction: column; gap: var(--space-16); }
+.fday { position: sticky; top: calc(-1 * var(--space-2)); z-index: 3; container-type: scroll-state; margin-inline: calc(-1 * var(--space-10)); padding: var(--space-6) calc(var(--space-16) - var(--space-2)); }
+/* On the panel's own glass in the list; a surface of its own, close to the glass there, only while files are under it. */
+.fday::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--surface-sheen), linear-gradient(var(--surface-sheen-color), var(--surface-sheen-color)), var(--surface-panel-solid); box-shadow: 0 1px 0 var(--border-subtle); opacity: 0; }
+@container scroll-state(stuck: top) { .fday::before { opacity: 1; } }
+.fday-b { display: flex; align-items: baseline; gap: var(--space-8); width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; border-radius: var(--radius-sm); }
+.fday-b:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.fday-b > .sym { align-self: center; flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-secondary); transition: rotate var(--dur-fast) var(--ease-standard); }
+.fday-b[aria-expanded="true"] > .sym { rotate: 90deg; }
+.fday-b > b { font-size: var(--fs-display); font-weight: var(--fw-bold); line-height: var(--lh-title); letter-spacing: var(--tracking-tight); white-space: nowrap; }
+.fday-d { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-body); color: var(--text-secondary); white-space: nowrap; }
+.fday-b > .gap { flex: 1; }
+.fday-b > small { font-size: var(--fs-caption2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+/* A tile reached by the keyboard stops under the heading, not behind it. */
+.fday-in .ftile { scroll-margin-top: calc(var(--fs-display) * var(--lh-title) + 2 * var(--space-6)); }
+.fg-id { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+/* Files tab tiles (T-0300): a grid a task, as many columns as fit; a tile is its preview over its name, its buttons
+   on the preview's corner while it is pointed at or focused. The hover card (.tip.card) shows the preview larger. */
+.fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: var(--space-8); }
+.ftile { position: relative; min-width: 0; border-radius: var(--radius-md); background: var(--surface-card); box-shadow: var(--rim); overflow: hidden; cursor: default; }
+.ftile:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-card); }
+.ftile:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.ftile .pv { position: relative; aspect-ratio: 4 / 3; display: grid; place-items: center; overflow: hidden; background: var(--surface-sunken); color: var(--text-secondary); }
+.ftile .pv > .sym { width: calc(var(--icon-md) + 6px); height: calc(var(--icon-md) + 6px); }
+.ftile .pv .ext { position: absolute; bottom: var(--space-6); font-size: var(--fs-caption2); font-weight: var(--fw-semibold); color: var(--text-tertiary); letter-spacing: .04em; }
+.ftile .pv.pic > img, .fpp.art > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ftile .pv.page > img, .fpp.page > img { object-position: top left; }
+.ftile .pv.na { background: none; box-shadow: inset 0 -.5px 0 var(--border-subtle); color: var(--text-tertiary); }
+.ftile .pv.load { animation: pulse var(--dur-attention) var(--ease-in-out) infinite; }
+.ftile .pv.load > .sym, .fpp.load > .sym { animation: spin var(--dur-spin) linear infinite; }
+@media (prefers-reduced-motion: reduce) { .ftile .pv.load, .ftile .pv.load > .sym, .fpp.load > .sym { animation: none; } }
+.fmini { position: absolute; inset: var(--space-6) 0 0 var(--space-8); overflow: hidden; }
+.fmini > * { transform: scale(.62); transform-origin: 0 0; width: 161%; }
+.ftx { margin: 0; font-family: var(--font-mono); font-size: var(--fs-caption2); font-weight: var(--fw-regular); line-height: var(--lh-body); color: var(--text-secondary); white-space: pre; overflow: hidden; }
+.ftx b { font-weight: var(--fw-semibold); color: var(--text-primary); }
+.mt { border-collapse: collapse; font-family: var(--font-mono); font-size: var(--fs-caption2); line-height: var(--lh-body); color: var(--text-secondary); }
+.mt th { text-align: left; font-weight: var(--fw-semibold); color: var(--text-primary); }
+.mt th, .mt td { padding: 1px var(--space-12) 1px 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mt tr + tr > * { box-shadow: inset 0 .5px 0 var(--border-subtle); }
+.ftile .tn { display: flex; flex-direction: column; min-width: 0; padding: var(--space-6) var(--space-8) var(--space-8); }
+.ftile .tn > .nm { font-size: var(--fs-caption); font-weight: var(--fw-semibold); }
+.ftile .tn > span { display: flex; align-items: center; gap: var(--space-4); min-width: 0; font-size: var(--fs-caption2); color: var(--text-secondary); }
+.ftile .tn > span > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ftile .facts { position: absolute; top: var(--space-4); right: var(--space-4); display: flex; gap: var(--space-2); }
+.ftile .facts .f-act { opacity: 0; background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default); color: var(--text-primary); }
+.ftile:is(:hover, :focus-visible, :focus-within) .f-act { opacity: 1; }
+.ftile .facts .pill { background: var(--surface-overlay-solid); }
+.ftile.gone .nm { color: var(--text-tertiary); text-decoration: line-through; }
+.ftile.gone .pv, .ftile.gone .tn .sym { color: var(--text-tertiary); }
+.fpp { border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-sunken); box-shadow: var(--rim-subtle); }
+.fpp.art { aspect-ratio: 16 / 10; }
+.fpp.image > img { object-fit: contain; }
+.fpp.txt { padding: var(--space-8) var(--space-10); max-height: 172px; }
+.fpp.state { height: 96px; display: grid; place-items: center; color: var(--text-tertiary); }
+.fpp.state > .sym { width: calc(var(--icon-md) + 6px); height: calc(var(--icon-md) + 6px); }
+.tip.card .pi { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.tip.card .pi > .nm { display: block; font-size: var(--fs-body); font-weight: var(--fw-semibold); }
+.tip.card .pi > .nm > span { white-space: normal; overflow-wrap: anywhere; }
+.tip.card .pd { font-family: var(--font-mono); font-size: var(--fs-caption2); line-height: var(--lh-ui); color: var(--text-secondary); overflow-wrap: anywhere; }
+.tip.card .pmeta { font-size: var(--fs-caption2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+/* The file viewer (T-0502, ui/fileView.ts): a reported Markdown or HTML file in place of the Files tab's list. Its
+   text reflows to the sidebar's width (no max width); a narrow viewer puts its file buttons in a … menu and its
+   outline in a menu, a wide one shows the outline as a column. */
+#chat-ins > .ins-body:has(.fv) { overflow: hidden; padding-block: 0; }
+#chat-ins > .ins-body:has(.fv) :is(.ins-cols, .ins-list) { flex: 1 1 auto; min-height: 0; }
+.fv { container-type: inline-size; flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; margin-inline: calc(-1 * var(--space-12)); }
+.fv-hd { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-4) var(--space-8); border-bottom: .5px solid var(--border-subtle); }
+.fv-hd .gap { flex: 1; }
+.fv-t { display: flex; align-items: center; gap: var(--space-6); min-width: 0; flex: 0 1 auto; padding-left: var(--space-2); }
+.fv-t .sym { width: var(--icon-md); height: var(--icon-md); flex: none; color: var(--text-tertiary); }
+.fv-t .nm { font-weight: var(--fw-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.fv-meta { flex: none; color: var(--text-tertiary); font-size: var(--fs-caption2); white-space: nowrap; margin-left: var(--space-4); font-variant-numeric: tabular-nums; }
+.fv-hd .ubtn { flex: none; }
+.fv-hd .ubtn.on { color: var(--accent-text); }
+.fv-prev .sym { rotate: 180deg; }
+.fv-nav { flex: none; display: inline-flex; align-items: center; }
+.fv-at { min-width: 3ch; text-align: center; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.fv-lock { flex: none; display: inline-grid; place-items: center; width: var(--control-md); height: var(--control-md); color: var(--success-text); }
+.fv-lock .sym { width: var(--icon-md); height: var(--icon-md); }
+.fv-zoom { flex: none; display: inline-flex; align-items: center; }
+.fv-hd .ubtn.fv-pct { width: auto; min-width: 5ch; padding-inline: var(--space-4); font-size: var(--fs-caption2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.fv-more { display: none; }
+@container (max-width: 520px) { .fv-hd .fv-x, .fv-meta { display: none; } .fv-hd .fv-more { display: inline-flex; } }
+@container (max-width: 360px) { .fv-at { display: none; } }
+.findbar.fv-find { position: static; flex: none; margin: var(--space-6) var(--space-8) 0; max-width: none; }
+.fv-find .find-q { flex: 1 1 auto; }
+.fv-find .find-q input { flex: 1; min-width: 0; border: 0; padding: 0; background: none; color: inherit; font: inherit; outline: none; }
+.fv-main { flex: 1 1 auto; min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.fv-toc { display: none; }
+@container (min-width: 760px) {
+  .fv-main.toc { grid-template-columns: minmax(150px, 210px) minmax(0, 1fr); }
+  .fv-main.toc .fv-toc { display: flex; flex-direction: column; gap: 1px; position: sticky; top: 0; padding: var(--space-16) var(--space-8) var(--space-16) var(--space-12); font-size: var(--fs-caption); }
+}
+.fv-toc a { color: var(--text-secondary); text-decoration: none; padding: var(--space-2) var(--space-8); border-radius: var(--radius-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.fv-toc a.lv1 { font-weight: var(--fw-semibold); color: var(--text-primary); }
+.fv-toc a.lv3 { padding-left: var(--space-20); }
+.fv-toc a:hover { background: var(--surface-hover); }
+.plan-md.fv-md { max-height: none; overflow: visible; border-radius: 0; background: none; box-shadow: none; font-size: var(--fs-body); padding: var(--space-16) var(--space-20) var(--space-32); min-width: 0; }
+.fv-md :is(h1, h2, h3) { margin: var(--space-20) 0 var(--space-8); line-height: 1.3; text-wrap: balance; scroll-margin-top: var(--space-8); }
+.fv-md h1 { font-size: var(--fs-display); line-height: var(--lh-title); letter-spacing: var(--tracking-tight); margin-top: 0; padding-bottom: var(--space-10); border-bottom: 1px solid var(--border-default); }
+.fv-md h2 { font-size: var(--fs-headline); margin-top: var(--space-24); display: flex; align-items: baseline; gap: var(--space-8); }
+.fv-md h2::before { content: ""; flex: none; align-self: stretch; width: .2em; border-radius: var(--radius-full); background: var(--accent); }
+.fv-md h3 { font-size: var(--fs-body); color: var(--accent-text); }
+.fv-md .md-table { border-radius: var(--radius-md); box-shadow: var(--rim); max-height: none; }
+.fv-md .md-table table { min-width: 100%; }
+.fv-md .md-table th { background: var(--surface-sunken); color: var(--text-secondary); padding-block: var(--space-6); }
+.fv-md .md-table :is(th, td) { padding-inline: var(--space-10); overflow-wrap: normal; word-break: keep-all; min-width: 3.5em; }
+.fv-md .md-table td { font-variant-numeric: tabular-nums; }
+.fv-md .md-table tbody tr:nth-child(even) { background: var(--surface-hover); }
+.fv-md .md-table tbody tr:last-child td { border-bottom: 0; }
+.fv-md :not(pre) > code { box-shadow: var(--rim-subtle); color: var(--syn-str); padding: 0 var(--space-4); }
+.fv-md :is(ul, ol) { padding-left: var(--space-20); }
+.fv-md li { margin-block: var(--space-2); }
+.fv-md li::marker { color: var(--accent); }
+.fv-md ol > li::marker { font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+/* A long Markdown file (T-0558): its blocks in groups, each styled and laid out only near the screen. */
+.fv-mdc { content-visibility: auto; contain-intrinsic-block-size: auto calc(var(--n, 1) * 2.5em); }
+.fv-mdc:first-child > :first-child { margin-top: 0; }
+.fv-mdc:last-child > :last-child { margin-bottom: 0; }
+.fv-pagebox { height: 100%; overflow: hidden; align-items: stretch; }
+.fv-page { display: block; width: 100%; height: 100%; border: 0; background: var(--ref-gray-0); }
+/* Zoom (T-0506, T-0516): CSS zoom reaches the frame's page, which is drawn at that scale and reflows to the box. */
+.fv-page, .fv-doc { zoom: var(--fvz, 1); }
+/* JSON, YAML, diff and text (T-0507): wrapped to the panel; a JSON object or array folds. */
+.fv-code { margin: 0; padding: var(--space-12) var(--space-16) var(--space-32); font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; user-select: text; }
+/* A long file's chunks (T-0558): laid out only near the screen; off it, each keeps its last height (its lines at first). */
+.fv-chg, .fv-ch { content-visibility: auto; contain-intrinsic-block-size: auto calc(var(--n, 1) * 1lh); }
+/* A chunk that ends in an empty line draws it (pre-wrap draws no line after a last line end), not copied or found. */
+.fv-code:not(.fv-diff) .fv-ch::after { content: '\200b'; }
+.fv-json .j-in { padding-left: 2ch; }
+.fv-json .j-r { padding-left: 1.4em; }
+.fv-json summary { margin-left: -1.4em; cursor: pointer; }
+.fv-json summary::marker { color: var(--text-tertiary); }
+.fv-json details[open] > summary .j-more { display: none; }
+.fv-json .j-more { color: var(--text-tertiary); }
+.fv-json .j-line + .j-line { border-top: .5px solid var(--border-subtle); }
+.fv-diff { padding: 0; }
+.fv-diff .df-b { max-height: none; overflow: visible; border-top: 0; background: none; }
+.fv-diff .dr { white-space: pre-wrap; min-width: 0; }
+.fv-diff .dc { min-width: 0; overflow-wrap: anywhere; }
+.fv-note { margin: var(--space-8) var(--space-16) 0; }
+.fv-state { display: flex; align-items: center; justify-content: center; gap: var(--space-6); padding: var(--space-32) var(--space-16); color: var(--text-tertiary); }
+.fv-state > .sym { width: var(--icon-md); height: var(--icon-md); animation: spin var(--dur-slow) linear infinite; }
+::highlight(fv-find) { background-color: var(--warning-soft); }
+::highlight(fv-find-cur) { background-color: var(--warning); color: var(--text-primary); }
+.dec { padding: var(--space-12); display: flex; flex-direction: column; gap: var(--space-8); }
+.dec + .dec { border-top: .5px solid var(--border-subtle); }
+.dec.flash, .res.flash { animation: flash var(--dur-attention) var(--ease-out); }
+.group.flash { animation: flash-card var(--dur-attention) var(--ease-out); }

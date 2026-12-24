@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { stylesheet } from '../scripts/stylesheet.mjs';
 import { LIGHTS_FRAME_H, LIGHTS_SPAN, STRIP_H, cleanSlot, cleanTheme, lightsBox, lightsPosition, windowButtons, windowColors } from '../src/shared/theme';
 
 const read = (p: string) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
@@ -67,7 +68,7 @@ test('strip: macOS reports the lights box with `true`, never a height beside the
   // Never back to the system's own place (null), which sits against the corner in the 56 strip.
   assert.doesNotMatch(main, /setWindowButtonPosition\(null\)|hiddenInset/);
   // Before the window reports, the page keeps the box at that position clear.
-  const css = read('src/renderer/styles.css');
+  const css = stylesheet().split('\r').join('');
   assert.ok(css.includes(`--win-box-x: env(titlebar-area-x, ${lightsBox().w}px);`));
   // The margin inside the box is half of what it is taller than the lights' frames.
   assert.ok(css.includes(`(var(--win-box-h) - ${LIGHTS_FRAME_H}px) / 2`));
@@ -87,7 +88,7 @@ test("strip: the window's buttons follow the page zoom, so their hover fill stay
 });
 
 test("strip: only the strip's two ends read the box the window reports, and the left sidebar is below the strip", () => {
-  const css = read('src/renderer/styles.css');
+  const css = stylesheet().split('\r').join('');
   const readers = css.split('\n').filter((l) => !l.trimStart().startsWith('/*') && l.includes('env(titlebar-area-'));
   assert.equal(readers.length, 2, readers.join('\n'));
   assert.ok(readers[0].startsWith('.platform-darwin:not(.fullscreen) { --win-box-x: '), readers[0]);

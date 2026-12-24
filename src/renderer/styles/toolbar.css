@@ -1,0 +1,236 @@
+/* Toolbar: the top strip, segmented controls and tab pill, usage rings and popover, the strip's chips.
+   Loaded in the order of index.css (T-0586). */
+/* toolbar */
+/* The window's own buttons lie over the top strip and nothing else (T-0159): the traffic lights at its start on
+   macOS, the caption buttons at its end elsewhere. The strip's content keeps between --strip-start and --strip-end,
+   which follow the box the window reports (titleBarOverlay → the titlebar-area-* values). Elsewhere the end is never
+   less than the 150px the caption buttons take at 100%, for a frame drawn before it reports one. In full screen macOS
+   has no lights. Settings' strip (.stopbar) starts at the same place and, like this one, has no line or fill of its
+   own (T-0174).
+   macOS (T-0217): the box is the three lights with the margin they have from the window's edge on every side
+   (shared/theme.ts lightsPosition: half of what the box is taller than the lights' 14), so a strip button's icon
+   starts that margin after the zoom button (its hover fill never before the zoom button's end), and the
+   strip's middle line is the box's, which the controls at both ends sit on. Until the window reports it, the box is
+   the one at that position (102). No floor beyond that: the box is in window points over the page's zoom, so a
+   zoomed-in page gets a narrower one. */
+body { --strip-start: var(--space-12); --strip-end: var(--space-12); --strip-shift: 0px; }
+.platform-darwin:not(.fullscreen) { --win-box-x: env(titlebar-area-x, 102px); --win-box-h: env(titlebar-area-height, var(--toolbar-h)); --strip-start: calc(var(--win-box-x) - clamp(0px, (var(--win-box-h) - 14px) / 2, (var(--control-lg) - var(--icon-md)) / 2)); --strip-shift: clamp(calc(-1 * var(--space-12)), calc(var(--win-box-h) - var(--toolbar-h)), var(--space-12)); }
+.platform-win32, .platform-linux { --strip-end: max(150px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + var(--space-12))); }
+.toolbar { grid-row: 1; grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-8); padding: max(0px, var(--strip-shift)) var(--strip-end) max(0px, calc(-1 * var(--strip-shift))) var(--strip-start); white-space: nowrap; min-width: 0; }
+.toolbar > * { flex: none; }
+/* Its steps (T-0470, sidebar.ts viewTips) are measured with nothing shrunk and without the resource chip, which gives way
+   first; the class is on only while the window measures, inside one frame. */
+.toolbar.fit-measure > :is(*, #views) { flex-shrink: 0; }
+.toolbar.fit-measure > .reschip { display: none; }
+/* Nor pushed to the end (the auto margins before the palette button or the rings), so what is measured past it is
+   the room left. */
+.toolbar.fit-measure > :is(#next-btn, #cmdk-btn, .usage, .usage-empty, .usage-off) { margin-left: 0; }
+/* The view tabs open the strip (the sidebar's button is in its foot, T-0235): on the main column's line, or at the
+   strip's start where that is further right (a rail beside the traffic lights). They give way first when the row is
+   short, so nothing runs under the window's buttons. */
+.toolbar > #views { flex: 0 1 auto; min-width: 0; overflow: clip; overflow-clip-margin: var(--space-4); margin-left: max(0px, calc(var(--side-col) + var(--space-12) - var(--strip-start))); }
+/* Segmented control and tab pill: one component (design system 2.9). The chosen segment is the one its ARIA state names. A segment is never narrower than it is tall, so its round ends sit concentric in the pill (radius minus its padding, T-0524). */
+.seg { position: relative; isolation: isolate; display: inline-flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2); border-radius: var(--radius-full); background: var(--surface-track); box-shadow: var(--rim); }
+.seg > button { min-height: var(--control-sm); min-width: var(--control-sm); padding: 0 var(--space-12); border: 0; border-radius: var(--radius-full); background: none; color: var(--text-secondary); font-size: var(--fs-caption); font-weight: 500; white-space: nowrap; cursor: pointer; transition: color var(--dur-base) var(--ease-standard); }
+.seg > button:hover { color: var(--text-primary); }
+.seg > button:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) { color: var(--text-primary); font-weight: 600; }
+.seg:not(.glide-on) > button:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) { background: var(--surface-thumb); box-shadow: var(--rim-strong), var(--shadow-1); }
+.seg > button:disabled { opacity: .45; cursor: default; }
+.seg > button:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
+.seg.seg-s > button { min-height: var(--control-sm); padding: 0 var(--space-8); font-size: var(--fs-caption2); }
+.seg-lg > button { min-height: var(--control-md); min-width: var(--control-md); }
+/* A segmented control whose chosen segment is the 2px accent ring, with no fill under its text (Away mode's choices). */
+.seg.seg-ring::before { display: none; }
+.seg.seg-ring > button:is([aria-pressed="true"], [aria-checked="true"]) { background: none; box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent-text); }
+.seg-fill { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.seg-fill > button { padding: 0 var(--space-6); }
+/* The toolbar's tab pill is glass, and its tabs keep one weight: they share a row, and a wider chosen tab would move the rest. */
+.seg-glass { flex-wrap: nowrap; background: var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim), var(--shadow-2); }
+.seg-glass > button:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) { font-weight: 500; }
+
+/* Liquid Glass selection: one glass pill per segmented control slides to the chosen segment and
+   stretches as it travels. app.ts sets --gx/--gy/--gw/--gh to the chosen button's box. */
+.seg::before { content: ""; position: absolute; left: 0; top: 0; z-index: -1; width: var(--gw, 0); height: var(--gh, 0); transform: translate(var(--gx, 0), var(--gy, 0)); border-radius: var(--radius-full); background: var(--surface-thumb); box-shadow: var(--rim-strong), var(--shadow-1); opacity: 0; pointer-events: none; }
+.glide-on::before { opacity: 1; }
+.glide-ready::before { transition: transform var(--dur-slow) var(--ease-spring), width var(--dur-slow) var(--ease-spring), height var(--dur-slow) var(--ease-standard), opacity var(--dur-base) var(--ease-standard); }
+.glide-move::before { animation: glide-stretch var(--dur-slow) var(--ease-stretch); }
+@keyframes glide-stretch { 0% { scale: 1 1; } 30% { scale: 1.14 .82; } 62% { scale: .97 1.04; } 100% { scale: 1 1; } }
+/* No background transition on the buttons: a control drawn anew showed its chosen button's own fill first and
+   faded it out under the sliding pill, so a tab switch showed two pills. The pill alone marks the choice. */
+@media (prefers-reduced-motion: reduce) { .glide-ready::before { transition: none; } .glide-move::before { animation: none; } }
+.usage { margin-left: auto; box-sizing: border-box; height: var(--control-lg); padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim), var(--shadow-2); display: flex; align-items: center; justify-content: safe center; gap: var(--space-8); }
+.toolbar > .usage { flex: 0 1 auto; min-width: var(--control-lg); overflow: hidden; }
+/* One ring per account: the 5-hour window outside, the 7-day window inside. Its name and numbers are in the popover (.upop). */
+.usage:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.uacct { flex: none; display: inline-flex; align-items: center; gap: var(--space-4); }
+.uacct .ur { position: relative; display: grid; place-items: center; border-radius: 50%; transition: scale var(--dur-fast) var(--ease-out); }
+.uacct:hover .ur { scale: 1.14; }
+/* The usage warning chip before the rings (T-0180, spec 8B): past the threshold in orange, at a limit in red, with a
+   ring of its colour; a narrow window keeps its icon alone. */
+.uchip { flex: none; box-sizing: border-box; height: var(--control-lg); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-6); padding: 0 var(--space-12); border: 0; border-radius: var(--radius-full); background: linear-gradient(var(--warning-soft), var(--warning-soft)), var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning) 45%, transparent), var(--shadow-2); color: var(--warning-text); font: inherit; font-size: var(--fs-caption); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.uchip[hidden] { display: none; }
+.uchip[data-tone="danger"] { background: linear-gradient(var(--danger-soft), var(--danger-soft)), var(--surface-panel); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 45%, transparent), var(--shadow-2); color: var(--danger-text); }
+.uchip .sym { flex: none; width: var(--icon-md); height: var(--icon-md); }
+.uchip:hover { filter: brightness(1.08); }
+.uchip:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+/* A short strip keeps its icon alone (T-0470, .fold-chips). */
+.toolbar.fold-chips .uchip { width: var(--control-lg); padding: 0; }
+.toolbar.fold-chips .uchip .ut { display: none; }
+/* The resource chip (T-0390, ui/resources.ts): the computer's CPU and memory in use now, side by side (T-0407), before
+   the usage rings; a press opens its popover (.rpop). At 90% CPU or memory it takes the warning chip's tone. It gives way first
+   when the strip is short (flex-shrink far above the view tabs'), so the tabs keep their names or their icons in
+   sight (T-0396); its width never follows its content, and narrower than that it is not shown (.cut). Its padding is the
+   Away button's and the warning chip's; a label sits on its value's baseline, and the two pairs stand apart (T-0411).
+   Each part is trimmed to its cap height and baseline, so the figures have equal room above and below (T-0436).
+   Cut, it leaves the strip (T-0446): hidden in place, it left a blank as wide as the room it had. */
+.reschip { flex: 0 1000 calc(var(--space-12) * 2 + var(--space-4) * 4 + 14ch); min-width: 0; overflow: hidden; box-sizing: border-box; height: var(--control-lg); display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--radius-full); background: var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim), var(--shadow-2); color: var(--text-primary); font: inherit; font-size: var(--fs-caption); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.reschip[hidden] { display: none; }
+/* Too narrow to show whole (ui/resources.ts fitChip): out of the strip, its room given back. */
+.reschip.cut { display: none; }
+.reschip:hover { filter: brightness(1.08); }
+.reschip:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.reschip .rin { flex: none; display: inline-flex; align-items: baseline; gap: var(--space-4); padding: 0 var(--space-12); }
+.reschip .rin > * { text-box: trim-both cap alphabetic; }
+.reschip .rin > b + .rk { margin-left: var(--space-4); }
+.reschip .rk { flex: none; color: var(--text-secondary); font-size: var(--fs-micro); font-weight: 600; }
+.reschip b { flex: none; font-weight: 600; }
+.reschip[data-tone="warning"] { background: linear-gradient(var(--warning-soft), var(--warning-soft)), var(--surface-panel); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning) 45%, transparent), var(--shadow-2); color: var(--warning-text); }
+.reschip[data-tone="warning"] .rk { color: inherit; }
+/* A sparkline: a line over a faint area, filling its box. CPU in the accent, memory in the review colour. */
+.spk { display: block; width: 100%; height: 100%; overflow: visible; }
+.spk .l { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.spk .a { fill: var(--accent); opacity: .14; }
+.spk.mem .l { stroke: var(--review); }
+.spk.mem .a { fill: var(--review); }
+/* The resource popover: the usage popover's blocks (.ua, .uw, .ufoot), the computer's two figures with their trend,
+   then a row a group of the app's processes; a Worker's row opens it. */
+.uw.rw .rbox { grid-area: 2 / 1 / auto / -1; height: calc(var(--control-sm) + var(--space-4)); display: block; }
+.rlist { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--space-8)); }
+.rr { appearance: none; border: 0; background: none; font: inherit; color: inherit; text-align: left; display: grid; grid-template-columns: auto minmax(0, 1fr) calc(var(--control-lg) * 1.5) 3.5em 4.5em; align-items: center; column-gap: var(--space-8); padding: var(--space-6) var(--space-8); border-radius: var(--radius-md); font-variant-numeric: tabular-nums; }
+button.rr { cursor: pointer; }
+button.rr:hover { background: var(--surface-hover); }
+button.rr:focus-visible { outline: var(--focus-outline); outline-offset: calc(-1 * var(--focus-offset)); }
+.rr-ic { color: var(--text-secondary); }
+:is(.rr, .mn) > .ic { flex: none; width: var(--icon-md); height: var(--icon-md); display: grid; place-items: center; }
+.rr-ic .sym { width: var(--icon-sm); height: var(--icon-sm); }
+.rr .rn, .mtbl .rn { min-width: 0; display: flex; flex-direction: column; }
+.rr .rn b { font-size: var(--fs-caption); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rr .rn small, .mtbl .rn small { font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rr .rs { height: calc(var(--control-sm) * .75); display: block; }
+.rr .rc { font-size: var(--fs-caption); font-weight: 600; text-align: right; }
+.rr .rm { font-size: var(--fs-caption2); color: var(--text-secondary); text-align: right; white-space: nowrap; }
+/* A read that failed: the rings fade and carry an orange dot. */
+.uacct.failed .ur svg { opacity: .45; }
+.uacct.failed .ur::after { content: ''; position: absolute; top: -1px; right: -1px; width: 7px; height: 7px; border-radius: 50%; background: var(--state-wait); box-shadow: 0 0 0 1.5px var(--surface-panel); }
+.uacct svg { width: 22px; height: 22px; }
+.uacct svg, .ua header svg { transform: rotate(-90deg); }
+.uacct circle, .ua header circle { fill: none; stroke-width: 3; stroke-linecap: round; background: none; }
+.uacct .trk, .ua header .trk { stroke: var(--meter-track); }
+.uacct.limited .trk, .ua.limited header .trk { stroke: var(--danger-soft); }
+circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-caution); } circle.lv-o { stroke: var(--meter-warn); } circle.lv-r { stroke: var(--meter-critical); }
+/* The usage popover: one block per account, in the rings' order. It takes the pointer (its foot has a refresh
+   button and the interval) and scrolls when the window is shorter than its accounts. */
+.upop { position: fixed; z-index: var(--z-popover); left: 0; top: 0; box-sizing: border-box; width: 360px; max-width: calc(100vw - 16px); padding: 0; display: flex; flex-direction: column; max-height: calc(100vh - var(--toolbar-h) - var(--space-8)); overflow-y: auto; overscroll-behavior: contain; font-variant-numeric: tabular-nums; opacity: 0; translate: 0 -2px; transition: opacity var(--dur-fast) var(--ease-standard), translate var(--dur-fast) var(--ease-standard); }
+/* `.on` is the shared motion of every hover popup (hovIn / hovOut in ui/tip.ts). */
+.upop.on { opacity: 1; translate: 0 0; }
+.upop:not(.on) { pointer-events: none; }
+.ua { flex: none; padding: var(--space-16) var(--pop-inset); display: flex; flex-direction: column; gap: var(--space-12); transition: background var(--dur-fast) var(--ease-standard); }
+.ua + .ua { border-top: .5px solid var(--border-subtle); }
+.ua.on { background: var(--surface-hover); }
+/* An account past the warning threshold: the figure of its window has the mark, its note is orange, and the forecast
+   follows. A fill under a block is the pointer's alone (T-0352). */
+.uw b.hot { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--space-4); color: var(--warning-text); }
+.uw b.hot .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.uw small.warn { color: var(--warning-text); }
+.uw .ufc { grid-area: 4 / 1 / auto / -1; justify-self: start; display: inline-flex; align-items: center; gap: var(--space-4); min-width: 0; max-width: 100%; font-size: var(--fs-caption2); color: var(--text-secondary); white-space: nowrap; }
+.uw .ufc > span { overflow: hidden; text-overflow: ellipsis; }
+.uw .ufc .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.uw .ufc.warn { color: var(--warning-text); font-weight: 600; }
+.ua header { display: flex; align-items: center; gap: var(--space-8); }
+.ua header svg { flex: none; width: 20px; height: 20px; }
+.ua .who { flex: 1; min-width: 0; margin: 0; align-self: auto; display: flex; align-items: baseline; gap: var(--space-6); }
+.ua .who b { flex: 0 1 auto; min-width: 0; font-size: var(--fs-body); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ua .who small { flex: 0 1000 auto; min-width: 4em; font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ua header time { flex: none; display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; }
+.ua header time .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.ua.bare { padding-block: var(--space-8); }
+.ua :is(.pill, small, .ufc, .who)[tabindex]:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); border-radius: var(--radius-xs); }
+.ua header .pill { flex: none; }
+/* The windows side by side: the name and the figure over the bar, the time to the reset and the forecast under it. */
+.uws { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-16); }
+.uw { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; align-content: start; row-gap: var(--space-4); }
+.uw .wl { grid-area: 1 / 1; font-size: var(--fs-caption2); color: var(--text-tertiary); }
+.uw b { grid-area: 1 / 2; font-size: var(--fs-title); font-weight: 600; line-height: var(--lh-title); text-align: right; }
+.uw .meter { grid-area: 2 / 1 / auto / -1; }
+.uw small { grid-area: 3 / 1; font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ua p { margin: 0; font-size: var(--fs-caption2); color: var(--text-tertiary); line-height: var(--lh-ui); overflow-wrap: anywhere; }
+.ua .err-line { font-size: var(--fs-caption2); gap: var(--space-4); }
+/* Old figures look old, never like zero: their bars dimmed and their numbers grey, with the time they are from. The
+   text keeps its contrast (T-0352). */
+.ua.old .meter { opacity: .5; }
+.ua.old .uw b { color: var(--text-secondary); }
+.ua.off { padding-block: var(--space-8); }
+.ua.off .who b, .ua.off .who small { color: var(--text-tertiary); }
+.ua.off .who b { color: var(--text-secondary); }
+.ua header time.old { color: var(--warning-text); }
+/* A window without a figure: a hatched track, not an empty bar that reads as 0%. */
+.meter.none { background: repeating-linear-gradient(135deg, var(--meter-track) 0 3px, transparent 3px 6px); }
+/* The foot stays in view over a list longer than the window, with a shadow where the list goes under it (T-0352). */
+.ufoot { flex: none; position: sticky; bottom: 0; z-index: 1; padding: var(--space-8) var(--space-12) var(--space-8) var(--pop-inset); border-top: .5px solid var(--border-subtle); background: var(--surface-overlay-solid); border-radius: 0 0 var(--radius-lg) var(--radius-lg); display: flex; align-items: center; gap: var(--space-6); min-height: calc(var(--control-sm) + 2 * var(--space-8)); box-sizing: border-box; }
+.upop.over .ufoot { box-shadow: var(--shadow-up); }
+.uft { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-4); font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; }
+.uft > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.uft > :is(i, .at) { flex: none; font-style: normal; color: var(--text-tertiary); }
+.uft .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.uft.bad { color: var(--danger-text); }
+.ubtn.spin { opacity: 1; }
+.ubtn.spin svg { animation: spin var(--dur-spin) linear infinite; }
+.upop.opening .meter > i { transform-origin: 0 50%; animation: bar-in var(--dur-slow) var(--ease-standard) backwards; }
+@keyframes bar-in { from { scale: 0 1; } }
+.tbtn { position: relative; flex: none; width: var(--control-lg); height: var(--control-lg); padding: 0; border: 0; border-radius: var(--radius-full); background: var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim), var(--shadow-2); color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
+.tbtn:hover { color: var(--text-primary); }
+.tbtn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.tbtn svg { width: var(--icon-md); height: var(--icon-md); }
+/* "Sleep when done" armed: the moon in accent with the 2px ring, no fill. */
+.tbtn[aria-pressed="true"] { color: var(--accent-text); box-shadow: 0 0 0 2px var(--accent), var(--shadow-2); }
+/* Next waiting item (T-0180): the ask glyph and its count in one pill; the only count on the strip. */
+.tbtn.wide { width: auto; display: inline-flex; align-items: center; gap: var(--space-6); padding: 0 var(--space-12); font-size: var(--fs-caption); font-weight: 500; color: var(--text-primary); }
+.tbtn.wide[hidden] { display: none; }
+.tbtn.wide .ic { width: var(--icon-md); height: var(--icon-md); }
+.tbtn.wide .n { position: static; }
+/* The update chip (T-0550): accent while one waits, red when it failed; its text folds away with the other chips. */
+.tbtn.upd[data-tone="accent"] { color: var(--accent-text); }
+.tbtn.upd[data-tone="danger"] { color: var(--danger-text); }
+.tbtn.upd .ut { font-variant-numeric: tabular-nums; }
+.toolbar.fold-chips .tbtn.upd { width: var(--control-lg); padding: 0; justify-content: center; }
+.toolbar.fold-chips .tbtn.upd .ut { display: none; }
+.tbtn .n { position: absolute; right: -4px; top: -4px; min-width: 16px; height: 16px; padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--state-ask); color: var(--text-on-ask); font-size: var(--fs-badge); line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+/* Away mode (T-0316): the cup and its word; on, an indigo pill with the count of what it settled. */
+.awaybtn { position: relative; flex: none; box-sizing: border-box; height: var(--control-lg); display: inline-flex; align-items: center; gap: var(--space-6); padding: 0 var(--space-12); border: 0; border-radius: var(--radius-full); background: var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim), var(--shadow-2); color: var(--text-secondary); font: inherit; font-size: var(--fs-caption); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.awaybtn:hover { color: var(--text-primary); }
+.awaybtn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.awaybtn svg { flex: none; width: var(--icon-md); height: var(--icon-md); }
+.awaybtn.on { background: linear-gradient(var(--away-soft), var(--away-soft)), var(--surface-panel); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--away) 45%, transparent), var(--shadow-2); color: var(--away-text); font-weight: 600; }
+.awaybtn.on.paused { opacity: .7; }
+.awaybtn .n { min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--away); color: var(--text-on-accent); font-size: var(--fs-badge); line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.awaybtn .n[hidden] { display: none; }
+/* A short strip keeps the cup alone, on or off (T-0470, .fold-chips); the count rides on its corner as on the other
+   strip buttons (T-0396). */
+.toolbar.fold-chips .awaybtn { width: var(--control-lg); padding: 0; justify-content: center; }
+.toolbar.fold-chips .awaybtn .al { display: none; }
+.toolbar.fold-chips .awaybtn .n { position: absolute; right: -4px; top: -4px; }
+.meter { height: 6px; border-radius: var(--radius-full); background: var(--meter-track); overflow: hidden; }
+.meter > i { display: block; height: 100%; border-radius: inherit; background: var(--meter-ok); }
+.meter[data-level="caution"] > i { background: var(--meter-caution); } .meter[data-level="warn"] > i { background: var(--meter-warn); } .meter[data-level="critical"] > i { background: var(--meter-critical); }
+.usage-empty { margin-left: auto; font-size: var(--fs-caption); color: var(--text-secondary); }
+/* Every account switched off: a warning in place of the rings, to Settings > Accounts. */
+.usage-off { margin-left: auto; display: flex; }
+.uwarn { display: inline-flex; align-items: center; gap: var(--space-6); min-height: var(--control-md); padding: 0 var(--space-12); border-radius: var(--radius-full); background: var(--warning-soft); color: var(--warning-text); font-size: var(--fs-caption); font-weight: 600; box-shadow: var(--rim); cursor: pointer; }
+.uwarn .sym { font-size: var(--icon-sm); }
+.uwarn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+/* The count ends on the pill's curve: text keeps the text chips' end (--space-12 with the strip's --space-4). */
+.ucount.ufold { display: none; }
+/* A short strip keeps the first two rings, and the count takes in the rest (T-0470, .fold-rings). */
+.toolbar.fold-rings .usage :is(.uacct:nth-child(n+3), .ucount:not(.ufold)) { display: none; }
+.toolbar.fold-rings .usage .ucount.ufold { display: inline; }
+.ucount { flex: none; padding-right: var(--space-8); font-size: var(--fs-caption2); color: var(--text-tertiary); font-weight: 600; font-variant-numeric: tabular-nums; }

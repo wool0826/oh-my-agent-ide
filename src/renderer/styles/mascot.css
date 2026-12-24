@@ -1,0 +1,15 @@
+/* Mascot (ui/mascot.ts).
+   Loaded in the order of index.css (T-0586). */
+/* Mascot (T-0435, ui/mascot.ts). A layer that takes no clicks; only the mascot does. It moves by `translate` and its
+   frames by the image's `translate`, so neither lays out nor paints. */
+#msc-layer { position: fixed; inset: 0; z-index: var(--z-mascot); pointer-events: none; overflow: hidden; contain: layout style; }
+.msc { position: absolute; left: 0; top: 0; padding: 0; border: 0; background: none; pointer-events: auto; cursor: pointer; touch-action: none; transition: opacity var(--dur-base) var(--ease-standard); }
+.msc.held { cursor: grabbing; transition: none; }
+/* Out in the window: see-through and click-through while the user types next to it or reaches past it. */
+.msc.shy { opacity: .3; pointer-events: none; }
+.msc.out { opacity: 0; pointer-events: none; }
+.msc.dim .msc-view { opacity: .6; }
+.msc-view { display: block; width: 100%; height: 100%; overflow: hidden; }
+.msc-view img { display: block; max-width: none; user-select: none; -webkit-user-drag: none; }
+.msc.px img { image-rendering: pixelated; }
+.msc .n { position: absolute; top: 0; right: 0; min-width: var(--space-8); height: var(--space-16); padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--state-ask); color: var(--text-on-ask); font-size: var(--fs-badge); line-height: var(--space-16); font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }

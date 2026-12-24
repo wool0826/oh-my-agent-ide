@@ -1,0 +1,37 @@
+/* Motion and keyboard reach: entrances, hover answers, focusable rows.
+   Loaded in the order of index.css (T-0586). */
+/* ---------- motion ---------- */
+/* Durations are tokens, so all of it is instant while motion is reduced (tokens.css). State arrives often and most
+   content is drawn again each time, so nothing here plays on a plain re-render: an entrance plays only while a class
+   the app sets for that moment is on (.entering, .swap, .opening, .new-from). */
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes rise-in { from { opacity: 0; translate: 0 6px; } }
+/* A view just switched to (ui/core.ts revealView). Not the composers: a fading parent would switch their glass off until it ends. */
+main.view.entering > :not(.composer):not(.wk-session), .wk-session.entering > :not(.composer), aside.view.entering { animation: fade-in var(--dur-base) var(--ease-out); }
+/* A tab or a pane just picked, and Settings as it opens and closes */
+.inspector.swap > *, .pane.swap { animation: rise-in var(--dur-base) var(--ease-out); }
+.settings-win.swap { animation: sheet-in var(--dur-base) var(--ease-out); }
+.settings-win.closing { opacity: 0; scale: .985; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-standard), scale var(--dur-fast) var(--ease-standard); }
+@keyframes sheet-in { from { opacity: 0; scale: .985; } }
+/* Messages that arrived since the thread was last drawn */
+.new-from ~ :not(.typing, .jump) { animation: rise-in var(--dur-slow) var(--ease-out) backwards; }
+/* The marker inside a reply card: what follows the card is new too. */
+.br:has(.new-from) ~ :not(.typing, .jump) { animation: rise-in var(--dur-slow) var(--ease-out) backwards; }
+.evrow.fresh, .evs-h.fresh { animation: rise-in var(--dur-slow) var(--ease-out) backwards; }
+/* What a message is a reply to, as it is picked */
+.rchip { animation: rise-in var(--dur-base) var(--ease-out); }
+/* Menus, the confirm dialog, the toast */
+#dlg.opening .dlg-back { animation: fade-in var(--dur-base) var(--ease-out); }
+#dlg.opening .dlg { animation: dlg-in var(--dur-base) var(--ease-out); }
+@keyframes dlg-in { from { opacity: 0; scale: .98; } }
+.toast { animation: toast-in var(--dur-fast) var(--ease-out); transition: opacity var(--dur-fast) var(--ease-standard); }
+.toast.out { opacity: 0; }
+@keyframes toast-in { from { opacity: 0; translate: 0 2px; } }
+/* Rows and round buttons answer the pointer without a jump; buttons give a little when pressed */
+.row, .snav-i { transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard); }
+.send, .tbtn { transition: scale var(--dur-instant) var(--ease-out), color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard); }
+.btn:active:not(:disabled), .send:active:not(:disabled), .tbtn:active, .mact:active { scale: .95; }
+
+/* ---------- keyboard and pointer reach ---------- */
+/* Rows that act on a click take the focus too (tabindex in the markup); Enter and Space press them (app.ts). */
+.row:focus-visible, .li:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }

@@ -1,10 +1,13 @@
 import { build, context } from 'esbuild';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { stylesheet } from './scripts/stylesheet.mjs';
 
 const watch = process.argv.includes('--watch');
 fs.mkdirSync('dist/renderer', { recursive: true });
-for (const f of ['index.html', 'tokens.css', 'styles.css', 'quick.html']) fs.copyFileSync(`src/renderer/${f}`, `dist/renderer/${f}`);
+for (const f of ['index.html', 'tokens.css', 'quick.html']) fs.copyFileSync(`src/renderer/${f}`, `dist/renderer/${f}`);
+// The page's one sheet: the area files of src/renderer/styles/ joined in the order of its index.css (T-0586).
+fs.writeFileSync('dist/renderer/styles.css', stylesheet());
 // xterm.js's own sheet, as it ships: kept out of src/renderer, where every sheet is checked for tokens (cssTokens.test).
 fs.copyFileSync('node_modules/@xterm/xterm/css/xterm.css', 'dist/renderer/xterm.css');
 // Lottie's light canvas player (no expressions, no eval), as it ships: the mascot loads it the first time a pack's

@@ -1,0 +1,79 @@
+/* Monitor (ui/resources.ts): the computer's cards and the usage tables.
+   Loaded in the order of index.css (T-0586). */
+/* The Monitor (T-0390, ui/resources.ts): the seventh view. The computer's figures as cards, the app's groups stacked
+   on a chart (CPU under the computer's own line, or memory), and a table of the groups whose processes open under
+   them. No right sidebar, as on the board. Group colours: the IDE, the Dispatcher, then three by turns. */
+#mon-main { padding: 0 var(--space-12) var(--space-12); }
+#mon-main .vhead { padding-inline: var(--space-8); }
+.mon { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-8); --c0: var(--text-tertiary); --c1: var(--avatar-3); --c2: var(--avatar-1); --c3: var(--avatar-2); --c4: var(--avatar-4); }
+.mon-wait { padding: var(--space-24); text-align: center; font-size: var(--fs-caption); color: var(--text-tertiary); }
+.mcard { padding: var(--space-12); border-radius: var(--radius-xl); background: color-mix(in srgb, var(--surface-panel) 70%, transparent); box-shadow: var(--rim); min-width: 0; }
+.mon-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-8); }
+.mstat { display: flex; flex-direction: column; gap: var(--space-8); }
+.mstat .spk { height: var(--control-lg); }
+.mstat .meter { margin: var(--space-12) 0; }
+.rch-h { display: flex; align-items: baseline; gap: var(--space-6); min-width: 0; font-variant-numeric: tabular-nums; }
+.rch-h span { flex: none; font-size: var(--fs-caption2); color: var(--text-tertiary); }
+.rch-h b { flex: none; font-size: var(--fs-title); font-weight: 600; line-height: var(--lh-title); }
+.rch-h small { margin-left: auto; min-width: 0; font-size: var(--fs-caption2); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The memory card's last line: the file cache and macOS's memory pressure, a dot in the meter's colours. */
+.mkv { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-8); font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.mkv b { font-weight: 600; color: var(--text-secondary); }
+.mkv > span { display: inline-flex; align-items: baseline; gap: var(--space-4); white-space: nowrap; }
+.mpr::before { content: ''; display: inline-block; width: var(--space-6); height: var(--space-6); margin-right: var(--space-4); border-radius: var(--radius-full); background: var(--meter-ok); vertical-align: middle; }
+.mpr[data-level="warn"]::before { background: var(--meter-caution); } .mpr[data-level="critical"]::before { background: var(--meter-critical); }
+.mch-h { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8) var(--space-12); margin-bottom: var(--space-10); }
+.mlg { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-10); font-size: var(--fs-caption2); color: var(--text-secondary); }
+.lg { display: inline-flex; align-items: center; gap: var(--space-4); }
+.lg i { width: 10px; height: 10px; border-radius: var(--radius-xs); }
+.lg i.tl { height: 0; border-top: 1.5px dashed var(--text-secondary); border-radius: 0; }
+.mplot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-6); }
+.mplot .ax { display: flex; flex-direction: column; justify-content: space-between; font-size: var(--fs-caption2); color: var(--text-tertiary); text-align: right; font-variant-numeric: tabular-nums; }
+.mplot .ax i { font-style: normal; line-height: 1; }
+.stk { display: block; width: 100%; height: 150px; }
+.stk .g { stroke: var(--border-subtle); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.stk .ly { opacity: .8; }
+.stk .tl { fill: none; stroke: var(--text-secondary); stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.lg i.c0 { background: var(--c0); } .stk .ly.c0 { fill: var(--c0); } .spk.c0 .l { stroke: var(--c0); } .spk.c0 .a { fill: var(--c0); }
+.lg i.c1 { background: var(--c1); } .stk .ly.c1 { fill: var(--c1); } .spk.c1 .l { stroke: var(--c1); } .spk.c1 .a { fill: var(--c1); }
+.lg i.c2 { background: var(--c2); } .stk .ly.c2 { fill: var(--c2); } .spk.c2 .l { stroke: var(--c2); } .spk.c2 .a { fill: var(--c2); }
+.lg i.c3 { background: var(--c3); } .stk .ly.c3 { fill: var(--c3); } .spk.c3 .l { stroke: var(--c3); } .spk.c3 .a { fill: var(--c3); }
+.lg i.c4 { background: var(--c4); } .stk .ly.c4 { fill: var(--c4); } .spk.c4 .l { stroke: var(--c4); } .spk.c4 .a { fill: var(--c4); }
+/* Cell padding on two properties (T-0414): a group's own processes are a nested row, as tight as the sidebar's (.sub .row). */
+.mtbl { --cell-y: var(--space-8); --cell-x: var(--space-10); padding: var(--space-8) var(--space-12); overflow-x: auto; }
+.mtbl table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.mtbl th { text-align: left; font-size: var(--fs-caption2); font-weight: 500; color: var(--text-tertiary); padding: var(--cell-y) var(--cell-x); border-bottom: .5px solid var(--border-subtle); white-space: nowrap; }
+.mtbl td { padding: var(--cell-y) var(--cell-x); font-size: var(--fs-caption); vertical-align: middle; white-space: nowrap; }
+.mtbl tbody + tbody tr.mg td { border-top: .5px solid var(--border-subtle); }
+.mtbl .num { text-align: right; }
+.mtbl td:first-child, .mtbl th:first-child { width: 1px; padding-right: 0; }
+.mtbl td:nth-child(2) { max-width: 0; width: 100%; }
+.mtbl .mn { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
+.mtbl .rn b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mtbl .mtrend { width: 120px; }
+.mtbl td.mtrend .spk { width: 120px; height: var(--control-sm); }
+.mtbl tr.mk { --cell-y: var(--space-4); }
+.mtbl tr.mk td { color: var(--text-secondary); font-size: var(--fs-caption2); }
+.mtbl tr.mk .kn { padding-left: calc(var(--icon-md) + var(--space-8)); }
+.mexp .sym { transition: rotate var(--dur-fast) var(--ease-standard); }
+.mexp.on .sym { rotate: 90deg; }
+.mtbl td.macts { width: 1px; }
+/* The usage tab's tables (T-0578): no expander column, so the name is the first one; a share bar and an account's windows as cells. */
+.mon-tabs { margin-right: auto; align-self: center; }
+.mtbl.utbl td:first-child, .mtbl.utbl th:first-child { width: 100%; max-width: 0; padding-right: var(--cell-x); }
+.mtbl.utbl td:nth-child(2) { max-width: none; width: auto; }
+.mtbl.utbl .mch-h { padding: var(--space-4) var(--cell-x) 0; margin-bottom: var(--space-4); }
+.mtbl.utbl tbody tr + tr td { border-top: .5px solid var(--border-subtle); }
+.mtbl.utbl .umore td { color: var(--text-tertiary); }
+.mtbl.utbl .ushare .meter { display: block; width: calc(var(--space-24) * 5); }
+.ucell { display: flex; align-items: center; gap: var(--space-6); white-space: nowrap; }
+.ucell .meter { flex: none; width: calc(var(--space-12) * 5); }
+.ucell b { font-weight: 600; }
+.ucell small { color: var(--text-tertiary); font-size: var(--fs-caption2); }
+.ucell.ufc .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-tertiary); }
+.ucell.ufc[data-fc="out"], .ucell.ufc[data-fc="out"] .sym { color: var(--warning-text); }
+.ufail { display: flex; flex-direction: column; gap: var(--space-4); }
+.ufail > small { color: var(--text-tertiary); font-size: var(--fs-caption2); overflow-wrap: anywhere; }
+.ufail .err-line { align-items: center; }
+.ufail .err-line > span { flex: 1; }
+@media (max-width: 1000px) { .mtbl .mtrend { display: none; } }

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 // @ts-expect-error -- a plain script of the e2e runner, no types
-import { AREAS, SMOKE, affected } from './e2e/areas.mjs';
+import { AREAS, SHEETS, SMOKE, affected } from './e2e/areas.mjs';
+import { styleFiles } from '../scripts/stylesheet.mjs';
 
 const ALL = fs.readdirSync(path.join(process.cwd(), 'test', 'e2e')).filter((f) => f.endsWith('.e2e.mjs') && f !== 'visual.e2e.mjs').map((f) => f.slice(0, -'.e2e.mjs'.length)).sort();
 const files = (changed: string[]) => affected(changed, ALL).files as string[];
@@ -28,8 +29,28 @@ test('e2e areas: app code no area names still runs the smoke files', () => {
 });
 
 test('e2e areas: a stylesheet runs the flows that measure the layout', () => {
-  const got = files(['src/renderer/styles.css']);
-  for (const n of ['access', 'layout', 'popups', ...SMOKE]) assert.ok(got.includes(n), n);
+  for (const f of ['src/renderer/styles/base.css', 'src/renderer/styles/index.css', 'src/renderer/tokens.css', 'src/renderer/styles/board.css']) {
+    const got = files([f]);
+    for (const n of ['access', 'layout', 'popups', ...SMOKE]) assert.ok(got.includes(n), `${f}: ${n}`);
+  }
+  assert.deepEqual(files(['src/renderer/styles/controls.css']), ['access', 'crash', 'layout', 'popups', 'realuse', 'storage']);
+});
+
+test("e2e areas: an area's sheet also runs the files of its screens (T-0586)", () => {
+  assert.deepEqual(files(['src/renderer/styles/board.css']), ['access', 'board', 'crash', 'layout', 'popups', 'realuse', 'storage']);
+  assert.deepEqual(files(['src' + String.fromCharCode(92) + 'renderer' + String.fromCharCode(92) + 'styles' + String.fromCharCode(92) + 'voice.css']), ['access', 'crash', 'layout', 'popups', 'realuse', 'storage', 'voice']);
+  for (const n of ['chat', 'events', 'marks']) assert.ok(files(['src/renderer/styles/chat.css']).includes(n), n);
+  assert.ok(!files(['src/renderer/styles/chat.css']).includes('board'));
+});
+
+test('e2e areas: every sheet named is a file of the stylesheet, and its e2e files exist (T-0586)', () => {
+  const sheets = styleFiles().map((f) => f.slice(0, -'.css'.length));
+  for (const [sheet, list] of Object.entries(SHEETS as Record<string, string[]>)) {
+    assert.ok(sheets.includes(sheet), sheet);
+    for (const n of list) assert.ok(ALL.includes(n), `${sheet}: ${n}`);
+  }
+  // The sheets left to the three that measure every view: said here, so a new file is a choice, not an oversight.
+  assert.deepEqual(sheets.filter((s) => !Object.hasOwn(SHEETS, s)).sort(), ['base', 'controls', 'layout', 'motion', 'popups', 'tip']);
 });
 
 test('e2e areas: a changed e2e file runs itself; the screen comparison is the screen check\'s', () => {
@@ -43,7 +64,7 @@ test('e2e areas: docs, unit tests and scripts run nothing', () => {
 });
 
 test('e2e areas: the runner, the build and the installed packages run everything', () => {
-  for (const f of ['test/e2e/harness.mjs', 'test/e2e/run.mjs', 'test/e2e/gh-stub.mjs', 'build.mjs', 'package.json', 'package-lock.json', 'src/main/paths.ts', 'src/main/ipc/handle.ts', 'test/e2e/png.mjs', 'test/reporter.mjs', 'src/preload/index.ts']) {
+  for (const f of ['test/e2e/harness.mjs', 'test/e2e/run.mjs', 'test/e2e/gh-stub.mjs', 'build.mjs', 'scripts/stylesheet.mjs', 'package.json', 'package-lock.json', 'src/main/paths.ts', 'src/main/ipc/handle.ts', 'test/e2e/png.mjs', 'test/reporter.mjs', 'src/preload/index.ts']) {
     assert.deepEqual(affected([f, 'docs/x.md'], ALL), { all: true, files: ALL }, f);
   }
 });

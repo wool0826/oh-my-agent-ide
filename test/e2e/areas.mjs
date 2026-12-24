@@ -43,16 +43,48 @@ export const AREAS = {
   workers: /(^|\/)(workers|workerState|workerTools|workerText|workerPrompt|session|codexSession|handouts|slots|routing|taskCarry|taskEffort|taskStatus|taskPhase|steps|stepsReminder|compactInstructions|idleCompact|stall|pause|canStop|amend|queue)\.ts$|agents\/workers\/|i18n\/workers\.ts$/i,
 };
 
+/**
+ * The stylesheet's area files (src/renderer/styles/<name>.css, T-0586) with the e2e files of their screens. Every
+ * sheet also runs access, layout and popups (the `.css` in AREAS): those measure controls on every view, so no sheet
+ * is safe without them. A sheet not named here (the shared ones: base, layout, controls, popups, motion, tip, the
+ * index) runs those three alone. `features` and `refinements` hold rules of several areas.
+ */
+export const SHEETS = {
+  sidebar: ['workers'],
+  toolbar: ['strip', 'monitor', 'settings', 'away'],
+  chat: ['chat', 'events', 'marks', 'terminal'],
+  inspector: ['inbox', 'workers'],
+  files: ['files', 'marks'],
+  cards: ['decisions', 'inbox', 'bots'],
+  lists: ['workers', 'prs', 'mergeQueue', 'memory'],
+  settings: ['settings'],
+  mascot: ['mascot'],
+  themes: ['settings'],
+  worker: ['workers', 'prs', 'shots'],
+  features: ['away', 'bots', 'chat', 'prs', 'search', 'strip', 'workers'],
+  decisions: ['decisions', 'inbox'],
+  refinements: ['workers', 'chat'],
+  board: ['board'],
+  monitor: ['monitor'],
+  today: ['today'],
+  bots: ['bots', 'strip'],
+  tray: ['inbox', 'decisions', 'chat'],
+  dock: ['terminal', 'chat'],
+  voice: ['voice'],
+  terminal: ['terminal'],
+  runcard: ['workers', 'chat'],
+};
+
 /** Run with any change to the app's code: the app starts, takes a task through to its result, and keeps its state. */
 export const SMOKE = ['crash', 'storage', 'realuse'];
 
 /**
  * A change here can break any flow: every file runs. The runner and every helper beside the flows (the harness, the
- * stand-ins, the reporter), the build, what is installed, the preload, and what every flow starts through. Not the main process's wiring, the e2e hooks or the fake agent's script: nearly a
+ * stand-ins, the reporter), the build (with the script that joins the stylesheet), what is installed, the preload, and what every flow starts through. Not the main process's wiring, the e2e hooks or the fake agent's script: nearly a
  * third of the PRs add a line to one of them for a flow of their own (which runs, being a changed e2e file), and the
  * smoke files start the app and take a task to its result through all of them.
  */
-const EVERYTHING = /^(test\/e2e\/(?![^/]+\.e2e\.mjs$)[^/]+\.[cm]?js|test\/reporter\.mjs|build\.mjs|package\.json|package-lock\.json|src\/preload\/.*|src\/main\/paths\.ts|src\/main\/ipc\/(handle|index)\.ts)$/;
+const EVERYTHING = /^(test\/e2e\/(?![^/]+\.e2e\.mjs$)[^/]+\.[cm]?js|test\/reporter\.mjs|build\.mjs|scripts\/stylesheet\.mjs|package\.json|package-lock\.json|src\/preload\/.*|src\/main\/paths\.ts|src\/main\/ipc\/(handle|index)\.ts)$/;
 /** The app's code: what the window, the main process and both use. */
 const APP = /^src\//;
 
@@ -61,7 +93,7 @@ const APP = /^src\//;
  * of `all`:
  * - an e2e file that changed runs itself (the screen comparison is the screen check's own, and is left out);
  * - a change to the runner, the build or the installed packages runs everything (`all: true`);
- * - app code runs the files whose area names it, plus the smoke files;
+ * - app code runs the files whose area names it, plus the smoke files; an area's sheet also runs its screens' files;
  * - docs, unit tests, scripts and the like run nothing.
  */
 export function affected(changed, all = Object.keys(AREAS)) {
@@ -75,6 +107,8 @@ export function affected(changed, all = Object.keys(AREAS)) {
     for (const s of SMOKE) hit.add(s);
     const below = p.slice('src/'.length);
     for (const [name, re] of Object.entries(AREAS)) if (re.test(below)) hit.add(name);
+    const sheet = /^renderer\/styles\/([^/]+)\.css$/.exec(below);
+    for (const name of (sheet && Object.hasOwn(SHEETS, sheet[1]) ? SHEETS[sheet[1]] : [])) hit.add(name);
   }
   return { all: false, files: all.filter((n) => hit.has(n)) };
 }

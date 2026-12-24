@@ -1,0 +1,53 @@
+/* Layout: the window grid, the glass panels, both sidebars put away, resize handles and the narrow window.
+   Loaded in the order of index.css (T-0586). */
+/* The top strip (.toolbar) runs across the window; both sidebars and the main column start below it (T-0159), with no
+   line under it (T-0169). Everything in it, and the window's own buttons, sits on its middle line, as far from the
+   window's top as from the panels (T-0171). */
+.win { height: 100vh; display: grid; grid-template-columns: var(--side-col) minmax(0, 1fr) var(--inspector-w) var(--ins-rail); grid-template-rows: var(--toolbar-h) minmax(0, 1fr); }
+/* Floating glass panels: inset from the window edge, rounded, lit along the top. */
+.side-rail, .side-panel, .inspector, .ins-rail, .snav { background: var(--surface-sheen), var(--surface-panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim), var(--shadow-3); border-radius: var(--radius-xl); }
+
+/* Both sidebars can be put away: the left one keeps its rail of sections and puts its panel away (T-0248), the right
+   one hides. The left column is the rail (as wide as the right one's) and, while open, the panel beside it. */
+.win { --rail-w: calc(var(--control-lg) + 2 * var(--space-6) + var(--panel-inset)); --side-col: calc(var(--rail-w) + var(--sidebar-w)); transition: grid-template-columns var(--dur-slow) var(--ease-standard); }
+/* The columns move with the panels, so the main column's width follows them frame by frame (T-0402, reverts T-0398 A3):
+   the panel fades and slides while its column opens or closes, on the same duration and easing. */
+.win.side-min { --side-col: var(--rail-w); }
+.win.ins-min { grid-template-columns: var(--side-col) minmax(0, 1fr) 0 var(--ins-rail); }
+/* The chat's right sidebar has an icon rail at the window's right edge (T-0229, ui/rail.ts), open or put away: its
+   own column, as wide as a large control in a padded panel and its margin. Other views have no rail. */
+.win { --ins-rail-w: calc(var(--control-lg) + 2 * var(--space-6) + var(--panel-inset)); --ins-rail: 0px; }
+.win.rail-on { --ins-rail: var(--ins-rail-w); }
+/* The right sidebar keeps its width while its column closes, so it slides out past the window edge instead of
+   squeezing its cards, and fades as it goes. It leaves the tab order once it is gone. */
+.inspector { width: calc(var(--inspector-w) - 2 * var(--panel-inset)); transition: opacity var(--dur-slow) var(--ease-standard), translate var(--dur-slow) var(--ease-standard), visibility 0s; }
+.win.ins-min .inspector { opacity: 0; translate: var(--space-16) 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-slow) var(--ease-standard), translate var(--dur-slow) var(--ease-standard), visibility 0s var(--dur-slow); }
+/* The rows come in as the panel opens. */
+.side-scroll > * { animation: side-in var(--dur-slow) var(--ease-out); }
+@keyframes side-in { from { opacity: 0; } }
+.win:not(.side-anim) .side-scroll > * { animation: none; }
+/* Resize handles on the inner edge of each sidebar (ui/resize.ts): a grabber appears on hover, turns blue while dragged. */
+.rz { position: relative; z-index: var(--z-resize); width: 8px; cursor: col-resize; touch-action: none; outline: none; }
+.rz::before { content: ''; position: absolute; inset: 0 calc(var(--space-2) * -1); }
+.rz::after { content: ''; position: absolute; top: 50%; left: 50%; width: 4px; height: 36px; translate: -50% -50%; border-radius: var(--radius-full); background: transparent; transition: background var(--dur-fast) var(--ease-standard), height var(--dur-fast) var(--ease-out); }
+.rz:hover::after { background: var(--border-strong); }
+.rz.active::after, .rz:focus-visible::after { background: var(--accent); height: 56px; }
+.rz:focus-visible::after { outline: var(--focus-outline); outline-offset: 2px; }
+/* Just outside the sidebar (clear of its scrollbar) and below the toolbar row (clear of the window's drag area). */
+#rz-side { grid-row: 2; grid-column: 1; justify-self: end; margin: 0 calc(-1 * var(--space-8)) var(--panel-inset) 0; }
+#rz-ins { grid-row: 2; grid-column: 3; justify-self: start; margin: 0 0 var(--panel-inset) calc(var(--panel-inset) / 2 - 4px); }
+.win.side-min #rz-side, .win.ins-min #rz-ins { display: none; }
+/* While dragged or while the window resizes, the columns follow at once. */
+.win.rz-still, .win.rz-still .inspector { transition: none; }
+/* A view change swaps the columns in one step (T-0404): the new view is laid out once, not stretched frame by frame. */
+.win.view-swap, .win.view-swap .inspector { transition: none; }
+.win.rz-drag, .win.rz-drag * { cursor: col-resize !important; user-select: none; }
+.win.rz-drag iframe, .win.rz-drag webview { pointer-events: none; }
+/* A narrow window (I1, ui/sidebar.ts applyNarrow): the right sidebar takes no column and opens as a drawer over the
+   chat from its toolbar button, so the chat keeps its width. It is not resized while it is a drawer. */
+.win.ins-over { grid-template-columns: var(--side-col) minmax(0, 1fr) 0 var(--ins-rail); }
+.win.ins-over .inspector { position: fixed; z-index: var(--z-drawer); top: var(--toolbar-h); right: var(--ins-rail); bottom: 0; max-width: calc(100vw - var(--rail-w) - var(--ins-rail) - 2 * var(--panel-inset)); border-radius: var(--radius-xl) 0 0 var(--radius-xl); background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default), var(--shadow-5); }
+.win.ins-over:not(.ins-min) .inspector { animation: drawer-in var(--dur-slow) var(--ease-out); }
+@keyframes drawer-in { from { opacity: 0; translate: 24px 0; } }
+.win.ins-over #rz-ins { display: none; }
+@media (prefers-reduced-motion: reduce) { .win.ins-over:not(.ins-min) .inspector { animation: none; } }

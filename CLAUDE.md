@@ -39,7 +39,7 @@ Run the one unit test you changed first:
 
 The spec, tokens and component gallery are in `docs/design-system/` (start with its `README.md`).
 
-- **Tokens only.** Colours, font sizes, radii and spacing in `src/renderer/styles.css` are `var(--…)` from
+- **Tokens only.** Colours, font sizes, radii and spacing in `src/renderer/styles/*.css` are `var(--…)` from
   `src/renderer/tokens.css`. `test/cssTokens.test.ts` fails on literals; it allows 0, 1px hairlines, em/%, numbers
   inside `var()` fallbacks and `calc()`/`min()`/`max()`/`clamp()`, and a short explicit allow-list. Add a token to `tokens.css` only when none fits, for both themes.
 - **Dark is the default theme**; light must work too. Check both.
@@ -83,8 +83,14 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
 - **Workers.** `src/main/agents/workers.ts` holds the Workers' state, their sessions and the public methods; what they
   do goes into its area file under `src/main/agents/workers/` (permissions, questions, plans, results, queue, messages,
   cancel, archive) as a function that takes the manager first and calls public methods back through it.
-- **CSS.** Add rules to `src/renderer/styles.css` next to the group for the same component (each group starts with a
-  `/* … */` comment), not at the end of the file. New tokens go into the matching section of `tokens.css`.
+- **CSS.** The stylesheet is one file per screen area in `src/renderer/styles/` (`chat.css`, `sidebar.css`,
+  `board.css`, …; T-0586). `index.css` there names them in load order, which is the cascade; the build joins them in
+  that order into `dist/renderer/styles.css`. Add rules to the area's file next to the group for the same component
+  (each group starts with a `/* … */` comment), not at the end of the file and not to `features.css` or
+  `refinements.css` (older rules of several areas, kept for their place in the order). A rule that must win over a
+  later file goes there with a comment saying why. A new file gets its line in `index.css` (the build fails without
+  it) and, for a screen's own file, in `SHEETS` of `test/e2e/areas.mjs`. New tokens go into the matching section of
+  `tokens.css`.
 
 ## Decisions
 

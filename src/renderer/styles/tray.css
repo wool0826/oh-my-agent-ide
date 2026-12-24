@@ -1,0 +1,79 @@
+/* The decisions tray over a composer.
+   Kept here in the cascade, at the end: the error line, the composer's failed-send and accounts-off lines, diff lines
+   by keyboard and .sr-only, which belong to cards.css, chat.css, worker.css and base.css.
+   Loaded in the order of index.css (T-0586). */
+/* The decisions tray over a composer (T-0254, option C): a popup of its own just above the composer, over the end of
+   the conversation, out of the composer's flow so nothing under it moves (T-0330). Anchored at its bottom edge, its
+   rows go 0fr -> 1fr as a card comes, so it slides up from the composer, and back down once the last is answered.
+   Opaque, cards included: the conversation does not show through it (T-0330). */
+.dtray { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--space-8)); display: grid; grid-template-rows: 0fr; min-width: 0; border-radius: var(--radius-2xl); transition: grid-template-rows var(--dur-slow) var(--ease-standard), box-shadow var(--dur-slow) var(--ease-standard); }
+.dtray[hidden] { display: none; }
+.dtray.open { grid-template-rows: 1fr; box-shadow: var(--rim-strong), var(--shadow-3); }
+/* Nothing of the thread shows in the gaps around the open tray (T-0352). */
+.dtray.open::before { content: ''; position: absolute; z-index: -1; left: calc(-1 * var(--space-8)); right: calc(-1 * var(--space-8)); top: calc(-1 * var(--space-16)); bottom: calc(-1 * var(--space-8)); background: var(--bg-canvas); border-radius: var(--radius-2xl) var(--radius-2xl) 0 0; }
+/* clip, not hidden: a hidden box is a scroller, and a field typed into inside it keeps its caret at the start */
+.dtray-in { min-height: 0; overflow: clip; display: flex; flex-direction: column; border-radius: inherit; background: var(--surface-composer-solid); }
+.dtray .group { background: var(--surface-raised-solid); }
+.dtray-h { flex: none; display: flex; align-items: center; gap: var(--space-6); min-width: 0; padding: 0 var(--space-10) 0 var(--space-16); font-size: var(--fs-caption); color: var(--text-primary); }
+.dtray-h > .ic { flex: none; }
+.dtray-h > b { font-weight: 600; white-space: nowrap; }
+.dtray-h > .gap { flex: 1; }
+.dtray-h .linkbtn { flex: none; font-size: var(--fs-caption); }
+.dtray-h .btn-icon { color: var(--text-secondary); }
+.dtray-at { flex: none; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.dtray-box { min-height: 0; max-height: min(40vh, 360px); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-12); }
+.dtray-box .ins-list { flex: none; }
+/* Its height (T-0258, option A): the capsule on its top edge, the same as the dock's; a sized tray is that high and
+   grows and folds with its rows, a folded one is its head. A sized card spreads over the height (ui/tray.ts). */
+.dtray-grab { flex: none; position: relative; height: var(--space-8); cursor: ns-resize; touch-action: none; outline: none; }
+.dtray-grab::before { content: ''; position: absolute; inset: calc(var(--space-2) * -1) 0; }
+.dtray-grab::after { content: ''; position: absolute; top: 2px; left: 50%; width: 36px; height: 4px; translate: -50% 0; border-radius: var(--radius-full); background: transparent; transition: background var(--dur-fast) var(--ease-standard), width var(--dur-fast) var(--ease-out); }
+.dtray:hover .dtray-grab::after { background: var(--border-default); }
+.dtray .dtray-grab:hover::after { background: var(--border-strong); }
+.dtray .dtray-grab:focus-visible::after, .dtray.drag .dtray-grab::after { background: var(--accent); width: 56px; }
+.dtray-grab:focus-visible::after { outline: var(--focus-outline); outline-offset: 2px; }
+:root.tray-drag, :root.tray-drag * { cursor: ns-resize !important; user-select: none; }
+.dtray-fold svg { rotate: 90deg; transition: rotate var(--dur-fast) var(--ease-out); }
+.dtray.fold .dtray-fold svg { rotate: -90deg; }
+.dtray.fold .dtray-box { display: none; }
+/* A sized tray takes its height in one step (held while it closes) and only its rows move, up from the composer (A12);
+   its shadow rides on the rows. */
+.dtray.sized { height: 0; align-content: end; transition: grid-template-rows var(--dur-slow) var(--ease-standard), height 0s var(--dur-slow); }
+.dtray.sized.open { height: var(--tray-h); box-shadow: none; transition: grid-template-rows var(--dur-slow) var(--ease-standard), height 0s; }
+.dtray.sized.open > .dtray-in { box-shadow: var(--rim-strong), var(--shadow-3); }
+.dtray.sized .dtray-box { flex: 1 1 auto; max-height: none; }
+.dtray.sized .dec { gap: var(--g, var(--space-8)); }
+.dtray.sized .dec > .btns { margin-top: auto; }
+.dtray.drag { transition: none; }
+/* A card's long values are whole here: the tray grows or scrolls instead. */
+.dtray :is(.dec.sel, .dec.full) :is(.q, .kv dd).clamp { display: block; -webkit-line-clamp: none; }
+@media (prefers-reduced-motion: reduce) { .dtray, .dtray.sized, .dtray-grab::after, .dtray-fold svg { transition: none; } }
+
+/* An error in a line of its own: alert mark and danger text (errLine in core.ts, UI audit C1). */
+.err-line { display: flex; align-items: flex-start; gap: var(--space-6); min-width: 0; color: var(--danger-text); font-size: var(--fs-caption); }
+.err-line > .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); margin-top: var(--space-2); }
+.err-line > span { min-width: 0; overflow-wrap: anywhere; }
+.err-line[hidden] { display: none; }
+.err-line.bd-err > .sym, .err-line.rs-err > .sym { margin-top: 0; }
+
+/* Above a composer's text: why the last send failed (L8). */
+.cerr { flex: 1 1 100%; box-sizing: border-box; display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-lg); margin: var(--space-2) 0 0 calc(var(--space-6) - var(--space-16)); padding: var(--space-4) var(--space-4) var(--space-4) var(--space-10); border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: 0 0 0 .5px var(--border-default); font-size: var(--fs-caption); min-width: 0; animation: rise-in var(--dur-base) var(--ease-out); }
+.cerr:has(> .c-error) { background: var(--danger-soft); }
+.cerr[hidden] { display: none; }
+.cerr > .sym { flex: none; font-size: var(--icon-sm); }
+.cerr > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cerr button:not(.btn) { flex: none; width: var(--control-sm); height: var(--control-sm); padding: 0; border: 0; border-radius: calc(var(--radius-sm) - 2px); background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
+.cerr button:not(.btn):hover { background: var(--surface-hover); color: var(--text-primary); }
+.cerr button:not(.btn):focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.cerr button:not(.btn) svg { width: var(--icon-sm); height: var(--icon-sm); }
+/* Every account switched off: a warning line, and a button to Accounts. */
+.cerr.warn { background: var(--warning-soft); color: var(--warning-text); font-weight: 600; box-shadow: none; }
+.ferr { display: flex; align-items: flex-start; gap: var(--space-8); margin: var(--space-6) 0; padding: var(--space-6) var(--space-8); border-radius: var(--radius-md); background: var(--danger-soft); color: var(--text-primary); font-size: var(--fs-caption); }
+.ferr > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ferr > .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); margin-top: var(--space-2); }
+
+/* Diff lines take the keyboard as well as a click (L14). */
+
+/* Read by screen readers only. */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.mini .err { color: var(--danger-text); overflow-wrap: anywhere; white-space: normal; }
