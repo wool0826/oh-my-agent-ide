@@ -828,6 +828,77 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
     assert.equal(s.workers.find((w) => w.id === s.tasks[0].workerId).accountId, 'b');
   });
 
+  // T-0579: the hold near the usage limit. 85% three hours into the 5h window: the rest goes in about half an hour,
+  // 90 minutes before the reset.
+  const near = [acc('a', 'TEAM-A', 85)];
+  const held = (title) => `const x = (await window.ide.call('state')).tasks.find((x) => x.title === '${title}'); return x?.status === 'queued' && x.queueReason === 'limit' && !!x.usageHold && x;`;
+  const finished = (title) => `const s = await window.ide.call('state'); return s.tasks.find((x) => x.title === '${title}')?.status === 'done' && s;`;
+  const save = (patch) => `await window.ide.call('settings:save', ${JSON.stringify(patch)}); return 1;`;
+  flow('with the hold off a task starts though every account is forecast to run out; with it on a new task waits with the reason and time on its row, and starts by the button, as urgent, when the forecast clears or the setting goes off (T-0579)', { settings: { accounts: near } }, async (app) => {
+    // Off, as at first: nothing waits.
+    await app.say('@fake task - Free job');
+    await app.until(finished('Free job'), 'the task done with the hold off');
+    await app.evaluate(save({ usageHold: true }));
+
+    // On: the new task waits without a Worker; its row says the limit and the reset's time, with a start button.
+    await app.say('@fake task - Held job');
+    const t1 = await app.until(held('Held job'), 'the task held near the limit');
+    assert.equal(t1.workerId, null);
+    assert.ok(Math.abs(Date.parse(t1.usageHold) - Date.parse(near[0].fiveHour.resetsAt)) <= 60_000, 'held until the reset');
+    const row = (id) => `#side .q-row[data-id="${id}"]`;
+    await app.until(`!!document.querySelector('${row(t1.id)} [data-action="queue-start-now"]')`, 'the start button on its row');
+    assert.match(await app.evaluate(`document.querySelector('${row(t1.id)}').innerText`), /· limit · (?:[A-Z][a-z]{2} )?\d{1,2}:\d\d [AP]M$/);
+    assert.deepEqual(await app.evaluate(`const b = document.querySelector('${row(t1.id)} [data-action="queue-start-now"]'); return [b.getAttribute('aria-label'), b.dataset.tip, b.textContent.trim(), b.querySelector('use').getAttribute('href')];`),
+      ['Start now: Held job', 'Start now', '', '#s-play']);
+    // The chat line for the new task says so, with the time.
+    assert.ok((await app.state()).chat.some((c) => c.kind === 'event' && c.ref === t1.id && /^Queued "Held job"; near the usage limit, it starts about /.test(c.text)), 'the chat event');
+    await app.click(`${row(t1.id)} [data-action="queue-start-now"]`);
+    await app.until(finished('Held job'), 'the task done after Start now');
+    assert.ok((await app.evaluate("return window.ide.call('e2e:updates');")).some((u) => u.includes('started') && u.includes('Held job')), 'the Dispatcher hears of the start');
+
+    // Urgent: pinned first from its row menu, it is not held.
+    await app.say('@fake task - Urgent job');
+    const t2 = await app.until(held('Urgent job'), 'the second task held');
+    await app.until(`!!document.querySelector('${row(t2.id)} [data-action="queue-menu"]')`, 'its row');
+    await app.click(`${row(t2.id)} [data-action="queue-menu"]`);
+    await app.until("!document.querySelector('#ctxmenu').hidden", 'the queue menu');
+    await app.click('#ctxmenu [data-action="queue-move"][data-v="pin"]');
+    await app.until(finished('Urgent job'), 'the urgent task done');
+
+    // The forecast clears (a reading with room): it starts by itself.
+    await app.say('@fake task - Cleared job');
+    await app.until(held('Cleared job'), 'the third task held');
+    await app.evaluate(`await window.ide.call('e2e:usage', 'a', 20, '${at(120)}'); return 1;`);
+    await app.until(finished('Cleared job'), 'the task done once the forecast cleared');
+
+    // Held again at 85%; the setting switched off lets it go.
+    await app.evaluate(`await window.ide.call('e2e:usage', 'a', 85, '${at(120)}'); return 1;`);
+    await app.say('@fake task - Last job');
+    await app.until(held('Last job'), 'the fourth task held');
+    await app.evaluate(save({ usageHold: false }));
+    const s = await app.until(finished('Last job'), 'the task done with the hold off again');
+    assert.equal(s.tasks.some((x) => x.usageHold), false);
+  });
+
+  flow('the hold near the usage limit leaves a running task alone, goes by the pinned account alone, and an account without a forecast frees the task (T-0579)', { settings: { usageHold: true, accounts: [acc('a', 'TEAM-A', 10), acc('b', 'TEAM-B', 85)] } }, async (app) => {
+    // TEAM-A lasts: nothing is held.
+    await app.say('@fake task - Long job\n@@fake wait 60000');
+    await app.until("const s = await window.ide.call('state'); return s.tasks.find((x) => x.title === 'Long job')?.status === 'running';", 'the long task running');
+    // Pinned to TEAM-B, which runs out: held, though TEAM-A is free.
+    await app.say('@fake task - account=team-b Pinned job');
+    await app.until(held('Pinned job'), 'the pinned task held');
+    // TEAM-A runs out too: a new task waits, and the running one goes on.
+    await app.evaluate(`await window.ide.call('e2e:usage', 'a', 85, '${at(120)}'); return 1;`);
+    await app.say('@fake task - New job');
+    await app.until(held('New job'), 'the new task held');
+    assert.equal((await app.state()).tasks.find((x) => x.title === 'Long job').status, 'running');
+    // TEAM-A's window resets: ten minutes in there is no forecast, which counts as free. The pinned one still waits.
+    await app.evaluate(`await window.ide.call('e2e:usage', 'a', 4, '${at(290)}'); return 1;`);
+    const s = await app.until(finished('New job'), 'the new task done on the account without a forecast');
+    assert.equal(s.tasks.find((x) => x.title === 'Pinned job').status, 'queued');
+    assert.equal(s.tasks.find((x) => x.title === 'Long job').status, 'running');
+  });
+
   // T-0365: an Ollama server is an account of its own provider; a task on one of its models runs there, never on Claude.
   const ollama = (id, label, models) => acc(id, label, null, { kind: 'login', provider: 'ollama', usageSource: null, usageUpdatedAt: null, ollama: { url: 'http://127.0.0.1:9', models: models.map((m) => ({ id: m, ctx: 131072 })), version: '0.40.21', checkedAt: at(-1) } });
   flow('a task on an Ollama model runs on the Ollama server that holds it, and the model is on the model list', { settings: { workerModel: 'qwen3-coder:30b', accounts: [acc('a', 'TEAM-A', 10), ollama('o', 'GPU box', ['gpt-oss:20b']), ollama('p', 'Big box', ['qwen3-coder:30b'])] } }, async (app) => {

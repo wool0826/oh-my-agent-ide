@@ -96,3 +96,37 @@ export function paceForecast(w: UsageWindow, spanMins: number, samples: readonly
   const at = now + ((100 - u) * gone) / u;
   return { at: at < reset ? at : null, basis: 'window' };
 }
+
+/** What a forecast shown ahead of the threshold needs (T-0579): the chip before the threshold, the usage tab, the hold. */
+export const FIRM = {
+  /** The window average counts only this far into the window: this many minutes… */
+  minGoneMins: 30,
+  /** …and this share of the window's length. */
+  minGoneShare: 0.1,
+  /** …and with at least this many percent used. */
+  minUsed: 10,
+} as const;
+
+/**
+ * paceForecast with enough behind it to act on, else null (no forecast). The last hour's pace when it shows a rise.
+ * A quiet last hour (samples over PACE.minSpanMins with no rise) says the window lasts, when even a rise just under
+ * PACE.minRise over that time would not use it up. Otherwise the window's average, once the window is FIRM far in.
+ */
+export function firmForecast(w: UsageWindow, spanMins: number, samples: readonly PaceSample[] | null | undefined, now: number): PaceForecast | null {
+  const u = w.utilization;
+  const reset = resetMs(w);
+  if (u === null || reset === null || reset <= now) return null;
+  if (u >= 100) return { at: now, basis: 'window' };
+  const rate = recentRate(samples, reset, now);
+  if (rate !== null) {
+    const at = now + (100 - u) / rate;
+    return { at: at < reset ? at : null, basis: 'recent' };
+  }
+  const xs = (samples ?? []).filter((x) => x.t <= now && x.t >= now - PACE.recentMins * MIN && sameWindow(x.r, reset));
+  const seen = xs.length >= 2 ? xs[xs.length - 1].t - xs[0].t : 0;
+  if (seen >= PACE.minSpanMins * MIN && now + ((100 - u) * seen) / PACE.minRise >= reset) return { at: null, basis: 'recent' };
+  const gone = now - (reset - spanMins * MIN);
+  if (u < FIRM.minUsed || gone < Math.max(FIRM.minGoneMins, spanMins * FIRM.minGoneShare) * MIN) return null;
+  const at = now + ((100 - u) * gone) / u;
+  return { at: at < reset ? at : null, basis: 'window' };
+}

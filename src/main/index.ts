@@ -312,6 +312,8 @@ async function boot() {
   if (fakeMode()) registerE2eIpc(awake);
   accounts.on('changed', pushState);
   accounts.on('changed', scheduleLimitRetry);
+  // A new figure can end (or move) the hold near the usage limit (T-0579).
+  accounts.on('changed', () => workers.sweepNear());
   // The first look notes the accounts already past the threshold; a crossing after it is told.
   // Tasks under way or waiting: what a usage limit holds up.
   const waiting = () => store.data.tasks.filter((x) => x.status === 'queued' || x.status === 'running').length;
@@ -367,7 +369,7 @@ async function boot() {
   wireRemote();
   void telegram.init();
   // A Worker that waits too long for an answer gives its slot to the queue (decision 118).
-  setInterval(() => { workers.sweepWaiting(); workers.sweepStalled(); workers.compactIdle(); installIfArmed(); }, 30_000);
+  setInterval(() => { workers.sweepWaiting(); workers.sweepNear(); workers.sweepStalled(); workers.compactIdle(); installIfArmed(); }, 30_000);
   startUpdateCheck(updateHooks);
   // What the app needs on this computer: checked once the window is up, so a missing tool shows before a task fails on it.
   setTimeout(() => void runPreflight().then(() => pushState()).catch((e) => log.warn('preflight', e)), 3_000);

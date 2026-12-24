@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PACE, addSample, cleanPace, paceForecast, recentRate, type PaceSample } from '../src/shared/usagePace';
+import { PACE, addSample, cleanPace, firmForecast, paceForecast, recentRate, type PaceSample } from '../src/shared/usagePace';
 
 const NOW = Date.parse('2026-11-29T03:00:00Z');
 const M = 60_000;
@@ -81,4 +81,46 @@ test('usagePace: settings keep only well-formed samples', () => {
   assert.equal(cleanPace(undefined), null);
   assert.equal(cleanPace([[], []]), null);
   assert.deepEqual(cleanPace([[{ t: 1, u: 2, r: null }, { t: 'x', u: 1, r: null }], 'bad']), [[{ t: 1, u: 2, r: null }], []]);
+});
+
+test('usagePace: a firm forecast from the window average needs the window a tenth gone and ten percent used (T-0579)', () => {
+  // Two of five hours gone, half used: the other half in two more hours, an hour before the reset.
+  assert.deepEqual(firmForecast(win(50), 300, [], NOW), { at: NOW + 120 * M, basis: 'window' });
+  // 20% in the first 20 minutes would run out soon, but that is too little to go by.
+  assert.equal(firmForecast(win(20, NOW + 280 * M), 300, [], NOW), null);
+  assert.notEqual(paceForecast(win(20, NOW + 280 * M), 300, [], NOW)?.at ?? null, null);
+  assert.equal(firmForecast(win(5), 300, [], NOW), null);
+  // The 7d window: a day in is enough, ten hours is not.
+  const week = 7 * 24 * 60;
+  assert.equal(firmForecast(win(30, NOW + (week - 600) * M), week, [], NOW), null);
+  assert.equal(firmForecast(win(30, NOW + (week - 1440) * M), week, [], NOW)?.basis, 'window');
+});
+
+test('usagePace: a firm forecast takes the last hour\'s pace when it shows a rise (T-0579)', () => {
+  // 24 points in 30 minutes: the 36 left go in 45 minutes.
+  const f = firmForecast(win(64), 300, feed([40, 44, 48, 52, 56, 60, 64]), NOW);
+  assert.equal(f?.basis, 'recent');
+  assert.equal(Math.round((f!.at! - NOW) / M), 45);
+  // A burst right after the window began counts too: it is measured, not averaged.
+  const early = NOW + 270 * M;
+  assert.equal(firmForecast(win(30, early), 300, feed([6, 12, 18, 24, 30], 5, early), NOW)?.basis, 'recent');
+});
+
+test('usagePace: a quiet last hour says the window lasts, unless it is nearly full (T-0579)', () => {
+  // The average says 60% in two hours runs out before the reset; half an hour without a rise says it lasts.
+  assert.deepEqual(firmForecast(win(60), 300, feed([60, 60, 60, 60, 60, 60, 60]), NOW), { at: null, basis: 'recent' });
+  assert.notEqual(firmForecast(win(60), 300, [], NOW)?.at ?? null, null);
+  // At 95% a rise too small to see would still use it up: the average stands.
+  const f = firmForecast(win(95), 300, feed([95, 95, 95, 95, 95, 95, 95]), NOW);
+  assert.equal(f?.basis, 'window');
+  assert.ok(f!.at! < RESET);
+  // Ten quiet minutes are not enough to say so.
+  assert.equal(firmForecast(win(60), 300, feed([60, 60, 60]), NOW)?.basis, 'window');
+});
+
+test('usagePace: no firm forecast without a figure or a reset; a full window is out now (T-0579)', () => {
+  assert.equal(firmForecast(win(null), 300, [], NOW), null);
+  assert.equal(firmForecast({ utilization: 50, resetsAt: null }, 300, [], NOW), null);
+  assert.equal(firmForecast(win(50, NOW - M), 300, [], NOW), null);
+  assert.deepEqual(firmForecast(win(100), 300, [], NOW), { at: NOW, basis: 'window' });
 });

@@ -17,7 +17,8 @@ import { reasonText } from '../../shared/askWhy';
 import { RING, ringArc, untilReset } from '../../shared/usageRing';
 import { USAGE_INTERVALS, limitWindow, usageFoot, usedUp, type UsageFoot } from '../../shared/usage';
 import { activeOf, allPaused } from '../../shared/accountPause';
-import { accountWarning, forecastLines, stripWarning, winName } from '../../shared/usageForecast';
+import { accountWarning, chipWarning, forecastLines, winName, type EarlyState } from '../../shared/usageForecast';
+import { isUsageHeld } from '../../shared/usageHold';
 import { clockText, fullClockText } from '../../shared/clockText';
 import { queuedPrs, readyToQueue } from '../../shared/mergeQueue';
 import { groupByRepo } from '../../shared/sidebar';
@@ -40,7 +41,7 @@ import { ms, scrollMotion, slideFrom, still } from './motion';
 import { queueCtx } from './workers';
 import { shownStalled } from '../../shared/stall';
 import { badgeText } from '../../shared/waiting';
-import { afterQueueDrawn, startHeldButton } from './queue';
+import { afterQueueDrawn, startHeldButton, startNowButton } from './queue';
 import { skillTags } from './skills';
 import { botsRail, botsSideHtml } from './bots';
 import { SIDE_GLYPH, SIDE_RAIL, railBadge, railOpensView, sectionAt, secShown, type SideSec } from '../../shared/sideRail';
@@ -162,9 +163,12 @@ export function renderSidebar() {
     const mark = pinned ? sym('s-pin', 'q-pin') : line.pos === null ? ic('wait') : `<span class="q-pos" aria-hidden="true">${line.pos}</span>`;
     const grip = `<span class="q-grip" aria-hidden="true">${sym('s-grip')}</span>`;
     const cls = line.pos === null ? ' held' : line.pos === 1 ? ' next' : '';
-    const text = [x.repo ?? t('general'), pinned ? t('side.qPinned') : '', line.text].filter(Boolean).join(' · ');
+    // Held near the usage limit (T-0579): the time alone, as on the chip, so that it fits the row.
+    const near = isUsageHeld(x) ? t('ql.near', { time: clock(Date.parse(x.usageHold!)) }) : null;
+    const text = [x.repo ?? t('general'), pinned ? t('side.qPinned') : '', near ?? line.text].filter(Boolean).join(' · ');
     // A held task (T-0400) carries its start button beside the menu.
-    const go = isHeld(x) ? startHeldButton(x, 'btn btn-icon btn-ghost row-act') : '';
+    // So does one held near the usage limit (T-0579): "start now".
+    const go = isHeld(x) ? startHeldButton(x, 'btn btn-icon btn-ghost row-act') : isUsageHeld(x) ? startNowButton(x, 'btn btn-icon btn-ghost row-act') : '';
     const more = `<span class="row-acts">${go}<button type="button" class="btn btn-icon btn-ghost row-act" data-action="queue-menu" data-id="${esc(x.id)}" data-tip="${t('side.qMenu')}" aria-label="${esc(`${t('side.qMenu')}: ${x.title}`)}" aria-haspopup="menu">${sym('s-more')}</button></span>`;
     const tip = [x.workerId, why ? queueWhyText(why) : ''].filter(Boolean).join(' · ');
     // A task with no Worker yet (T-0146) opens its own waiting card.
@@ -461,7 +465,7 @@ export const fullClock = (at: string | number) => fullClockText(at, { locale: lo
 export const leftText = (iso: string | null) => untilReset(iso)?.map((p) => t(p.unit === 'd' ? 'time.day' : p.unit === 'h' ? 'time.hour' : 'time.min', { n: p.n })).join(' ');
 
 /** A clock time, "2:14 PM", with the weekday or date when not today. */
-const clock = (at: string | number) => clockText(at, { locale: locale() });
+export const clock = (at: string | number) => clockText(at, { locale: locale() });
 
 /** One account in the usage popover: its rings and name, a bar per window with the time to its reset, and how fresh the numbers are. */
 export function usageCard(a: AccountView) {
@@ -742,16 +746,21 @@ export function renderUsage() {
 }
 
 /**
- * The warning chip before the rings (T-0180, spec 8B), only past the threshold: "5h 91% · 13:05" (the window, its use
+ * The warning chip before the rings (T-0180, spec 8B), past the threshold, and before it once an account runs out
+ * before its reset (T-0579, usageForecast.ts chipWarning): "5h 91% · 13:05" (the window, its use
  * and when it runs out at the pace so far) in orange, or "Limit · 14:20" (when it comes back) in red. A narrow
  * window keeps its icon alone. A click opens the usage popover.
  */
 let warnKey = '';
+/** The chip shown ahead of the threshold, kept between draws so that it does not come and go. */
+let early: EarlyState | null = null;
 function renderUsageWarn() {
   const el = $('#usage-warn');
   const accs = S!.accounts;
   const st = S!.settings;
-  const w = accs.length && !allPaused(accs) ? stripWarning(accs, st.usageWarnAt) : null;
+  const chip = accs.length && !allPaused(accs) ? chipWarning(accs, st.usageWarnAt, st.usageForecast, early) : { warn: null, state: null };
+  early = chip.state;
+  const w = chip.warn;
   const a = w && accs.find((x) => x.id === w.id);
   if (!w || !a) {
     if (!el.hidden) { el.hidden = true; warnKey = ''; if (usagePop.pinned) hideUsagePop(); }
@@ -765,11 +774,12 @@ function renderUsageWarn() {
   const full = w.kind === 'limit'
     ? w.at ? t('usage.limitAt', { t: fullClock(w.at) }) : t('usage.limited')
     : `${winName(w.win, a.windowMins)} ${w.pct}%${fc !== null ? ` · ${t('usage.runsOut', { t: fullClock(fc) })} · ${t(w.basis === 'recent' ? 'usage.basis.recent' : 'usage.basis.window')}` : ''}`;
-  const label = `${t('usage.warn')} · ${a.label} · ${full}`;
+  const label = `${t(w.kind === 'warn' && w.early ? 'usage.early' : 'usage.warn')} · ${a.label} · ${full}`;
   el.hidden = false;
   if (label === warnKey) return;
   warnKey = label;
   el.dataset.tone = w.kind === 'limit' ? 'danger' : 'warning';
+  el.toggleAttribute('data-early', w.kind === 'warn' && !!w.early);
   el.innerHTML = `${sym(w.kind === 'limit' ? 'e-pause' : 's-alert')}<span class="ut">${esc(text)}</span>`;
   el.setAttribute('aria-label', label);
   setTip(el, label, isMac ? '⇧⌘U' : 'Ctrl+Shift+U');

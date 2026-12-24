@@ -2,8 +2,9 @@
 // Worker, repository or kind of work) and each account against its limits. The figures come from main in one read
 // (`usage:report`, the same reading as the usage_report tool); the account limits are the account windows the window
 // already has. A read that fails is shown as failed, never as an empty period.
-import { S, esc, errLine, iconButton, ide, meterLevel, pct, t } from './core';
-import { leftText, planName, winLabel } from './sidebar';
+import { S, esc, errLine, iconButton, ide, meterLevel, pct, sym, t } from './core';
+import { clock, leftText, planName, winLabel } from './sidebar';
+import { accountOutlook } from '../../shared/usageForecast';
 import { formatTokens, formatUsd } from '../../shared/spend';
 import { TAB_GROUPS, TAB_PERIODS, isTabGroup, isTabPeriod, type TabGroup, type TabPeriod, type TabRow, type UsageTabView } from '../../shared/usageReport';
 import type { AccountView, UsageWindow } from '../../shared/types';
@@ -97,10 +98,19 @@ function windowCell(win: { label: string; w: UsageWindow } | null, head: string)
 }
 
 /**
- * The account table's columns, in order: a column is a heading and a cell, so one more (the forecast, in the next
- * task) is one more entry here.
+ * The forecast cell (T-0579, usageForecast.ts accountOutlook): when the account runs out before its reset, that it
+ * lasts, or that there is no forecast (too little data, no figure, switched off).
  */
-interface AccountCol { head: string; cls?: string; cell: (a: AccountView, v: UsageTabView) => string }
+function forecastCell(a: AccountView): string {
+  const look = accountOutlook(a);
+  if (look.kind === 'none') return `<span class="ucell ufc" data-fc="none"><small>${esc(t('usg.fcNone'))}</small></span>`;
+  if (look.kind === 'ok') return `<span class="ucell ufc" data-fc="ok">${sym('s-check')}<span>${esc(t('usg.fcOk'))}</span></span>`;
+  const win = look.win ? `<small>${esc(windows(a)[1]?.label ?? '7d')}</small>` : '';
+  return `<span class="ucell ufc" data-fc="out">${sym('e-clock')}${win}<span>${esc(t('usage.runsOut', { t: clock(look.at) }))}</span></span>`;
+}
+
+/** The account table's columns, in order: a column is a heading and a cell; `on` leaves one out. */
+interface AccountCol { head: string; cls?: string; on?: () => boolean; cell: (a: AccountView, v: UsageTabView) => string }
 const ACCOUNT_COLS: AccountCol[] = [
   {
     head: 'usg.accounts',
@@ -108,6 +118,8 @@ const ACCOUNT_COLS: AccountCol[] = [
   },
   { head: '5h', cell: (a) => windowCell(windows(a)[0], '5h') },
   { head: '7d', cell: (a) => windowCell(windows(a)[1], '7d') },
+  // Settings > Accounts > Run-out forecast switches it off with the chip's forecast.
+  { head: 'usg.forecast', on: () => !!S?.settings.usageForecast, cell: (a) => forecastCell(a) },
   { head: 'usg.costCol', cls: 'num', cell: (a, v) => esc(formatUsd(v.accounts[a.id] ?? 0)) },
 ];
 
@@ -116,8 +128,9 @@ function accountTable(v: UsageTabView): string {
   if (!list.length) return '';
   const head = (c: AccountCol) => (c.head.startsWith('usg.') ? t(c.head as Parameters<typeof t>[0]) : c.head);
   const cls = (c: AccountCol) => (c.cls ? ` class="${c.cls}"` : '');
-  return `<section class="mcard mtbl utbl" data-u="accounts"><table><thead><tr>${ACCOUNT_COLS.map((c) => `<th${cls(c)}>${esc(head(c))}</th>`).join('')}</tr></thead>
-    <tbody class="mgrp">${list.map((a) => `<tr class="mg" data-id="${esc(a.id)}">${ACCOUNT_COLS.map((c) => `<td${cls(c)}>${c.cell(a, v)}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
+  const cols = ACCOUNT_COLS.filter((c) => c.on?.() ?? true);
+  return `<section class="mcard mtbl utbl" data-u="accounts"><table><thead><tr>${cols.map((c) => `<th${cls(c)}>${esc(head(c))}</th>`).join('')}</tr></thead>
+    <tbody class="mgrp">${list.map((a) => `<tr class="mg" data-id="${esc(a.id)}">${cols.map((c) => `<td${cls(c)}>${c.cell(a, v)}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
 }
 
 /** The tab's body: the reading, or that it failed, or that it is on its way. */

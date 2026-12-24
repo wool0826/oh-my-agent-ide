@@ -16,7 +16,8 @@ import { ciPill } from './chat';
 import { refLine } from './taskRef';
 import { $, agoHtml, esc, ic, oneLine, pauseButton, prNum, S, sym, t, taskStatus, workerTask } from './core';
 import { noteDrawn, patchElement, placeNodes } from './patch';
-import { afterQueueDrawn, startHeldButton } from './queue';
+import { afterQueueDrawn, startHeldButton, startNowButton } from './queue';
+import { isUsageHeld } from '../../shared/usageHold';
 import { isHeld } from '../../shared/queue';
 import { rerunActs } from './rerun';
 import { tryActs } from './tryBranch';
@@ -78,7 +79,7 @@ function waitCard(x: Task): Card {
   const menu = `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="queue-menu" data-id="${esc(x.id)}" data-tip="${t('side.qMenu')}" aria-label="${esc(`${t('side.qMenu')}: ${x.title}`)}" aria-haspopup="menu">${sym('s-more')}</button>`;
   const moves = S ? inLine(S.tasks, x.id) : false;
   // A held task (T-0400) carries its start button beside the menu.
-  const go = isHeld(x) ? startHeldButton(x, 'btn btn-icon btn-sm btn-ghost') : '';
+  const go = isHeld(x) ? startHeldButton(x, 'btn btn-icon btn-sm btn-ghost') : isUsageHeld(x) ? startNowButton(x, 'btn btn-icon btn-sm btn-ghost') : '';
   return card('wait', x.id, openTask(x), x.title, meta, { acts: go + menu, ctx: ` data-ctx="queue" data-id="${esc(x.id)}"`, cls: `${moves ? ' q-card' : ''}${pinned ? ' pinned' : ''}`, tip: x.workerId ?? '' });
 }
 

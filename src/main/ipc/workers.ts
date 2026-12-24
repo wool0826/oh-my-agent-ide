@@ -74,6 +74,8 @@ export function registerWorkerIpc(ctx: IpcContext) {
   handle('task:resume', (id: string) => workers.resumeTask(id, 'user'));
   handle('queue:clear', () => workers.clearQueue('user'));
   // The user's go for held tasks (T-0400): one, or all of them. Says how many were released.
+  // "Start now" on a row held near the usage limit (T-0579).
+  handle('queue:startNow', (id: unknown) => (typeof id === 'string' && id ? workers.startNow(id) : false));
   handle('queue:start', (id: unknown) => (typeof id === 'string' && id ? workers.startHeld(id === '*' ? 'all' : [id], 'user').length : 0));
   handle('queue:move', (id: string, move: unknown) => {
     const m = parseQueueMove(move);

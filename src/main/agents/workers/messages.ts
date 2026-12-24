@@ -19,6 +19,7 @@ import { directAfter } from '../../../shared/directTurn';
 import { isLocalRepo, localTaskLines } from '../../../shared/localRepo';
 import { SHELL_RESULT_TAG } from '../../../shared/shellRelay';
 import { waitsForSlot } from '../../../shared/slots';
+import { isUsageHeld } from '../../../shared/usageHold';
 import { isPaused } from '../../../shared/pause';
 import { reopenNote, reopenSteps, stepView } from '../../../shared/steps';
 import { answerResumes, setStatus } from '../../../shared/taskStatus';
@@ -207,6 +208,13 @@ export function post(m: WorkerManager, w: Worker, msg: string): 'sent' | 'slot' 
     store.log(w.id, 'event', t('log.slotHeld'));
     store.changed();
     return 'slot';
+  }
+  // Its task is held near the usage limit (T-0579): a message does not start it; it goes out when the hold ends.
+  if (cur && isUsageHeld(cur)) {
+    m.held.set(w.id, [...(m.held.get(w.id) ?? []), msg]);
+    store.log(w.id, 'event', t('log.nearHeld'));
+    store.changed();
+    return 'limit';
   }
   // Paused for a usage limit: going on needs a slot like any other resume.
   if (cur?.status === 'queued' && !hasSlot(m, w)) {

@@ -2,6 +2,7 @@
 import type { AccountView, Decision, DiffView, LogPage, Task, Worker, WorkerLogItem } from '../../shared/types';
 import { type Key } from '../../shared/i18n';
 import { cancelSet, followersOf, holdsWorktree, isHeld, isQueued, statusAfterCancel, type CancelReport } from '../../shared/queue';
+import { isUsageHeld } from '../../shared/usageHold';
 import { overlapLine } from '../../shared/overlap';
 import { uiOverlapLine } from '../../shared/uiOverlap';
 import { queueLine, queueWhy, type QueueCtx } from '../../shared/queueWhy';
@@ -516,6 +517,7 @@ export function waitingCardHtml(x: Task, owner: string | null, ctx = queueCtx())
       long ? `<button data-action="queue-prompt" data-id="${esc(x.id)}" aria-expanded="${open}">${t(open ? 'plan.hide' : 'plan.details')}<svg class="sym chev-v${open ? ' up' : ''}" aria-hidden="true"><use href="#s-chev"/></svg></button>` : '',
       dep?.workerId && dep.workerId !== owner ? `<button data-action="open-worker" data-id="${esc(dep.workerId)}">${t('q.openDep', { id: dep.id })}${sym('s-arrow')}</button>` : '',
       isHeld(x) ? `<button data-action="queue-start" data-id="${esc(x.id)}">${sym('s-play')}${t('side.qStart')}</button>` : '',
+      isUsageHeld(x) ? `<button data-action="queue-start-now" data-id="${esc(x.id)}">${sym('s-play')}${t('side.qStartNow')}</button>` : '',
       `<button class="danger" data-action="task-cancel" data-id="${esc(x.id)}">${t('cancel.task')}</button>`,
     ].join('');
     const follow = followers.map((f) => `<button type="button" class="linkbtn" ${f.workerId ? `data-action="open-worker" data-id="${esc(f.workerId)}"` : `data-action="open-queued" data-id="${esc(f.id)}"`}>${esc(f.id)} ${esc(oneLine(f.title, 60))}</button>`).join('<br>');

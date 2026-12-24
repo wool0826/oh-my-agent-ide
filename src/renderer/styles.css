@@ -2933,6 +2933,8 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .ucell .meter { flex: none; width: calc(var(--space-12) * 5); }
 .ucell b { font-weight: 600; }
 .ucell small { color: var(--text-tertiary); font-size: var(--fs-caption2); }
+.ucell.ufc .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-tertiary); }
+.ucell.ufc[data-fc="out"], .ucell.ufc[data-fc="out"] .sym { color: var(--warning-text); }
 .ufail { display: flex; flex-direction: column; gap: var(--space-4); }
 .ufail > small { color: var(--text-tertiary); font-size: var(--fs-caption2); overflow-wrap: anywhere; }
 .ufail .err-line { align-items: center; }

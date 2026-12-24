@@ -42,6 +42,18 @@ export function startHeldButton(x: Task, cls: string) {
   return `<button type="button" class="${cls}" data-action="queue-start" data-id="${esc(x.id)}" data-tip="${esc(label)}" aria-label="${esc(`${label}: ${x.title}`)}">${sym('s-play')}</button>`;
 }
 
+/** "Start now" for a task held near the usage limit (T-0579): it starts as soon as a slot is free. */
+export async function startNow(id: string) {
+  const r = await tryCall<boolean>('queue:startNow', id);
+  if (!r.ok) toast(r.error, true);
+}
+
+/** Its button, icon only, for a queue row or card. */
+export function startNowButton(x: Task, cls: string) {
+  const label = t('side.qStartNow');
+  return `<button type="button" class="${cls}" data-action="queue-start-now" data-id="${esc(x.id)}" data-tip="${esc(label)}" aria-label="${esc(`${label}: ${x.title}`)}">${sym('s-play')}</button>`;
+}
+
 /** After the sidebar is drawn: the row that had the focus before its move gets it back. */
 export function afterQueueDrawn() {
   if (dragging) markDrag();

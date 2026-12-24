@@ -255,3 +255,14 @@ test('queueWhy: a scheduled task shows its start time, also when it waits for a 
   assert.equal(queueLine(ko, b, c)!.text, '00:00 시작 · T-0 이후');
   assert.equal(queueWhy(en, q, c)!.starts, '00:00 · or Start');
 });
+
+test('queueWhy: a task held near the usage limit says so, with the time of the first reset (T-0579)', () => {
+  const q = T('Q', { status: 'queued', queueReason: 'limit', workerId: null, usageHold: '2026-11-22T13:05:00Z' });
+  assert.deepEqual(queueLine(en, q, ctx([q])), { pos: null, text: 'limit · 13:05', cancelled: false });
+  assert.equal(queueLine(ko, q, ctx([q]))!.text, '한도 · 13:05');
+  const why = queueWhy(en, q, ctx([q]))!;
+  assert.equal(why.why, 'Near the usage limit');
+  assert.equal(why.starts, 'Limit reset · 13:05');
+  // The user's own hold is said first.
+  assert.notEqual(queueLine(en, { ...q, held: true }, ctx([q]))!.text, 'limit · 13:05');
+});

@@ -227,3 +227,25 @@ test('routing: a held task waits unassigned; with after_task_id it waits for the
   assert.equal(lateBind({ ...free, held: true, after: true }), 'blocked');
   assert.equal(lateBind({ ...free, held: false }), 'now');
 });
+
+test('routing: a task the hold near the usage limit keeps waits unassigned, after every other wait (T-0579)', () => {
+  const free = { pinned: false, after: false, slotFree: true, accountFree: true, near: true };
+  assert.equal(lateBind(free), 'near');
+  assert.equal(lateBind({ ...free, near: false }), 'now');
+  assert.equal(lateBind({ ...free, slotFree: false }), 'slot');
+  assert.equal(lateBind({ ...free, accountFree: false }), 'limit');
+  assert.equal(lateBind({ ...free, held: true }), 'held');
+  assert.equal(lateBind({ ...free, after: true }), 'blocked');
+  assert.equal(lateBind({ ...free, pinned: true }), 'now');
+});
+
+test('routing: a task the hold near the usage limit keeps waits unassigned, after every other wait (T-0579)', () => {
+  const free = { pinned: false, after: false, slotFree: true, accountFree: true, near: true };
+  assert.equal(lateBind(free), 'near');
+  assert.equal(lateBind({ ...free, near: false }), 'now');
+  assert.equal(lateBind({ ...free, slotFree: false }), 'slot');
+  assert.equal(lateBind({ ...free, accountFree: false }), 'limit');
+  assert.equal(lateBind({ ...free, held: true }), 'held');
+  assert.equal(lateBind({ ...free, after: true }), 'blocked');
+  assert.equal(lateBind({ ...free, pinned: true }), 'now');
+});

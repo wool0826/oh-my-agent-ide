@@ -60,6 +60,8 @@ export function registerSettingsIpc(ctx: IpcContext) {
     else if (checkOn) void checkUpdate();
     // The next round counts from now at the new interval (or there is none when it is only by hand).
     if (usageEvery) accounts.arm();
+    // The hold near the usage limit switched off, or its level moved: held tasks are looked at again (T-0579).
+    if (patch.usageHold !== undefined || patch.usageHoldAt !== undefined) workers.sweepNear();
     const quickKeyOk = syncQuickKey(ctx.here);
     if (patch.theme !== undefined || patch.themeLight !== undefined || patch.themeDark !== undefined || patch.customThemes !== undefined) ctx.applyTheme();
     ctx.syncTray();
