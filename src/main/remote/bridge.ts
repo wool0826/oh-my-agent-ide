@@ -109,7 +109,7 @@ export class Outbox {
    * `again`: a waiting decision's card asked for from /inbox; it goes whatever kinds are on, and the card sent before
    * loses its buttons.
    */
-  tell(n: RemoteNews, o: { again?: boolean } = {}): boolean {
+  tell(n: RemoteNews, o: { again?: boolean; revised?: boolean } = {}): boolean {
     if (!this.ch.ready) return false;
     const p = this.ch.prefs();
     if (!o.again && !p.events[newsEvent(n)]) return false;
@@ -136,7 +136,8 @@ export class Outbox {
       key: o.again ? `${newsKey(n)}:again:${++this.answers}` : newsKey(n), group, text: withNotSent(m.text, notSentLine(this.say, skipped)), silent, urgent: n.type === 'decision', ref: newsRef(n),
       buttons: m.buttons.length ? m.buttons : undefined, replyTo, thread, ...(files.length ? { files, about } : {}),
     }, at);
-    if (added && skipped.length) this.unsent(skipped, about);
+    // A card told again because it changed before it went: the Dispatcher has its line already.
+    if (added && skipped.length && !o.revised) this.unsent(skipped, about);
     // Sent again: the card before loses its buttons, so one card answers it.
     if (added && old) this.clearButtons(old.id);
     if (added && n.type === 'decision' && answers.length) {
@@ -175,7 +176,7 @@ export class Outbox {
    */
   revise(n: RemoteNews) {
     if (n.type !== 'decision') return;
-    if (this.queue.drop(`d:${n.id}`)) { this.told.delete(n.id); this.tell(n); return; }
+    if (this.queue.drop(`d:${n.id}`)) { this.told.delete(n.id); this.tell(n, { revised: true }); return; }
     if (this.sending?.id === n.id) { this.sending.revised = n; return; }
     const a = this.asked.get(n.id);
     if (!a || !this.ch.ready) return;
@@ -281,7 +282,8 @@ export class Outbox {
     } catch (e) {
       this.lastSent = this.now();
       const err = e instanceof TelegramError ? e : null;
-      if (err?.kind === 'auth') { this.clear(); return null; }
+      // The bot is cut off: nothing more reaches the phone, but the Dispatcher still learns the files did not go.
+      if (err?.kind === 'auth') { if (o.files?.length) this.unsent(o.files.map((f) => ({ path: f.path, why: 'failed' })), o.about); this.clear(); return null; }
       if (err?.kind === 'rate' && ++this.rates <= RATE_TRIES && o.files?.length) return (err.retryAfter ?? 1) * 1000;
       // Anything else may have gone after all (a time-out): never sent twice.
       log.warn('telegram files', err ? `${err.kind} ${err.code}` : 'failed');

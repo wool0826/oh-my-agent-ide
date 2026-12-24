@@ -29,9 +29,11 @@
      A decision card drawn again (answered or edited) does not repeat the line.
 
 4. **The Dispatcher gets a line with the full paths, without a turn of its own.**
-   - `Telegram: file(s) not sent to the phone with T-0567, still on this computer: C:\…\Setup.exe (over the 50 MB limit)`
+   - `Telegram: file(s) not sent to the phone with T-0567: C:\…\Setup.exe (over the 50 MB limit)`
      goes to the pending updates with no wake (`store.pushUpdate`), so it is read with the next turn. A result is
      told to the phone just before its news to the Dispatcher, so both are read in the turn the result starts.
+   - Told once: a card told again because it changed before it went adds no second line. When the bot is cut
+     off during the upload the phone gets nothing more, but the Dispatcher still gets its line.
    - `notify_user` says it in the tool's answer instead, as the Dispatcher is in its turn then.
    - Rejected: waking the Dispatcher for it (a turn spent on a detail), and a chat item (the task forbids new
      screen elements).

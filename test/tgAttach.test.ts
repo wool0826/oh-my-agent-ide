@@ -105,6 +105,6 @@ test('tgAttach: many files left out stay one short line, and a name cannot break
 
 test('tgAttach: the Dispatcher\'s line gives the full path and the reason of each file', () => {
   assert.equal(notSentNote([{ path: 'C:\\oma\\workspaces\\W-1\\Setup.exe', why: 'tooBig' }], 'T-0567'),
-    'Telegram: file(s) not sent to the phone with T-0567, still on this computer: C:\\oma\\workspaces\\W-1\\Setup.exe (over the 50 MB limit)');
+    'Telegram: file(s) not sent to the phone with T-0567: C:\\oma\\workspaces\\W-1\\Setup.exe (over the 50 MB limit)');
   assert.equal(notSentNote([]), '');
 });

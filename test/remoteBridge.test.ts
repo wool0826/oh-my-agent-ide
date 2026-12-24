@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ASKED_MAX, Outbox } from '../src/main/remote/bridge';
+import { planAttachments } from '../src/main/remote/attach';
 import { TelegramError, type UploadFile } from '../src/main/remote/telegramApi';
 import type { AttachFile, AttachPick, Skipped } from '../src/shared/tgAttach';
 import { TelegramLink, type LinkCrypt, type LinkStore } from '../src/main/remote/telegramLink';
@@ -527,4 +528,33 @@ test('remoteBridge: a note answers with the files that do not go, and says so un
   await box.idle();
   assert.equal(ch.sent[0], 'Look at this\n📎 <i>Not sent: gone.png (no such file)</i>');
   assert.deepEqual(notes, [], 'its answer tells the Dispatcher: no second line');
+});
+
+test('remoteBridge: files that wait out a 429 and then go are not called unsent', async () => {
+  let n = 0;
+  const ch = fileChannel(() => (n++ === 0 ? new TelegramError('sendDocument', 'rate', 429, 'Too Many Requests', 0) : null));
+  const box = new Outbox(ch, { quiet: () => false, gapMs: 0, attach: () => ({ files: [doc('report.md')], skipped: [] }), load });
+  const notes = told(box);
+  box.tell(result(1, { files: ['/w/report.md'] }));
+  await box.idle();
+  assert.deepEqual(ch.files, ['report.md']);
+  assert.equal(ch.sent.length, 1);
+  assert.deepEqual(notes, []);
+});
+
+test('remoteBridge: files lost when the bot is cut off are still told to the Dispatcher', async () => {
+  const ch = fileChannel(() => new TelegramError('sendDocument', 'auth', 401, 'Unauthorized', 0));
+  const box = new Outbox(ch, { quiet: () => false, gapMs: 0, attach: () => ({ files: [doc('report.md')], skipped: [] }), load });
+  const notes = told(box);
+  box.tell(result(1, { files: ['/w/report.md'] }));
+  await box.idle();
+  assert.equal(ch.sent.length, 1);
+  assert.deepEqual(notes, [{ skipped: [{ path: '/w/report.md', why: 'failed' }], about: 'T-1' }]);
+});
+
+test('remoteBridge: a path that is gone, or is a folder, is left out as missing', () => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'files-'));
+  const gone = path.join(dir, 'gone.png');
+  assert.deepEqual(planAttachments([gone, dir]), { files: [], skipped: [{ path: gone, why: 'missing' }, { path: dir, why: 'missing' }] });
+  assert.deepEqual(planAttachments([]), { files: [], skipped: [] });
 });

@@ -148,7 +148,7 @@ export function notSentNote(skipped: readonly Skipped[], about?: string): string
   const { named, secret } = leftOut(skipped);
   const items = named.map((s) => `${s.path} (${WHY_EN[s.why]})`);
   if (secret) items.push(`${secret} file(s) held back because the name says it may hold secrets (not named here)`);
-  return items.length ? `Telegram: file(s) not sent to the phone${about ? ` with ${about}` : ''}, still on this computer: ${items.join('; ')}` : '';
+  return items.length ? `Telegram: file(s) not sent to the phone${about ? ` with ${about}` : ''}: ${items.join('; ')}` : '';
 }
 
 /**
