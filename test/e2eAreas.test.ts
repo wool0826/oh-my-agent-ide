@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 // @ts-expect-error -- a plain script of the e2e runner, no types
-import { AREAS, SHEETS, SMOKE, affected } from './e2e/areas.mjs';
+import { ACTIONS, AREAS, SHEETS, SMOKE, WINDOW, affected } from './e2e/areas.mjs';
 import { styleFiles } from '../scripts/stylesheet.mjs';
 
 const ALL = fs.readdirSync(path.join(process.cwd(), 'test', 'e2e')).filter((f) => f.endsWith('.e2e.mjs') && f !== 'visual.e2e.mjs').map((f) => f.slice(0, -'.e2e.mjs'.length)).sort();
@@ -51,6 +51,28 @@ test('e2e areas: every sheet named is a file of the stylesheet, and its e2e file
   }
   // The sheets left to the three that measure every view: said here, so a new file is a choice, not an oversight.
   assert.deepEqual(sheets.filter((s) => !Object.hasOwn(SHEETS, s)).sort(), ['base', 'controls', 'layout', 'motion', 'popups', 'tip']);
+});
+
+test("e2e areas: a module of the window's actions runs the files of its views (T-0587)", () => {
+  assert.deepEqual(files(['src/renderer/actions/today.ts']), ['crash', 'realuse', 'render', 'storage', 'today']);
+  assert.deepEqual(files(['src/renderer/actions/decisions.ts']), ['crash', 'decisions', 'inbox', 'realuse', 'render', 'storage']);
+  for (const n of ['afterMerge', 'mergeQueue', 'prs', 'render']) assert.ok(files(['src/renderer/actions/repos.ts']).includes(n), n);
+  assert.ok(!files(['src/renderer/actions/today.ts']).includes('chat'));
+  // The start-up and the window-wide modules: the draw check and what they hold.
+  assert.deepEqual(files(['src/renderer/app.ts']), ['crash', 'realuse', 'render', 'storage']);
+  assert.deepEqual(files(['src/renderer/ui/keys.ts']), ['access', 'crash', 'layout', 'popups', 'realuse', 'render', 'search', 'storage']);
+  // A file of the same name elsewhere is not the window's.
+  assert.ok(!files(['src/main/keys.ts']).includes('render'));
+});
+
+test('e2e areas: every action and window module named is a file, and its e2e files exist (T-0587)', () => {
+  const dir = (sub: string) => fs.readdirSync(path.join(process.cwd(), 'src', 'renderer', sub)).filter((f) => f.endsWith('.ts')).map((f) => f.slice(0, -'.ts'.length)).sort();
+  // Every action module has its views: a new one is added to the map with it.
+  assert.deepEqual(Object.keys(ACTIONS as Record<string, string[]>).sort(), dir('actions'));
+  for (const name of Object.keys(WINDOW as Record<string, string[]>)) assert.ok(dir('ui').includes(name), name);
+  for (const [name, list] of [...Object.entries(ACTIONS as Record<string, string[]>), ...Object.entries(WINDOW as Record<string, string[]>)]) {
+    for (const n of list) assert.ok(ALL.includes(n), `${name}: ${n}`);
+  }
 });
 
 test('e2e areas: a changed e2e file runs itself; the screen comparison is the screen check\'s', () => {

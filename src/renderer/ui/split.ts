@@ -4,7 +4,7 @@
 import { closePane, dropGone, openBeside, panesFit, swapPanes, toggleBeside, type Panes, type WTab } from '../../shared/split';
 import { PAGE } from '../../shared/paging';
 import type { LogPage, Worker } from '../../shared/types';
-import { draftOf } from '../app';
+import { draftOf } from './composer';
 import { $, call, esc, isMac, lang, modelLabel, S, setThread, t, toast, ui, worker, workerTask } from './core';
 import { jumpAfterDraw } from './jump';
 import { go, screen, show } from './history';
@@ -146,7 +146,7 @@ function headHtml(w: Worker, tab: WTab) {
 
 /**
  * Draws the two panes, or one: the view's layout, the selected pane's ring and close button, and the other pane's
- * header, body and composer (its draft, kept for it in app.ts). `force` draws its body again.
+ * header, body and composer (its draft, kept for it in composer.ts). `force` draws its body again.
  */
 export function renderPair(force = false) {
   const main = $('#wk-session').parentElement!;

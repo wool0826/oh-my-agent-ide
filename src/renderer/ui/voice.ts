@@ -8,7 +8,7 @@ import { downloadText, sizeText, type VoiceModelView } from '../../shared/voiceM
 import { $, closeBtn, esc, fileTarget, iconButton, ide, isMac, S, sym, t, tryCall, ui } from './core';
 import { tipLeave, tipPlace } from '../../shared/tip';
 import { hovIn } from './tip';
-import { autosize } from '../app';
+import { autosize } from './composer';
 
 type Box = 'chat' | 'ws';
 

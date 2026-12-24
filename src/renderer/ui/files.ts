@@ -109,7 +109,7 @@ addTipCards((key) => (key.startsWith('file:') ? cardHtml(key.slice(5)) : ''));
 function tileHtml(f: FileEntry, task: string[]) {
   const gone = missing.has(f.path);
   const img = isImagePath(f.path) && isLocalPath(f.path);
-  // An image opens in the viewer with its task's other images a step away; a report in the sidebar (app.ts open-file).
+  // An image opens in the viewer with its task's other images a step away; a report in the sidebar (actions/files.ts open-file).
   const open = gone ? '' : img ? ` data-action="shot-open" data-key="files:${esc(f.taskId)}"` : ' data-action="open-file"';
   if (img && !gone) placeAttached(task, `files:${f.taskId}`);
   const acts = `<span class="facts">${gone ? `<i class="pill">${t('files.gone')}</i>` : `<button type="button" class="btn btn-icon btn-sm f-act" data-action="reveal" data-path="${esc(f.path)}" data-tip="${esc(revealLabel())}" aria-label="${esc(revealLabel())}">${sym('s-folder')}</button>`}${copyBtnHtml('file-copy', `file:${f.path}`, t('open.copyPath'), 'btn btn-icon btn-sm f-act', ` data-path="${esc(f.path)}"`)}</span>`;

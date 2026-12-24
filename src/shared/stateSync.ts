@@ -171,7 +171,7 @@ export function receive(held: Held | null, msg: StateMsg): Received {
   return { step: 'take', held: { seq: msg.seq, state: applyChanges(held.state, msg.changes) }, parts: changedParts(msg.changes) };
 }
 
-/** The panels of the window that draw from the state (app.ts renderAll). */
+/** The panels of the window that draw from the state (ui/draw.ts renderAll). */
 export type Panel = 'frame' | 'usage' | 'dispatcher' | 'memSync' | 'cancel' | 'chat' | 'chatIns' | 'side' | 'term' | 'workers' | 'repos' | 'bots';
 
 const ALL: readonly Panel[] = ['frame', 'usage', 'dispatcher', 'memSync', 'cancel', 'chat', 'chatIns', 'side', 'term', 'workers', 'repos', 'bots'];

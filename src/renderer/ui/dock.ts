@@ -120,7 +120,7 @@ function tabKeys(e: KeyboardEvent, open: (tab: DockTab) => void) {
   return true;
 }
 
-/** `open` shows a tab with its input focused (app.ts: openTerm / openSide). */
+/** `open` shows a tab with its input focused (ui/keys.ts: openTerm / openSide). */
 export function bindDock(open: (tab: DockTab) => void) {
   const el = $('#dock');
   const grip = $('#dock-rz');

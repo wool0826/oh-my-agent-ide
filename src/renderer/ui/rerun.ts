@@ -73,7 +73,7 @@ export async function rerun(id: string, mode: RerunMode, text?: string, files: s
 
 /**
  * Edit and run again, or duplicate: the request goes into the Dispatcher's composer under a chip naming the task and
- * where it will run; sending it runs it (app.ts), and the chip's ✕ leaves an ordinary message.
+ * where it will run; sending it runs it (composer.ts), and the chip's ✕ leaves an ordinary message.
  */
 export function rerunInComposer(id: string, mode: RerunMode) {
   const x = task(id);

@@ -393,7 +393,7 @@ export function viewerHtml(): string {
 /** The outline's items, for the … menu it is in while the sidebar is too narrow for its column. */
 export const outline = (): OutlineItem[] => view?.doc?.toc ?? [];
 
-/** The outline is a column only in a wide viewer; a narrow one shows it as a menu (app.ts). */
+/** The outline is a column only in a wide viewer; a narrow one shows it as a menu (actions/files.ts). */
 export const tocAsColumn = () => (document.querySelector<HTMLElement>('#chat-ins .fv')?.clientWidth ?? 0) >= 760;
 
 export function goHeading(id: string) {

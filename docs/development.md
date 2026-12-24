@@ -53,8 +53,9 @@ Build output goes to `dist/`, installers to `release/`.
 | `src/shared/askWhy.ts` | Why each decision needs the user, for its card, sidebar row and notification |
 | `src/shared/routing.ts` | Which idle Worker takes a new task, or whether to create one |
 | `src/main/voice/`, `src/shared/voice*.ts`, `scripts/build-whisper.mjs`, `scripts/whisper-files.mjs`, `scripts/after-pack.mjs` | Voice input: the whisper.cpp server, its state and its model download, the vocabulary, the Claude pass that fixes names, and the build of `whisper-server` (packaging fails without it) |
-| `src/renderer/app.ts` | The window's entry: draws every screen, what each control does, start-up |
-| `src/renderer/ui/` | One module per screen or part (`sidebar`, `chat`, `workers`, `board`, `repos`, `memory`, `settings`, `palette`, `voice`, `terminal`, `shotview`, `diffView`), plus `core` (shared state and helpers), `controls` and `history` |
+| `src/renderer/app.ts` | The window's entry: start-up and wiring only (listeners, IPC subscriptions, timers, the first state) |
+| `src/renderer/actions/`, `src/shared/actions.ts` | What each control does (`data-action`), one module per view (`frame`, `chat`, `dock`, `inspector`, `files`, `decisions`, `workers`, `bots`, `repos`, `memory`, `settings`, `today`, `monitor`); an action has one owner and a module passes on the rest |
+| `src/renderer/ui/` | One module per screen or part (`sidebar`, `chat`, `workers`, `board`, `repos`, `memory`, `settings`, `palette`, `voice`, `terminal`, `shotview`, `diffView`), plus `core` (shared state and helpers), `controls` and `history`, and the window-wide parts: `act` (a press to its view's actions), `events`, `keys`, `ctxmenu`, `usagePop` (the listeners), `draw` (`setView`, `renderAll`), `close` (Escape and Ctrl+W), `goto`, `composer` (drafts, attachments, sending), `session` |
 | `test/e2e/` | End-to-end flows: the built app with fake agents and a stand-in for `gh` |
 | `src/main/agents/selfReview.ts` | Self-review before a PR: the task-message rule, skip limits, reviewer subagent |
 | `resources/plugin/` | Skills every Worker gets: token-saving habits and the self-review step |

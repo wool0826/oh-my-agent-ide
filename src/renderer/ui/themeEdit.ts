@@ -420,7 +420,7 @@ function typedKey(inp: HTMLInputElement) {
 
 const dropZone = (e: Event) => (e.target as HTMLElement | null)?.closest?.('[data-te-drop]') as HTMLElement | null;
 
-/** The editor's own clicks, fields and file drop (the rest of Settings is wired in app.ts). */
+/** The editor's own clicks, fields and file drop (the rest of Settings is wired in events.ts). */
 export function bindThemeEdit() {
   document.addEventListener('click', (e) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-te]');
@@ -453,7 +453,7 @@ export function bindThemeEdit() {
     if (e.key === 'Enter' && el.dataset?.teHex !== undefined) { e.preventDefault(); typedHex(el); }
     if (e.key === 'Enter' && el.dataset?.teKey !== undefined) { e.preventDefault(); typedKey(el); }
   });
-  // A theme file dropped here is the editor's, not an attachment for the chat (app.ts bindDrop).
+  // A theme file dropped here is the editor's, not an attachment for the chat (composer.ts bindDrop).
   for (const type of ['dragenter', 'dragover', 'dragleave', 'drop'] as const) {
     document.addEventListener(type, (e) => {
       const zone = dropZone(e);

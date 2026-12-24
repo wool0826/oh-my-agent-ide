@@ -1,7 +1,7 @@
 /**
  * The second press of a two-step button (T-0398, UI audit C2): deleting a memo, an automation or a script, merging,
  * rolling a bot back, removing a bot. One ask at a time, the same everywhere: it lapses after SURE_MS (a press long
- * after is a first press again), and Escape or a press anywhere else takes it back (app.ts). Something that cannot be
+ * after is a first press again), and Escape or a press anywhere else takes it back (events.ts, keys.ts). Something that cannot be
  * undone and has more to say asks in a dialog instead (confirmAsk).
  */
 import { SURE_MS } from '../../shared/popup';
