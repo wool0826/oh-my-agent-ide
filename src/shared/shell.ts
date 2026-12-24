@@ -138,7 +138,7 @@ export function shellClock(ms: number): string {
  * What the Dispatcher is told when a run ends: the command, where, the exit code and time, then the end of the
  * output (its last lines, cut to HANDOVER_MAX characters from a line start).
  */
-export function handOver(r: Pick<ShellRun, 'cmd' | 'repo' | 'code' | 'ms' | 'out' | 'lines' | 'script' | 'worktree'>, home = 'the IDE home'): string {
+export function handOver(r: Pick<ShellRun, 'cmd' | 'repo' | 'code' | 'ms' | 'out' | 'lines' | 'script' | 'worktree'> & { merge?: ShellRun['merge'] }, home = 'the IDE home'): string {
   let body = tailLines(r.out, SHELL_KEEP);
   if (body.length > HANDOVER_MAX) {
     const cut = body.slice(-HANDOVER_MAX);
@@ -152,7 +152,14 @@ export function handOver(r: Pick<ShellRun, 'cmd' | 'repo' | 'code' | 'ms' | 'out
   const where = r.worktree ? `${r.worktree}'s worktree of ${r.repo}` : r.repo || home;
   // A saved script is named, and its command, which can be several lines, comes fenced after the line.
   const cf = fenceFor(r.cmd);
-  const head = r.script
+  // An after-merge run was started by the app, not by the user just now (shared/afterMerge.ts).
+  const head = r.merge
+    ? `[Shell run] The after-merge script ${JSON.stringify(r.script ?? '')} of ${r.merge.repo}, which the user approved, ran by itself in ${where} after ${r.merge.pr ? `PR ${r.merge.pr}` : 'the local merge'} of ${r.merge.task} was merged: ${ended}. Script:
+${cf}
+${r.cmd}
+${cf}
+`
+    : r.script
     ? `[Shell run] The user ran their saved script ${JSON.stringify(r.script)} in ${where}: ${ended}. Script:\n${cf}\n${r.cmd}\n${cf}\n`
     : `[Shell run] The user ran \`${r.cmd}\` in ${where}: ${ended}. `;
   if (!body) return `${head}No output.`;

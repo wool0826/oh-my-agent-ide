@@ -189,6 +189,24 @@ for (const theme of ['dark', 'light']) {
     await app.key('Escape', 'Escape', 27);
     await app.until("document.activeElement?.id !== 'cmdk-q'", 'the palette closed');
 
+    // A repository's after-merge script (T-0580): a script picked and waiting for the approval, then approved.
+    const sid = await app.evaluate("return await window.ide.call('script:add', { name: 'Deploy preview', cmd: 'npm run build\nnode scripts/deploy.mjs --preview', repo: 'demo' });");
+    await app.click('#views button[data-v="repo"]');
+    await app.until("!!document.querySelector('#repo-main [data-action=\"repo-select\"]')", 'the repository list');
+    await app.click('#repo-main [data-action="repo-select"]');
+    await app.until("!!document.querySelector('#repo-am [data-action=\"am-pick\"]')", 'the After merge section');
+    await app.click('#repo-am [data-action="am-pick"]');
+    await app.until(`!!document.querySelector('.menu.pop [data-v="${sid}"]')`, 'the script list');
+    await app.click(`.menu.pop [data-v="${sid}"]`);
+    await app.until("document.querySelector('#repo-am')?.dataset.state === 'need'", 'the picked script waiting for the approval');
+    await app.evaluate("document.querySelector('#repo-am').scrollIntoView({ block: 'start' }); return 1;");
+    await app.hover({ x: 3, y: 3 });
+    await shot('after-merge', '#repo-ins');
+    await app.click('#repo-am [data-action="am-approve"]');
+    await app.until("document.querySelector('#repo-am')?.dataset.state === 'set'", 'the script approved');
+    await app.evaluate("document.querySelector('#repo-am').scrollIntoView({ block: 'start' }); return 1;");
+    await shot('after-merge-on', '#repo-ins');
+
     // A bot (T-0317): its home with a run planned, and the sidebar's Bots section beside it.
     await app.evaluate("await window.ide.call('bot:add', { name: 'release', repo: 'demo', job: 'Write the release notes.', permission: 'plan', telegram: true, template: 'release', triggers: [{ trigger: { kind: 'weekly', time: '15:00', day: 5 }, prompt: 'Prepare the release.', maxPerDay: null }, { trigger: { kind: 'ciFailed' }, prompt: 'Fix CI.', maxPerDay: 3 }] }); return 1;");
     await app.click('#views [data-v="bots"]');

@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import { checkLocalMerges } from './localMerges';
 import { flushNow, store } from './store';
+import { afterMerge } from './afterMerge';
+import { mergeKey } from '../shared/afterMerge';
 import { workers } from './agents/workers';
 import { cleanupBranch, ghEnv } from './repos';
 import { notifyInfo } from './notify';
@@ -515,6 +517,8 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
       if (err === false) return null;
       if (err) { leaveQueue(task, 'mergeFailed', err.slice(0, 200)); return null; }
       setQueue(merged(queue(), task.id));
+      // The repository's after-merge script (T-0580): only for a merge the queue made itself, into the default branch.
+      if (repo && base === repo.defaultBranch) afterMerge.onMerge({ repo: repo.name, task: task.id, pr: url, key: mergeKey({ pr: url, task: task.id }) });
       // Said only of a merge that succeeded (T-0569): it was not compared, or it has screens with no baseline yet.
       const note = mergedNote(task, { noVisual: !!cur.noVisual, fresh: cur.noVisual ? [] : visualFresh(url, head) });
       if (note) store.pushUpdate(note);
@@ -631,6 +635,8 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
       store.pushUpdate(`${task.id} "${task.title}" was squash-merged into ${base} of ${repo.name} by the merge queue (${commit.slice(0, 8)}).`);
       setQueue(merged(queue(), task.id));
       store.changed();
+      // The after-merge script (T-0580): for the merge made here, not for one found after a restart (above).
+      if (base === repo.defaultBranch) afterMerge.onMerge({ repo: repo.name, task: task.id, key: mergeKey({ task: task.id, commit }) });
       return null;
     }
     case 'leave': {

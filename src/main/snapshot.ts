@@ -55,6 +55,7 @@ export function snapshot(): AppState {
     botWait: dispatcher.botWait(),
     botMemory: Object.fromEntries(bots.list().map((b) => [b.id, botMemoryChars(b.name)])),
     scripts: d.scripts ?? [],
+    afterMerge: d.afterMerge ?? {},
     runs: runs.views(),
     memorySync: memorySync(),
     update: updateView(updateBlockers()),
