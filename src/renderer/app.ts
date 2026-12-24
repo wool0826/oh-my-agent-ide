@@ -29,7 +29,7 @@ import { chatAll, addFiles, addMemo, pasteFiles, askMemoDel, Box, checkAway, mar
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml, startHeld, startNow } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
-import { renderToday, todayGroup, todayPick, todayRefresh, todayRepo, todayStep } from './ui/today';
+import { renderToday, todayGroup, todayPick, todayRefresh, todayRepo, todayRetry, todayStep } from './ui/today';
 import { openCardFiles, pickCardFile, trialFromCard } from './ui/botCard';
 import { applyTidy, rejectTidy, setNightly as setMemNightly, tidyMemory, checkClis, closeRun, cancelSecret, editSecret, refreshMcp, rerunTrigger, setMcpTool, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, secretKey, setSecretFrom, setRunFilter, showFailedRun, setRunView, toggleCompare, trialBot } from './ui/botTabs';
 import { addBotTrigger, askBot, askKey, botDlgOpen, botNameTyped, copyBotCli, closeBotDialog, dropBotTrigger, newBotMenu, openBot, openBotDialog, openBuilderFor, pickBotModel, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, syncBotSel, trigMenu } from './ui/bots';
@@ -55,6 +55,7 @@ import { go, navKey, navStep, readMemFile, screen, show } from './ui/history';
 import { loadMemory, renderMemory, renderMemSync, searchMem, tidyMemFile, undoTidy } from './ui/memory';
 import { closeFind, findOpen, stepFind } from './ui/find';
 import { closePalette, cmdk, findSeed, jumpToChat, openPalette, paletteKeys, renderPalette, runPalette } from './ui/palette';
+import { afterMergeAct, afterMergeLimit, pickAfterMerge } from './ui/afterMerge';
 import { addRepo, jira, loadJira, loadPreflight, refreshRepoSkills, renderRepos, setJira, setRepoSkill, syncPorts } from './ui/repos';
 import { copyStatus, toggleStatus } from './ui/status';
 import { drawVoicePane, voiceAction, voiceTermKey } from './ui/voiceSettings';
@@ -523,6 +524,10 @@ export async function act(el: HTMLElement, e: Event) {
       if (r) void tryCall('shell:run', r.cmd, r.repo || null, r.worktree ?? null).then((x) => { if (!x.ok) toast(x.error, true); });
       break;
     }
+    // The repository's after-merge script (ui/afterMerge.ts); "am-review" is the way there from a block in the thread.
+    case 'am-pick': if (id) pickAfterMerge(el, id, renderRepos); break;
+    case 'am-approve': case 'am-resume': case 'am-off': case 'am-cancel': await afterMergeAct(a, id ?? '', () => { if (ui.view === 'repo') renderRepos(); }); break;
+    case 'am-review': if (id) { ui.repoAdd = false; go({ view: 'repo', repoSel: id }); renderRepos(); document.getElementById('repo-am')?.scrollIntoView({ block: 'nearest' }); } break;
     case 'sq-toggle': toggleSide(); break;
     // The side terminal (ui/terminal.ts).
     case 'tm-toggle': toggleTerm(); break;
@@ -634,6 +639,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'today-day': todayStep(el.dataset.v === 'next' ? 1 : -1); break;
     case 'today-pick': todayPick(el); break;
     case 'today-refresh': todayRefresh(); break;
+    case 'today-retry': todayRetry(); break;
     case 'today-repo': todayRepo(el.dataset.v ?? ''); break;
     case 'today-group': todayGroup(el.dataset.v ?? ''); break;
     case 'ins-toggle': togglePanel('ins'); break;
@@ -1776,6 +1782,7 @@ export function init() {
   document.addEventListener('change', (e) => void (async () => {
     const el = e.target as HTMLSelectElement;
     if (el.id === 'repo-step') syncPorts();
+    if (el.id === 'am-limit') { await afterMergeLimit(el as unknown as HTMLInputElement); return; }
     if (el.dataset.change === 'sound-kind') syncSoundRows();
     if (el.dataset.change === 'away-on') { await switchAway((el as unknown as HTMLInputElement).checked); return; }
     if (el.dataset.change === 'theme-mode') { themeModeChanged((el as unknown as HTMLInputElement).value); return; }

@@ -20,11 +20,17 @@ const running = new Map<string, Promise<DayNotes>>();
 /** The signatures a pass failed for, by day and topic: not asked again until they change or the user asks. */
 const failed = new Map<string, string>();
 /** E2e: the topics each fake pass was asked for, and how many passes from now fail. */
-export const fakeToday = { asked: [] as string[][], fail: 0 };
+export const fakeToday = { asked: [] as string[][], fail: 0, failRead: 0 };
 
 /** A day's summaries as saved. */
 export function dayNotes(day: string): DayNotes {
   return cleanNotes(store.data.today, new Date())[String(day)] ?? {};
+}
+
+/** The window's read of a day's summaries. E2e: the next `failRead` reads fail, as a broken state would make them. */
+export function readNotes(day: string): DayNotes {
+  if (fakeMode() && fakeToday.failRead > 0) { fakeToday.failRead--; throw new Error('The summaries could not be read (e2e)'); }
+  return dayNotes(day);
 }
 
 /**

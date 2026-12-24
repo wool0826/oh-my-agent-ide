@@ -11,7 +11,7 @@ import { log } from './log';
 import { nowIso } from './util';
 import { loadSettings } from './settings';
 import { addOutput, dropRcNoise, errRows, lineCount, markErr, shellArgs, SHELL_KEEP, tailLines } from '../shared/shell';
-import { headBranch, relayLog, relayMessage, settleRun, startRelay, validRelay, worktreePlace, type RelayState, type RelayWorker } from '../shared/shellRelay';
+import { RELAY_DISPATCHER, headBranch, relayLog, relayMessage, settleRun, startRelay, validRelay, worktreePlace, type RelayState, type RelayWorker } from '../shared/shellRelay';
 import { openTask } from '../shared/currentTask';
 import type { ChatItem, ShellRelayLog, ShellRun } from '../shared/types';
 
@@ -190,7 +190,7 @@ class Shell {
    * `ask`: when it ends, the Dispatcher takes a turn for the result (store 'shell-done'). Only the user's own runs
    * pass it, and the Dispatcher has no way to start one, so a run can never lead to another by itself.
    */
-  run(cmd: string, repo: string | null, opts: { script?: string; ask?: boolean; worktree?: string | null } = {}): string {
+  run(cmd: string, repo: string | null, opts: { script?: string; ask?: boolean; worktree?: string | null; merge?: ShellRun['merge']; onEnd?: (run: ShellRun) => void } = {}): string {
     const { script, ask } = opts;
     const line = cmd.trim();
     if (!line) throw new Error(t('shell.err.empty'));
@@ -198,9 +198,10 @@ class Shell {
     const branch = branchAt(where.cwd);
     // Its result goes to the Worker that works where it runs as well, as Settings shellRelay says, unless the user
     // picks another (shared/shellRelay.ts).
-    const to = startRelay({ repo: where.repo, cwd: where.cwd }, relayWorkers(), loadSettings().shellRelay, caseless);
+    // An after-merge run (main/afterMerge.ts) is the app's, not a line a Worker is waiting for: the Dispatcher only.
+    const to = opts.merge ? { to: RELAY_DISPATCHER } : startRelay({ repo: where.repo, cwd: where.cwd }, relayWorkers(), loadSettings().shellRelay, caseless);
     const run: ShellRun = {
-      ...newRun(line, where.repo), ...(script ? { script } : {}), ...(ask ? { ask } : {}), ...to,
+      ...newRun(line, where.repo), ...(script ? { script } : {}), ...(ask ? { ask } : {}), ...(opts.merge ? { merge: opts.merge } : {}), ...to,
       cwd: where.cwd, ...(branch ? { branch } : {}), ...(where.worktree ? { worktree: where.worktree } : {}),
     };
     const item: ChatItem = store.chat('shell', line);
@@ -219,6 +220,7 @@ class Shell {
       if (run.ask && run.sent !== 'off') store.emit('shell-done');
       // Still counted until the Dispatcher took its turn for it, so "sleep when done" sees no gap in between.
       if (this.asks.delete(item.id)) store.emit('changed');
+      opts.onEnd?.(run);
     }));
     return item.id;
   }

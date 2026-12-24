@@ -1,4 +1,4 @@
-import type { IpcContext } from './handle';
+import { setUserWindow, type IpcContext } from './handle';
 import { registerChatIpc } from './chat';
 import { registerToolIpc } from './tools';
 import { registerDecisionIpc } from './decisions';
@@ -16,6 +16,7 @@ export { registerE2eIpc } from './e2e';
 
 /** The channels the window calls, one file per area. */
 export function registerIpc(ctx: IpcContext) {
+  setUserWindow(ctx.win);
   registerChatIpc(ctx);
   registerToolIpc();
   registerDecisionIpc();

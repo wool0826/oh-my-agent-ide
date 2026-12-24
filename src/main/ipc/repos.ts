@@ -1,5 +1,6 @@
 import { dialog } from 'electron';
-import { handle, type IpcContext } from './handle';
+import { handle, handleUser, type IpcContext } from './handle';
+import { afterMerge } from '../afterMerge';
 import { store } from '../store';
 import { registerRepo, removeRepo, updateRepo, listIssues, cancelAddRepo } from '../repos';
 import { dispatcher } from '../agents/dispatcher';
@@ -32,6 +33,7 @@ export function registerRepoIpc(ctx: IpcContext) {
     for (const w of store.data.workers) if (w.repo === name) runs.stop(w.id);
     const kept = await workers.retireRepo(name);
     removeRepo(name);
+    afterMerge.forget(name);
     dispatcher.refreshContext();
     return kept;
   });
@@ -50,6 +52,11 @@ export function registerRepoIpc(ctx: IpcContext) {
     updateRepo(String(name), { skills: cleanRepoSkills(skills, repoSkills(String(name))) });
     dispatcher.refreshContext();
   });
+  // The after-merge script (T-0580): only the user's press in the window approves, resumes, changes or drops it.
+  handleUser('afterMerge:approve', (press, repo: string, scriptId: string, shown: { cmd?: unknown; folder?: unknown }, limit: unknown) => afterMerge.approve(press, String(repo ?? ''), String(scriptId ?? ''), shown ?? {}, limit));
+  handleUser('afterMerge:resume', (press, repo: string) => afterMerge.resume(press, String(repo ?? '')));
+  handleUser('afterMerge:limit', (press, repo: string, limit: unknown) => afterMerge.setLimit(press, String(repo ?? ''), limit));
+  handleUser('afterMerge:off', (press, repo: string) => afterMerge.off(press, String(repo ?? '')));
   handle('repo:pickFolder', async () => {
     const r = await dialog.showOpenDialog(ctx.win()!, { properties: ['openDirectory'] });
     return r.canceled ? null : r.filePaths[0];

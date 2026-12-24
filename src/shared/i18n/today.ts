@@ -22,6 +22,7 @@ export const en = {
   'today.refresh': 'Summarize again',
   'today.edited': 'Edited by the Dispatcher',
   'today.summarizing': 'Summarizing',
+  'today.readFailed': 'Summaries not read',
   'today.none': 'No work on this day',
 };
 
@@ -47,5 +48,6 @@ export const ko: Record<keyof typeof en, string> = {
   'today.refresh': '다시 요약',
   'today.edited': 'Dispatcher가 고침',
   'today.summarizing': '요약 중',
+  'today.readFailed': '요약을 읽지 못함',
   'today.none': '이날 한 작업이 없어요',
 };

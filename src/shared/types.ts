@@ -726,6 +726,51 @@ export interface ShellRun {
   worktree?: string;
   /** The Worker it went to as it ended (shared/shellRelay.ts RelayState). */
   relay?: { worker: string; state: RelayState };
+  /**
+   * The repository's after-merge script (shared/afterMerge.ts): the repository and task whose merge it was for, the PR,
+   * and the runs of that day out of the limit. `notRun`: it did not run, and why; the block has no output.
+   */
+  merge?: { repo: string; task: string; pr?: string; n: number; limit: number; notRun?: 'changed' | 'paused' | 'limit' };
+}
+
+/** A file an after-merge command names (shared/afterMerge.ts namedPaths): what it held when it was read. */
+export interface AfterMergeFile {
+  /** As the command writes it. */
+  path: string;
+  /** SHA-256 of the file in the folder the script runs in; null when it is not a file there. */
+  tree: string | null;
+  /** Its blob in the repository's default branch as merged; null outside the repository or not in that tree. */
+  merged: string | null;
+}
+
+/**
+ * A repository's after-merge script as the user approved it (shared/afterMerge.ts). It is a copy, kept apart from the
+ * saved script, so an edit of the script does not carry the approval over.
+ */
+export interface AfterMerge {
+  /** The saved script it was approved for. */
+  scriptId: string;
+  name: string;
+  /** The command text, the script's folder ('' for the IDE home) and where that folder was, as approved. */
+  cmd: string;
+  folder: string;
+  cwd: string;
+  /** The files the command names, as they were. */
+  files: AfterMergeFile[];
+  /** Runs a day. */
+  limit: number;
+  approvedAt: string;
+  /** Runs started on `day`. */
+  runs?: { day: string; n: number };
+  last?: { at: string; code: number | null; stopped?: true };
+  /** A failed run paused it; only the user resumes. */
+  paused?: { at: string; code: number | null; pr?: string };
+  /** What a merge found changed, and when: the named files, or (`why`) where the folder is or a merged state not read. */
+  changed?: { at: string; files: string[]; why?: 'folder' | 'unread' };
+  /** Merges handled, by key (newest last). */
+  seen: string[];
+  /** The cause the last "not run" block was posted for. */
+  said?: string;
 }
 
 /** A "!" run's result as a Worker's conversation shows it (shared/shellRelay.ts relayLog). */
@@ -1110,6 +1155,8 @@ export interface AppState {
   botWait?: BotWait | null;
   /** Saved shell scripts, shown in the right sidebar's Scripts tab. */
   scripts: ShellScript[];
+  /** Each repository's after-merge script as approved, by repository name (shared/afterMerge.ts). */
+  afterMerge: Record<string, AfterMerge>;
   /** Run commands started in this session of the app. */
   runs: RunView[];
   /** Task branches of this app being built or open as a preview (T-0497, shared/tryBranch.ts). */

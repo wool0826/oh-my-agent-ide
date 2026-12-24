@@ -19,6 +19,7 @@ function words(): ExportWords {
     mask: t('export.mask'),
     time: (iso) => new Date(iso).toLocaleString(locale(), { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
     more: (n) => t('export.more', { n }),
+    diffFailed: (why) => (why === 'missing' ? t('diff.missing') : `${t('diff.readFailed')}: ${why}`),
   };
 }
 
@@ -94,8 +95,10 @@ function partsHtml(p: Publish) {
   const off = p.state === 'busy' || p.state === 'done';
   return EXPORT_PARTS.map((k) => {
     const label = t(k === 'chat' ? 'export.chat' : k === 'report' ? 'export.report' : k === 'diff' ? 'export.diff' : 'export.shots');
-    const count = k === 'diff' ? t('export.files', { n: n.diff }) : String(n[k]);
-    const none = !n[k];
+    // Changes that could not be read stay a part of the export: it says so instead of leaving them out.
+    const unread = k === 'diff' && !!p.src.diffError;
+    const count = unread ? t('diff.readFailed') : k === 'diff' ? t('export.files', { n: n.diff }) : String(n[k]);
+    const none = !n[k] && !unread;
     return `<label class="xrow${none ? ' none' : ''}">${checkHtml(p.parts.includes(k) && !none, ` data-change="export-part" value="${k}"${off || none ? ' disabled' : ''}`)}<span class="xrow-l">${esc(label)}</span><small>${esc(count)}</small></label>`;
   }).join('');
 }
