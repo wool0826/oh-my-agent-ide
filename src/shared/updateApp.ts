@@ -16,7 +16,7 @@ export interface SelfUpdate {
   commits: number | null;
   /** The newer build: main's short sha while behind, the version once built. */
   version: string | null;
-  /** Why the last check of main failed (GitHub or git said no); null when it answered. */
+  /** Why the last check failed (GitHub or git said no); null when it answered. */
   problem: string | null;
 }
 

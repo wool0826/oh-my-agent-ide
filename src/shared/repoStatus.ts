@@ -85,10 +85,18 @@ export interface RepoStatusView {
   /** Why fetching origin failed, when it did (the remote refs may be old). */
   fetchError?: string | null;
   commits: Commit[];
+  /** Why git could not read the base's commits; `commits` is empty then, and not "no commits". */
+  commitsError?: string | null;
   /** The local default branch against origin's, when they differ. */
   localDefault?: { ahead: number; behind: number } | null;
+  /** Why the local default branch could not be compared with origin's. */
+  localDefaultError?: string | null;
   /** Unmerged task branches: commits the base does not have. */
   branches: BranchState[];
+  /** Why git could not list the branches; `branches` is empty then, and not "none". */
+  branchesError?: string | null;
+  /** Task branches whose commits could not be counted, each with why: merged or not is not known. */
+  unread?: { name: string; reason: string }[];
   /** agent/* branches left out because their task's PR is merged. */
   mergedBranches: number;
   /** agent/* branches not counted with git, past the most it counts. */
@@ -114,15 +122,19 @@ export function repoStatusText(v: RepoStatusView): string {
   out.push(`${v.repo} (${v.local ? 'local only, no remote: tasks end with a branch to merge, not a PR' : 'remote origin'}), default branch ${v.defaultBranch}, at ${v.path}`);
   if (v.fetchError) out.push(`Fetching origin failed, so the origin refs below may be old: ${v.fetchError}`);
   const head = v.commits[0];
-  out.push(head ? `Head of ${v.base}: ${short(head.hash)} ${head.subject} (${when(head.date)})` : `${v.base} has no commits git could read.`);
+  if (v.commitsError) out.push(`Head of ${v.base}: could not be read: ${v.commitsError}`);
+  else out.push(head ? `Head of ${v.base}: ${short(head.hash)} ${head.subject} (${when(head.date)})` : `${v.base} has no commits.`);
   if (v.commits.length) {
     out.push(`Latest ${v.commits.length} commit(s) on ${v.base}:`);
     for (const c of v.commits) out.push(`- ${short(c.hash)} ${when(c.date)} ${c.subject}`);
   }
   const ld = v.localDefault;
   if (ld && (ld.ahead || ld.behind)) out.push(`Local ${v.defaultBranch} is ${[ld.ahead && `${ld.ahead} ahead of`, ld.behind && `${ld.behind} behind`].filter(Boolean).join(' and ')} ${v.base}.`);
+  if (v.localDefaultError) out.push(`Local ${v.defaultBranch} against ${v.base}: could not be compared: ${v.localDefaultError}`);
   const bs = [...v.branches].sort(byTask);
-  if (!bs.length) out.push(`Unmerged task branches: none.`);
+  const unread = v.unread ?? [];
+  if (v.branchesError) out.push(`Unmerged task branches: could not be read (this is not "none"): ${v.branchesError}`);
+  else if (!bs.length) out.push(unread.length ? 'Unmerged task branches: none among those that could be counted.' : 'Unmerged task branches: none.');
   else {
     out.push(`Unmerged task branches (${bs.length}; commits ahead of / behind ${v.base}):`);
     for (const b of bs.slice(0, BRANCHES_SHOWN)) {
@@ -131,6 +143,11 @@ export function repoStatusText(v: RepoStatusView): string {
       out.push(`- ${b.name}${task}: ${b.ahead} ahead, ${b.behind} behind${where}`);
     }
     if (bs.length > BRANCHES_SHOWN) out.push(`- +${bs.length - BRANCHES_SHOWN} more`);
+  }
+  if (unread.length) {
+    out.push(`Task branches whose commits could not be counted (${unread.length}; merged or not is not known):`);
+    for (const b of unread.slice(0, BRANCHES_SHOWN)) out.push(`- ${b.name}: ${b.reason}`);
+    if (unread.length > BRANCHES_SHOWN) out.push(`- +${unread.length - BRANCHES_SHOWN} more`);
   }
   if (v.mergedBranches) out.push(`(${v.mergedBranches} task branch(es) of merged PRs left out.)`);
   if (v.uncounted) out.push(`(${v.uncounted} more task branch(es) not counted.)`);

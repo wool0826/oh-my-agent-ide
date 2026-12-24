@@ -189,6 +189,38 @@ for (const theme of ['dark', 'light']) {
     await app.key('Escape', 'Escape', 27);
     await app.until("document.activeElement?.id !== 'cmdk-q'", 'the palette closed');
 
+    // Today (T-0581): the day's cards beside the tasks in progress, the one that waits with its answer button; then
+    // its card unfolded under the row.
+    await app.click('#side-sec-done');
+    await app.until("document.getElementById('win').classList.contains('today-on') && !!document.querySelector('#today-main .tdy-note') && !document.querySelector('#today-main .tdy-busy') && !!document.querySelector('#today-main [data-action=\"today-unfold\"]') && (document.querySelector('#today-main .tdy-task .tdy-what b')?.textContent ?? '').startsWith('Update ')", 'the Today view, its summary and the change of its task written');
+    await app.hover({ x: 3, y: 3 });
+    await shot('today', '#today-main');
+    await app.click('#today-main [data-action="today-unfold"]');
+    await app.until("!!document.querySelector('#today-main .tdy-card-in .dec .kv dd.guess:not(.wait)')", 'the card under its row');
+    await app.hover({ x: 3, y: 3 });
+    await shot('today-unfold', '#today-main');
+    await app.click('button[data-v="chat"]');
+    await app.until("!document.getElementById('win').classList.contains('today-on')", 'the chat again');
+
+    // A repository's after-merge script (T-0580): a script picked and waiting for the approval, then approved.
+    const sid = await app.evaluate("return await window.ide.call('script:add', { name: 'Deploy preview', cmd: 'npm run build\\nnode scripts/deploy.mjs --preview', repo: 'demo' });");
+    await app.click('#views button[data-v="repo"]');
+    await app.until("!!document.querySelector('#repo-main [data-action=\"repo-select\"]')", 'the repository list');
+    await app.click('#repo-main [data-action="repo-select"]');
+    await app.until("!!document.querySelector('#repo-am [data-action=\"am-pick\"]')", 'the After merge section');
+    // In view, and the scroll over: a scroll that moves its button closes the list.
+    await app.evaluate("document.querySelector('#repo-am').scrollIntoView({ block: 'start' }); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return 1;");
+    // The pane is drawn again as its lists load, which closes the script list: opened until the script is picked.
+    await app.until(`if (document.querySelector('#repo-am')?.dataset.state === 'need') return true; const it = document.querySelector('.menu.pop [data-v="${sid}"]'); if (it) it.click(); else document.querySelector('#repo-am [data-action="am-pick"]')?.click(); return false;`, 'the script picked from the list');
+    await app.until("document.querySelector('#repo-am')?.dataset.state === 'need'", 'the picked script waiting for the approval');
+    await app.evaluate("document.querySelector('#repo-am').scrollIntoView({ block: 'start' }); return 1;");
+    await app.hover({ x: 3, y: 3 });
+    await shot('after-merge', '#repo-ins');
+    await app.click('#repo-am [data-action="am-approve"]');
+    await app.until("document.querySelector('#repo-am')?.dataset.state === 'set'", 'the script approved');
+    await app.evaluate("document.querySelector('#repo-am').scrollIntoView({ block: 'start' }); return 1;");
+    await shot('after-merge-on', '#repo-ins');
+
     // A bot (T-0317): its home with a run planned, and the sidebar's Bots section beside it.
     await app.evaluate("await window.ide.call('bot:add', { name: 'release', repo: 'demo', job: 'Write the release notes.', permission: 'plan', telegram: true, template: 'release', triggers: [{ trigger: { kind: 'weekly', time: '15:00', day: 5 }, prompt: 'Prepare the release.', maxPerDay: null }, { trigger: { kind: 'ciFailed' }, prompt: 'Fix CI.', maxPerDay: 3 }] }); return 1;");
     await app.click('#views [data-v="bots"]');
@@ -218,6 +250,25 @@ for (const theme of ['dark', 'light']) {
     await app.until("document.querySelectorAll('#side-sec-bots .bot-fdot').length === 2", 'the folded dots');
     await app.hover({ x: 3, y: 3 });
     await shot('bots-fold', '#side-sec-bots');
+
+    // The Monitor's usage tab (T-0578), last, as it adds an account: two tasks' cost, one over its budget, an account
+    // with its figures and one with none; then the same in a narrow window.
+    await app.evaluate(`await window.ide.call('settings:save', { taskBudgetUsd: 3, dayBudgetUsd: 10 });
+      await window.ide.call('account:add', 'Team A', 'token', 'sk-ant-visual', 'team'); await window.ide.call('account:add', 'Team B', 'token', 'sk-ant-visual-2', 'team');
+      const s = await window.ide.call('state');
+      const ids = s.tasks.filter((x) => x.workerId).map((x) => x.id);
+      await window.ide.call('e2e:spend', ids[0], 4.2); if (ids[1]) await window.ide.call('e2e:spend', ids[1], 1.5);
+      await window.ide.call('e2e:usage', s.accounts[0].id, 62, new Date(Date.now() + 2.5 * 3600_000).toISOString(), 31, new Date(Date.now() + 80.5 * 3600_000).toISOString());
+      return 1;`);
+    await app.key('Digit7', '7', 55, process.platform === 'darwin' ? 4 : 2);
+    await app.until("!document.getElementById('mon-main').hidden && !!document.querySelector('#mon-main .mon-tabs')", 'the Monitor again');
+    await app.click('#mon-main [data-action="mon-tab"][data-v="usage"]');
+    await app.until("!!document.querySelector('#mon-main [data-u=\"groups\"] tbody tr') && /62%/.test(document.querySelector('#mon-main [data-u=\"accounts\"]')?.textContent ?? '')", 'the usage tab with its figures');
+    await app.hover({ x: 3, y: 3 });
+    await shot('usage', '#mon-main');
+    await app.cdp('Emulation.setDeviceMetricsOverride', { width: 900, height: H, deviceScaleFactor: 1, mobile: false });
+    await app.until("window.innerWidth === 900 && document.getElementById('win').clientWidth === 900", 'the narrow window');
+    await shot('usage-narrow', '#mon-main');
 
     if (!UPDATE) { fs.mkdirSync(OUT_DIR, { recursive: true }); fs.writeFileSync(mark('compared'), ''); }
     assert.deepEqual(misses, [], `Screens that look different; their pictures are in ${OUT_DIR}`);

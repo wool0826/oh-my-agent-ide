@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { flow } from './harness.mjs';
+import { flow, waitFor } from './harness.mjs';
 import { decode } from './png.mjs';
 
 const ROWS = '#chat-ins .ftile';
@@ -160,6 +160,53 @@ flow('the Files tab has a heading a day, older days folded: each opens with its 
   await tiles(73, 'all the matches');
   await search('');
   await daysAre(['Today 1 open', 'Yesterday 1 open', `${d3} 2 open`, `${d5} 70 folded`], 'the days as before the search');
+});
+
+flow('the Files tab keeps the days the user folded or opened across a restart, and only those; a fold in a search is not kept (T-0581)', { repos: ['demo'], files: { get 'data/state.json'() { return daysState(); } } }, async (app) => {
+  const date = (back) => app.evaluate(`const d = new Date(${JSON.stringify(noon(back))}); return d.toLocaleDateString('en', { month: 'short', day: 'numeric', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });`);
+  const [d3, d5] = [await date(3), await date(5)];
+  const daysAre = (list, what) => app.until(`${DAYS}.join('|') === '${list.join('|')}'`, what, undefined, DAYS);
+  const day = (i) => `#chat-ins .fdays:nth-child(${i})`;
+  const stored = () => app.evaluate("return localStorage.getItem('oma.fileDays');");
+  const key = (back) => { const d = new Date(noon(back)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  await app.size(1440, 900);
+  await app.click('#ins-tab-files');
+  await daysAre(['Today 1 open', 'Yesterday 1 open', `${d3} 2 folded`, `${d5} 70 folded`], 'the days by the rule');
+  assert.equal(await stored(), null, 'nothing is stored until a day is pressed');
+
+  // An older day opened and today folded: only the two pressed are stored, not the days open by the rule.
+  await app.click(`${day(3)} .fday-b`);
+  await app.click(`${day(1)} .fday-b`);
+  await daysAre(['Today 1 folded', 'Yesterday 1 open', `${d3} 2 open`, `${d5} 70 folded`], 'today folded, the third day open');
+  const kept = { [key(3)]: true, [key(0)]: false };
+  assert.deepEqual(JSON.parse(await stored()), kept);
+
+  // A fold made in a search is of the search: it is not stored.
+  const search = (text) => app.evaluate(`const q = document.querySelector('#files-q'); q.value = ${JSON.stringify(text)}; q.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
+  await search('oma-e2e');
+  await daysAre(['Today 1 open', 'Yesterday 1 open', `${d3} 2 open`, `${d5} 70 open`], 'every day with a match');
+  await app.click(`${day(2)} .fday-b`);
+  await daysAre(['Today 1 open', 'Yesterday 1 folded', `${d3} 2 open`, `${d5} 70 open`], 'a day folded in the search');
+  await search('');
+  await daysAre(['Today 1 folded', 'Yesterday 1 open', `${d3} 2 open`, `${d5} 70 folded`], 'the days as before the search');
+  assert.deepEqual(JSON.parse(await stored()), kept);
+
+  // After a restart the pressed days are as they were left, the others by the rule. The window writes its storage a
+  // moment after the press and the flow ends the app at once, so wait for it on disk.
+  const onDisk = (value) => { const d = path.join(app.dir, 'data', 'Local Storage', 'leveldb'); return fs.existsSync(d) && fs.readdirSync(d).some((n) => n.endsWith('.log') && fs.readFileSync(path.join(d, n), 'latin1').replaceAll(String.fromCharCode(0), '').includes(value)); };
+  await waitFor(() => onDisk(JSON.stringify(kept)), 'the pressed days were never saved');
+  await app.restart();
+  await app.size(1440, 900);
+  await app.click('#ins-tab-files');
+  await daysAre(['Today 1 folded', 'Yesterday 1 open', `${d3} 2 open`, `${d5} 70 folded`], 'the days kept across the restart');
+
+  // A stored value that cannot be read: the rule again.
+  await app.evaluate("localStorage.setItem('oma.fileDays', '{broken'); return 1;");
+  await waitFor(() => onDisk('{broken'), 'the broken value was never saved');
+  await app.restart();
+  await app.size(1440, 900);
+  await app.click('#ins-tab-files');
+  await daysAre(['Today 1 open', 'Yesterday 1 open', `${d3} 2 folded`, `${d5} 70 folded`], 'the rule, for a broken value');
 });
 
 flow('the viewer keeps a width of its own, so a task opened after it has the panel width (T-0504)', {}, async (app) => {

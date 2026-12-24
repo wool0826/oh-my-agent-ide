@@ -24,7 +24,7 @@ import { log } from './log';
 import { clearForeignPrs } from '../shared/prOwner';
 import { trimAutoAnswers } from '../shared/memorySuggest';
 import { knownQueue } from '../shared/mergeQueue';
-import type { AwayRun, Memo, Automation, Bot, MergeQueueEntry, MergePolicy, ShellScript } from '../shared/types';
+import type { AwayRun, Memo, Automation, Bot, MergeQueueEntry, MergePolicy, ShellScript, AfterMerge } from '../shared/types';
 import type { DaySpend } from '../shared/budget';
 import type { ChatEv } from '../shared/chatEvents';
 import { replaceNote } from '../shared/directTurn';
@@ -67,6 +67,8 @@ export interface Data {
   autoSeen?: Record<string, string[]>;
   /** Saved shell scripts (shared/scripts.ts). Unset in state files saved before they existed. */
   scripts?: ShellScript[];
+  /** Each repository's after-merge script as approved (shared/afterMerge.ts), by repository name. */
+  afterMerge?: Record<string, AfterMerge>;
   /** Paths the user attached to messages (see attachments.ts) */
   attachments?: string[];
   /** The merge queue (shared/mergeQueue.ts). Unset in state files saved before it existed. */

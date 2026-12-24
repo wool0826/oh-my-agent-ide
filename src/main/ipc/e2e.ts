@@ -18,10 +18,11 @@ import { voice, type MicAccess } from '../voice';
 import { fakeVoice } from '../voice/fake';
 import { runFromLaunch } from '../botCli';
 import { resources } from '../resources';
+import { chargeTurn } from '../agents/workers/spend';
 import { captureAppScreen } from '../appScreen';
 import { waiveCi } from '../ciGate';
 import { fakeToday } from '../today';
-import { fakeApplied } from '../update';
+import { fakeApplied, fakeChecked } from '../update';
 import { fixOldSpend } from '../spendFix';
 import type { MemInput } from '../../shared/sysMem';
 
@@ -36,6 +37,16 @@ export const e2eMascot: { pick: string | null } = { pick: null };
 export function registerE2eIpc(awake: { readonly held: boolean }) {
   handle('diag:text', () => diagnostics());
   handle('e2e:mascotPick', (file: string) => { e2eMascot.pick = String(file); });
+  // A turn's cost on a task, as its session reports it (T-0578): fake agents cost nothing.
+  handle('e2e:spend', (id: string, costUsd: number) => {
+    const task = store.task(String(id));
+    const w = task?.workerId ? store.worker(task.workerId) : null;
+    if (!task || !w) return false;
+    const usd = Number(costUsd) || 0;
+    chargeTurn(workers, w, task, { costUsd: usd, input: Math.round(usd * 21_000), output: Math.round(usd * 12_000), cacheRead: Math.round(usd * 1_900_000), cacheWrite: Math.round(usd * 117_000) });
+    store.changed();
+    return true;
+  });
   // The resource monitor (T-0390): the next fake reading, and one real reading of this computer.
   handle('e2e:resNext', () => resources.fakeFill(true));
   handle('e2e:resReal', () => resources.read());
@@ -53,9 +64,12 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   // The topics each fake Today summary pass was asked for, and the next passes made to fail (T-0444).
   handle('e2e:todayAsked', () => fakeToday.asked);
   handle('e2e:todayFail', (n: number) => { fakeToday.fail = Math.max(0, Number(n) || 0); });
+  handle('e2e:todayFailRead', (n: number) => { fakeToday.failRead = Math.max(0, Number(n) || 0); });
   // A second launch's arguments, as main/index.ts's second-instance hands them on (T-0347).
   // The version an update installed, where the real app would have quit into the installer (T-0491).
   handle('e2e:updateApplied', () => fakeApplied());
+  // How many update checks fake mode ran (OMA_FAKE_CHECK_FAILS, T-0571).
+  handle('e2e:updateChecks', () => fakeChecked());
   // The one recount of old spend (T-0532), from a projects folder the flow wrote, where the real app waits a minute.
   handle('e2e:spendFix', (projects: string) => fixOldSpend(String(projects)));
   handle('e2e:launch', (argv: string[]) => runFromLaunch(Array.isArray(argv) ? argv.map(String) : []));
@@ -83,8 +97,8 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   // A click on a decision's OS notification (T-0548), which a test run cannot press.
   handle('e2e:notifyClick', (id: string) => openDecision(String(id)));
   handle('e2e:publish', (why: 'login' | 'failed' | null, delay?: number) => { e2ePublish.why = why === 'login' || why === 'failed' ? why : null; e2ePublish.delay = Math.min(Number(delay) || 0, 10_000); });
-  // A session reports an account's 5h usage; the usage warnings told so far (T-0180).
-  handle('e2e:usage', (id: string, pct: number, resetsAt: string) => accounts.applyUsage(id, { five_hour: { utilization: pct, resets_at: resetsAt } }));
+  // A session reports an account's 5h usage (and its 7d one, when given); the usage warnings told so far (T-0180).
+  handle('e2e:usage', (id: string, pct: number, resetsAt: string, weekPct?: number, weekResetsAt?: string) => accounts.applyUsage(id, { five_hour: { utilization: pct, resets_at: resetsAt }, ...(typeof weekPct === 'number' ? { seven_day: { utilization: weekPct, resets_at: weekResetsAt ?? null } } : {}) }));
   handle('e2e:usageNotes', () => usageNotes);
   // A usage limit rejects every account until `resetsAtMs`, as a session's rejection does (T-0339).
   handle('e2e:limit', (resetsAtMs: number) => { for (const a of accounts.list()) accounts.markLimited(a.id, Number(resetsAtMs)); });

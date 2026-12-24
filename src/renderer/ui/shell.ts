@@ -4,7 +4,7 @@ import { outParts, SHELL_FOLDED, shellClock, shellRisky, shellTook, tailLines } 
 import { relayChoices, RELAY_DISPATCHER, RELAY_NONE, worktreePlace, type RelayWorker } from '../../shared/shellRelay';
 import { openTask } from '../../shared/currentTask';
 import type { ChatItem, ShellRun } from '../../shared/types';
-import { ddTrigger, $, call, esc, S, spinner, sym, t, task, tryCall, ui, workerTask } from './core';
+import { ddTrigger, $, call, esc, prNum, S, spinner, sym, t, task, tryCall, ui, workerTask } from './core';
 import { openPop, pop, type Opt } from './controls';
 import { copyBtnHtml } from './copy';
 
@@ -174,6 +174,17 @@ export function shellBlockHtml(c: ChatItem) {
   const at = [r.cwd, r.branch].filter(Boolean).join(' · ');
   // A saved script can be several lines: its name, then its first line here, all of it in the tooltip.
   const lines = r.cmd.split('\n');
+  const m = r.merge;
+  const am = m ? S?.afterMerge?.[m.repo] : undefined;
+  // An after-merge run (shared/afterMerge.ts): the PR it followed, today's count, and Resume while its failure pauses the script.
+  const mergeOf = m ? `<span class="pill">${sym(m.pr ? 's-pr' : 's-merge')}${m.pr ? `#${prNum(m.pr)}` : esc(m.task)}</span>` : '';
+  if (m?.notRun) {
+    const why = m.notRun === 'changed' ? 'am.changed' : m.notRun === 'paused' ? 'am.paused' : 'am.limitHit';
+    return `<div class="sh-run" data-id="${esc(c.id)}" data-am="${m.notRun}" role="group" aria-label="${esc(t('shell.blockAria', { cmd: r.cmd }))}"><header><span class="sh-bang" aria-hidden="true">${sym('s-merge')}</span><b class="sh-name">${esc(r.script ?? '')}</b><code${lines.length > 1 ? ` data-tip="${esc(r.cmd)}" data-tip-kind="code"` : ''}>${esc(lines[0])}${lines.length > 1 ? ` <span class="sh-more">${t('script.moreLines', { n: lines.length - 1 })}</span>` : ''}</code><span class="sh-in">${t('shell.in', { where: esc(where) })}</span>${mergeOf}<span class="pill" data-tone="warning">${t('am.notRun')}</span></header><footer><span class="sh-dlv">${sym('s-alert')}${t(why)}</span><span class="gap"></span><button type="button" class="linkbtn" data-action="am-review" data-id="${esc(m.repo)}">${t('am.review')}</button></footer></div>`;
+  }
+  const pausedBy = !!m && !r.running && !r.stopped && r.code !== 0 && !!am?.paused && am.paused.at >= r.startedAt;
+  const today = m ? `<span class="sh-in">${t('am.todayOf', { n: m.n, limit: m.limit })}</span>${pausedBy ? `<span class="pill" data-tone="danger">${t('am.paused')}</span>` : ''}` : '';
+  const resume = pausedBy ? `<button type="button" class="linkbtn" data-action="am-resume" data-id="${esc(m!.repo)}">${t('am.resume')}</button>` : '';
   const pill = r.running ? `<span class="pill" data-tone="accent">${spinner()}${t('shell.running')}</span>`
     : r.stopped ? `<span class="pill">${t('shell.stopped')}</span>`
     : `<span class="pill" data-tone="${r.code === 0 ? 'success' : 'danger'}">${t('shell.exit', { n: r.code ?? '?' })}</span>`;
@@ -187,9 +198,9 @@ export function shellBlockHtml(c: ChatItem) {
     : r.to === RELAY_NONE ? ''
     : `<span class="sh-dlv wait"><i></i>${t(r.ask ? 'shell.willAsk' : 'shell.willSend')}</span>`;
   const relay = r.running ? toChip(c.id, r) : relayHtml(r);
-  const acts = r.running ? '' : `<span class="gap"></span>${copyBtnHtml('shell-copy', `shell:${c.id}`, t('shell.copyAll'), 'mact', ` data-id="${esc(c.id)}"`)}<button type="button" class="linkbtn" data-action="shell-again" data-id="${esc(c.id)}">${t('shell.again')}</button>`;
+  const acts = r.running ? '' : `<span class="gap"></span>${copyBtnHtml('shell-copy', `shell:${c.id}`, t('shell.copyAll'), 'mact', ` data-id="${esc(c.id)}"`)}<button type="button" class="linkbtn" data-action="shell-again" data-id="${esc(c.id)}">${t('shell.again')}</button>`.replace('<button type="button" class="linkbtn"', `${resume}<button type="button" class="linkbtn"`);
   const out = shown ? `<pre class="sh-out">${outHtml(c.id, shown, r.err, keptLines - shownLines, r.running ? '<span class="sh-caret" aria-hidden="true"></span>' : '')}</pre>` : '';
-  return `<div class="sh-run${r.running ? ' live' : ''}" data-id="${esc(c.id)}" role="group" aria-label="${esc(t('shell.blockAria', { cmd: r.cmd }))}"><header><span class="sh-bang" aria-hidden="true">!</span>${r.script ? `<b class="sh-name">${esc(r.script)}</b>` : ''}<code${lines.length > 1 ? ` data-tip="${esc(r.cmd)}" data-tip-kind="code"` : ''}>${esc(lines[0])}${lines.length > 1 ? ` <span class="sh-more">${t('script.moreLines', { n: lines.length - 1 })}</span>` : ''}</code><span class="sh-in"${at ? ` data-tip="${esc(at)}"` : ''}>${t('shell.in', { where: esc(where) })}</span>${pill}${time}${stop}</header>${fold}${out}<footer>${dlv}${relay}${acts}</footer></div>`;
+  return `<div class="sh-run${r.running ? ' live' : ''}" data-id="${esc(c.id)}" role="group" aria-label="${esc(t('shell.blockAria', { cmd: r.cmd }))}"><header><span class="sh-bang" aria-hidden="true">${m ? sym('s-merge') : '!'}</span>${r.script ? `<b class="sh-name">${esc(r.script)}</b>` : ''}<code${lines.length > 1 ? ` data-tip="${esc(r.cmd)}" data-tip-kind="code"` : ''}>${esc(lines[0])}${lines.length > 1 ? ` <span class="sh-more">${t('script.moreLines', { n: lines.length - 1 })}</span>` : ''}</code><span class="sh-in"${at ? ` data-tip="${esc(at)}"` : ''}>${t('shell.in', { where: esc(where) })}</span>${mergeOf}${pill}${time}${stop}</header>${fold}${out}<footer>${dlv}${relay}${today}${acts}</footer></div>`;
 }
 
 /** A receiver's name on the chip: "W-02 · its task", the Dispatcher only or none. */
@@ -245,7 +256,7 @@ export function pickShellTo(owner: HTMLElement) {
 
 /** What makes a run's block change: drawn again when it does. */
 export function shellKey(items: ChatItem[]) {
-  return items.filter((c) => c.shell).map((c) => `${c.id}${c.shell!.running}${c.shell!.sent}${c.shell!.to ?? ''}${c.shell!.onFail ? 'f' : ''}${c.shell!.relay?.state ?? ''}${c.shell!.lines}${c.shell!.out.length}${c.shell!.err?.length ?? 0}${ui.shellOpen.has(c.id)}${[...ui.errOpen].filter((k) => k.startsWith(`${c.id}:`)).join('|')}`).join();
+  return items.filter((c) => c.shell).map((c) => `${c.id}${c.shell!.running}${c.shell!.sent}${c.shell!.to ?? ''}${c.shell!.onFail ? 'f' : ''}${c.shell!.relay?.state ?? ''}${c.shell!.merge ? `m${S?.afterMerge?.[c.shell!.merge.repo]?.paused?.at ?? ''}` : ''}${c.shell!.lines}${c.shell!.out.length}${c.shell!.err?.length ?? 0}${ui.shellOpen.has(c.id)}${[...ui.errOpen].filter((k) => k.startsWith(`${c.id}:`)).join('|')}`).join();
 }
 
 /** The time on running blocks goes on by itself, without drawing the thread again. */

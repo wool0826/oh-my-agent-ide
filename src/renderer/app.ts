@@ -29,7 +29,7 @@ import { chatAll, addFiles, addMemo, pasteFiles, askMemoDel, Box, checkAway, mar
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './ui/shortcuts';
 import { bindQueueDrag, moveTask, queueKeys, queueMenuHtml, startHeld } from './ui/queue';
 import { bindBoard, boardKeys, pickBoardCol, renderBoard } from './ui/board';
-import { renderToday, todayGroup, todayPick, todayRefresh, todayRepo, todayStep } from './ui/today';
+import { renderToday, todayGroup, todayPick, todayRefresh, todayRepo, todayRetry, todayUnfold, todayStep } from './ui/today';
 import { openCardFiles, pickCardFile, trialFromCard } from './ui/botCard';
 import { applyTidy, rejectTidy, setNightly as setMemNightly, tidyMemory, checkClis, closeRun, cancelSecret, editSecret, refreshMcp, rerunTrigger, setMcpTool, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, secretKey, setSecretFrom, setRunFilter, showFailedRun, setRunView, toggleCompare, trialBot } from './ui/botTabs';
 import { addBotTrigger, askBot, askKey, botDlgOpen, botNameTyped, copyBotCli, closeBotDialog, dropBotTrigger, newBotMenu, openBot, openBotDialog, openBuilderFor, pickBotModel, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, syncBotSel, trigMenu } from './ui/bots';
@@ -55,6 +55,7 @@ import { go, navKey, navStep, readMemFile, screen, show } from './ui/history';
 import { loadMemory, renderMemory, renderMemSync, searchMem, tidyMemFile, undoTidy } from './ui/memory';
 import { closeFind, findOpen, stepFind } from './ui/find';
 import { closePalette, cmdk, findSeed, jumpToChat, openPalette, paletteKeys, renderPalette, runPalette } from './ui/palette';
+import { afterMergeAct, afterMergeLimit, pickAfterMerge } from './ui/afterMerge';
 import { addRepo, jira, loadJira, loadPreflight, refreshRepoSkills, renderRepos, setJira, setRepoSkill, syncPorts } from './ui/repos';
 import { copyStatus, toggleStatus } from './ui/status';
 import { drawVoicePane, voiceAction, voiceTermKey } from './ui/voiceSettings';
@@ -103,7 +104,8 @@ import { refJump } from '../shared/taskRefs';
 import { addDiffNote, archiveWorker, askRepoRemove, confirmCancel, confirmOk, forgetWsTray, olderLog, openCheckpoints, renderCancelDialog, renderComposerDecision, renderConfirmDialog, renderDiff, renderSession, renderWorkerInspector, renderWorkerList } from './ui/workers';
 import { canStop } from '../shared/canStop';
 import { pauseAction } from '../shared/pause';
-import { hideResPop, initResources, pickResMetric, pickResRange, redrawResources, resPopOpen, resStateChanged, syncResWant, toggleResGroup, toggleResPop } from './ui/resources';
+import { loadUsage, pickUsageGroup, pickUsagePeriod } from './ui/usageTab';
+import { hideResPop, initResources, pickMonTab, pickResMetric, pickResRange, redrawResources, resPopOpen, resStateChanged, syncResWant, toggleResGroup, toggleResPop } from './ui/resources';
 
 /** Closes the top layer, as Escape does: a popover or menu, the palette, a dialog, the Settings sheet, the find bar.
  *  `byClose` is Ctrl/Cmd+W: the colour picker is part of what it closes, not a layer of its own (T-0323). */
@@ -522,6 +524,10 @@ export async function act(el: HTMLElement, e: Event) {
       if (r) void tryCall('shell:run', r.cmd, r.repo || null, r.worktree ?? null).then((x) => { if (!x.ok) toast(x.error, true); });
       break;
     }
+    // The repository's after-merge script (ui/afterMerge.ts); "am-review" is the way there from a block in the thread.
+    case 'am-pick': if (id) pickAfterMerge(el, id, renderRepos); break;
+    case 'am-approve': case 'am-resume': case 'am-off': case 'am-cancel': await afterMergeAct(a, id ?? '', () => { if (ui.view === 'repo') renderRepos(); }); break;
+    case 'am-review': if (id) { ui.repoAdd = false; go({ view: 'repo', repoSel: id }); renderRepos(); document.getElementById('repo-am')?.scrollIntoView({ block: 'nearest' }); } break;
     case 'sq-toggle': toggleSide(); break;
     // The side terminal (ui/terminal.ts).
     case 'tm-toggle': toggleTerm(); break;
@@ -633,6 +639,8 @@ export async function act(el: HTMLElement, e: Event) {
     case 'today-day': todayStep(el.dataset.v === 'next' ? 1 : -1); break;
     case 'today-pick': todayPick(el); break;
     case 'today-refresh': todayRefresh(); break;
+    case 'today-retry': todayRetry(); break;
+    case 'today-unfold': todayUnfold(id); break;
     case 'today-repo': todayRepo(el.dataset.v ?? ''); break;
     case 'today-group': todayGroup(el.dataset.v ?? ''); break;
     case 'ins-toggle': togglePanel('ins'); break;
@@ -684,6 +692,10 @@ export async function act(el: HTMLElement, e: Event) {
     case 'res-pop': toggleResPop(e instanceof MouseEvent && e.detail === 0); break;
     case 'res-monitor': hideResPop(); go({ view: 'monitor' }); break;
     case 'res-range': pickResRange(el.dataset.v); break;
+    case 'mon-tab': pickMonTab(el.dataset.v); break;
+    case 'usage-period': pickUsagePeriod(el.dataset.v); break;
+    case 'usage-group': pickUsageGroup(el.dataset.v); break;
+    case 'usage-retry': loadUsage(); break;
     case 'res-metric': pickResMetric(el.dataset.v); break;
     case 'res-expand': toggleResGroup(id); break;
     case 'goto-decision': {
@@ -971,13 +983,15 @@ export async function act(el: HTMLElement, e: Event) {
       // The viewer's button answers for its card (T-0366): the card's buttons go off as if pressed there, and the
       // viewer closes once the answer is taken.
       const inDlg = !!el.closest('#dlg');
-      const cards = inDlg ? [...document.querySelectorAll<HTMLElement>(`#dec-${CSS.escape(id)}, #wdec-${CSS.escape(id)}`), el] : [el.closest<HTMLElement>('.dec')];
+      const cards = inDlg ? [...document.querySelectorAll<HTMLElement>(`#dec-${CSS.escape(id)}, #wdec-${CSS.escape(id)}, #tdec-${CSS.escape(id)}`), el] : [el.closest<HTMLElement>('.dec')];
       if (el.closest('[data-dec]') || (inDlg && document.querySelector(`[data-dec="${CSS.escape(id)}"]`))) ui.decAnswered = { id, at: Date.now() };
       for (const c of cards) (c?.matches('button') ? [c] : [...c?.querySelectorAll('button') ?? []]).forEach((b) => ((b as HTMLButtonElement).disabled = true));
       const r = await tryCall('decision:answer', id, el.dataset.val);
       if (r.ok && inDlg) closeShot();
       if (!r.ok) {
         (el as HTMLButtonElement).disabled = false;
+        // Under a Today row the card is not drawn again by a tray: its buttons go back on here (T-0581).
+        for (const c of cards) if (c?.closest('.tdy-card-in')) c.querySelectorAll('button').forEach((b) => { b.disabled = false; });
         toast(r.error, true);
         // The card is drawn again with its buttons on: its html is what the trays last drew, so they forget it (T-0323).
         if (ui.decAnswered?.id === id) ui.decAnswered = null;
@@ -998,10 +1012,13 @@ export async function act(el: HTMLElement, e: Event) {
       break;
     }
     case 'dec-send': {
-      ui.decAnswered = { id, at: Date.now() };
+      // The inbox moves its focus to the next card; a card under a Today row gives it back to its row.
+      const inRow = el.closest<HTMLElement>('.tdy-card-in');
+      if (!inRow) ui.decAnswered = { id, at: Date.now() };
       el.closest('.dec')?.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true));
       const r = await tryCall('decision:send', id);
       if (!r.ok) {
+        inRow?.querySelectorAll('button').forEach((b) => { b.disabled = false; });
         toast(r.error, true);
         ui.decAnswered = null;
         forgetChatTray();
@@ -1023,10 +1040,11 @@ export async function act(el: HTMLElement, e: Event) {
     case 'plan-toggle': {
       if (!ui.planOpen.delete(id)) ui.planOpen.add(id);
       // A card in the tray over the composer is drawn with it, not with the right sidebar (T-0254); a Worker's tray too.
-      const box = el.closest<HTMLElement>('#chat-tray, #ws-tray, #chat-ins');
+      const box = el.closest<HTMLElement>('#chat-tray, #ws-tray, #chat-ins, .tdy-card-in');
       renderChatInspector();
       renderChatTray();
       renderComposerDecision();
+      if (ui.view === 'today') renderToday();
       // The focus stays on the button pressed, not on the same card's in another tray.
       (box ?? document).querySelector<HTMLButtonElement>(`[data-action="plan-toggle"][data-id="${CSS.escape(id)}"]`)?.focus();
       break;
@@ -1342,6 +1360,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'restart-now': await call('app:relaunch'); break;
     case 'update-apply': await call('update:apply'); break;
     case 'update-build': await call('update:build'); break;
+    case 'update-check': await call('update:check'); break;
     case 'update-log': await call('update:log'); break;
     case 'models-refresh': void loadModels('now'); break;
     case 'font-reset': {
@@ -1769,6 +1788,7 @@ export function init() {
   document.addEventListener('change', (e) => void (async () => {
     const el = e.target as HTMLSelectElement;
     if (el.id === 'repo-step') syncPorts();
+    if (el.id === 'am-limit') { await afterMergeLimit(el as unknown as HTMLInputElement); return; }
     if (el.dataset.change === 'sound-kind') syncSoundRows();
     if (el.dataset.change === 'away-on') { await switchAway((el as unknown as HTMLInputElement).checked); return; }
     if (el.dataset.change === 'theme-mode') { themeModeChanged((el as unknown as HTMLInputElement).value); return; }
