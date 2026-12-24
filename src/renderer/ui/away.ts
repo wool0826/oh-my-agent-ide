@@ -11,7 +11,8 @@ import { watchPop } from './popup';
 import { POP_GAP } from '../../shared/menu';
 import { tookText } from './workers';
 
-export const AWAY_KEY = isMac ? '⇧⌘A' : 'Ctrl+Shift+A';
+// Read when the button is drawn, not while the modules load: this one can load before core.ts (T-0587).
+const awayKey = () => (isMac ? '⇧⌘A' : 'Ctrl+Shift+A');
 
 let unwatch: (() => void) | null = null;
 
@@ -31,7 +32,7 @@ export function renderAway() {
   badge.textContent = n ? String(n) : '';
   const label = on && n ? `${t('awm.mode')} · ${t('awm.count', { n })}` : t('awm.mode');
   b.setAttribute('aria-label', label);
-  setTip(b, label, AWAY_KEY);
+  setTip(b, label, awayKey());
   if (popOpen()) drawPop();
 }
 

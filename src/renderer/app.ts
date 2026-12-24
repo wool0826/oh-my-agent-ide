@@ -333,3 +333,7 @@ function init() {
 }
 
 init();
+
+// Keeps this file an ES module for the build: with no export, esbuild reads it as CommonJS (package.json's "type")
+// and wraps every module of the window in a lazy initialiser, which changes the order they run in (T-0587).
+export {};

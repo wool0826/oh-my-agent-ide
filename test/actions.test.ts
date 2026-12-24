@@ -51,6 +51,9 @@ test('actions: every view module passes on what it does not know, before any awa
     const src = source(name);
     assert.match(src, new RegExp(`export async function ${name}Act\\(a: string, el: HTMLElement, e: Event, pass: \\(\\) => void\\)`), name);
     assert.equal(src.split('default: pass();').length - 1, 1, `${name}: one default that passes`);
+    // Nothing is awaited before the switch: a handler that awaits first has taken the action (handOver).
+    const head = src.split(`export async function ${name}Act(`)[1].split('switch (a) {')[0];
+    assert.ok(!head.includes('await'), `${name}: no await before the switch`);
   }
 });
 
@@ -59,9 +62,12 @@ test('actions: an action has one owner among the view modules', () => {
   for (const name of MODULES) {
     // The handler's own cases: at the switch's indent (a switch inside a case is deeper).
     const body = source(name).split(`export async function ${name}Act(`)[1] ?? '';
-    for (const m of body.matchAll(/^ {4}case '([^']+)':/gm)) {
-      assert.equal(owner.get(m[1]), undefined, `${m[1]}: in ${owner.get(m[1])} and ${name}`);
-      owner.set(m[1], name);
+    for (const line of body.matchAll(/^ {4}((?:case '[^']+':\s*)+)/gm)) {
+      // Every label of the line: `case 'a': case 'b': …` shares one body.
+      for (const m of line[1].matchAll(/case '([^']+)':/g)) {
+        assert.equal(owner.get(m[1]), undefined, `${m[1]}: in ${owner.get(m[1])} and ${name}`);
+        owner.set(m[1], name);
+      }
     }
   }
   assert.ok(owner.size > 300, `the cases are read (${owner.size})`);
