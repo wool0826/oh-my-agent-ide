@@ -49,6 +49,8 @@ import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
 import { strip, syncStrip } from './strip';
 import { planPaste } from '../../shared/paste';
 import { refsHtml } from './taskRef';
+import { clockText } from '../../shared/clockText';
+import { isUsageHeld } from '../../shared/usageHold';
 import { $, iconButton, spinner, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, threadView, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { setTip } from './tip';
@@ -317,6 +319,8 @@ function handoutHtml(c: ChatItem) {
     const detail = st === 'ask' && d ? oneLine(askLine(d), 100)
       : (st === 'run' || st === 'paused') && v && !v.allDone ? stepText(t, v)
       : st === 'failed' && v && !v.allDone ? stepText(t, v, true)
+      // Held near the usage limit (T-0579): the reason with its time, as on the queue row, not a limit that was reached.
+      : st === 'queued' && isUsageHeld(x) ? t('ql.near', { time: clockText(x.usageHold!, { locale: locale() }) })
       : st === 'queued' ? taskLabel(x)
       : st === 'done' && x.prUrl ? `PR #${prNum(x.prUrl)}` : '';
     const [cls, label] = st === 'queued' && x.status === 'blocked' ? ['warning', 'st.afterMerge' as Key] : st === 'done' && x.prUrl && x.prState === 'OPEN' ? ['pr-open', 'st.prOpen' as Key] : HAND_PILL[st];

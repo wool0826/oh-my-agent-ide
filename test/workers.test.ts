@@ -2544,3 +2544,80 @@ test('T-0322 D-4: a plan-first task saved on a Codex Worker finishes with its re
   assert.equal(x.status, 'done');
   assert.equal(x.summary, 'Done without a plan');
 });
+
+/* ---------- The hold near the usage limit (T-0579, T-0585) ---------- */
+
+/**
+ * The hold is on and the only account is forecast to run out within the hour, before its reset in 90 min (90% used
+ * 210 min into the 5h window: the rest goes in about 23 min); or the setting is off and the figures are gone again.
+ */
+function nearLimit(on: boolean) {
+  const none = { utilization: null, resetsAt: null };
+  Object.assign(loadSettings(), { usageHold: on, usageHoldAt: 60 });
+  Object.assign(loadSettings().accounts[0], { fiveHour: on ? { utilization: 90, resetsAt: new Date(Date.now() + 90 * 60_000).toISOString() } : none, sevenDay: none, pace: null });
+}
+beforeEach(() => nearLimit(false));
+
+test('T-0585: a task that waited for another task is held near the usage limit when that one settles, and starts when the forecast clears', async () => {
+  const w = addWorker({ sessionId: 'sid' });
+  const dep = addTask(w, { kind: 'other' });
+  const next = addTask(w, { title: 'Follower', status: 'blocked', afterTaskId: dep.id, startedAt: null });
+  nearLimit(true);
+  workers.ensureSession(w)!.ev.onTurnEnd!({ ...emptyTurn, text: 'RESULT: Wrote the report\nFILE: none' });
+  assert.deepEqual([dep.status, next.status, next.queueReason], ['done', 'queued', 'limit']);
+  assert.ok(Math.abs(Date.parse(next.usageHold!) - (Date.now() + 90 * 60_000)) <= 60_000, 'held until the reset');
+  assert.equal(sent.get(w.id), undefined, 'the task is not sent to its Worker');
+  assert.ok(store.data.pendingUpdates.some((u) => u.includes(next.id) && /it is now held near the usage limit\.$/.test(u)), 'the Dispatcher hears why it waits');
+  assert.equal(store.data.pendingUpdates.some((u) => u.includes(next.id) && /it started\.$/.test(u)), false);
+  // The forecast clears: the next look at held tasks starts it.
+  nearLimit(false);
+  workers.sweepNear();
+  await settle();
+  assert.deepEqual([next.status, next.usageHold ?? null], ['running', null]);
+  assert.match(sent.get(w.id)![0], new RegExp(`\\[Task ${next.id}\\]`));
+});
+
+test('T-0585: with the hold off a task that waited for another task starts when that one settles, as before', () => {
+  const w = addWorker({ sessionId: 'sid' });
+  const dep = addTask(w, { kind: 'other' });
+  const next = addTask(w, { status: 'blocked', afterTaskId: dep.id, startedAt: null });
+  nearLimit(true);
+  loadSettings().usageHold = false;
+  workers.ensureSession(w)!.ev.onTurnEnd!({ ...emptyTurn, text: 'RESULT: Wrote the report\nFILE: none' });
+  assert.deepEqual([dep.status, next.status, next.usageHold ?? null], ['done', 'running', null]);
+});
+
+/** A Worker whose new task is held near the usage limit, as waitNear leaves it. */
+function heldNear() {
+  const w = addWorker({ sessionId: 'sid' });
+  nearLimit(true);
+  const x = addTask(w, { title: 'Held', status: 'queued', queueReason: 'limit', startedAt: null, usageHold: new Date(Date.now() + 90 * 60_000).toISOString() });
+  return { w, x };
+}
+
+test('T-0585: a message to a Worker whose task is held near the usage limit is kept and does not start the task', async () => {
+  const { w, x } = heldNear();
+  assert.equal(await workers.send(w.id, 'user', 'Also update the docs.'), 'limit');
+  assert.deepEqual([x.status, x.queueReason, !!x.usageHold], ['queued', 'limit', true]);
+  assert.equal(sent.get(w.id), undefined, 'nothing reaches the session');
+  assert.equal(workers.held.get(w.id)?.length, 1);
+  assert.match(workers.held.get(w.id)![0], /Also update the docs\./);
+});
+
+test('T-0585: a retry of the queue leaves the held messages of a task held near the usage limit, and they go out when it starts', async () => {
+  const { w, x } = heldNear();
+  workers.held.set(w.id, ['[User message] Also update the docs.']);
+  workers.retryQueued();
+  assert.deepEqual([x.status, !!x.usageHold], ['queued', true]);
+  assert.equal(sent.get(w.id), undefined, 'the held message does not start the task');
+  assert.equal(workers.held.get(w.id)?.length, 1);
+  // The forecast clears: the task starts and takes the message with it.
+  nearLimit(false);
+  workers.retryQueued();
+  await settle();
+  assert.equal(x.status, 'running');
+  assert.equal(workers.held.has(w.id), false);
+  const all = sent.get(w.id)!.join('\n');
+  assert.match(all, new RegExp(`\\[Task ${x.id}\\]`));
+  assert.match(all, /Also update the docs\./);
+});

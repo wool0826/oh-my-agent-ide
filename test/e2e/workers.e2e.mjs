@@ -850,6 +850,10 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
     assert.match(await app.evaluate(`document.querySelector('${row(t1.id)}').innerText`), /· limit · (?:[A-Z][a-z]{2} )?\d{1,2}:\d\d [AP]M$/);
     assert.deepEqual(await app.evaluate(`const b = document.querySelector('${row(t1.id)} [data-action="queue-start-now"]'); return [b.getAttribute('aria-label'), b.dataset.tip, b.textContent.trim(), b.querySelector('use').getAttribute('href')];`),
       ['Start now: Held job', 'Start now', '', '#s-play']);
+    // The hand-out card in the chat names the same reason and time as the row, not a limit that was reached (T-0585).
+    const card = `#chat-thread .hrow`;
+    await app.until(`[...document.querySelectorAll('${card}')].some((r) => /Held job/.test(r.textContent) && /limit · /.test(r.querySelector('small').textContent))`, 'the reason and time on the hand-out card');
+    assert.match(await app.evaluate(`return [...document.querySelectorAll('${card}')].find((r) => /Held job/.test(r.textContent)).querySelector('small').textContent;`), /^general · limit · (?:[A-Z][a-z]{2} )?\d{1,2}:\d\d [AP]M$/);
     // The chat line for the new task says so, with the time.
     assert.ok((await app.state()).chat.some((c) => c.kind === 'event' && c.ref === t1.id && /^Queued "Held job"; near the usage limit, it starts about /.test(c.text)), 'the chat event');
     await app.click(`${row(t1.id)} [data-action="queue-start-now"]`);
@@ -864,6 +868,15 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
     await app.until("!document.querySelector('#ctxmenu').hidden", 'the queue menu');
     await app.click('#ctxmenu [data-action="queue-move"][data-v="pin"]');
     await app.until(finished('Urgent job'), 'the urgent task done');
+
+    // Two tasks in one message: each row of the card has the reason and time, and each chat line says so.
+    await app.say('@fake task - Pair one\n@fake task - Pair two');
+    await app.until(held('Pair two'), 'both tasks of one message held');
+    await app.until(`[...document.querySelectorAll('${card}')].filter((r) => /Pair (one|two)/.test(r.textContent) && /· limit · (?:[A-Z][a-z]{2} )?\\d{1,2}:\\d\\d [AP]M$/.test(r.querySelector('small').textContent)).length === 2`, 'both rows of the card with the reason and time');
+    const pair = (await app.state()).tasks.filter((x) => /^Pair/.test(x.title));
+    for (const x of pair) assert.ok((await app.state()).chat.some((c) => c.kind === 'event' && c.ref === x.id && /near the usage limit, it starts about /.test(c.text)), `the chat event of ${x.title}`);
+    for (const x of pair) await app.evaluate(`await window.ide.call('queue:startNow', '${x.id}'); return 1;`);
+    await app.until(finished('Pair two'), 'the pair done after Start now');
 
     // The forecast clears (a reading with room): it starts by itself.
     await app.say('@fake task - Cleared job');
