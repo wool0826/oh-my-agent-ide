@@ -16,6 +16,8 @@ export interface SelfUpdate {
   commits: number | null;
   /** The newer build: main's short sha while behind, the version once built. */
   version: string | null;
+  /** Why the last check of main failed (GitHub or git said no); null when it answered. */
+  problem: string | null;
 }
 
 /** An update_app card: whether it was posted while Workers ran (its yes then waits for them), and how far main is. */
@@ -30,7 +32,11 @@ export function updateAppAsk(u: SelfUpdate, b: Pick<ApplyBlockers, 'workers'>): 
   if (!u.checks) return { error: 'Update checks are off (Settings > Updates); tell the user, who can turn them on.' };
   if (u.source !== 'main') return { error: 'Updates come from releases (the user\'s choice in Settings > Updates > Source). update_app builds main only with the source set to main; tell the user if they want that.' };
   if (u.state === 'checking') return { error: 'The app is checking main right now; call update_app again in a moment.' };
-  if (!STARTS.has(u.state)) return { error: 'No newer main was found: the app has main\'s newest commit, or GitHub could not be reached. app_build_status says which.' };
+  if (!STARTS.has(u.state)) {
+    return { error: u.problem
+      ? `Main could not be checked: ${u.problem}. Nothing is known about a newer main; tell the user, or call update_app again once that is fixed.`
+      : 'The app has main\'s newest commit: there is nothing to update to.' };
+  }
   return { ask: { wait: b.workers > 0, commits: u.state === 'behind' ? u.commits : null } };
 }
 

@@ -1088,6 +1088,9 @@ export class Dispatcher {
     const open = store.data.decisions.find((x) => x.status === 'pending' && x.appUpdate);
     if (open) return { id: open.id, again: true };
     await refreshSelfUpdate();
+    // Main was read meanwhile: a second call in that time must not post a second card.
+    const now = store.data.decisions.find((x) => x.status === 'pending' && x.appUpdate);
+    if (now) return { id: now.id, again: true };
     const v = updateAppAsk(selfUpdate(), applyBlockers({ workers: store.data.workers, tasks: store.data.tasks, dispatcherBusy: this.busy }));
     if ('error' in v) return v;
     const { wait, commits } = v.ask;

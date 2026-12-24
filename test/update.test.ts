@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  QUIT_ARG, applyBlockers, cleanSource, compareApi, feedOverride, installedCommit, isNewer, mainFrom, mainVersion, mayApply, parseVersion, quitRequested,
+  QUIT_ARG, applyBlockers, cleanSource, feedOverride, installedCommit, isNewer, mainVersion, mayApply, parseVersion, quitRequested,
   releaseUrl, updateFrom, type UpdateState,
 } from '../src/shared/update';
 import * as main from '../src/main/update';
@@ -126,19 +126,6 @@ test('update: a main build is versioned by main\'s commit count, so each one is 
   assert.equal(mainVersion('1.0.0-rc.1', 10), null);
   assert.equal(mainVersion('1.0.0', 0), null);
   assert.equal(mainVersion('1.0.0', 1.5), null);
-});
-
-test('update: main is read from a compare with the installed commit, or from main\'s commit when that is not known', () => {
-  const a = 'a'.repeat(40);
-  const b = 'b'.repeat(40);
-  assert.deepEqual(mainFrom({ status: 'ahead', ahead_by: 12, commits: [{ sha: b }, { sha: a }] }, true), { sha: a, commits: 12 });
-  assert.deepEqual(mainFrom({ status: 'identical', ahead_by: 0, commits: [] }, true), { sha: '', commits: 0 });
-  assert.equal(mainFrom({ message: 'Not Found' }, true), null);
-  assert.equal(mainFrom({ ahead_by: -1, commits: [] }, true), null);
-  assert.equal(mainFrom(null, true), null);
-  assert.deepEqual(mainFrom({ sha: a }, false), { sha: a, commits: null });
-  assert.equal(mainFrom({ sha: 'nope' }, false), null);
-  assert.equal(compareApi(a), `https://api.github.com/repos/wool0826/oh-my-agent-ide/compare/${a}...main`);
 });
 
 test('update: only a main build carries its commit, and the source is releases unless main is chosen', () => {

@@ -6,7 +6,7 @@ import { cardRefusal, closeRefusal } from '../src/shared/boardAsks';
 import { deadlineFrom } from '../src/shared/decisionDeadline';
 import { buildStatusText, type BuildStatus } from '../src/shared/buildStatus';
 
-const u = (o: Partial<SelfUpdate> = {}): SelfUpdate => ({ canBuild: true, checks: true, source: 'main', state: 'behind', commits: 12, version: 'abc1234', ...o });
+const u = (o: Partial<SelfUpdate> = {}): SelfUpdate => ({ canBuild: true, checks: true, source: 'main', state: 'behind', commits: 12, version: 'abc1234', problem: null, ...o });
 const none = { workers: 0 }, two = { workers: 2 };
 
 test('update source: main by default where the app\'s own repository is registered, the user\'s pick otherwise', () => {
@@ -26,11 +26,19 @@ test('update source: a save picks it only when the window sends one other than t
   assert.equal(sourcePick(undefined, 'main'), null);
 });
 
+test('update_app: a check of main that failed is said as that failure, not as already newest (T-0566)', () => {
+  const failed = (updateAppAsk(u({ state: 'idle', commits: null, version: null, problem: 'GitHub said 404' }), none) as { error: string }).error;
+  assert.match(failed, /^Main could not be checked: GitHub said 404\./);
+  assert.doesNotMatch(failed, /newest commit/);
+  // What an earlier check found still stands: the card is posted.
+  assert.deepEqual(updateAppAsk(u({ problem: 'GitHub could not be reached' }), none), { ask: { wait: false, commits: 12 } });
+});
+
 test('update_app: asks only where the app builds main, and offers to wait while Workers run', () => {
   assert.match((updateAppAsk(u({ canBuild: false }), none) as { error: string }).error, /cannot build itself/);
   assert.match((updateAppAsk(u({ source: 'release' }), none) as { error: string }).error, /come from releases/);
   assert.match((updateAppAsk(u({ checks: false }), none) as { error: string }).error, /Update checks are off/);
-  assert.match((updateAppAsk(u({ state: 'idle' }), none) as { error: string }).error, /No newer main/);
+  assert.match((updateAppAsk(u({ state: 'idle' }), none) as { error: string }).error, /^The app has main's newest commit/);
   assert.match((updateAppAsk(u({ state: 'checking' }), none) as { error: string }).error, /again in a moment/);
   assert.deepEqual(updateAppAsk(u(), none), { ask: { wait: false, commits: 12 } });
   assert.deepEqual(updateAppAsk(u(), two), { ask: { wait: true, commits: 12 } });
