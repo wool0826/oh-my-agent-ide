@@ -272,7 +272,14 @@ export function settleBlocked(m: WorkerManager, dep: Task, how: 'start' | 'cance
     const w = store.worker(task.workerId!)!;
     // A Worker still on another task (a review fix, say) takes this one once that ends (fillSlots).
     const slot = hasSlot(m, w) && !busyElsewhere(store.data.tasks, w.id, task.id);
-    if (!merged) store.pushUpdate(`${task.id} "${task.title}" (${w.id}) waited for ${dep.id}, which finished without a PR; it ${slot ? 'started' : 'now waits for a free Worker slot'}.`);
+    // New work held near the usage limit waits on for that (T-0579).
+    const near = slot ? usageHoldFor(task, w.model, taskStarted(w, task)) : null;
+    if (!merged) store.pushUpdate(`${task.id} "${task.title}" (${w.id}) waited for ${dep.id}, which finished without a PR; it ${!slot ? 'now waits for a free Worker slot' : near !== null ? 'is now held near the usage limit' : 'started'}.`);
+    if (near !== null) {
+      store.log(w.id, 'event', t(merged ? 'log.blockedMerged' : 'log.blockedDone', { id: dep.id }));
+      waitNear(task, near, w);
+      continue;
+    }
     if (!slot) {
       store.log(w.id, 'event', t(merged ? 'log.blockedMerged' : 'log.blockedDone', { id: dep.id }));
       waitForSlot(m, w, task);
@@ -660,8 +667,9 @@ export function retryQueued(m: WorkerManager) {
     task.usageHold = null;
     const s = w && m.ensureSession(w);
     if (!w || !s) continue;
-    if (hasSlot(m, w)) deliver(m, w, s, [], task);
-    else waitForSlot(m, w, task);
+    if (!hasSlot(m, w)) { waitForSlot(m, w, task); continue; }
+    if (!taskStarted(w, task)) w.title = task.title;
+    deliver(m, w, s, [], task);
   }
   for (const id of [...m.held.keys()]) {
     const w = store.worker(id);
@@ -669,7 +677,8 @@ export function retryQueued(m: WorkerManager) {
     if (!w || w.status === 'archived') { m.held.delete(id); continue; }
     // Held for a task that waits for a slot: they go out when it starts.
     const cur = m.currentTask(w);
-    if (cur && (waitsForSlot(cur) || isPaused(cur))) continue;
+    // …or for one held near the usage limit (T-0579): the task loop above sends them when the hold ends.
+    if (cur && (waitsForSlot(cur) || isPaused(cur) || isUsageHeld(cur))) continue;
     const s = m.ensureSession(w);
     if (s) deliver(m, w, s, []);
   }

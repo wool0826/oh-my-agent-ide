@@ -204,6 +204,23 @@ test('usageForecast: a run-out at the edge of the reset does not bring the chip 
   assert.equal(Math.round((kept.warn!.exhaust! - NOW) / M), 82);
 });
 
+test('usageForecast: a 5h run-out at the edge of its reset does not hide a 7d run-out', () => {
+  // 7d: three days gone, four to go, 60% used: the rest goes in two days. 5h: inside its margin.
+  const week = (pct: number) => ({ sevenDay: { utilization: pct, resetsAt: at(4 * 24 * 60) } });
+  const both = [acc('a', 72, 90, week(60))];
+  const look = accountOutlook(both[0], NOW);
+  assert.equal(look.kind === 'out' && look.win, 0);
+  const first = earlyWarning(both, null, NOW);
+  assert.equal(first.warn?.win, 1);
+  assert.equal(first.warn?.pct, 60);
+  // The 7d run-out moves inside its own margin (45%: about 8 h before the reset) while the 5h one is the sooner:
+  // the chip stays on the window it came up for, with no countdown.
+  const kept = earlyWarning([acc('a', 72, 90, week(45))], first.state, NOW);
+  assert.equal(earlyWarning([acc('a', 72, 90, week(45))], null, NOW).warn, null);
+  assert.equal(kept.warn?.win, 1);
+  assert.equal(kept.state?.clearSince, null);
+});
+
 test('usageForecast: a chip that is up stays ten minutes after its forecast cleared', () => {
   const shown = earlyWarning([acc('a', 80, 90)], null, NOW).state;
   // A quiet hour: the account lasts now.

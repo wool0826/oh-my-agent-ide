@@ -190,21 +190,27 @@ export type Outlook =
   | { kind: 'ok' }
   | { kind: 'out'; at: number; win: 0 | 1; reset: number | null; basis: PaceBasis };
 
+type Out = Extract<Outlook, { kind: 'out' }>;
+
+/** Each window's firm forecast: when it runs out before its reset (null: it lasts); a window with none is left out. */
+function windowLooks(a: WarnAccount, now: number): { win: 0 | 1; out: Out | null }[] {
+  const looks: { win: 0 | 1; out: Out | null }[] = [];
+  for (const i of [0, 1] as const) {
+    const w = i ? a.sevenDay : a.fiveHour;
+    const f = firmForecast(w, a.windowMins?.[i] ?? SPANS[i], a.pace?.[i], now);
+    if (f) looks.push({ win: i, out: f.at === null ? null : { kind: 'out', at: f.at, win: i, reset: Date.parse(w.resetsAt!), basis: f.basis } });
+  }
+  return looks;
+}
+
 /** The account's outlook: the window that runs out first, else that it lasts when a window says so. */
 export function accountOutlook(a: WarnAccount, now = Date.now()): Outlook {
   if (isPaused(a, now)) return { kind: 'none' };
   const used = usedUp(a, now);
   if (used) return { kind: 'out', at: now, win: (a.fiveHour.utilization ?? 0) >= 100 ? 0 : 1, reset: used.at ? Date.parse(used.at) : null, basis: 'window' };
-  let out: Extract<Outlook, { kind: 'out' }> | null = null;
-  let known = false;
-  for (const i of [0, 1] as const) {
-    const w = i ? a.sevenDay : a.fiveHour;
-    const f = firmForecast(w, a.windowMins?.[i] ?? SPANS[i], a.pace?.[i], now);
-    if (!f) continue;
-    known = true;
-    if (f.at !== null && (!out || f.at < out.at)) out = { kind: 'out', at: f.at, win: i, reset: Date.parse(w.resetsAt!), basis: f.basis };
-  }
-  return out ?? { kind: known ? 'ok' : 'none' };
+  const looks = windowLooks(a, now);
+  const outs = looks.flatMap((x) => (x.out ? [x.out] : [])).sort((x, y) => x.at - y.at);
+  return outs[0] ?? { kind: looks.length ? 'ok' : 'none' };
 }
 
 export const EARLY = {
@@ -226,23 +232,27 @@ type Early = Extract<UsageWarning, { kind: 'warn' }>;
  * or gone. An account used up is the limit chip's, never this one's.
  */
 export function earlyWarning(list: readonly WarnAccount[], prev: EarlyState | null, now = Date.now()): { warn: Early | null; state: EarlyState | null } {
-  const looks = list.map((a) => ({ a, o: usedUp(a, now) ? ({ kind: 'none' } as Outlook) : accountOutlook(a, now) }));
+  // Each window on its own: one that runs out at the edge of its reset does not hide the other.
+  const looks = list.map((a) => ({ a, outs: isPaused(a, now) || usedUp(a, now) ? [] : windowLooks(a, now).flatMap((x) => (x.out ? [x.out] : [])) }));
   const show = (a: WarnAccount, st: EarlyState) => {
     const w = st.win ? a.sevenDay : a.fiveHour;
     return { warn: { kind: 'warn' as const, id: a.id, win: st.win, pct: w.utilization ?? 0, reset: w.resetsAt, exhaust: st.at, basis: st.basis, early: true }, state: st };
   };
-  let best: { a: WarnAccount; o: Extract<Outlook, { kind: 'out' }> } | null = null;
-  for (const { a, o } of looks) {
-    if (o.kind !== 'out' || o.reset === null) continue;
-    const span = (a.windowMins?.[o.win] ?? SPANS[o.win]) * 60_000;
-    if (o.reset - o.at < span * EARLY.marginShare) continue;
-    if (!best || o.at < best.o.at) best = { a, o };
+  let best: { a: WarnAccount; o: Out } | null = null;
+  for (const { a, outs } of looks) {
+    for (const o of outs) {
+      if (o.reset === null) continue;
+      const span = (a.windowMins?.[o.win] ?? SPANS[o.win]) * 60_000;
+      if (o.reset - o.at < span * EARLY.marginShare) continue;
+      if (!best || o.at < best.o.at) best = { a, o };
+    }
   }
   if (best) return show(best.a, { id: best.a.id, win: best.o.win, at: best.o.at, reset: best.o.reset, basis: best.o.basis, clearSince: null });
   const had = prev && looks.find((x) => x.a.id === prev.id);
   if (!prev || !had || isPaused(had.a, now) || usedUp(had.a, now)) return { warn: null, state: null };
   // Still running out, inside the margin: it stays, with the newer time.
-  if (had.o.kind === 'out' && had.o.win === prev.win) return show(had.a, { ...prev, at: had.o.at, reset: had.o.reset, basis: had.o.basis, clearSince: null });
+  const still = had.outs.find((o) => o.win === prev.win);
+  if (still) return show(had.a, { ...prev, at: still.at, reset: still.reset, basis: still.basis, clearSince: null });
   const since = prev.clearSince ?? now;
   if ((prev.reset !== null && prev.reset <= now) || prev.at <= now || now - since >= EARLY.keepMins * 60_000) return { warn: null, state: null };
   return show(had.a, { ...prev, clearSince: since });

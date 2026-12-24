@@ -15,7 +15,8 @@
 2. **The chip ahead of the threshold comes up with a margin and goes down late (`usageForecast.ts` `earlyWarning`).**
    - It shows for the account that runs out soonest, when the run-out is at least 5% of the window before the reset
      (15 min for 5h, about 8 h for 7d).
-   - Once up it stays while its account still runs out before the reset at any margin, and for 10 min after the
+   - Each window is judged on its own, so a 5h run-out at the edge of its reset does not hide a 7d one.
+   - Once up it stays while its window still runs out before the reset at any margin, and for 10 min after the
      forecast cleared; a new run-out in those minutes starts the count over.
    - It goes at once when the window reset, the run-out time passed, or the account is off, gone or used up (then the
      limit chip takes over). At the threshold the chip is the warning as before.
@@ -40,6 +41,9 @@
      (`noUsageHold`). A task pinned to an account goes by that account alone; accounts that are off or of another
      provider do not count; an account without a forecast frees the task.
    - Released tasks start by the usual way after a limit, so they still need a slot.
+   - A task that waited for another task (`after_task_id`) is held the same way when that task settles.
+   - A message to a Worker whose task is held is kept and goes out when the task starts; it does not start it.
+     Why: a note to a Worker would otherwise be a way around the hold; "start now" and urgent are the ways.
 
 6. **"Start now" is an icon button on the held row, shown like the other row buttons.**
    - The play icon with `aria-label` and the app's tooltip (`data-tip`; a native `title` is not allowed in the
