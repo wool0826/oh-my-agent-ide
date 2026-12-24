@@ -34,3 +34,9 @@ test('findMarks: the count and the tick places', () => {
   assert.equal(tickAt(2000, 1000), 100);
   assert.equal(tickAt(10, 0), 0);
 });
+
+test('findMarks: plain text and text with İ or Σ give pairs into the text itself', () => {
+  assert.deepEqual(matchRanges('Key: KEY key', ['key']), [[0, 3], [5, 8], [9, 12]]);
+  assert.deepEqual(matchRanges('İx ix', ['ix']), [[3, 5]]);
+  assert.deepEqual(matchRanges('ΟΔΟΣ σ', ['σ']), [[3, 4], [5, 6]]);
+});

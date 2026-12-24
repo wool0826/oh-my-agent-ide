@@ -15,8 +15,8 @@ export type ViewFile =
 /** Files over this are not read: the viewer says so, and the file still opens in its app. */
 export const VIEW_MAX_BYTES = 4 * 1024 * 1024;
 
-/** A JSON, YAML, diff or text file over this shows only its first part, with a notice (T-0507). */
-export const VIEW_CUT_BYTES = 1024 * 1024;
+/** A JSON, YAML, diff or text file over this shows only its first part, with a notice (T-0507; 8 MB since T-0558, drawn in chunks). */
+export const VIEW_CUT_BYTES = 8 * 1024 * 1024;
 
 /** How much of a file of this kind is read, and whether one past it shows its first part (else it is not shown). */
 export const viewCap = (kind: ViewKind) => (kind === 'md' || kind === 'html' ? { bytes: VIEW_MAX_BYTES, cuts: false } : { bytes: VIEW_CUT_BYTES, cuts: true });
@@ -321,10 +321,62 @@ export function navIntent(data: unknown): 'back' | 'forward' | null {
   return keys.length === 1 && (d === 'back' || d === 'forward') ? d : null;
 }
 
+/* ---------- Left and Right between files (T-0558) ---------- */
+
+/** The message a viewer page sends its window for Left or Right: `{ omaStep: 1 | -1 }`. */
+export const STEP_MSG = 'omaStep';
+
+/** The file step a message from a viewer page asks for, or null. Only a plain `{ omaStep: 1 | -1 }`. */
+export function stepIntent(data: unknown): 1 | -1 | null {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const keys = Object.keys(data);
+  const d = (data as Record<string, unknown>)[STEP_MSG];
+  return keys.length === 1 && (d === 1 || d === -1) ? d : null;
+}
+
+/** Elements whose own keys include the arrows: a tab list, a slider, a list box, a menu and the like. */
+export const ARROW_OWNERS = ['tablist', 'tab', 'slider', 'listbox', 'option', 'menu', 'menubar', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'radiogroup', 'radio', 'grid', 'treegrid', 'tree', 'treeitem', 'spinbutton', 'combobox', 'toolbar']
+  .map((r) => `[role="${r}"]`).join(',') + ',input,textarea,select,[contenteditable]:not([contenteditable="false"])';
+
+/** A key press as the file step rule reads it; where it went is told by the caller (the page, or the window). */
+export interface StepKey {
+  key: string;
+  alt: boolean; ctrl: boolean; meta: boolean;
+  /** Shift: Shift+arrows select text with the keyboard. */
+  shift: boolean;
+  /** An input method composing, or a handler that took the key already. */
+  composing: boolean; prevented: boolean;
+  /** The focus is in a field, or in an element of ARROW_OWNERS. */
+  owned: boolean;
+  /** The focus is in an element that scrolls sideways, which the arrows scroll. */
+  sideways: boolean;
+}
+
+/** -1 or 1 when Left or Right steps to the previous or next file, else null (the key is left to whoever has it). */
+export function fileStepKey(k: StepKey): 1 | -1 | null {
+  if (k.key !== 'ArrowLeft' && k.key !== 'ArrowRight') return null;
+  if (k.alt || k.ctrl || k.meta || k.shift || k.composing || k.prevented || k.owned || k.sideways) return null;
+  return k.key === 'ArrowLeft' ? -1 : 1;
+}
+
+/** The file `dir` steps to in `list` from `cur`, or null at an end (no wrapping) or when `cur` is not in it. */
+export function stepFile(list: readonly string[], cur: string, dir: 1 | -1): string | null {
+  const at = list.indexOf(cur);
+  return at >= 0 ? list[at + dir] ?? null : null;
+}
+
+/**
+ * The page side of fileStepKey, in the frame: after the page's own handlers (a later turn), an arrow the page did not
+ * take, with no modifier, outside its fields and arrow-owning elements and outside anything that scrolls sideways (the
+ * page itself included), is posted as a step.
+ */
+const PAGE_STEP = `addEventListener('keydown',function(e){var k=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0;if(!k||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.isComposing)return;var t=e.target instanceof Element?e.target:document.body;if(t&&t.closest(${JSON.stringify(ARROW_OWNERS)}))return;for(var n=t;n;n=n.parentElement){var o=getComputedStyle(n).overflowX;if(n.scrollWidth>n.clientWidth&&(o==='auto'||o==='scroll'||n===document.scrollingElement))return}var s=document.scrollingElement;if(s&&s.scrollWidth>s.clientWidth)return;setTimeout(function(){if(!e.defaultPrevented)parent.postMessage({${STEP_MSG}:k},'*')})});`;
+
 /**
  * Put in each page before its own scripts: Ctrl/Cmd+wheel inside the frame never reaches the window, so the page
  * posts only the direction to it and does not zoom itself. The frame is scaled from outside; the page gets nothing back.
  * A mouse side button inside the frame does not reach the window either (T-0517): the page's own history does not
- * move, and it posts the direction; the window takes only Back from a page, to close the viewer.
+ * move, and it posts the direction; the window takes only Back from a page, to close the viewer. Left and Right the
+ * page does not use are posted too (PAGE_STEP, T-0558). The sandbox stays as it is: the page only ever posts.
  */
-export const PAGE_ZOOM_BRIDGE = `<script>addEventListener('wheel',function(e){if((e.ctrlKey||e.metaKey)&&e.deltaY){e.preventDefault();parent.postMessage({${ZOOM_MSG}:e.deltaY>0?-1:1},'*')}},{passive:false,capture:true});['mousedown','auxclick','mouseup'].forEach(function(t){addEventListener(t,function(e){if(e.button===3||e.button===4){e.preventDefault();if(t==='mouseup')parent.postMessage({${NAV_MSG}:e.button===3?'back':'forward'},'*')}},true)})</script>`;
+export const PAGE_ZOOM_BRIDGE = `<script>addEventListener('wheel',function(e){if((e.ctrlKey||e.metaKey)&&e.deltaY){e.preventDefault();parent.postMessage({${ZOOM_MSG}:e.deltaY>0?-1:1},'*')}},{passive:false,capture:true});['mousedown','auxclick','mouseup'].forEach(function(t){addEventListener(t,function(e){if(e.button===3||e.button===4){e.preventDefault();if(t==='mouseup')parent.postMessage({${NAV_MSG}:e.button===3?'back':'forward'},'*')}},true)});${PAGE_STEP}</script>`;

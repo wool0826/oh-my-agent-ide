@@ -145,9 +145,37 @@ export function jsonFolds(html: string, folds: ReadonlyMap<string, boolean>): st
   });
 }
 
+/** A JSON file larger than this is drawn as coloured lines, not as a tree (T-0558): a tree holds every value as elements. */
+export const JSON_TREE_BYTES = 256 * 1024;
+
+const J_TOK = /("(?:\\.|[^"\\])*"?)(\s*:)?|(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)|\b(true|false|null)\b/g;
+
+/**
+ * JSON lines [from, to) coloured as the tree colours them, without reading the whole (T-0558): keys, strings, numbers,
+ * true/false/null. A JSON string never spans lines, so each line is coloured on its own.
+ */
+export function jsonLinesHtml(lines: readonly string[], from: number, to: number): string {
+  const out: string[] = [];
+  for (let i = from; i < to; i++) {
+    const s = lines[i];
+    let h = '';
+    let at = 0;
+    J_TOK.lastIndex = 0;
+    for (let m = J_TOK.exec(s); m; m = J_TOK.exec(s)) {
+      h += escHtml(s.slice(at, m.index));
+      const [, str, colon, num, kw] = m;
+      if (str !== undefined) h += span(colon ? 'hl-fn' : 'hl-str', str) + escHtml(colon ?? '');
+      else h += span(num !== undefined ? 'hl-num' : 'hl-kw', num ?? kw);
+      at = J_TOK.lastIndex;
+    }
+    out.push(h + escHtml(s.slice(at)));
+  }
+  return out.join('\n');
+}
+
 /* ---------- YAML ---------- */
 
-const span = (cls: string, s: string) => (s ? `<span class="${cls}">${escHtml(s)}</span>` : '');
+const span =(cls: string, s: string) => (s ? `<span class="${cls}">${escHtml(s)}</span>` : '');
 const Y_WORD = /^(?:true|false|null|~)$/i;
 const Y_NUM = /^[-+]?(?:\d[\d_]*(?:\.\d*)?(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?|0x[\da-fA-F_]+|0o[0-7_]+|\.inf|\.nan)$/i;
 // A value's tokens: blanks, a comment (only at the start or after a blank: a plain word keeps an inner #), quoted
@@ -181,29 +209,53 @@ function yamlValue(s: string): string {
  * and the document markers (--- and ...). Nothing is parsed or run; text that is not YAML is still drawn as it reads.
  */
 export function yamlHtml(text: string): string {
-  let block = -1;
-  return String(text ?? '').split('\n').map((line) => {
-    const ind = /^ */.exec(line)![0].length;
-    if (block >= 0) {
-      if (!line.trim() || ind > block) return span('hl-str', line);
-      block = -1;
-    }
-    const doc = /^(?:---|\.\.\.)(?=\s|$)/.exec(line);
-    if (doc) return span('hl-kw y-doc', doc[0]) + yamlValue(line.slice(3));
-    if (line.startsWith('%')) return span('hl-com', line);
-    let out = escHtml(line.slice(0, ind));
-    let rest = line.slice(ind);
-    for (let d = /^-(?:[ \t]+|$)/.exec(rest); d; d = /^-(?:[ \t]+|$)/.exec(rest)) {
-      out += escHtml(d[0]);
-      rest = rest.slice(d[0].length);
-    }
-    const key = Y_KEY.exec(rest);
-    if (key) {
+  const lines = String(text ?? '').split('\n');
+  return yamlLinesHtml(lines, 0, lines.length).html;
+}
+
+/**
+ * Lines [from, to) of a YAML file coloured as yamlHtml colours them, joined by line ends (T-0558: the viewer colours a
+ * long file a chunk at a time). `block`: the indent of the block scalar the lines start in (-1 for none), which is
+ * what each line hands the next; the one after `to` is returned with the colours.
+ */
+export function yamlLinesHtml(lines: readonly string[], from: number, to: number, block = -1): { html: string; block: number } {
+  const st = { block };
+  const out: string[] = [];
+  for (let i = from; i < to; i++) out.push(yamlLine(lines[i], st, true));
+  return { html: out.join('\n'), block: st.block };
+}
+
+/** The block scalar indent after lines [from, to), as yamlLinesHtml would return it, without colouring them. */
+export function yamlBlockAfter(lines: readonly string[], from: number, to: number, block = -1): number {
+  const st = { block };
+  for (let i = from; i < to; i++) yamlLine(lines[i], st, false);
+  return st.block;
+}
+
+/** One line coloured (or only read, without `paint`), with the block scalar it is in (st.block) moved on. */
+function yamlLine(line: string, st: { block: number }, paint: boolean): string {
+  const ind = /^ */.exec(line)![0].length;
+  if (st.block >= 0) {
+    if (!line.trim() || ind > st.block) return paint ? span('hl-str', line) : '';
+    st.block = -1;
+  }
+  const doc = /^(?:---|\.\.\.)(?=\s|$)/.exec(line);
+  if (doc) return paint ? span('hl-kw y-doc', doc[0]) + yamlValue(line.slice(3)) : '';
+  if (line.startsWith('%')) return paint ? span('hl-com', line) : '';
+  let out = paint ? escHtml(line.slice(0, ind)) : '';
+  let rest = line.slice(ind);
+  for (let d = /^-(?:[ \t]+|$)/.exec(rest); d; d = /^-(?:[ \t]+|$)/.exec(rest)) {
+    if (paint) out += escHtml(d[0]);
+    rest = rest.slice(d[0].length);
+  }
+  const key = Y_KEY.exec(rest);
+  if (key) {
+    if (paint) {
       const name = key[1].replace(/[ \t]+$/, '');
       out += `${span('hl-fn', name)}${escHtml(key[1].slice(name.length))}:`;
-      rest = rest.slice(key[0].length);
     }
-    if (Y_BLOCK.test(rest.trim())) block = ind;
-    return out + yamlValue(rest);
-  }).join('\n');
+    rest = rest.slice(key[0].length);
+  }
+  if (Y_BLOCK.test(rest.trim())) st.block = ind;
+  return paint ? out + yamlValue(rest) : '';
 }

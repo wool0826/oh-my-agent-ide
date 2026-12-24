@@ -70,7 +70,7 @@ import { awayHereToast, awaySeen, closeAwayPop, popOpen as awayPopOpen, renderAw
 import type { AwayChoice } from '../shared/awayMode';
 import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml, revealLabel, rowOpenItems } from './ui/openWith';
 import { pickFileDay, recheckFiles } from './ui/files';
-import { openViewer, outline, tocAsColumn, viewerAct, viewerZoom, zoomViewer } from './ui/fileView';
+import { focusViewer, openViewer, outline, shownList, tocAsColumn, viewerAct, viewerZoom, zoomViewer } from './ui/fileView';
 import { fileOpens } from '../shared/fileView';
 import { bindMarks, loadMarks, openMark, removeMark, toggleMark } from './ui/marks';
 import { besideKey, bindPanes, closePaneOf, keepPanes, openBesideOf, paneKey, panesShown, renderPair, toggleBesideKey } from './ui/split';
@@ -1081,7 +1081,7 @@ export async function act(el: HTMLElement, e: Event) {
     case 'open-file': e.preventDefault();
       if (fileOpens(el.dataset.path ?? '', e instanceof MouseEvent && (e.ctrlKey || e.metaKey)) === 'viewer') {
         if (ui.view !== 'chat') go({ view: 'chat' });
-        openInViewer(el.dataset.path!.trim()); break;
+        openInViewer(el.dataset.path!.trim(), el); break;
       }
       await call('open:path', el.dataset.path); break;
     case 'open-file-app': e.preventDefault(); await call('open:path', el.dataset.path); break;
@@ -1405,12 +1405,15 @@ function openResultMenu(id: string, x: MenuAt, y: MenuAt, back = document.active
   openCtxMenu(x, y, back);
 }
 /** A report file in the right sidebar's viewer (T-0502): its Files tab, opened, at the viewer's own width (T-0504). */
-function openInViewer(p: string) {
+function openInViewer(p: string, from?: HTMLElement) {
+  // Taken before the Files tab gives way to the viewer: Left and Right follow the list as it is shown (T-0558).
+  const list = from ? shownList(from, p) : null;
   const other = ui.insTab !== 'files';
   ui.insTab = 'files';
   if (other) recheckFiles();
   if (ui.insMin) togglePanel('ins');
-  void openViewer(p, renderChatInspector);
+  void openViewer(p, renderChatInspector, list);
+  if (from) focusViewer();
   if (other) swapIn($('#chat-ins'));
 }
 /** A Files tab row's menu: open, show in its folder, copy its path, and go to the task's result. */

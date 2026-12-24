@@ -68,3 +68,13 @@ test('keyedList: what the markup changed is changed, with or without the user', 
 test('keyedList: an element not drawn by a patch takes the markup whole', () => {
   assert.deepEqual(attrChanges(null, { class: 'a' }, { class: 'a old', hidden: '' }, false), { set: [], remove: ['hidden'], add: [], drop: ['old'] });
 });
+
+test('keyedList: thousands of unkeyed siblings match in order, in linear time', () => {
+  const n = 200_000;
+  const list = Array.from({ length: n }, (_, i) => ({ tag: i % 2 ? '#text' : 'SPAN', key: null }));
+  const t0 = performance.now();
+  const at = matchChildren(list, list);
+  assert.ok(performance.now() - t0 < 1000, 'matched in under a second');
+  assert.equal(at[n - 1], n - 1);
+  assert.ok(at.every((v, i) => v === i));
+});

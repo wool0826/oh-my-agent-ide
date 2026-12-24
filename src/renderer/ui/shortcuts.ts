@@ -29,6 +29,8 @@ export function shortcutsHtml() {
     row(t('keys.fileStep'), ['J', 'K']),
     row(t('diff.seen'), ['V']),
     row(t('keys.layout'), ['S']),
+  ].join('')) + group('keys.viewer', [
+    row(t('keys.viewerStep'), ['←', '→']),
   ].join('')) + group('keys.composer', [
     row(t('keys.history'), ['↑']),
     row(t('keys.slash'), ['/']),

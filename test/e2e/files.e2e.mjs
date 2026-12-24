@@ -469,3 +469,115 @@ flow('a zoomed HTML page is drawn at its own resolution and laid out again, so i
     assert.ok(s >= ref * 0.9, `the text at ${z}% as sharp as its size at 100%: ${s.toFixed(3)} of ink solid against ${ref.toFixed(3)}`);
   }
 });
+
+flow('a large YAML file keeps a bounded number of elements, is left alone by board updates and still finds its text (T-0558)', {}, async (app) => {
+  // About 0.9 MB in 30,000 short lines, put in the viewer in a few slices (all of it: the viewer reads up to 8 MB).
+  const n = 30_000;
+  const f = path.join(app.home, 'big.yaml');
+  fs.writeFileSync(f, `${Array.from({ length: n - 1 }, (_, i) => `  key_${i}: "value ${i}" # note`).join('\n')}\nneedle: last`);
+  await app.say(`@fake task - Big YAML\n@@fake result Done.\n@@fake file ${f}`);
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
+  await app.click('#ins-tab-files');
+  await app.until(`!!document.querySelector('${ROWS}[data-path$="big.yaml"]')`, 'the file on its tile');
+  await app.click(`${ROWS}[data-path$="big.yaml"]`);
+  const box = "document.querySelector('#chat-ins .fv-main')";
+  // The chunk on screen is coloured: a chunk in the middle of the scroller holds elements.
+  const shownPainted = `(() => { const b = ${box}.getBoundingClientRect(); const el = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('.fv-ch'); return !!el && el.children.length > 0; })()`;
+  await app.until(`return !!document.querySelector('#chat-ins .fv-doc .fv-ch') && ${shownPainted}`, 'the YAML in the viewer, coloured on screen');
+  const count = () => app.evaluate("return document.querySelector('#chat-ins .fv-doc').getElementsByTagName('*').length");
+  assert.ok(await count() < 20_000, `elements in the viewer at the top: ${await count()}`);
+  await app.until(`[...document.querySelectorAll('#chat-ins .fv-doc .fv-ch')].reduce((k, c) => k + c.textContent.split('\\n').length, 0) === ${n}`, 'every line in the text');
+  // Down to the end in steps: each step's screen is coloured, and the elements stay bounded on the way.
+  for (let i = 1; i <= 8; i++) {
+    await app.evaluate(`const s = ${box}; s.scrollTop = (s.scrollHeight - s.clientHeight) * ${i / 8}; return 1;`);
+    await app.until(`return ${shownPainted}`, `the screen coloured at step ${i}`);
+    assert.ok(await count() < 20_000, `elements in the viewer at step ${i}: ${await count()}`);
+  }
+  assert.ok(await app.evaluate("return [...document.querySelectorAll('#chat-ins .fv-ch')].filter((c) => c.children.length).length") <= 16, 'only the chunks near the screen keep their colours');
+
+  // Another task's updates draw the panel again; the file's nodes stay as they are.
+  await app.evaluate("window.__art = document.querySelector('#chat-ins .fv-doc'); window.__node = window.__art.lastElementChild.firstChild; return 1;");
+  await app.say('@fake task - Busy\n@@fake tool Bash one\n@@fake tool Bash two\n@@fake result Done.');
+  await app.until("window.ide.call('state').then((s) => s.tasks.filter((t) => t.status === 'done').length === 2)", 'the second task done');
+  assert.equal(await app.evaluate("return document.querySelector('#chat-ins .fv-doc') === window.__art && window.__node.isConnected"), true, 'the file not drawn again');
+
+  // Find reaches a line far from the screen and brings it into view.
+  await app.evaluate(`${box}.scrollTop = 0; return 1;`);
+  await app.click('#chat-ins .fv [data-fv="find"]');
+  await app.until("!!document.querySelector('#fv-q')", 'the find field');
+  await app.evaluate("const q = document.querySelector('#fv-q'); q.value = 'needle'; q.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  await app.until("document.querySelector('#chat-ins .fv-find .cnt')?.textContent === '1 / 1'", 'one match');
+  await app.until(`return (() => { const r = [...CSS.highlights.get('fv-find-cur')][0]?.getBoundingClientRect(); const b = ${box}.getBoundingClientRect(); return !!r && r.top >= b.top && r.bottom <= b.bottom; })()`, 'the match on screen');
+});
+
+flow('Left and Right open the previous and next file of the list it was opened from, stop at the ends and leave fields alone (T-0558)', {}, async (app) => {
+  const kinds = ['md', 'yaml', 'html', 'json'];
+  const files = kinds.map((k, i) => {
+    const f = path.join(app.home, `step${i}.${k}`);
+    fs.writeFileSync(f, k === 'md' ? '# one' : k === 'yaml' ? 'a: 1' : k === 'json' ? '{"a": 1}' : '<!doctype html><body><p>page</p><script>parent.postMessage({ ready: 1 }, "*")</script>');
+    return f;
+  });
+  await app.say(['@fake task - Steps', '@@fake result Done.', ...files.map((f) => `@@fake file ${f}`)].join('\n'));
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
+  await app.click('#ins-tab-files');
+  await app.until(`document.querySelectorAll('${ROWS}').length === 4`, 'the files on their tiles');
+  // The order shown, whatever it is.
+  const order = await app.evaluate(`return [...document.querySelectorAll('${ROWS}')].map((t) => t.dataset.path.split(/[\\\\/]/).pop())`);
+  const shown = "document.querySelector('#chat-ins .fv')?.getAttribute('aria-label')";
+  const at = (i, what) => app.until(`${shown} === '${order[i]}'`, `${order[i]} in the viewer ${what}`);
+  const press = (key, modifiers = 0) => app.key(key, key, key === 'ArrowLeft' ? 37 : 39, modifiers);
+  await app.evaluate("addEventListener('message', (e) => { if (e.data?.ready) window.__ready = true; }); return 1;");
+
+  await app.click(`${ROWS}[data-path$="${order[0]}"]`);
+  await at(0, 'opened');
+  // At the start Left stays: a wrap to the end and back would not give the second file.
+  await press('ArrowLeft');
+  await press('ArrowRight');
+  await at(1, 'after Left at the start, then Right');
+  // Shift selects text: no step.
+  await press('ArrowRight', 8);
+  await press('ArrowLeft');
+  await at(0, 'after Shift+Right, then Left');
+  for (let i = 1; i < 4; i++) {
+    const html = order[i - 1].endsWith('.html');
+    if (html) {
+      // From inside the page's frame, which holds the focus (a process of its own, so the key goes to it): the page posts the step.
+      await app.until(`!!document.querySelector('#chat-ins .fv-page') && window.__ready`, 'the page loaded');
+      const p = await app.evaluate("const r = document.querySelector('#chat-ins .fv-page').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 40) };");
+      await app.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...p, button: 'left', buttons: 1, clickCount: 1 });
+      await app.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...p, button: 'left', buttons: 0, clickCount: 1 });
+      await app.until("document.activeElement?.matches('#chat-ins .fv-page')", 'the focus in the page');
+    }
+    if (html) await app.frameKey('oma-view://page/', 'ArrowRight', 'ArrowRight', 39); else await press('ArrowRight');
+    await at(i, html ? 'from the page' : `after Right ${i}`);
+    if (order[i].endsWith('.html')) await app.evaluate("window.__ready = false; return 1;");
+  }
+  await app.evaluate(`${"document.querySelector('#chat-ins .fv-main')"}.focus(); return 1;`);
+  // At the end Right stays: Left then gives the one before the last.
+  await press('ArrowRight');
+  await press('ArrowLeft');
+  await at(2, 'after Right at the end, then Left');
+
+  // In the find field the arrows move its caret only.
+  await press('ArrowRight');
+  await at(3, 'again');
+  if (!order[3].endsWith('.html')) {
+    await app.click('#chat-ins .fv [data-fv="find"]');
+    await app.until("document.activeElement?.id === 'fv-q'", 'the find field focused');
+    await press('ArrowLeft');
+    await app.evaluate("document.querySelector('#chat-ins .fv-main').focus(); return 1;");
+    await press('ArrowLeft');
+    await at(2, 'after Left in the find field, then Left');
+  }
+
+  // Quick steps: the last one asked for is the one shown, whatever read comes back first.
+  await app.click(`#chat-ins .fv [data-fv="back"]`);
+  await app.until(`document.querySelectorAll('${ROWS}').length === 4`, 'the list again');
+  await app.click(`${ROWS}[data-path$="${order[0]}"]`);
+  await at(0, 'opened again');
+  for (let i = 0; i < 3; i++) await press('ArrowRight');
+  await at(3, 'after three quick steps');
+  const last = order[3].split('.').pop();
+  await app.until(last === 'html' ? "!!document.querySelector('#chat-ins .fv-page')" : `!!document.querySelector('#chat-ins .fv-doc.fv-${last}, #chat-ins .fv-doc.fv-md')?.textContent`, 'the last file read');
+  assert.equal(await app.evaluate(`return ${shown}`), order[3], 'still the last file');
+});

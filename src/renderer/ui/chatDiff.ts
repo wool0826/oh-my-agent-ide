@@ -2,7 +2,8 @@
 // cards and lines that only read; a ```diff block in a message is drawn as diff lines. The rules are shared/diffText.ts
 // and shared/diffView.ts; the lines are ui/diffView.ts's.
 import { DIFF_LIMITS, diffTotals, hasLineNumbers, isDiffPath, parseDiffText, type DiffRead } from '../../shared/diffText';
-import { bigFile, numberedLines, sizeText } from '../../shared/diffView';
+import { bigFile, numberedLines, sizeText, type DiffLine } from '../../shared/diffView';
+import { chunkedDoc, type ChunkedDoc } from '../../shared/docChunks';
 import type { DiffFile } from '../../shared/types';
 import { call, esc, sym, t } from './core';
 import { bigHtml, binaryHtml, counts, foldHtml, readRows } from './diffView';
@@ -150,11 +151,40 @@ export function diffCodeBody(code: string): string | null {
 export function diffRowsHtml(code: string): string | null {
   const files = parseDiffText(code);
   if (!files.length) return null;
-  const rows = files.map((f) => {
-    const head = f.path ? `<div class="dr h"><span class="ln"></span><span class="ln"></span><span class="dc">${esc(f.path)}</span></div>` : '';
-    return head + (f.patch ? rowsHtml(f) : '');
-  }).join('');
+  const rows = files.map((f) => (f.path ? headRow(f.path) : '') + (f.patch ? rowsHtml(f) : '')).join('');
   return `<div class="df-b u">${rows}</div>`;
+}
+
+const headRow = (p: string) => `<div class="dr h"><span class="ln"></span><span class="ln"></span><span class="dc">${esc(p)}</span></div>`;
+
+/**
+ * The same rows in chunks, for a long patch in the file viewer (T-0558, shared/docChunks.ts): a chunk's plain text is
+ * its rows' lines (a file's path for its header row), and painted it is those rows. Null when the text holds no patch.
+ */
+export function diffRowChunks(code: string): ChunkedDoc | null {
+  const files = parseDiffText(code);
+  if (!files.length) return null;
+  const rows: ({ head: string } | { file: number; line: DiffLine })[] = [];
+  files.forEach((f, file) => {
+    if (f.path) rows.push({ head: f.path });
+    if (!f.patch) return;
+    const nums = hasLineNumbers(f.patch);
+    for (const l of numberedLines(f.patch)) rows.push({ file, line: nums ? l : { ...l, old: null, new: null } });
+  });
+  return chunkedDoc(rows.map((r) => ('head' in r ? r.head : r.line.text)), (c) => {
+    let out = '';
+    let seg: DiffLine[] = [];
+    let at = -1;
+    const flush = () => { if (seg.length) out += readRows(seg, files[at].path || 'x.diff'); seg = []; };
+    for (let i = c.from; i < c.to; i++) {
+      const r = rows[i];
+      if ('head' in r) { flush(); out += headRow(r.head); continue; }
+      if (r.file !== at) { flush(); at = r.file; }
+      seg.push(r.line);
+    }
+    flush();
+    return out;
+  });
 }
 
 /** Folds or opens a long diff block: its class and its button, kept for the next time it is drawn. */
