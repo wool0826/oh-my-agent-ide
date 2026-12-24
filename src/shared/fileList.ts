@@ -122,11 +122,12 @@ export function storedFileDays(raw: string | null | undefined): Map<string, bool
 
 /**
  * What is kept: only the days the user pressed (`picked`; a day open by the rule is not one, so it folds once it is
- * older), and of those only the days the list (`list`, without a search) still has.
+ * older), and of those only the days the list (`list`, without a search) still has. `list` is null while the files'
+ * days are not all known (their creation times are still being read): no day is dropped then.
  */
-export function fileDaysToStore(picked: ReadonlyMap<string, boolean>, list: readonly FileEntry[]): string {
-  const days = new Set(list.map((f) => dayOfIso(f.at) ?? ''));
-  return JSON.stringify(Object.fromEntries([...picked].filter(([day]) => days.has(day)).sort(([a], [b]) => a.localeCompare(b))));
+export function fileDaysToStore(picked: ReadonlyMap<string, boolean>, list: readonly FileEntry[] | null): string {
+  const days = list && new Set(list.map((f) => dayOfIso(f.at) ?? ''));
+  return JSON.stringify(Object.fromEntries([...picked].filter(([day]) => !days || days.has(day)).sort(([a], [b]) => a.localeCompare(b))));
 }
 
 /**

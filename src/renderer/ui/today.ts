@@ -14,7 +14,7 @@ import type { Key } from '../../shared/i18n';
 import { refChip, refsHtml } from './taskRef';
 import { ddTrigger, esc, ic, iconButton, locale, patchInto, S, spinner, sym, t, taskStatus, tryCall, ui, when } from './core';
 import { openPop } from './controls';
-import { decisionHtml } from './chat';
+import { decisionHtml, tickDecisions } from './chat';
 
 /** The day shown; null follows today, past midnight too. */
 let shownDay: string | null = null;
@@ -76,7 +76,12 @@ export function renderToday() {
   const at = document.activeElement;
   const from = at && el.contains(at) ? at.closest<HTMLElement>('.tdy-card-in')?.dataset.task ?? null : null;
   patchInto(el, `${headHtml(day, days)}<div class="tdy-scroll scroll"><article class="tdy-doc" data-day="${day}">${body}</article></div>`);
-  if (from && !el.contains(document.activeElement)) rowStop(el, from)?.focus({ preventScroll: true });
+  tickDecisions(el);
+  if (from && !el.contains(document.activeElement)) {
+    // A card that is still open keeps the keyboard (the last pick of several questions enables its send button).
+    const card = el.querySelector<HTMLElement>(`#tdy-in-${CSS.escape(from)}`);
+    (card?.querySelector<HTMLElement>('[data-action="dec-send"]:not(:disabled)') ?? card?.querySelector<HTMLElement>('button:not(:disabled)') ?? rowStop(el, from))?.focus({ preventScroll: true });
+  }
   want(day, d);
 }
 

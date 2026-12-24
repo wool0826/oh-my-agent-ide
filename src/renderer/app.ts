@@ -1040,10 +1040,11 @@ export async function act(el: HTMLElement, e: Event) {
     case 'plan-toggle': {
       if (!ui.planOpen.delete(id)) ui.planOpen.add(id);
       // A card in the tray over the composer is drawn with it, not with the right sidebar (T-0254); a Worker's tray too.
-      const box = el.closest<HTMLElement>('#chat-tray, #ws-tray, #chat-ins');
+      const box = el.closest<HTMLElement>('#chat-tray, #ws-tray, #chat-ins, .tdy-card-in');
       renderChatInspector();
       renderChatTray();
       renderComposerDecision();
+      if (ui.view === 'today') renderToday();
       // The focus stays on the button pressed, not on the same card's in another tray.
       (box ?? document).querySelector<HTMLButtonElement>(`[data-action="plan-toggle"][data-id="${CSS.escape(id)}"]`)?.focus();
       break;

@@ -166,7 +166,7 @@ const ROW = (id) => `#today-main :is(.tdy-run[data-task="${id}"], .tdy-task[data
 flow('Today: a row with a card waiting has an answer button that unfolds the card under it; answered there or elsewhere, the card folds and the answer stays as a chip (T-0581)', { repos: ['demo'], files: { get 'data/state.json'() { return ROWS(); } } }, async (app) => {
   await app.say(['@fake task - Split or not', '@@fake ask Split the PR in two? | Split | Keep as one', '@@fake wait 60000',
     '@fake task - Clean the build', '@@fake pspermission Remove-Item -Recurse -Force build', '@@fake wait 60000',
-    '@fake task - Install the deps', '@@fake permission npm install x', '@@fake wait 60000'].join('\n'));
+    '@fake task - Install the deps', '@@fake plan WHAT: install the deps\\nHOW: one command\\nOUTPUT: a lockfile\\n\\n## Steps\\n### 1. Install\\n- Files: package.json\\n- Change: one dep', '@@fake wait 60000'].join('\n'));
   await app.click('#side-sec-done');
   await app.until(`document.querySelectorAll('#today-main [data-action="today-unfold"]').length === 4`, 'an answer button on each of the four rows');
   const state = await app.state();
@@ -187,6 +187,7 @@ flow('Today: a row with a card waiting has an answer button that unfolds the car
   await app.until(open(split), 'the card under the row');
   const q = await cardOf(split);
   assert.deepEqual(await app.evaluate(`const b = document.querySelector('${UNF(split)}'); return [b.getAttribute('aria-controls'), document.activeElement === b, !!document.querySelector('${IN(split)} #tdec-${q.id}[role="group"]')];`), [`tdy-in-${split}`, true, true]);
+  await app.until(`(document.querySelector('${IN(split)} .dage')?.textContent.trim() ?? '') !== ''`, 'how long the card has waited, drawn with the card');
   await app.key('Tab', 'Tab', 9);
   await app.until(`!!document.activeElement?.closest('${IN(split)}')`, 'the focus in the card');
 
@@ -218,8 +219,11 @@ flow('Today: a row with a card waiting has an answer button that unfolds the car
   await app.click(pick('A'));
   await app.until(`!!document.querySelector('${pick('X')}')`, 'the second question');
   assert.equal(await app.evaluate(open('T-0003')), true);
-  await app.click(pick('X'));
+  // The last pick by the keyboard: its button goes, and the focus is on the card's send button, not back on the row.
+  await app.evaluate(`document.querySelector('${pick('X')}').focus(); return 1;`);
+  for (const type of ['keyDown', 'keyUp']) await app.cdp('Input.dispatchKeyEvent', { type, code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
   await app.until(`!!document.querySelector('${IN('T-0003')} [data-action="dec-send"]')`, 'the summary with its send button');
+  assert.equal(await app.evaluate(`document.activeElement === document.querySelector('${IN('T-0003')} [data-action="dec-send"]')`), true, 'the focus on the send button of the card still open');
   await app.click(`${IN('T-0003')} [data-action="dec-send"]`);
   await app.until(`!document.querySelector('${UNF('T-0003')}') && ${chip('T-0003')} === 'Answered: A · X'`, 'both answers on the mock-up row');
   assert.equal(await app.evaluate(`document.querySelector('${ROW('T-0003')} .tdy-st')?.dataset.st`), 'doc');
@@ -235,6 +239,11 @@ flow('Today: a row with a card waiting has an answer button that unfolds the car
   await app.click(UNF(deps));
   await app.until(open(deps), 'the last card');
   const p = await cardOf(deps);
+  // A plan: its whole text opens and folds in the card under the row, and the focus stays on that button.
+  const whole = `${IN(deps)} [data-action="plan-toggle"]`;
+  assert.equal(await app.evaluate(`document.querySelector('${whole}').getAttribute('aria-expanded')`), 'false');
+  await app.click(whole);
+  await app.until(`const b = document.querySelector('${whole}'); return b?.getAttribute('aria-expanded') === 'true' && document.activeElement === b && !!document.getElementById(b.getAttribute('aria-controls'))?.closest('${IN(deps)}');`, 'the plan text open under the row, the focus on its button');
   await app.evaluate(`await window.ide.call('decision:answer', ${JSON.stringify(p.id)}, 'deny'); return 1;`);
   await app.until(`!document.querySelector('${IN(deps)}') && !document.querySelector('${UNF(deps)}') && ${chip(deps)} === 'Answered: Deny'`, 'the answer given elsewhere, on the row');
   assert.equal(await app.evaluate("document.querySelectorAll('#today-main .tdy-card-in, #today-main [data-action=\"today-unfold\"]').length"), 0);

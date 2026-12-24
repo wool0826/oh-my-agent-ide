@@ -149,6 +149,8 @@ test('fileList: a kept day that is no longer in the list is dropped', () => {
   const picked = new Map([['2026-12-22', false], ['2026-12-10', true], ['2026-12-20', true]]);
   assert.equal(fileDaysToStore(picked, list), '{"2026-12-20":true,"2026-12-22":false}');
   assert.equal(fileDaysToStore(picked, []), '{}');
+  // While the files' days are not all known, nothing is dropped.
+  assert.equal(fileDaysToStore(picked, null), '{"2026-12-10":true,"2026-12-20":true,"2026-12-22":false}');
 });
 
 test('fileList: a stored value that is missing, broken or of another shape gives no kept days, so the rule stands in', () => {

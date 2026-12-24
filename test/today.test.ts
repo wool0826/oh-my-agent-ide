@@ -315,6 +315,7 @@ test('today: the answer chip is the row\'s last answer of the day, by a button\'
   assert.equal(rowAnswer(x, [answered('D-1', ALLOW_TASK, { source: 'permission' })], TODAY)?.key, 'allowTask');
   assert.equal(rowAnswer(x, [answered('D-1', DENY, { source: 'permission' })], TODAY)?.key, 'deny');
   assert.equal(rowAnswer(x, [answered('D-1', ALLOW, { source: 'plan' })], TODAY)?.key, 'plan.approve');
+  assert.equal(rowAnswer(x, [answered('D-1', DENY, { source: 'plan' })], TODAY)?.key, 'deny');
   assert.deepEqual(rowAnswer(x, [answered('D-1', 'Change step 2', { source: 'plan' })], TODAY), { id: 'D-1', key: null, text: 'Change step 2', full: 'Change step 2' });
 });
 

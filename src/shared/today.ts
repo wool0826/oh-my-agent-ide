@@ -571,7 +571,7 @@ export interface RowAnswer { id: string; key: string | null; text: string; full:
 
 const ANSWER_KEYS: Partial<Record<Decision['source'], Record<string, string>>> = {
   permission: { [ALLOW]: 'allowOnce', [ALLOW_TASK]: 'allowTask', [DENY]: 'deny' },
-  plan: { [ALLOW]: 'plan.approve' },
+  plan: { [ALLOW]: 'plan.approve', [DENY]: 'deny' },
   bot: { [ALLOW]: 'bot.approve', [DENY]: 'bot.reject' },
 };
 

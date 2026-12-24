@@ -203,7 +203,9 @@ function dayNames(key: string, now: Date): [string, string] {
 /** Keeps the days the user pressed, without those the list no longer has (shared/fileList.ts fileDaysToStore). */
 function keepFileDays() {
   if (!S) return;
-  const kept = fileDaysToStore(ui.fileDays, datedFiles(fileEntries(S.tasks), born));
+  const list = fileEntries(S.tasks);
+  // A file whose creation time is not read yet is still at its task's day: nothing is dropped by that guess.
+  const kept = fileDaysToStore(ui.fileDays, list.every((f) => born.has(f.path)) ? datedFiles(list, born) : null);
   ui.fileDays = storedFileDays(kept);
   try { localStorage.setItem(FILE_DAYS_KEY, kept); } catch { /* not kept */ }
 }

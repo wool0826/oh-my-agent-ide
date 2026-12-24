@@ -42,7 +42,8 @@
    - Today is drawn by the keyed patch, so the card's elements, typed text and focus stay. Which rows are unfolded is
      kept by task for as long as the view lives, and is not stored across restarts.
    - When the card goes while the focus is in it, the focus moves to its row (the button if it is still there),
-     never to the page.
+     never to the page. When only the focused button goes and the card stays (the last pick of several questions),
+     the focus goes to the card's send button.
 
 8. **Unfolding does not move the focus.**
    - The button keeps it and says `aria-expanded` and `aria-controls`; Tab goes into the card, which is the next
@@ -57,6 +58,8 @@
       `LAYOUT_KEYS`: those are short values that the screen report cuts to 20 characters.
     - A day open by the rule (today, yesterday) is not stored, so it folds by itself once it is older. Today, when the
       user pressed it, is kept as they left it.
-    - Days no longer in the list are dropped at each press, compared with the list without a search. A press during a
+    - Days no longer in the list are dropped at each press, compared with the list without a search, and only once
+      every file's creation time is read: before that a file is at its task's day, and a kept day could be dropped by
+      that guess. A press during a
       search is of the search and is not stored. A value that is missing, broken or of another shape gives no kept
       days, and an entry that is not a day and a yes/no is skipped.
