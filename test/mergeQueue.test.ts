@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MERGE_QUEUE, MERGE_SENT_MS, checkCommands, enqueue, installsPackages, headEntry, heldInTurn, releaseHeld, localConflictBody, localStep, mergeRefusal, ownMergeTarget, selfMergeRefusal, turnOn, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, queuePlace, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
+import { E2E_COMMAND, E2E_MS, MERGE_QUEUE, MERGE_SENT_MS, checkCommands, e2eEnd, enqueue, installsPackages, headEntry, heldInTurn, releaseHeld, localConflictBody, localStep, mergeRefusal, ownMergeTarget, selfMergeRefusal, turnOn, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, queuePlace, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
 import { tr } from '../src/shared/i18n';
 import type { MergeQueueEntry, PrChecks, Task } from '../src/shared/types';
 
@@ -509,4 +509,21 @@ test('mergeQueue: an entry held by its Worker\'s turn ahead does not count towar
   assert.equal(queuePlace(q, pr(2), [{ id: 'T-1', status: 'running' }]), 1);
   assert.equal(queuePlace(q, pr(2), [{ id: 'T-1', status: 'pr_open' }]), 2);
   assert.equal(queuePlace(q, pr(1), [{ id: 'T-1', status: 'running' }]), 1);
+});
+
+test('mergeQueue: the e2e files of the change run last, when the repository has a script for them', () => {
+  const scripts = { build: 'node build.mjs', test: 'node --test', e2e: 'x', 'e2e:affected': 'node test/e2e/affected.mjs' };
+  assert.deepEqual(checkCommands(scripts), ['npm test', 'npm run build', 'npm run e2e:affected']);
+  // The user said to merge without them: the tests and the build only.
+  assert.deepEqual(checkCommands(scripts, false), ['npm test', 'npm run build']);
+  assert.deepEqual(checkCommands({ 'e2e:affected': ' ' }), []);
+  assert.equal(E2E_COMMAND, 'npm run e2e:affected');
+  // 0: passed or nothing to run; 1: a flow failed (to the Worker); anything else, or no end in time: it could not run.
+  assert.equal(e2eEnd({ code: 0, timedOut: false }), 'pass');
+  assert.equal(e2eEnd({ code: 1, timedOut: false }), 'fail');
+  assert.deepEqual([3, 2, 127].map((code) => e2eEnd({ code, timedOut: false })), ['error', 'error', 'error']);
+  assert.equal(e2eEnd({ code: 1, timedOut: true }), 'error');
+  assert.equal(e2eEnd({ code: null, timedOut: false }), 'error');
+  assert.ok(E2E_MS >= 10 * 60_000 && E2E_MS <= 20 * 60_000);
+  assert.match(leftNote({ id: 'T-1', title: 'Change', prUrl: 'https://github.com/o/demo/pull/1' }, 'e2eError', 'the build failed'), /e2e files of what it changes could not be run.*a card asks the user.*\(the build failed\)/);
 });

@@ -3005,6 +3005,18 @@ body.q-dragging, body.q-dragging * { user-select: none; -webkit-user-select: non
 .tdy-ref { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
 .tdy-foot { display: flex; align-items: center; gap: var(--space-8); padding-top: var(--space-12); border-top: 1px solid var(--border-subtle); color: var(--text-tertiary); }
 .tdy-foot .gap { flex: 1; }
+/* A row's decisions (T-0581): its answer button, the inbox's cards under it, and the answer it keeps as a chip. */
+.tdy-unf svg { transition: transform var(--dur-fast) var(--ease-out); }
+.tdy-unf[aria-expanded="true"] svg { rotate: 90deg; }
+.tdy-card-in { grid-column: 1 / -1; min-width: 0; max-width: calc(var(--inspector-w) * 2); border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); }
+.tdy-runh { display: flex; align-items: flex-start; gap: var(--space-4); }
+.tdy-runh > .row { flex: 1; min-width: 0; }
+.tdy-runh > .btn { flex: none; margin-top: var(--space-4); }
+.tdy-runw > .tdy-card-in { margin: var(--space-4) 0 var(--space-6); }
+.tdy-ans { gap: var(--space-2); max-width: 100%; }
+.tdy-ans > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tdy-ans .sym { flex: none; width: var(--icon-xs); height: var(--icon-xs); color: var(--state-done); }
+.tdy-run .tdy-ans { align-self: flex-start; margin-top: var(--space-2); }
 .tdy-err { display: inline-flex; align-items: center; gap: var(--space-6); min-width: 0; color: var(--text-primary); font-size: var(--fs-caption); font-weight: 600; }
 .tdy-err > svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--state-error); }
 .tdy-at { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }

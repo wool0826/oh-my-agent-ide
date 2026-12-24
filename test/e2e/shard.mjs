@@ -1,7 +1,8 @@
 // Runs one shard of the end-to-end flows: `node test/e2e/shard.mjs 2/4`. Every test/e2e/*.e2e.mjs file is weighed by
 // its number of flows and dealt, largest first, to the lightest shard, so the shards take about as long and a new
 // file joins one by itself. The screen comparison (visual.e2e.mjs) runs on its own (`npm run e2e:visual`) and is left out.
-// Needs the built app (`npm run build`). `--list` prints the shards only; `npm run e2e` runs them all as `1/1`.
+// Needs the built app (`npm run build`). `--list` prints the shards only. For runners that each take one
+// shard; `npm run e2e` runs the files side by side on one machine instead (test/e2e/run.mjs, T-0570).
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';

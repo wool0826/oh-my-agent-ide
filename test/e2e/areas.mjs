@@ -1,0 +1,80 @@
+// Which e2e files a change calls for (T-0570): the merge queue runs these on what would merge (`npm run e2e:affected`),
+// and a Worker can run them first. The rules only; test/e2e/affected.mjs runs them, test/e2eAreas.test.ts covers them.
+// A full run (`npm run e2e`) still runs every file.
+
+/**
+ * Each e2e file with the source it guards: a pattern on the path below src/ (a file's name, mostly). A new e2e file
+ * is added here (the unit test fails until it is); a source file no pattern names still gets the smoke files.
+ */
+export const AREAS = {
+  access: /(^|\/)(tip|roving|rove|focusKey|layer|press|controls|popup)\.ts$|aria|\.(css|html)$/i,
+  afterMerge: /afterMerge|userPress|i18n\/repos\.ts$/i,
+  away: /away/i,
+  board: /(^|\/)(board|taskBoard)\.ts$|agents\/board\//i,
+  bots: /bot/i,
+  chat: /(^|\/)(chat|thread|reply|chatAnswer|chatEvents|drafts|directTurn|noopReply|followUp|paste|mentions|dispatcher)\.ts$|ipc\/chat\.ts$|i18n\/chat\.ts$/i,
+  crash: /crash/i,
+  decisions: /decision|permission|boardAsks|askWhy|(^|\/)(brief|grants|plan|plans|questions|sure)\.ts$|i18n\/chat\.ts$/i,
+  events: /(^|\/)(chatEvents|thread)\.ts$/i,
+  files: /(^|\/)(files|fileList|fileView|filePreview|docChunks|codeView|highlight|openWith|previews|attachments|attachPaths)\.ts$|i18n\/inspector\.ts$/i,
+  inbox: /(^|\/)(inbox|notify|notifyRules|notifyActions|swipe|tray|trayRoom|decisionTray)\.ts$|i18n\/inspector\.ts$/i,
+  layout: /(^|\/)(side|sidebar|sideRail|rail|panes|insPanes|insRail|memos|resize|panelWidth|split|fit|dock|windowState|windowPlace|keyedList)\.ts$|i18n\/sidebar\.ts$|\.(css|html)$/i,
+  marks: /bookmark|(^|\/)(marks|findMarks)\.ts$/i,
+  mascot: /mascot|(^|\/)(sprite|motion)\.ts$/i,
+  memory: /memory|memories|lessons/i,
+  mergeQueue: /merge(Queue|Tests|Hold|Request|Policy)|visual(Check|Gate)|queueRecovery|localMerge|localBranches|ci(Gate|Baseline)|prmonitor|(^|\/)(queue|queueWhy)\.ts$|i18n\/repos\.ts$/i,
+  monitor: /(^|\/)(resources|sysMem|monitor)\.ts$|i18n\/monitor\.ts$/i,
+  overlap: /overlap/i,
+  popups: /(^|\/)(popup|cpop|layer|menu|tip)\.ts$|\.(css|html)$/i,
+  prs: /(^|\/)(prs|prchecks|prmonitor|prMerge|prOwner|prPoll|prComments|taskPrs|automations|autoRuns|issues|jira|resultCard|rerun|tryBranch|taskBranch|gitwork|repos|repoStatus|preflight|checkpoints|revert)\.ts$|i18n\/repos\.ts$/i,
+  realuse: /(^|\/)(workers|session|fakeSession|store|history|exportMd)\.ts$/i,
+  render: /(^|\/)(core|keyedList|app)\.ts$/i,
+  search: /(^|\/)(palette|quick|quickInput|quickKey|historySearch|textSearch|jump|find)\.ts$|quick\.html$/i,
+  settings: /settings|theme|(^|\/)(font|zoom|zoomKeys|controlSize|colorPick|backup|diagnostics|usage\w*|accounts|accountPin|accountPause|models|modelLimit|sounds|budget|spend\w*)\.ts$/i,
+  shots: /shot/i,
+  skills: /skill|slash/i,
+  storage: /(^|\/)(store|stateFiles|stateSplit|stateSync|stateV1|migrate|atomicWrite|snapshot)\.ts$/i,
+  strip: /(^|\/)(strip|stripFit|hstrip|status|statusSummary|viewTabs)\.ts$/i,
+  telegram: /telegram|(^|\/)tg\w+\.ts$|remote/i,
+  terminal: /terminal|pty|shell|xterm|(^|\/)(scripts|runs|runCard|runEnv|runOutput|cmdLine|toolpath)\.ts$/i,
+  today: /today|recap|retro/i,
+  update: /update|selfBuild|buildStatus/i,
+  voice: /voice/i,
+  workers: /(^|\/)(workers|workerState|workerTools|workerText|workerPrompt|session|codexSession|handouts|slots|routing|taskCarry|taskEffort|taskStatus|taskPhase|steps|stepsReminder|compactInstructions|idleCompact|stall|pause|canStop|amend|queue)\.ts$|agents\/workers\/|i18n\/workers\.ts$/i,
+};
+
+/** Run with any change to the app's code: the app starts, takes a task through to its result, and keeps its state. */
+export const SMOKE = ['crash', 'storage', 'realuse'];
+
+/**
+ * A change here can break any flow: every file runs. The runner and every helper beside the flows (the harness, the
+ * stand-ins, the reporter), the build, what is installed, the preload, and what every flow starts through. Not the main process's wiring, the e2e hooks or the fake agent's script: nearly a
+ * third of the PRs add a line to one of them for a flow of their own (which runs, being a changed e2e file), and the
+ * smoke files start the app and take a task to its result through all of them.
+ */
+const EVERYTHING = /^(test\/e2e\/(?![^/]+\.e2e\.mjs$)[^/]+\.[cm]?js|test\/reporter\.mjs|build\.mjs|package\.json|package-lock\.json|src\/preload\/.*|src\/main\/paths\.ts|src\/main\/ipc\/(handle|index)\.ts)$/;
+/** The app's code: what the window, the main process and both use. */
+const APP = /^src\//;
+
+/**
+ * The e2e files for a list of changed paths (repository-relative), by name (`chat` for chat.e2e.mjs), in the order
+ * of `all`:
+ * - an e2e file that changed runs itself (the screen comparison is the screen check's own, and is left out);
+ * - a change to the runner, the build or the installed packages runs everything (`all: true`);
+ * - app code runs the files whose area names it, plus the smoke files;
+ * - docs, unit tests, scripts and the like run nothing.
+ */
+export function affected(changed, all = Object.keys(AREAS)) {
+  const paths = changed.map((p) => p.replace(/\\/g, '/').trim()).filter(Boolean);
+  if (paths.some((p) => EVERYTHING.test(p))) return { all: true, files: [...all] };
+  const hit = new Set();
+  for (const p of paths) {
+    const own = /^test\/e2e\/([^/]+)\.e2e\.mjs$/.exec(p);
+    if (own) { if (all.includes(own[1])) hit.add(own[1]); continue; }
+    if (!APP.test(p)) continue;
+    for (const s of SMOKE) hit.add(s);
+    const below = p.slice('src/'.length);
+    for (const [name, re] of Object.entries(AREAS)) if (re.test(below)) hit.add(name);
+  }
+  return { all: false, files: all.filter((n) => hit.has(n)) };
+}

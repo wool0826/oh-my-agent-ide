@@ -15,7 +15,7 @@ npm start
 
 Use Node.js 24.
 
-`npm test` runs the unit tests of the rules in `src/shared`. `npm run e2e` starts the built app on an empty profile with fake agents and a stand-in for `gh`, and drives its window through whole flows (`test/e2e/*.e2e.mjs`, one file per area); it uses no account and no network. `npm run e2e:visual` (Windows) compares the main screens in both themes with the pictures in `test/e2e/visual/`; `npm run e2e:visual:update` writes them again after a change meant to change the look. `npm run readme:shots` draws the pictures in `docs/images/` again.
+`npm test` runs the unit tests of the rules in `src/shared`. `npm run e2e` starts the built app on an empty profile with fake agents and a stand-in for `gh`, and drives its window through whole flows (`test/e2e/*.e2e.mjs`, one file per area); it uses no account and no network. It runs several files at the same time (`test/e2e/run.mjs`: a quarter of the machine's threads, four at most, shared with other runs on the same PC); `npm run e2e -- --jobs 1` runs them one at a time, and `node test/e2e/run.mjs chat` runs one file. `npm run e2e:affected` runs only the e2e files of what changed since `origin/main` (`test/e2e/areas.mjs`); the app's merge queue runs it on what would merge. `npm run e2e:visual` (Windows) compares the main screens in both themes with the pictures in `test/e2e/visual/`; `npm run e2e:visual:update` writes them again after a change meant to change the look. `npm run readme:shots` draws the pictures in `docs/images/` again.
 
 ## Build and data
 

@@ -1,0 +1,100 @@
+// The rules of the parallel e2e run (test/e2e/run.mjs, T-0570): which files run, in what order, how many at a time on
+// this machine, and what the summary says. No process or file system here; test/e2ePool.test.ts covers it.
+
+/**
+ * Files run at the same time when nothing else is said: one for every four threads of the machine, four at most.
+ * Measured on a 16-thread PC (docs/decisions/T-0570-parallel-e2e.md): four take 363 s where one takes 1,323 s; more
+ * gain little and stretch each file towards its time limits.
+ */
+export const MAX_JOBS = 4;
+export const defaultJobs = (threads) => Math.max(1, Math.min(MAX_JOBS, Math.floor((threads || 1) / 4)));
+/** The screen comparison runs on its own (`npm run e2e:visual`): one window size, one machine's fonts. */
+export const LEFT_OUT = ['visual.e2e.mjs'];
+
+/** How many files run at once: `--jobs N` (or `--jobs=N`), then OMA_E2E_JOBS, then the default. Never less than 1. */
+export function jobCount(argv, env, fallback = MAX_JOBS) {
+  const i = argv.indexOf('--jobs');
+  const eq = argv.find((a) => a.startsWith('--jobs='));
+  const said = i >= 0 ? argv[i + 1] : eq ? eq.slice('--jobs='.length) : env.OMA_E2E_JOBS;
+  const n = Number.parseInt(said ?? '', 10);
+  return Number.isFinite(n) && n >= 1 ? n : fallback;
+}
+
+/** The options the run does not know: it stops on one, so a mistyped `--job 1` never runs with the default. */
+export const badOptions = (argv) => argv.filter((a) => a.startsWith('--') && a !== '--jobs' && a !== '--times' && !/^--jobs=\d+$/.test(a));
+
+/** The e2e files named on the command line (by path or by name, `chat` for chat.e2e.mjs); none named: all of them. */
+export function pickFiles(all, argv) {
+  const names = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--jobs') { i++; continue; }
+    if (argv[i].startsWith('--')) continue;
+    const base = argv[i].replace(/\\/g, '/').split('/').pop();
+    names.push(base.endsWith('.e2e.mjs') ? base : `${base}.e2e.mjs`);
+  }
+  const known = all.filter((f) => f.endsWith('.e2e.mjs'));
+  if (!names.length) return { files: known.filter((f) => !LEFT_OUT.includes(f)), unknown: [] };
+  return { files: known.filter((f) => names.includes(f)), unknown: names.filter((n) => !known.includes(n)) };
+}
+
+/** Number of flows a file holds, from its text. */
+export const flowCount = (text) => (text.match(/^\s*flow\(/gm) ?? []).length;
+
+/** The order files start in: the longest first, so the last ones to end are short. */
+export function startOrder(files) {
+  return [...files].sort((a, b) => b.flows - a.flows || a.f.localeCompare(b.f)).map((x) => x.f);
+}
+
+/**
+ * The machine's slots, the same for every run on it whatever its `--jobs`: the default for the machine, or more when
+ * a run asks for more. A run with `--jobs 1` holds one of them at a time, any of them.
+ */
+export const slotCount = (jobs, machine) => Math.max(jobs, machine);
+
+/** A holder keeps its lock file's time fresh every BEAT_MS; one not touched for STALE_MS has no holder any more. */
+export const BEAT_MS = 5_000;
+export const STALE_MS = 30_000;
+/**
+ * Whether a slot's holder still holds it: its process lives and it touched the lock lately. The time matters when a
+ * run was killed with no chance to give its slot back and its pid went to another process.
+ */
+export const holderLive = (h, pidAlive) => h.pid > 0 && h.ageMs < STALE_MS && pidAlive(h.pid);
+
+/**
+ * The slot a run may take among the machine's `total`, from who holds each now: the first that nobody holds, or whose
+ * holder ended. Null: all are in use, by this run or by another (several Workers run e2e on one PC), so it waits.
+ */
+export function freeSlot(holders, total, live) {
+  for (let n = 1; n <= total; n++) {
+    const h = holders[n];
+    if (h === undefined || h === null || !live(h)) return n;
+  }
+  return null;
+}
+
+/** The counts on a file's summary line (test/reporter.mjs): `✔ 8/8 passed, 0 failed in 33.2s`. Null: it printed none. */
+export function readSummary(out) {
+  const m = /^[✔✖] (\d+)\/(\d+) passed, (\d+) failed(?:, (\d+) cancelled)?(?:, (\d+) skipped)?/m.exec(out);
+  return m ? { pass: +m[1], tests: +m[2], fail: +m[3], cancelled: +(m[4] ?? 0), skipped: +(m[5] ?? 0) } : null;
+}
+
+/** What a file's run printed without its own summary line: the failures, which the run shows as they come. */
+export const withoutSummary = (out) => out.split('\n').filter((l) => !/^[✔✖] \d+\/\d+ passed, /.test(l)).join('\n').trim();
+
+/**
+ * The one line for the whole run, in the reporter's words. A file without a summary (it could not start, or was
+ * stopped), whatever its exit code, counts as one failure and is named.
+ */
+export function total(results, ms, jobs) {
+  const sum = { pass: 0, tests: 0, fail: 0, skipped: 0 };
+  const broken = [];
+  for (const r of results) {
+    if (r.summary) {
+      sum.pass += r.summary.pass; sum.tests += r.summary.tests; sum.skipped += r.summary.skipped;
+      sum.fail += Math.max(r.summary.fail + r.summary.cancelled, r.code === 0 ? 0 : 1);
+    } else { sum.fail += 1; sum.tests += 1; broken.push(r.f); }
+  }
+  const ok = sum.fail === 0;
+  const extra = `${sum.skipped ? `, ${sum.skipped} skipped` : ''}${broken.length ? `; no result from ${broken.join(', ')}` : ''}`;
+  return { ok, line: `${ok ? '✔' : '✖'} ${sum.pass}/${sum.tests} passed, ${sum.fail} failed${extra} in ${(ms / 1000).toFixed(1)}s (${results.length} files, ${jobs} at a time)` };
+}
