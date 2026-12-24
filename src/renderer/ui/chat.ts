@@ -17,7 +17,7 @@ import { formatUsd, hasSpend, spendUnsure, spendVars, type Spend } from '../../s
 import { isOver, taskBudget } from '../../shared/budget';
 import { cardLinks, linkify, type ReportLink } from '../../shared/linkify';
 import { taskPrs, type PrSt, type TaskPr } from '../../shared/taskPrs';
-import { cardDiff, linkSource, resultZones, type ResultZone } from '../../shared/resultCard';
+import { cardDiff, diffKey, linkSource, resultZones, type ResultZone } from '../../shared/resultCard';
 import { mdInline } from '../../shared/markdown';
 import { busyPrs, gateCi, mergeWait, newFailures, type MergeWait } from '../../shared/prMerge';
 import { mergeGoing, queuedPrs, queuePlace } from '../../shared/mergeQueue';
@@ -566,7 +566,7 @@ export function renderChat(force = false, older = false) {
   if (ui.chatOlder.length && from >= ui.chatOlder.length) ui.chatOlder = [];
   const earlier = from > 0 || chatHasEarlier(all);
   runs = handoutRuns(all.slice(from));
-  const key = `${lang()}:${s.setupNeeded}:${s.preflightFailed}:${s.repos.length > 0}:${ui.chatFrom}:${all.length - from}:${s.chat[s.chat.length - 1]?.id}:${earlier}:${ui.loadingOlder.has('chat')}:${s.dispatcher.busy}:${s.dispatcher.statusText}:${s.autoAnswers.filter((a) => a.corrected).length}:${ui.mergeAsk}:${[...ui.mergeSent.keys()].join()}:${s.mergeQueue.map((e) => `${e.prUrl}${e.phase}${e.left ? '-' : ''}`).join()}:${shellKey(all.slice(from))}:${s.tasks.map((x) => x.status + x.prUrl + x.prState + (x.prChecks ? JSON.stringify(x.prChecks) : '')).join()}`;
+  const key = `${lang()}:${s.setupNeeded}:${s.preflightFailed}:${s.repos.length > 0}:${ui.chatFrom}:${all.length - from}:${s.chat[s.chat.length - 1]?.id}:${earlier}:${ui.loadingOlder.has('chat')}:${s.dispatcher.busy}:${s.dispatcher.statusText}:${s.autoAnswers.filter((a) => a.corrected).length}:${ui.mergeAsk}:${[...ui.mergeSent.keys()].join()}:${s.mergeQueue.map((e) => `${e.prUrl}${e.phase}${e.left ? '-' : ''}`).join()}:${shellKey(all.slice(from))}:${s.tasks.map((x) => x.status + x.prUrl + x.prState + (x.prChecks ? JSON.stringify(x.prChecks) : '')).join()}:${diffKey(s.tasks, s.workers)}`;
   // The hand-out blocks follow their tasks: a step done or a decision answered draws them again.
   const hands = `${handoutKey()}:${[...ui.handToggled].join()}:${[...ui.evOpen].join()}`;
   if (!force && !older && key === ui.lastChatKey && hands === ui.lastHandKey) return;
