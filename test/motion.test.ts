@@ -25,8 +25,11 @@ test('motion: literal durations and easings are gaps; linear spins and 0s switch
 });
 
 test('motion: every transition and animation in the renderer CSS uses the motion tokens', () => {
+  // The area files of the stylesheet (T-0586) and any other sheet beside tokens.css.
   const dir = path.join(process.cwd(), 'src', 'renderer');
-  const gaps = fs.readdirSync(dir).filter((f) => f.endsWith('.css') && f !== 'tokens.css')
-    .flatMap((f) => motionGaps(fs.readFileSync(path.join(dir, f), 'utf8')).map((g) => `${f}:${g}`));
+  const sheets = (sub: string) => fs.readdirSync(path.join(dir, sub)).filter((f) => f.endsWith('.css')).map((f) => path.join(sub, f));
+  const files = [...sheets('').filter((f) => f !== 'tokens.css'), ...sheets('styles').filter((f) => path.basename(f) !== 'index.css')];
+  assert.ok(files.length > 20, 'the area files of the stylesheet are read');
+  const gaps = files.flatMap((f) => motionGaps(fs.readFileSync(path.join(dir, f), 'utf8')).map((g) => `${f}:${g}`));
   assert.deepEqual(gaps, []);
 });

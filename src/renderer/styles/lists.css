@@ -1,4 +1,4 @@
-/* List views: Workers, repositories and memory lists, the merge queue heading, PR badges, the first run.
+/* List views: Workers, repositories and memory lists, the merge queue heading, PR badges, the after-merge script, the first run.
    Loaded in the order of index.css (T-0586). */
 /* list views */
 .vhead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-12); padding: var(--space-16) var(--space-20) var(--space-10); flex: none; }

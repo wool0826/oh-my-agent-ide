@@ -1,5 +1,6 @@
 /* Files: the Files and Bookmarks tabs, tiles and the file viewer.
-   Kept here in the cascade: the flash of a card gone to (.dec.flash, .res.flash, .group.flash), which belongs to cards.css.
+   Kept here in the cascade, at the end: a decision card's own box (.dec, .dec + .dec) and the flash of a card gone
+   to (.dec.flash, .res.flash, .group.flash), which belong to cards.css.
    Loaded in the order of index.css (T-0586). */
 /* The Files tab (ui/files.ts): the search and the count, then a row a file. Its buttons show on hover or focus. */
 .files-h { display: flex; flex-direction: column; gap: var(--space-8); }

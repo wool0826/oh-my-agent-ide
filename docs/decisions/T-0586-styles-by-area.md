@@ -13,7 +13,7 @@
 2. **Rules that sit away from their area stay where they were, and their file says so.**
    - `features.css` (the `---------- … ----------` sections) and `refinements.css` hold rules of several areas; a
      few short runs stay at the end of a neighbour (`bots.css`: the view tabs as icons; `tray.css`: the error line
-     and `.sr-only`; `runcard.css`: the task id chip; `files.css`: the card flash). Each header names them.
+     and `.sr-only`; `runcard.css`: the task id chip; `files.css`: a decision card's box and the card flash). Each header names them.
    - New rules never go into `features.css` or `refinements.css`: they go into their area's file. A rule that has to
      win over a later file is put in that later file with a comment.
 
