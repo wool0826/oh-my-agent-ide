@@ -217,7 +217,10 @@ export const PART_PANELS: Record<Part, readonly Panel[]> = {
   botWait: ['frame', 'bots'],
   // Bot Home's footer (T-0339).
   botMemory: ['bots'],
-  scripts: ['chatIns'],
+  // The repository pane's after-merge section reads the scripts as well (T-0580).
+  scripts: ['chatIns', 'repos'],
+  // The pane and the repository row, and the Resume link on a failed run's block in the thread.
+  afterMerge: ['repos', 'chat'],
   runs: ['workers'],
   memorySync: ['memSync'],
   dispatcher: ['dispatcher', 'chat'],

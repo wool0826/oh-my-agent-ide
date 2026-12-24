@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import { checkLocalMerges } from './localMerges';
 import { flushNow, store } from './store';
+import { afterMerge } from './afterMerge';
+import { mergeKey } from '../shared/afterMerge';
 import { workers } from './agents/workers';
 import { cleanupBranch, ghEnv } from './repos';
 import { notifyInfo } from './notify';
@@ -313,6 +315,12 @@ export async function mergeNow(url: string, env: NodeJS.ProcessEnv, p: NonNullab
   return null;
 }
 
+/** The PR is merged, as GitHub says now. */
+async function prIsMerged(url: string, env: NodeJS.ProcessEnv): Promise<boolean> {
+  const r = await run('gh', ['pr', 'view', url, '--json', 'state'], { env, timeoutMs: 60_000 });
+  try { return r.code === 0 && JSON.parse(r.stdout).state === 'MERGED'; } catch { return false; }
+}
+
 // ── The merge queue: the rules are in shared/mergeQueue.ts, and nothing about it is kept outside the saved state. ──
 
 const queue = (): readonly MergeQueueEntry[] => store.data.mergeQueue ?? [];
@@ -525,6 +533,9 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
       if (err === false) return null;
       if (err) { leaveQueue(task, 'mergeFailed', err.slice(0, 200)); return null; }
       setQueue(merged(queue(), task.id));
+      // The repository's after-merge script (T-0580): only for a merge the queue made itself, into the default branch.
+      // Merged for certain: where the branch has GitHub's own merge queue, gh says yes when the PR only joined it.
+      if (repo && base === repo.defaultBranch && await prIsMerged(url, env)) afterMerge.onMerge({ repo: repo.name, task: task.id, pr: url, key: mergeKey({ pr: url, task: task.id }) });
       // Said only of a merge that succeeded (T-0569): it was not compared, or it has screens with no baseline yet.
       const note = mergedNote(task, { noVisual: !!cur.noVisual, fresh: cur.noVisual ? [] : visualFresh(url, head) });
       if (note) store.pushUpdate(note);
@@ -641,6 +652,8 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
       store.pushUpdate(`${task.id} "${task.title}" was squash-merged into ${base} of ${repo.name} by the merge queue (${commit.slice(0, 8)}).`);
       setQueue(merged(queue(), task.id));
       store.changed();
+      // The after-merge script (T-0580): for the merge made here, not for one found after a restart (above).
+      if (base === repo.defaultBranch) afterMerge.onMerge({ repo: repo.name, task: task.id, key: mergeKey({ task: task.id, commit }) });
       return null;
     }
     case 'leave': {

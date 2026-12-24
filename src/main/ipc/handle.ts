@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- IPC handlers take what the window sends; each checks its own arguments. */
 import { ipcMain, type BrowserWindow } from 'electron';
 import { log } from '../log';
+import { mintPress, type UserPress } from '../userPress';
 import type { AppState } from '../../shared/types';
 import type { StateSender } from '../../shared/stateSync';
 
@@ -20,6 +21,27 @@ export function handle(channel: string, fn: (...args: any[]) => any) {
     } catch (e) {
       log.error(`ipc ${channel}`, e);
       return { ok: false, error: (e as Error).message };
+    }
+  });
+}
+
+/** The app window, for handleUser; set by registerIpc. */
+let userWindow: () => BrowserWindow | null = () => null;
+export function setUserWindow(win: () => BrowserWindow | null) { userWindow = win; }
+
+/**
+ * A channel for what only the user may do (main/userPress.ts): `fn` gets a UserPress first, made only when the call
+ * came from the app window's own page (not a frame inside it, a preview or another window).
+ */
+export function handleUser(channel: string, fn: (press: UserPress, ...args: any[]) => any) {
+  ipcMain.handle(channel, async (e, ...args) => {
+    try {
+      const win = userWindow();
+      if (!win || win.isDestroyed() || !e.senderFrame || e.senderFrame !== win.webContents.mainFrame) throw new Error(`${channel}: not from the app window`);
+      return { ok: true, value: await fn(mintPress(), ...args) };
+    } catch (err) {
+      log.error(`ipc ${channel}`, err);
+      return { ok: false, error: (err as Error).message };
     }
   });
 }
