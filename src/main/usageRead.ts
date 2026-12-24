@@ -18,6 +18,8 @@ export function readUsage(q: Pick<UsageQuery, 'period' | 'from' | 'to'>): UsageD
     dayBudgetUsd: s.dayBudgetUsd,
     spendDay: store.data.spendDay,
     dispatcher: store.data.dispatcher.spend,
+    designModel: s.designModel,
+    workerModel: s.workerModel,
   });
 }
 

@@ -120,7 +120,14 @@ test('usageReport: the tab lists the tasks by cost, and sums them by Worker, kin
 test('usageReport: the kind of a task is read from what it keeps, of an old task from its kind and title', () => {
   assert.equal(kindOf(task({})), 'code');
   assert.equal(kindOf(task({ kind: 'other', title: 'Look into the slow start' })), 'research');
-  assert.equal(kindOf(task({ mockupOf: 'T-9' })), kindOf(task({ mockupOf: 'T-9', role: undefined, planFirst: undefined, model: undefined })));
+  assert.equal(kindOf(task({ kind: 'other', title: 'Look into the slow start', planFirst: true })), 'design');
+  assert.equal(kindOf(task({ kind: 'other', title: 'Look into the slow start', mockupOf: 'T-9' })), 'code');
+  // Design work: the task ran on the design model, its own or its Worker's, when that is not the Workers' model too.
+  const kind = (over: Partial<Task>, e: Partial<UsageEnv>) => usageData([task({ kind: 'other', title: 'Look into the slow start', spend: usd(1), ...over })], {}, env(e)).tasks[0].kind;
+  assert.equal(kind({ model: 'claude-fable-5-2' }, { designModel: 'claude-fable-5-2', workerModel: 'claude-opus-5-5' }), 'design');
+  assert.equal(kind({}, { designModel: 'claude-opus-5-5', workerModel: 'claude-sonnet-5-5' }), 'design', "the Worker's model");
+  assert.equal(kind({}, { designModel: 'claude-opus-5-5', workerModel: 'claude-opus-5-5' }), 'research', 'one model for both');
+  assert.equal(kind({ model: 'claude-sonnet-5-5' }, { designModel: 'claude-opus-5-5', workerModel: 'claude-sonnet-5-5' }), 'research');
   const kinds = usageTab(usageData([task({ id: 'T-1', spend: usd(2) }), task({ id: 'T-2', kind: 'other', title: 'Look into the slow start', spend: usd(5) })], {}, env()), 'today').groups.kind.rows;
   assert.deepEqual(kinds.map((r) => [r.name, r.cost]), [['research', 5], ['code', 2]]);
 });

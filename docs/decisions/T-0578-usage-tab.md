@@ -15,7 +15,7 @@
    - Rejected: a `kind` group for the tool: the task leaves the tool's answers as they are.
 
 4. **A task's kind is read, not stored.**
-   - Chosen: `kindOf()` applies `natureOf()` (shared/taskEffort.ts, the rule that sets a new task's effort) to what the task keeps: kind, title, role, plan-first, mock-up and model.
+   - Chosen: `kindOf()` applies `natureOf()` (shared/taskEffort.ts, the rule that sets a new task's effort) to what the task keeps: kind, title, role, plan-first and mock-up. It is design work when it ran on the design model (its own or its Worker's) and that is not the Workers' default model too.
    - Old tasks: read by the same rule from their kind and title, so they are grouped too; nothing is migrated and no task lands in an "unknown" group.
    - Rejected: storing the kind on new tasks only (old tasks would all be "unknown", and a changed rule would leave two truths).
 

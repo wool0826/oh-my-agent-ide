@@ -214,7 +214,6 @@ flow('the Monitor view shows the figures, the chart and the groups, opens a grou
   await app.until("!document.querySelector('.view[data-view=\"worker\"]').hidden", 'the Worker view');
 });
 
-// T-0405: a Worker's ring spins only while it works; its group stays listed after its task, with a still glyph (idle or done, as its state goes).
 // The usage tab (T-0578). Fake agents cost nothing: `e2e:spend` charges a turn as a session reports it.
 const CELLS = (sel) => `return [...document.querySelectorAll('#mon-main ${sel}')].map((e) => e.textContent.trim());`;
 flow('the usage tab shows what a period\'s tasks cost by task, Worker, repository and kind, each account against its limits, and a failed read as failed', { repos: ['web-app'], settings: { maxWorkers: 2, taskBudgetUsd: 3, dayBudgetUsd: 10, accounts: [acct('a', 'Team A'), acct('b', 'Team B')] } }, async (app) => {
@@ -291,6 +290,7 @@ flow('the usage tab shows what a period\'s tasks cost by task, Worker, repositor
   await app.until("!!document.querySelector('#mon-main .mchart') && !!document.querySelector('#mon-main [data-action=\"res-range\"]')", 'the resources tab again');
 });
 
+// T-0405: a Worker's ring spins only while it works; its group stays listed after its task, with a still glyph (idle or done, as its state goes).
 const SPIN = (where, id) => `return [...document.querySelectorAll('${where} [data-id="${id}"] .ic')].map((i) => [i.classList.contains('k-run'), i.querySelector('svg').getAnimations().length > 0]);`;
 flow('a Worker\'s ring in the popover and the Monitor spins only while it works', { repos: ['web-app'], settings: { maxWorkers: 2 } }, async (app) => {
   // Motion on, whatever the computer's setting (a CI runner asks for reduced motion): the spin is what is checked.

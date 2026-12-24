@@ -37,6 +37,9 @@ export interface UsageEnv {
   spendDay?: DaySpend | null;
   /** The Dispatcher's own spend by month (YYYY-MM), kept apart from tasks. */
   dispatcher?: Record<string, Spend>;
+  /** The design model and the Workers' default one (settings): a task on the first is design work when they differ. */
+  designModel?: string;
+  workerModel?: string;
 }
 
 export interface UsageRange { from: number; to: number; label: string }
@@ -84,11 +87,12 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /**
  * The kind of work a task is. Tasks do not store one, so it is read with the rule that sets a new task's effort
- * (shared/taskEffort.ts natureOf) from what the task keeps: its kind, title, role, plan-first, mock-up and model.
- * A task made before that rule is read the same way, from its title and kind.
+ * (shared/taskEffort.ts natureOf) from what the task keeps: its kind, title, role, plan-first and mock-up, and
+ * `design`: it ran on the design model (its own model or its Worker's). A task made before that rule is read the
+ * same way, from its title and kind.
  */
-export function kindOf(x: Task): Nature {
-  return natureOf({ kind: x.kind, title: x.title, role: x.role, planFirst: x.planFirst, design: !!x.model && /fable/i.test(x.model), fromMockup: !!x.mockupOf });
+export function kindOf(x: Task, design = false): Nature {
+  return natureOf({ kind: x.kind, title: x.title, role: x.role, planFirst: x.planFirst, design, fromMockup: !!x.mockupOf });
 }
 
 /** One task of the period, with what it is grouped by; null where it has none. */
@@ -141,7 +145,7 @@ export function usageData(tasks: readonly Task[], q: Pick<UsageQuery, 'period' |
       topic: topicOf(x, byId) ?? null, repo: x.repo ?? null, worker: x.workerId ?? null,
       model: model ? env.modelLabel(model) : null,
       accountId, account: accountId ? env.accountLabel(accountId) : null,
-      kind: kindOf(x),
+      kind: kindOf(x, !!model && model === env.designModel && env.designModel !== env.workerModel),
     };
   });
   let total: Spend | null = null;
