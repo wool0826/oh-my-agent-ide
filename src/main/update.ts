@@ -202,8 +202,20 @@ async function checkMain() {
   else set({ state: 'behind', version: c.value.sha.slice(0, 7) || null, url: null, commits: c.value.commits });
 }
 
+/** The check under way, and the source it asks: the timer, a retry and Check again share it and never overlap. */
+let running: { source: UpdateSource; done: Promise<void> } | null = null;
+
 /** Looks for a newer version now. Does nothing in fake mode or with the setting off. */
-export async function checkUpdate() {
+export function checkUpdate(): Promise<void> {
+  // A check of the other source (it changed meanwhile) is not this one: its answer is dropped where it lands.
+  const src = source();
+  if (running?.source === src) return running.done;
+  const mine = { source: src, done: runCheck().finally(() => { if (running === mine) running = null; }) };
+  running = mine;
+  return mine.done;
+}
+
+async function runCheck() {
   if ((fakeMode() && !fakeMain() && fakeFails() === null) || !loadSettings().updateCheck) return;
   if (state === 'ready' || state === 'downloading' || state === 'building') return;
   // Fake mode never asks GitHub: its releases have nothing newer, or the check fails as the test says.
@@ -218,12 +230,17 @@ export async function checkUpdate() {
     if (state !== 'buildFailed') await checkMain();
     return;
   }
+  // A release found earlier that could not be downloaded here (or only links): the updater's "checking" takes its
+  // place on the row, and a check that fails now puts it back.
+  const known = state === 'failed' || state === 'link' ? { state, version, url } : null;
   if (inApp()) {
     try {
       releaseFeed();
       const r = await getUpdater().checkForUpdates();
       // A failed download is reported through the 'error' event; its promise must not reject unhandled.
       r?.downloadPromise?.catch(() => {});
+      // The source moved to main while the feed was read: main's own check and its failure stay.
+      if (fromMain()) return;
       checkAnswered();
       settle();
       return;
@@ -235,12 +252,16 @@ export async function checkUpdate() {
   const next = await checkLink();
   // While GitHub was asked a build started, or the source moved to main: that row stays.
   if (fromMain() || ['building', 'downloading', 'ready'].includes(stateNow())) return;
-  if (next.kind === 'failed') { checkFailed(next); settle(); return; }
+  if (next.kind === 'failed') {
+    checkFailed(next);
+    // What was known stays on the row (decision T-0571, item 2); the failure shows once it is gone.
+    if (known && stateNow() === 'checking') set(known); else settle();
+    return;
+  }
   checkAnswered();
   // Known but not downloadable here: the link stays, as "failed" where downloading was expected.
   if (next.kind === 'found') set({ state: inApp() ? 'failed' : 'link', version: next.value.version, url: next.value.url });
-  else if (state === 'link' || state === 'failed') set({ state: 'idle', version: null, url: null });
-  else settle();
+  else set({ state: 'idle', version: null, url: null });
 }
 
 /**
@@ -249,6 +270,8 @@ export async function checkUpdate() {
  */
 export async function recheckUpdate(): Promise<boolean> {
   if (state !== 'idle' || !loadSettings().updateCheck) return false;
+  // The user's press starts the sooner looks afresh: presses while offline do not use them up.
+  failures = 0;
   set({ state: 'checking' });
   await checkUpdate();
   // A check that did nothing (fake mode) or left through an early return: never stuck on "checking".
