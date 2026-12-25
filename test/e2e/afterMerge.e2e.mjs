@@ -51,7 +51,7 @@ flow('a repository\'s after-merge script runs once a merge after it is approved,
   await app.click(`.menu.pop [data-v="${id}"]`);
   await app.until(`${AM}?.dataset.state === 'need'`, 'the picked script waiting for the approval');
   assert.equal(await app.evaluate(`return ${AM}.querySelector('.script-cmd').textContent;`), 'node deploy.mjs');
-  assert.match(await app.evaluate(`return ${AM}.querySelector('.am-kv').innerText.replace(/\\s+/g, ' ');`), /Folder demo Daily limit 3 5 10/);
+  assert.match(await app.evaluate(`return ${AM}.querySelector('.kv').innerText.replace(/\\s+/g, ' ');`), /Folder demo Daily limit 3 5 10/);
   assert.equal(await app.evaluate(`return ${AM}.querySelector('.ins-h .pill').textContent;`), 'Needs approval');
   assert.deepEqual((await app.state()).afterMerge, {});
   await app.click('#repo-am [data-segc="am-limit"][data-v="3"]');
@@ -83,7 +83,7 @@ flow('a repository\'s after-merge script runs once a merge after it is approved,
   await app.click('.sh-run[data-am="changed"] [data-action="am-review"]');
   await app.until(`${AM}?.dataset.state === 'changed'`, 'the repository pane, with the change');
   assert.equal(await app.evaluate("return document.querySelector('#repo-main .li.repo .pill[data-am]')?.textContent;"), 'Changed');
-  assert.match(await app.evaluate(`return ${AM}.querySelector('.am-kv').innerText.replace(/\\s+/g, ' ');`), /Files deploy\.mjs/);
+  assert.match(await app.evaluate(`return ${AM}.querySelector('.kv').innerText.replace(/\\s+/g, ' ');`), /Files deploy\.mjs/);
   await app.click('#repo-am [data-action="am-approve"]');
   await app.until(`${AM}?.dataset.state === 'set' && !document.querySelector('#repo-main .li.repo .pill[data-am]')`, 'approved again, the pill gone');
 

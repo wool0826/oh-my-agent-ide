@@ -3,7 +3,6 @@
 export const en = {
   // repositories
   'repo.emptyTitle': 'No repositories yet',
-  'repo.pick': 'Pick a repository',
   'repo.add': 'Add repository',
   'repo.addUrl': 'org/repo · URL · folder',
   'repo.addUrlLabel': 'Address',
@@ -259,7 +258,6 @@ export const en = {
 
 export const ko: Record<keyof typeof en, string> = {
   'repo.emptyTitle': '등록된 저장소가 없어요',
-  'repo.pick': '저장소를 고르세요',
   'repo.add': '저장소 추가',
   'repo.addUrl': 'org/repo · URL · 폴더',
   'repo.addUrlLabel': '주소',

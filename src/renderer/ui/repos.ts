@@ -7,11 +7,13 @@ import { ghRepoRef, type Issue } from '../../shared/issues';
 import { jiraBase, type JiraIssue } from '../../shared/jira';
 import { checkItem, type Check } from '../../shared/preflight';
 import { PAGE } from '../../shared/paging';
+import { refJump } from '../../shared/taskRefs';
 import { PORT_MAX, PORT_MIN, PORT_STEPS, parseBasePort, portStep, runEnv, workerPort } from '../../shared/runEnv';
 import { $, call, errLine, esc, ic, ide, keepInputs, keepScroll, markBad, paged, prNum, S, shortPath, skel, sym, t, taskLabel, toast, tryCall, ui, when, switchHtml } from './core';
 import { go } from './history';
 import { afterMergeHtml, amRowPill } from './afterMerge';
 import { segc, syncSegs } from './settings';
+import { togglePanel } from './sidebar';
 import { onStatusRedraw, redrawKeepingFocus, statusRows } from './status';
 
 export let jira: undefined | 'loading' | JiraIssue[] | { error: string };
@@ -79,7 +81,7 @@ export function drawPreflight() {
 export function renderRepos() {
   const s = S!;
   const main = $('#repo-main');
-  const addBtn = (cls: string) => `<button class="btn ${cls}" data-action="repo-add-open"${ui.repoAdd ? ' disabled' : ''}>${t('repo.add')}</button>`;
+  const addBtn = (cls: string) => `<button class="btn ${cls}" data-action="repo-add-open">${t('repo.add')}</button>`;
   if (!s.repos.length) {
     main.innerHTML = `<div class="vhead"><b role="heading" aria-level="1">${t('nav.repo')}</b></div><div class="empty-view">${sym('s-box')}<b>${t('repo.emptyTitle')}</b>${addBtn('btn-primary')}</div>${jiraHtml()}`;
   } else keepScroll(main, () => {
@@ -99,7 +101,7 @@ export function renderRepos() {
   const r = s.repos.find((x) => x.name === ui.repoSel) ?? null;
   if (!r) {
     // Before a pick, the sidebar sums up every repository rather than standing empty (B2).
-    if (!s.repos.length) { ins.innerHTML = `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-box"/></svg><b>${t('repo.pick')}</b></div>`; return; }
+    if (!s.repos.length) { ins.innerHTML = ''; return; }
     const mine = s.tasks.filter((x) => x.repo && s.repos.some((y) => y.name === x.repo));
     const running = mine.filter((x) => x.status === 'running' || x.status === 'waiting').length;
     const local = s.repos.filter((y) => y.local).length;
@@ -121,12 +123,12 @@ export function renderRepos() {
       <textarea class="inp mono" rows="2" spellcheck="false" data-keep="repo-run-${esc(r.name)}" data-scroll="repo-run-${esc(r.name)}" id="repo-run" aria-label="${t('repo.run')}" placeholder="${esc(t('repo.runPh'))}">${esc(r.run ?? '')}</textarea>
       ${portsHtml(r)}
       <div class="ins-act"><button class="btn" data-action="repo-save" data-id="${esc(r.name)}">${t('repo.save')}</button></div>
-      <div id="repo-env"></div>
+      <div id="repo-env" class="sect"></div>
       ${afterMergeHtml(r)}
       ${skillsHtml(r)}
       ${issuesHtml(r)}
       <div class="ins-h"><b role="heading" aria-level="2">${t('wk.tasks')}</b><small>${all.length}</small></div>
-      <div class="group">${ts.items.map((x) => `<div class="mini"><b>${esc(x.title)}</b><span>${x.workerId ? `${esc(x.workerId)} · ` : ''}${taskLabel(x)}${x.prUrl ? ` · <a tabindex="0" role="link" data-action="open-url" data-href="${esc(x.prUrl)}">PR #${prNum(x.prUrl)}</a>` : ''}</span></div>`).join('') || `<div class="mini"><span>${t('none')}</span></div>`}${ts.more}</div>
+      <div class="group">${ts.items.map((x) => `<div class="mini repo-task">${refJump(x) ? `<button type="button" data-action="task-ref" data-id="${esc(x.id)}">${esc(x.title)}</button>` : `<b>${esc(x.title)}</b>`}<span>${x.workerId ? `${esc(x.workerId)} · ` : ''}${taskLabel(x)}${x.prUrl ? ` · <a tabindex="0" role="link" data-action="open-url" data-href="${esc(x.prUrl)}">PR #${prNum(x.prUrl)}</a>` : ''}</span></div>`).join('') || `<div class="mini"><span>${t('none')}</span></div>`}${ts.more}</div>
       <div class="ins-act"><button class="btn btn-danger" data-action="repo-remove" data-id="${esc(r.name)}">${t('repo.remove')}</button></div>`;
   });
   syncSegs(ins);
@@ -229,6 +231,15 @@ export async function loadIssues(name: string) {
     ui.issues.set(name, { error: (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') || t('issue.err') });
   }
   if (ui.view === 'repo') renderRepos();
+}
+
+/** Opens the add form, or goes back to it with what was typed, in a right sidebar that shows. */
+export function openRepoAdd() {
+  if (!ui.repoAdd) { ui.repoAdd = true; ui.repoAddError = ''; }
+  go({ view: 'repo' });
+  if (ui.insMin) togglePanel('ins');
+  renderRepos();
+  $('#repo-add-url').focus();
 }
 
 /** The add form: what to register (cloned unless it is a local folder) and its description, sent to repo:add. */
