@@ -91,9 +91,15 @@ export class CodexSession {
 
   /**
    * False while the account's usage limit holds it: a Codex thread stays with the account that started it. Switched
-   * off in Settings, it waits until the account is on again, work already begun too (T-0334).
+   * off in Settings, it waits until the account is on again, work already begun too (T-0334). Removed and added again,
+   * the account has a new id for the same Codex sign-in: the thread goes on under it (T-0604).
    */
   ready(_begun = true): boolean {
+    const now = accounts.chatgpt();
+    if (this.cfg.accountId && now && now.id !== this.cfg.accountId) {
+      this.cfg.accountId = now.id;
+      this.ev.onAccount?.(now.id);
+    }
     if (accounts.isPausedId(this.cfg.accountId)) return false;
     if (this.attached) return true;
     return accounts.isFree(this.cfg.accountId);
