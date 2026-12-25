@@ -146,10 +146,10 @@ function makeRepo(dir) {
 
 /**
  * Launches the app. `settings` is merged over the test defaults; `repos` names repositories to create and register
- * (each at https://github.com/o/<name>); `gh` seeds the stand-in's file (prs, issues); `env` adds to the app's environment;
+ * (each at https://github.com/o/<name>), `local` the ones of them with no remote (local-only); `gh` seeds the stand-in's file (prs, issues); `env` adds to the app's environment;
  * `args` adds to Electron's command line (Chromium switches).
  */
-export async function launch({ settings = {}, repos = [], gh = {}, files = {}, env = {}, args = [] } = {}) {
+export async function launch({ settings = {}, repos = [], local = [], gh = {}, files = {}, env = {}, args = [] } = {}) {
   builtApp();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-e2e-'));
   const data = path.join(dir, 'data');
@@ -163,6 +163,13 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
   const repoRows = repos.map((name) => {
     const p = path.join(dir, 'repos', name);
     makeRepo(p);
+    if (local.includes(name)) {
+      git(p, 'remote', 'remove', 'origin');
+      // The merge queue commits there itself, with whatever identity git has on this PC, or none.
+      git(p, 'config', 'user.name', 'E2E');
+      git(p, 'config', 'user.email', 'e2e@example.invalid');
+      return { name, url: p, path: p, description: 'e2e', defaultBranch: 'main', addedAt: new Date().toISOString(), local: true };
+    }
     return { name, url: `https://github.com/o/${name}`, path: p, description: 'e2e', defaultBranch: 'main', addedAt: new Date().toISOString() };
   });
   if (repoRows.length) fs.writeFileSync(path.join(home, 'data', 'state.json'), JSON.stringify({ repos: repoRows }));

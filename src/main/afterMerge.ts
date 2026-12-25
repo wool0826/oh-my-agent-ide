@@ -11,6 +11,7 @@ import {
   AM_FILE_BYTES, amChange, amCounted, amDecide, amEnded, amLimit, amOffered, amSaid, amSeen, amToday, filesChanged, namedCandidates, namedPaths,
   type AmChange, type AmMerge, type AmNotRun,
 } from '../shared/afterMerge';
+import { baseRef } from '../shared/localRepo';
 import type { AfterMerge, AfterMergeFile, ChatItem, Repo, ShellRun } from '../shared/types';
 
 /**
@@ -43,13 +44,10 @@ function hashFile(file: string): string | null {
   }
 }
 
-/** Where the merged state of a repository is read: its default branch on origin, or the local one when it has no remote. */
-const mergedRef = (r: Repo) => (r.local ? r.defaultBranch : `origin/${r.defaultBranch}`);
-
 /** Entries of `repo`'s merged branch by path: the ones named, or what a folder holds ("scripts/", '' for the top). */
 async function mergedEntries(repo: Repo, names: string[]): Promise<{ path: string; id: string }[]> {
   const only = names.filter(Boolean);
-  const r = await run('git', ['ls-tree', '-z', mergedRef(repo), ...(only.length ? ['--', ...only] : [])], { cwd: repo.path, timeoutMs: 20_000 });
+  const r = await run('git', ['ls-tree', '-z', baseRef(repo), ...(only.length ? ['--', ...only] : [])], { cwd: repo.path, timeoutMs: 20_000 });
   if (r.code !== 0) throw new Error(`The merged branch could not be read: ${r.stderr.trim().slice(0, 200)}`);
   return r.stdout.split('\0').flatMap((line) => {
     const hit = /^\S+ \S+ (\S+)\t(.*)$/s.exec(line);

@@ -171,6 +171,11 @@ test('remoteNotice: a merged PR rings with its button; a closed one comes withou
   assert.deepEqual(newsMessage(say, { ...pr, merged: false, title: 'Add login' } as RemoteNews, 'title'), { text: '⚪ <b>Add login</b>\n<i>noti.pr{&quot;n&quot;:&quot;7&quot;} tg.k.closed · #T0199</i>', buttons: [], quiet: true });
 });
 
+test('remoteNotice: work merged without a PR says merged, and names no PR', () => {
+  const m = newsMessage(say, { type: 'pr', task: 'T-0199', title: 'Add login', merged: true, prUrl: null }, 'summary');
+  assert.deepEqual(m, { text: '🟣 <b>Add login</b>\n<i>tg.k.merged · #T0199</i>', buttons: [], quiet: false });
+});
+
 test('remoteNotice: an error is its first line, escaped, at either level', () => {
   const e: RemoteNews = { type: 'error', text: 'Boom & <b>\n$ cat secrets.txt\nhunter2', who: 'W-03' };
   assert.equal(newsMessage(say, e, 'summary').text, '⚠️ <b>tg.n.error</b>\n<i>W-03</i>\n<blockquote>Boom &amp; &lt;b&gt;</blockquote>');

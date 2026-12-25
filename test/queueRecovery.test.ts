@@ -11,7 +11,7 @@ const rec = (h: string, at: string, body: string) => `${h}\x1f${at}\x1f${body}\x
 
 test('queueRecovery: the queue\'s squash commit is found among the latest commits, not only the tip', () => {
   const out = [rec(sha('c'), NOW, 'Other work\n'), rec(sha('b'), NOW, 'Fix it\r\n\r\n* one\r\n\r\nTask: T-1\r\n'), rec(sha('a'), NOW, 'Start\n')].join('\n');
-  assert.equal(queueCommitOf(out, 'T-1', '2026-12-19T00:00:00.000Z'), sha('b'));
+  assert.deepEqual(queueCommitOf(out, 'T-1', '2026-12-19T00:00:00.000Z'), { commit: sha('b'), at: NOW });
   // Another task's line, a longer id, or a commit older than the task do not count.
   assert.equal(queueCommitOf(out, 'T-2', '2026-12-19T00:00:00.000Z'), null);
   assert.equal(queueCommitOf(rec(sha('d'), NOW, 'x\n\nTask: T-10\n'), 'T-1', '2026-12-19T00:00:00.000Z'), null);

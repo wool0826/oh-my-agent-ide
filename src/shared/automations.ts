@@ -1,5 +1,5 @@
 // Automations: work the Dispatcher is handed without the user typing it, on a schedule (every day, on weekdays, once a
-// week, every N hours) or on a GitHub event (a PR merged or opened, CI failing, a review asked of the user, an issue
+// week, every N hours) or on an event (work merged, a PR opened, CI failing, a review asked of the user, an issue
 // labelled, a PR comment, a PR in conflict, a security alert), at most a set number of times a day (T-0180, spec 9A).
 
 import { branchPrOwned, type ListedPr } from './prOwner';
@@ -151,7 +151,7 @@ export function automationMessage(a: Pick<Automation, 'title' | 'prompt'>, conte
   return `[Automation: ${a.title.replace(/[\]\n]/g, ' ')}]\n${context ? `${context}\n` : ''}${a.prompt.trim()}`;
 }
 
-/** Something that happened on GitHub that an event automation can wait for. `id` is unique within its kind and repo. */
+/** Something that happened on GitHub, or a task's work merged in a local-only repository, that an event automation can wait for. `id` is unique within its kind and repo. */
 export interface AutoEvent {
   kind: AutoEventKind;
   repo: string;
@@ -162,6 +162,8 @@ export interface AutoEvent {
   labels?: string[];
   title?: string;
   url?: string;
+  /** The branch merged in a local-only repository, which has no PR (`id`: the commit it was merged as). */
+  head?: string;
   /** Who wrote a PR comment. */
   author?: string;
 }
@@ -182,7 +184,7 @@ export function eventContext(ev: AutoEvent): string {
   const title = ev.title ? ` ("${ev.title}")` : '';
   const where = `repository ${ev.repo}${ev.branch ? `, branch ${ev.branch}` : ''}`;
   switch (ev.kind) {
-    case 'merged': return `PR ${what}${title} was merged (${where}).`;
+    case 'merged': return ev.head ? `Branch ${ev.head}${title} was merged without a PR as commit ${ev.id.slice(0, 8)} (${where}).` : `PR ${what}${title} was merged (${where}).`;
     case 'ciFailed': return `CI failed: ${what}${title} (${where}). Read its log with \`gh run view --log-failed\`.`;
     case 'prOpened': return `PR ${what}${title} was opened (${where}).`;
     case 'reviewRequested': return `Your review was requested on PR ${what}${title} (${where}).`;

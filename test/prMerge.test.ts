@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { busyPrs, canMerge, conflictBody, gateCi, mergeMethod, mergeWait, planConflictFix, readyToMerge } from '../src/shared/prMerge';
+import { busyPrs, canMerge, conflictBody, gateCi, mayQueue, mergeMethod, mergeWait, planConflictFix, readyToMerge } from '../src/shared/prMerge';
 import type { PrChecks, TaskStatus } from '../src/shared/types';
 
 const ok: PrChecks = { ci: 'passing', failed: [], conflicts: false, review: null };
@@ -38,6 +38,21 @@ test('a PR can be merged when nothing is failing, running, conflicting or waitin
   assert.equal(canMerge({ ...ok, review: 'required' }), false);
   assert.equal(canMerge({ ...ok, review: 'changes' }), false);
   assert.equal(canMerge(null), false);
+});
+
+test('work may join the merge queue: an open PR ready to merge and not worked on, a local-only branch not merged and not worked on', () => {
+  const url = 'https://github.com/o/r/pull/1';
+  const pr = { prUrl: url, prState: 'OPEN', status: 'pr_open' as const, prChecks: ok };
+  assert.equal(mayQueue(pr, new Set()), true);
+  assert.equal(mayQueue(pr, new Set([url])), false);
+  assert.equal(mayQueue({ ...pr, prState: 'CLOSED' }, new Set()), false);
+  assert.equal(mayQueue({ ...pr, prChecks: { ...ok, ci: 'pending' } }, new Set()), false);
+  const branch = { prUrl: null, status: 'done' as const };
+  assert.equal(mayQueue(branch, new Set(), true), true);
+  assert.equal(mayQueue({ ...branch, mergeCommit: 'abc' }, new Set(), true), false);
+  assert.equal(mayQueue({ ...branch, status: 'running' }, new Set(), true), false);
+  // Without its PR, work of a GitHub repository has nothing to merge.
+  assert.equal(mayQueue(branch, new Set()), false);
 });
 
 test('the merge method is one the repository allows, squash first', () => {

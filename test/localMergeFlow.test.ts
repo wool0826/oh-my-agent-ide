@@ -9,9 +9,13 @@ import { workers } from '../src/main/agents/workers';
 import { AgentSession } from '../src/main/agents/session';
 import { requestMerge } from '../src/main/mergeRequest';
 import { checkLocalMerges } from '../src/main/localMerges';
-import { runMergeQueue, unqueueMerge } from '../src/main/prmonitor';
+import { queueMerge, runMergeQueue, unqueueMerge } from '../src/main/prmonitor';
+import { automations } from '../src/main/automations';
+import { startMergeNews } from '../src/main/taskMerged';
+import { outbox } from '../src/main/remote/bridge';
 import { store } from '../src/main/store';
 import { pickMessage } from '../src/shared/compare';
+import type { RemoteNews } from '../src/shared/remoteNotice';
 import type { Repo, Task, Worker } from '../src/shared/types';
 
 // The merge flow of a local-only repository from the Worker's turn to the default branch (T-0601, audit T-0595): real
@@ -35,6 +39,7 @@ AgentSession.prototype.setMode = async function (mode) { this.cfg.permissionMode
 
 // Loaded like the app, so a state write works: the queue writes the state before it moves the default branch.
 store.load();
+startMergeNews();
 const now = () => new Date().toISOString();
 let n = 0;
 
@@ -431,4 +436,165 @@ test('localMergeFlow: a new task may be chained after finished work that is not 
   // With nothing to merge there is nothing to wait for.
   const z = addTask(addWorker(g.wt2), { status: 'done', finishedAt: now() });
   await assert.rejects(createTask({ title: 'Next', prompt: 'Do it.', kind: 'code', repo: 'demo', after_task_id: z.id, hold: true }), /nothing to wait for/);
+});
+
+/** What a merge set off: its chat lines, the phone's notices and the "on merge" automation's runs. */
+function listen() {
+  const phone: RemoteNews[] = [];
+  const auto: string[] = [];
+  const was = outbox.tell;
+  outbox.tell = (n) => { if (n.type === 'pr') phone.push(n); return true; };
+  store.data.automations = [];
+  automations.start((text) => { auto.push(text); });
+  automations.add({ prompt: 'Look at it', trigger: { kind: 'merged' } });
+  return {
+    phone, auto,
+    chat: () => store.data.chat.filter((c) => c.ev?.k === 'merged').map((c) => c.text),
+    count: () => [store.data.chat.filter((c) => c.ev?.k === 'merged').length, phone.length, auto.length],
+    end: () => { outbox.tell = was; automations.stop(); store.data.automations = []; },
+  };
+}
+
+/** Two tasks in progress that change the same screen, as told when it was found (T-0427). */
+const overlaps = (a: Task, b: Task) => {
+  a.uiOverlaps = [{ taskId: b.id, parts: ['screen:chat'] }];
+  b.uiOverlaps = [{ taskId: a.id, parts: ['screen:chat'] }];
+  b.changedFiles = ['src/renderer/ui/chat.ts'];
+};
+
+test('localMergeFlow: a merge by the queue gives the notice, runs the automation and tells the overlapping task, once', async () => {
+  const g = fixture();
+  const w = addWorker(g.wt);
+  const x = addTask(w);
+  const w2 = addWorker(g.wt2);
+  const later = addTask(w2);
+  overlaps(x, later);
+  const heard = listen();
+  try {
+    await build(g, w, x, 'b.txt', 'first\n');
+    await drain();
+    assert.deepEqual(heard.chat(), [`${x.title}: merged into main`]);
+    assert.deepEqual(heard.count(), [1, 1, 1]);
+    assert.match(heard.auto[0], new RegExp(`Branch ${x.branch} \\("${x.title}"\\) was merged without a PR as commit ${x.mergeCommit!.slice(0, 8)}`));
+    assert.match(updates(), new RegExp(`${x.id} "${x.title}" was squash-merged into main of demo by the merge queue`));
+    assert.match(last(w2), new RegExp(`\\[Overlap\\] The branch of ${x.id} was merged`));
+    assert.doesNotMatch(last(w2), /\bPR\b|push/);
+    // Looked for again, by the queue and by hand: told already.
+    const told = sent.get(w2.id)!.length;
+    await runMergeQueue();
+    await checkLocalMerges(true);
+    assert.deepEqual([...heard.count(), sent.get(w2.id)!.length], [1, 1, 1, told]);
+  } finally { heard.end(); }
+});
+
+test('localMergeFlow: a merge by hand is told like one by the queue, once for two tasks on one branch', async () => {
+  const g = fixture();
+  const w = addWorker(g.wt);
+  const x = addTask(w, { status: 'done', finishedAt: now() });
+  const again = addTask(w, { status: 'done', finishedAt: now(), branch: x.branch });
+  g.branch(x.branch!);
+  g.commit('b.txt', 'first\n');
+  const heard = listen();
+  try {
+    await checkLocalMerges(true);
+    assert.deepEqual(heard.count(), [0, 0, 0]);
+    g.inRepo('merge', '-q', '--squash', x.branch!);
+    g.inRepo('commit', '-q', '-m', 'By hand');
+    await checkLocalMerges(true);
+    assert.ok(x.mergeCommit && x.mergeCommit === again.mergeCommit);
+    assert.deepEqual(heard.count(), [1, 1, 1]);
+    assert.match(updates(), new RegExp(`${x.id} "${x.title}" \\(also recorded by ${again.id}\\) was merged into main of demo by hand`));
+    // A third task on that branch finishes later: its merge is that one.
+    const third = addTask(w, { status: 'done', finishedAt: now(), branch: x.branch });
+    await checkLocalMerges(true);
+    assert.equal(third.mergeCommit, x.mergeCommit);
+    assert.deepEqual(heard.count(), [1, 1, 1]);
+  } finally { heard.end(); }
+});
+
+test('localMergeFlow: a merge made before the update is recorded without any news, and what waits for it starts', async () => {
+  const g = fixture();
+  const w = addWorker(g.wt);
+  const x = addTask(w, { status: 'done', finishedAt: now() });
+  g.branch(x.branch!);
+  g.commit('b.txt', 'first\n');
+  g.inRepo('merge', '-q', '--squash', x.branch!);
+  g.inRepo('commit', '-q', '-m', 'By hand');
+  const [w2, later] = [addWorker(g.wt2), addTask(null)];
+  overlaps(x, later);
+  const [, y] = follower(g, x, {}, w2);
+  const heard = listen();
+  const from = store.data.mergeNewsFrom;
+  store.data.mergeNewsFrom = new Date(Date.now() + 60_000).toISOString();
+  try {
+    await checkLocalMerges(true);
+    assert.ok(x.mergeCommit);
+    assert.deepEqual(heard.count(), [0, 0, 0]);
+    assert.doesNotMatch(updates(), /by hand|Overlap|was merged/);
+    await until(() => y.status === 'running', 'the waiting task starts');
+  } finally { heard.end(); store.data.mergeNewsFrom = from; }
+});
+
+/** git keeps whole seconds: a task made in the second of its merge would read as made after it. */
+const before = new Date(Date.now() - 60_000).toISOString();
+
+/** As the app that stopped in the middle left it: main has the queue's squash commit, the task does not know it. */
+function cutMerge(g: ReturnType<typeof fixture>, x: Task) {
+  g.branch(x.branch!);
+  g.commit('b.txt', 'first\n');
+  g.inRepo('merge', '-q', '--squash', x.branch!);
+  g.inRepo('commit', '-q', '-m', `${x.title}\n\nTask: ${x.id}`);
+  const commit = g.inRepo('rev-parse', 'main');
+  store.data.mergeQueue = [{ taskId: x.id, prUrl: '', branch: x.branch!, repo: 'demo', requested: true, phase: 'merging', since: now(), moving: { commit, at: new Date(Date.now() - 86_400_000).toISOString() } }];
+  return commit;
+}
+
+test('localMergeFlow: a merge cut by a restart is told once at the next start, as the queue\'s, and not again after another', async () => {
+  for (const first of ['queue', 'look'] as const) {
+    store.data.chat = [];
+    store.data.repos = [];
+    store.data.pendingUpdates = [];
+    const g = fixture();
+    const x = addTask(addWorker(g.wt), { status: 'done', finishedAt: now(), createdAt: before });
+    const heard = listen();
+    try {
+      const commit = cutMerge(g, x);
+      // Whichever of the two comes to it first.
+      if (first === 'queue') await drain(); else await checkLocalMerges(true);
+      assert.equal(x.mergeCommit, commit);
+      assert.deepEqual(heard.count(), [1, 1, 1], first);
+      assert.match(updates(), /by the merge queue/);
+      // On disk with the news already: the app stopped right here knows it told of it.
+      const id = x.id;
+      store.load();
+      assert.equal(store.task(id)?.mergeCommit, commit);
+      assert.equal(heard.chat().length, 1);
+      await drain();
+      await checkLocalMerges(true);
+      assert.deepEqual(heard.count(), [1, 1, 1], `${first}, after a restart`);
+    } finally { heard.end(); }
+  }
+});
+
+test('localMergeFlow: a merge an older version was cut in the middle of is recorded without any news', async () => {
+  const g = fixture();
+  const x = addTask(addWorker(g.wt), { status: 'done', finishedAt: now(), createdAt: before });
+  const heard = listen();
+  const from = store.data.mergeNewsFrom;
+  try {
+    const commit = cutMerge(g, x);
+    store.data.mergeNewsFrom = new Date(Date.now() + 60_000).toISOString();
+    await drain();
+    assert.equal(x.mergeCommit, commit);
+    assert.deepEqual(heard.count(), [0, 0, 0]);
+  } finally { heard.end(); store.data.mergeNewsFrom = from; }
+});
+
+test('localMergeFlow: a local branch merged already, or still worked on, is not put in the queue', () => {
+  const g = fixture();
+  const w = addWorker(g.wt);
+  const merged = addTask(w, { status: 'done', mergeCommit: 'abc' });
+  const running = addTask(w);
+  for (const x of [merged, running]) assert.throws(() => queueMerge([x.id]), /The branch is merged already, or a Worker is at work on it/);
+  assert.deepEqual(queue(), []);
 });

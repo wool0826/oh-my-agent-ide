@@ -80,6 +80,24 @@ test('prmonitor: a follow-up still open on a PR already announced settles quietl
   assert.equal(followup.prState, 'MERGED');
 });
 
+test('prmonitor: a PR closed, opened again and then merged gives its merge notice, and automations fire once', async () => {
+  const url = 'https://github.com/o/r/pull/20';
+  addTask({ prUrl: url, prState: 'CLOSED', status: 'done' });
+  addTask({ title: 'Try again', prUrl: url, prState: 'OPEN' });
+  const chat = store.data.chat.length;
+  const fired: string[] = [];
+  const was = automations.onEvent;
+  automations.onEvent = (ev) => { fired.push(ev.id); };
+  try {
+    await settle(onPr(url), 'MERGED', 'agent/t-x');
+    // A task that recorded the PR after its merge: told already.
+    addTask({ prUrl: url, prState: 'OPEN' });
+    await settle(onPr(url), 'MERGED', 'agent/t-x');
+  } finally { automations.onEvent = was; }
+  assert.deepEqual(store.data.chat.slice(chat).map((c) => c.text), ['Try again: PR merged, branch cleaned up']);
+  assert.deepEqual(fired, [url]);
+});
+
 test('prmonitor: tasks waiting for the follow-up are released when the shared PR closes', async () => {
   const url = 'https://github.com/o/r/pull/19';
   addTask({ prUrl: url, prState: 'OPEN' });
