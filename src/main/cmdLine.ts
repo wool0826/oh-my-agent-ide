@@ -1,13 +1,18 @@
 // A command line run through the system's shell, with its whole process tree stopped after a time limit or on request
 // (the merge queue's screen check, a main build for an update).
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 
 export interface LineOpts {
   /** Each piece of output as it comes (stdout and stderr). */
   out?: (text: string) => void;
   /** Stops the run (its whole process tree). */
   signal?: AbortSignal;
+  /**
+   * The signal comes as the app quits, so stopping is waited for (T-0606): Windows ends the app's own children with it,
+   * the shell and a taskkill still at work among them, and what the shell had started would go on.
+   */
+  atQuit?: boolean;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -34,7 +39,9 @@ export function runLine(line: string, cwd: string, ms: number, o: LineOpts = {})
     p.stdout?.on('data', keep);
     p.stderr?.on('data', keep);
     const stop = () => {
-      if (win) spawn('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }).on('error', () => {});
+      const tree = ['/pid', String(p.pid), '/T', '/F'];
+      if (win && o.atQuit && o.signal?.aborted) spawnSync('taskkill', tree, { windowsHide: true, stdio: 'ignore', timeout: 5000 });
+      else if (win) spawn('taskkill', tree, { windowsHide: true }).on('error', () => {});
       else try { process.kill(-p.pid!, 'SIGKILL'); } catch { /* already gone */ }
     };
     // A run that exited in time but whose output stays open (an orphaned child) did not time out.

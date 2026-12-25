@@ -39,6 +39,7 @@ import { notifyText } from '../shared/askWhy';
 import { HIDDEN_ARG, closeAction, trayCounts } from '../shared/tray';
 import { hasTray, showWindow, updateTray } from './tray';
 import { startUpdateCheck, holdInstallOnQuit, installIfArmed, stopUpdateBuild, followSourceMove } from './update';
+import { stopMergeChecks } from './mergeTests';
 import { scheduleSpendFix } from './spendFix';
 import { quitRequested } from '../shared/update';
 import { awakeHolder, shouldStayAwake } from '../shared/awake';
@@ -461,6 +462,7 @@ else {
     side.reset();
     automations.stop();
     stopUpdateBuild();
+    stopMergeChecks();
     botWatch.stop();
     void telegram.halt();
     workers.closeAll();
