@@ -55,10 +55,11 @@ export const refLine = (text: string, o: ChipOpts = {}) => refsHtml(esc(text), {
 
 /**
  * A row's one status line that names a task or PR, `lead` before it (the repository). Short of room, the lead gives way
- * first, then the title; the id stays (T-0664). `text` is plain; the parts around its chip shrink on their own.
+ * first, then the title; the id or number stays (T-0664). `text` is plain; the parts around the name shrink on their own.
  */
 export function refRow(lead: string, text: string): string {
-  const parts = linkTaskIds(esc(text), (id) => { const c = refChip(id, { titled: true, inert: true }); return c && `</span>${c}<span>`; });
+  const named = esc(text).replace(/PR #\d+/, '</span><span class="ref-pr">$&</span><span>');
+  const parts = linkTaskIds(named, (id) => { const c = refChip(id, { titled: true, inert: true }); return c && `</span>${c}<span>`; });
   return `<span class="ref-row"><span class="ref-lead"><span>${esc(lead)}</span> · </span><span class="ref-text"><span>${parts}</span></span></span>`;
 }
 

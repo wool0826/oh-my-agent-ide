@@ -460,20 +460,25 @@ const LONG_STATE = JSON.stringify({
     seedTask('T-0001', { title: 'One path after a merge for GitHub and for local repositories alike', status: 'paused', finishedAt: null }),
     seedTask('T-0002', { repo: 'a-repository-with-a-long-name', workerId: null, status: 'blocked', afterTaskId: 'T-0001', finishedAt: null, summary: null }),
     seedTask('T-0003', { repo: 'a-repository-with-a-long-name', workerId: null, status: 'blocked', afterTaskId: 'T-0001', held: true, finishedAt: null, summary: null }),
+    seedTask('T-0004', { status: 'pr_open', prUrl: 'https://github.com/o/r/pull/572', prState: 'OPEN' }),
+    seedTask('T-0005', { repo: 'a-repository-with-a-long-name', workerId: null, status: 'blocked', afterTaskId: 'T-0004', finishedAt: null, summary: null }),
   ],
 });
 
-for (const language of ['en', 'ko']) flow(`a waiting row shows the task it starts after at the sidebar's default and least width, in ${language} (T-0664)`, { settings: { language }, files: { 'data/state.json': LONG_STATE } }, async (app) => {
+for (const language of ['en', 'ko']) flow(`a waiting row shows the task or PR it starts after at the sidebar's default and least width, in ${language} (T-0664)`, { settings: { language }, files: { 'data/state.json': LONG_STATE } }, async (app) => {
   await app.size(1440, 900);
-  await app.until("document.querySelectorAll('#side .q-row .tref').length === 2", 'the two waiting rows with their chips');
+  await app.until("document.querySelectorAll('#side .q-row .tref').length === 2 && !!document.querySelector('#side .q-row .ref-pr')", 'the waiting rows with their chips and the PR number');
   for (const w of [236, 200]) {
     await app.evaluate(`document.querySelector('#win').style.setProperty('--sidebar-w', '${w}px'); return 1;`);
-    // The whole chip inside its line, the repository given way to it, and the line as high as its text.
+    // The whole chip or number inside its line, the repository given way to it, and the line as high as its text.
     await app.until(`document.querySelector('#side .q-row').getBoundingClientRect().width < ${w} && [...document.querySelectorAll('#side .q-row small')].every((el) => {
-      const s = el.getBoundingClientRect(), c = el.querySelector('.tref').getBoundingClientRect(), lead = el.querySelector('.ref-lead').getBoundingClientRect();
+      const s = el.getBoundingClientRect(), c = el.querySelector('.tref, .ref-pr').getBoundingClientRect(), lead = el.querySelector('.ref-lead').getBoundingClientRect();
       return c.width > 0 && c.left >= s.left - 0.5 && c.right <= s.right + 0.5 && c.top < s.bottom && c.bottom > s.top && lead.top >= s.bottom - 0.5 && s.height < 20;
-    })`, `the task id in full on every waiting row at ${w}px`);
+    })`, `the task id or PR number in full on every waiting row at ${w}px`);
   }
+  // With room for both, the repository is back on the line.
+  await app.evaluate("document.querySelector('#win').style.setProperty('--sidebar-w', '480px'); return 1;");
+  await app.until("(() => { const el = document.querySelector('#side .q-row .ref-pr').closest('small'); return Math.abs(el.querySelector('.ref-lead').getBoundingClientRect().top - el.getBoundingClientRect().top) < 2; })()", 'the repository beside the PR number at 480px');
   // On the board the title is cut inside its card.
   await app.click('#views button[data-v="board"]');
   await app.until(`(() => { const t = [...document.querySelectorAll('#board-main .bcard .tref-t')]; return t.length === 2 && t.every((e) => e.getBoundingClientRect().right <= e.closest('.bcard').getBoundingClientRect().right); })()`, 'the titles inside their cards');

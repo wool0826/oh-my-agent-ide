@@ -55,9 +55,9 @@
 .ref-text { display: flex; flex: 0 1 auto; min-width: 0; max-width: 100%; }
 :is(.ref-lead, .ref-text) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ref-text > .tref-w { display: contents; }
-.ref-text .tref { flex: none; }
+.ref-text :is(.tref, .ref-pr) { flex: none; }
 .ref-text .tref-t { flex: 1 1 0; max-width: max-content; margin-left: var(--space-4); }
-.ref-text > .tref-w ~ span { flex: 1000 1 0; max-width: max-content; }
+.ref-text > :is(.tref-w, .ref-pr) ~ span { flex: 1000 1 0; max-width: max-content; }
 .rc-dot[data-st="queued"], .rc-dot[data-st="blocked"], .rc-dot[data-st="held"] { background: var(--state-wait); }
 .rc-dot[data-st="review"], .rc-dot[data-st="merged"] { background: var(--state-review); }
 .rc-dot[data-st="done"] { background: var(--state-done); }
