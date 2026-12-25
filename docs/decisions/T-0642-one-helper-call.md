@@ -17,4 +17,5 @@ Prompts, models and the length of each time limit are as before.
    - It assigns no account. With that model held on every account, the tidy waits for the next check; before, it counted as the day's try.
 5. **A helper's time limit ends the wait at once, also when its process hangs.**
    - The permission guess, the Today summary, the voice correction and publishing waited for the process to answer the abort.
+   - Every call that ends late or with an error is now a warning in the log; some said nothing before. A stopped one is not.
    - Publishing removes its temporary folder with retries: the stopped process can hold it for a moment.

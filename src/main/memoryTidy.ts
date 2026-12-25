@@ -149,7 +149,7 @@ export function setNightly(id: string, on: boolean) {
 }
 
 /** The nightly tidy of each bot due one (shared/memoryTidy.ts tidyDue), applied without asking; `now` for e2e. */
-export async function tidyNightly(now = new Date()) {
+export async function tidyNightly(now = new Date(), ask?: HelperAsk) {
   for (const bot of bots.list()) {
     const budget = memoryBudget(botMemoryFile(bot.name));
     if (busy.has(bot.id) || !tidyDue(bot.memory, botMemoryChars(bot.name), budget, now)) continue;
@@ -158,7 +158,7 @@ export async function tidyNightly(now = new Date()) {
     busy.add(bot.id);
     try {
       const before = botMemoryText(bot.name);
-      const out = await modelText(botSubject(bot), before, budget!);
+      const out = await modelText(botSubject(bot), before, budget!, ask);
       const r = out === null ? null : cleanTidy(before, out, budget);
       const text = r && 'text' in r ? r.text : null;
       const done = text !== null && write(bot, before, text, now);

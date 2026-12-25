@@ -9,14 +9,14 @@ import { adviseOnQuestion } from '../src/main/agents/advisor';
 import { judgeDecision } from '../src/main/agents/awayJudge';
 import { suggestFromDecision } from '../src/main/agents/memorySuggest';
 import { guessWhy } from '../src/main/agents/permissionGuess';
-import { publishExport } from '../src/main/exportMd';
+import { cancelPublish, publishExport } from '../src/main/exportMd';
 import { helperQuery, helperRun, type HelperAsk } from '../src/main/helperQuery';
 import { writeBotMemory } from '../src/main/memory';
 import { proposeFileTidy, tidyNightly } from '../src/main/memoryTidy';
 import { loadSettings } from '../src/main/settings';
 import { store } from '../src/main/store';
 import { summarizeDay } from '../src/main/today';
-import { correctSpoken } from '../src/main/voice/correct';
+import { cancelCorrection, correctSpoken } from '../src/main/voice/correct';
 import { helperAnswer } from '../src/shared/helperAnswer';
 import { ALLOW, type Bot, type Decision, type Task } from '../src/shared/types';
 import { dayKey } from '../src/shared/today';
@@ -197,16 +197,42 @@ test('helperQuery: a publish that is late, or whose session failed, says so', as
   assert.deepEqual(await publishExport('# Work', 'Work', [], fake([{ type: 'result', subtype: 'error_max_turns' }]).ask), { ok: false, why: 'failed', msg: 'error_max_turns' });
 });
 
+test('helperQuery: closing the dialog, or a second publish, ends the one that runs', async () => {
+  const cancelled = { ok: false, why: 'failed', msg: 'cancelled' };
+  const a = fake(null), b = fake(null);
+  const first = publishExport('# Work', 'Work', [], a.ask);
+  const second = publishExport('# Work', 'Work', [], b.ask);
+  assert.deepEqual(await first, cancelled);
+  assert.equal(b.calls[0].options.abortController.signal.aborted, false);
+  cancelPublish();
+  assert.deepEqual(await second, cancelled);
+  assert.deepEqual([a, b].map((x) => x.calls[0].options.abortController.signal.aborted), [true, true]);
+});
+
+test('helperQuery: going on without the voice correction ends it', async () => {
+  const { ask, calls } = fake(null);
+  const wait = correctSpoken(HEARD, 'chat', ask);
+  cancelCorrection('other');
+  assert.equal(calls[0].options.abortController.signal.aborted, false);
+  cancelCorrection('chat');
+  assert.equal(await wait, null);
+  assert.equal(calls[0].options.abortController.signal.aborted, true);
+});
+
 test('helperQuery: a nightly tidy with no account for its model assigns none and is not the day\'s try', async () => {
   use(account('a', { modelLimits: HELD() }));
+  const { ask, calls } = fake(says({ text: '# Bot release\n\n- a note that is long enough\n' }));
   const bot = { id: 'b1', name: 'release', job: 'Release', memory: { nightly: true } } as unknown as Bot;
   store.data.bots = [bot];
   writeBotMemory('release', `# Bot release\n\n${'- a note that is long enough\n'.repeat(100)}`);
   const at = new Date();
   at.setHours(12, 0, 0, 0);
-  await tidyNightly(at);
-  assert.deepEqual(assigned(), []);
-  assert.equal(store.data.bots[0].memory?.triedAt, undefined);
+  await tidyNightly(at, ask);
+  assert.deepEqual([calls.length, assigned(), store.data.bots[0].memory?.triedAt], [0, [], undefined]);
+  // The same bot is due: with a free account it is tidied.
+  use(account('a'));
+  await tidyNightly(at, ask);
+  assert.deepEqual([calls.length, assigned(), store.data.bots[0].memory?.triedAt], [1, ['a'], at.toISOString()]);
 });
 
 test('helperQuery: a call says how it ended, and its cost is the Dispatcher\'s', async () => {
