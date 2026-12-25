@@ -16,13 +16,13 @@ import { recoverOne } from './recover';
 import type { FeedbackKind, WorkerManager, WorkerSession } from '../workers';
 import { lastTask } from '../../../shared/currentTask';
 import { directAfter } from '../../../shared/directTurn';
-import { isLocalRepo, localTaskLines } from '../../../shared/localRepo';
+import { baseRef, isLocalRepo, localTaskLines } from '../../../shared/localRepo';
 import { SHELL_RESULT_TAG } from '../../../shared/shellRelay';
 import { waitsForSlot } from '../../../shared/slots';
 import { isUsageHeld } from '../../../shared/usageHold';
 import { isPaused } from '../../../shared/pause';
 import { reopenNote, reopenSteps, stepView } from '../../../shared/steps';
-import { answerResumes, setStatus } from '../../../shared/taskStatus';
+import { answerResumes, setStatus, takesFeedback } from '../../../shared/taskStatus';
 import { followUpLine, followUpTask, followUpTitle, isCommit, isOver, lastWay } from '../../../shared/followUp';
 import { adoptBranch, branchNow, branchRead } from '../../taskBranch';
 import { defaultTaskBranch } from '../../../shared/taskBranch';
@@ -152,7 +152,7 @@ export async function send(m: WorkerManager, workerId: string, from: 'user' | 'd
   // so, for the steps, the RESULT lines and the branch; also under the user's own words, which it does not change.
   const over = !text.startsWith(QUESTION_TAG) ? overTask(m, w) : null;
   if (over) m.followUpAsk.set(w.id, { parentId: over.id, title, text });
-  const base = over?.repo ? store.repo(over.repo)?.defaultBranch ?? 'main' : 'main';
+  const base = baseRef((over?.repo ? store.repo(over.repo) : null) ?? { defaultBranch: 'main' });
   const tail = reopens ? `\n\n${followUpStepsLine(reopens)}` : over ? `\n\n${followUpLine(over, base)}` : '';
   const how = post(m, w, `${from === 'user' ? '[User message]' : '[Dispatcher]'} ${text}${tail}`);
   if (how === 'sent') makeWay(m, w);
@@ -261,7 +261,7 @@ export function sendReview(m: WorkerManager, task: Task, body: string, kind: Fee
   if (w.status === 'archived') {
     void restoreWorker(m, w).then((err) => {
       if (err === null) m.sendReview(task, body, kind, n);
-      else store.pushUpdate(`${w.id} could not get its worktree back, so the ${kind === 'ci' ? 'CI failure' : kind === 'conflict' ? 'merge conflict' : kind === 'queue' ? 'merge queue hand-back' : 'review comments'} on ${task.id} "${task.title}" (${task.prUrl}) did not reach it.`, true);
+      else store.pushUpdate(`${w.id} could not get its worktree back, so the ${kind === 'ci' ? 'CI failure' : kind === 'conflict' ? 'merge conflict' : kind === 'queue' ? 'merge queue hand-back' : 'review comments'} on ${task.id} "${task.title}" (${task.prUrl ?? task.branch}) did not reach it.`, true);
     });
     return;
   }
@@ -320,7 +320,7 @@ export function sendFeedback(m: WorkerManager) {
     else m.feedback.delete(id);
     const task = store.task(first);
     // Merged, closed or cancelled meanwhile: nothing is left to fix.
-    if (task?.status !== 'pr_open') continue;
+    if (!task || !takesFeedback(task, isLocalRepo(task.repo ? store.repo(task.repo) : null))) continue;
     for (const f of list) if (f.taskId === first) m.sendReview(task, f.body, f.kind, f.n);
   }
 }

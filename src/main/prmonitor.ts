@@ -622,9 +622,19 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
   if (turn === 'held') return null;
   const busy = turn === 'busy';
   const key = localTestKey(repo.name, branch, sha, baseSha);
-  const step = localStep({ merged: !!task.mergeCommit || ahead === 0, busy, tests: runFacts(key) });
+  const ran = testResult(key);
+  const step = localStep({ merged: !!task.mergeCommit || ahead === 0, busy, tests: { ...runFacts(key), detail: ran?.state === 'error' ? ran.detail : undefined } });
   switch (step.do) {
-    case 'done': setQueue(merged(queue(), task.id)); return null;
+    case 'done':
+      setQueue(merged(queue(), task.id));
+      testForget(key);
+      // Merged already was told then; a branch with nothing left to merge is told now, as what it is (T-0601).
+      if (!task.mergeCommit) {
+        store.event(t('ev.queueNothing', { title: task.title }), { k: 'queueLeft', ...evAbout(task), note: t('ev.queueNothingNote') });
+        store.pushUpdate(`${task.id} "${task.title}" left the merge queue: there is nothing to merge, the changes of ${branch} are on ${base} of ${repo.name} already.`);
+        store.changed();
+      }
+      return null;
     case 'test': {
       putEntry(inPhase(cur, 'testing', nowIso()));
       const subjects = (await git(['log', '--reverse', '--format=* %s', `${baseSha}..${sha}`, '--'])).stdout.trim();
