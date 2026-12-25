@@ -5,7 +5,7 @@ import type { Say } from '../src/shared/askWhy';
 import { tr } from '../src/shared/i18n';
 import type { PrChecks, TaskStatus } from '../src/shared/types';
 
-const idle = (): SleepInput => ({ tasks: [], workers: [], decisions: [], mergeQueue: [], dispatcherBusy: false, shellAsking: 0 });
+const idle = (): SleepInput => ({ tasks: [], workers: [], decisions: [], mergeQueue: [], dispatcherBusy: false, commands: 0 });
 const task = (status: TaskStatus, more: Partial<SleepInput['tasks'][number]> = {}) => ({ id: 'T-1', status, ...more });
 const ci = (state: PrChecks['ci']): PrChecks => ({ ci: state, failed: [], conflicts: false, review: null });
 
@@ -15,6 +15,9 @@ test('autoSleep: what holds the sleep and what does not, state by state', () => 
     ['a running task', { tasks: [task('running')] }, true],
     ['a task waiting for an answer', { tasks: [task('waiting')] }, true],
     ['a task queued for a slot or paused by a usage limit', { tasks: [task('queued')] }, true],
+    ['a queued task the user holds or scheduled for later (T-0606)', { tasks: [task('queued', { held: true })] }, false],
+    ['a queued task that is not held', { tasks: [task('queued', { held: false })] }, true],
+    ['a held task beside a running one', { tasks: [task('queued', { held: true }), task('running')] }, true],
     ['a task blocked behind another PR', { tasks: [task('blocked')] }, true],
     ['a done task', { tasks: [task('done')] }, false],
     ['a failed or stopped task', { tasks: [task('failed')] }, false],
@@ -34,7 +37,7 @@ test('autoSleep: what holds the sleep and what does not, state by state', () => 
     ['a starting Worker', { workers: [{ id: 'W-1', status: 'starting' }] }, true],
     ['a waiting Worker', { workers: [{ id: 'W-1', status: 'waiting' }] }, true],
     ['idle, failed and archived Workers', { workers: [{ id: 'W-1', status: 'idle' }, { id: 'W-2', status: 'error' }, { id: 'W-3', status: 'archived' }] }, false],
-    ['a shell run whose result goes to the Dispatcher', { shellAsking: 1 }, true],
+    ['a "!" line or an after-merge script running (T-0606)', { commands: 1 }, true],
   ];
   for (const [name, part, busy] of rows) assert.equal(busyReason({ ...idle(), ...part }) !== null, busy, name);
 });

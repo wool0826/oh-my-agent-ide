@@ -8,11 +8,14 @@ import type { PrChecks, TaskStatus } from './types';
 /** Seconds between the last work ending and the sleep, with the countdown shown and cancelable. */
 export const SLEEP_SECONDS = 60;
 
-/** Task states that are still going: in a turn, waiting for an answer, in the queue (a slot or a usage limit) or behind another PR. */
+/**
+ * Task states that are still going: in a turn, waiting for an answer, in the queue (a slot or a usage limit) or behind
+ * another PR. A queued task that is held or scheduled is not (T-0606): it may wait for days, and nothing runs for it.
+ */
 const OPEN_TASK = new Set<TaskStatus>(['running', 'waiting', 'queued', 'blocked']);
 
 export interface SleepInput {
-  tasks: { id: string; status: TaskStatus; prState?: 'OPEN' | 'MERGED' | 'CLOSED' | null; prChecks?: PrChecks | null; waitingOn?: 'dispatcher' | null }[];
+  tasks: { id: string; status: TaskStatus; held?: boolean; prState?: 'OPEN' | 'MERGED' | 'CLOSED' | null; prChecks?: PrChecks | null; waitingOn?: 'dispatcher' | null }[];
   workers: { id: string; status: string }[];
   decisions: { id: string; status: string }[];
   mergeQueue: { taskId: string }[];
@@ -34,6 +37,7 @@ export function busyReason(s: SleepInput): string | null {
   const d = s.decisions.find((x) => x.status === 'pending');
   if (d) return `decision ${d.id} pending`;
   for (const t of s.tasks) {
+    if (t.status === 'queued' && t.held) continue;
     if (OPEN_TASK.has(t.status)) return `${t.id} ${t.status}`;
     if (t.status !== 'pr_open' || t.prState === 'MERGED' || t.prState === 'CLOSED') continue;
     if (t.waitingOn === 'dispatcher') return `${t.id} waits on the Dispatcher`;
