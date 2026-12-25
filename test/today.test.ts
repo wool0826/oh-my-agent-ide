@@ -7,6 +7,7 @@ import {
   toMidnight, ANSWER_MAX, askingTasks, keepUnfolded, rowAnswer, rowCards,
 } from '../src/shared/today';
 import { ALLOW, ALLOW_TASK, DENY, type Decision, type Task } from '../src/shared/types';
+import { tr } from '../src/shared/i18n';
 
 /** A task whose change was written for its result (T-0514), so only its summary can be stale. */
 const changed1 = (x: Task): Task => ({ ...x, change: { area: 'a', what: 'w', sig: changeSig(x) } });
@@ -203,6 +204,15 @@ test('today: a local-only merge counts as merged, changes the signature, and its
   assert.equal(rowState(merged), 'merged');
   const data = JSON.parse(notePrompt(d.topics).split('\n\n')[1]);
   assert.deepEqual([data[0].tasks[0].merged, data[0].tasks[0].commit, data[0].tasks[0].result], [true, 'aaaaaaa', 'Added the trash.']);
+});
+
+test('today: the line about the merge queue goes from a merged result too, in both languages (T-0601)', () => {
+  for (const lang of ['en', 'ko'] as const) {
+    const said = tr(lang, 'res.localQueued', { branch: 'agent/t-1', base: 'main' });
+    const x = task('T-1', { topic: 'Trash', branch: 'agent/t-1', summary: `Added the trash. ${said}`, mergeCommit: 'a'.repeat(40), mergedAt: at(18, 3) });
+    const data = JSON.parse(notePrompt(dayDigest([x], TODAY, NOW).topics).split('\n\n')[1]);
+    assert.equal(data[0].tasks[0].result, 'Added the trash.', lang);
+  }
 });
 
 test('today: queued tasks join their topic today, after its work, and stay out of its summary', () => {

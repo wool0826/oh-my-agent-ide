@@ -14,7 +14,7 @@ import { sharedMemoDigest } from '../../../shared/memos';
 
 export function repoLine(r: { name: string; description: string; defaultBranch: string; url: string; local?: boolean }) {
   // A local-only repository's tasks end on a branch, not in a PR.
-  return `- ${r.name}: ${r.description || '(no description)'} [default branch ${r.defaultBranch}${r.local ? '; local only: no remote, so tasks end with a branch to merge, not a PR' : ''}] ${r.url}`;
+  return `- ${r.name}: ${r.description || '(no description)'} [default branch ${r.defaultBranch}${r.local ? '; local only: no remote, so tasks end with a branch, not a PR; the merge queue merges it when its Worker calls request_merge' : ''}] ${r.url}`;
 }
 
 /** codex: for a Codex Dispatcher, which has no claude.ai connectors or Artifact tool. */

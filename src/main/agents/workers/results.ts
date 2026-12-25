@@ -34,6 +34,7 @@ import { checkUiOverlap } from './uiOverlap';
 import { isCss, uiParts } from '../../../shared/uiOverlap';
 import { awaitDispatcher, unanswered } from './questions';
 import { followUp } from './queue';
+import { merging } from './localChain';
 
 /**
  * A turn ended. What it said goes to the Dispatcher when the Dispatcher waits for it, and its open task (if any)
@@ -100,10 +101,11 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
     if (!pr && urls.length) log.info(`[${w.id}] ${task.id}: report names PRs that are not this task's, kept as links: ${urls.join(' ')}`);
     return pr;
   }, withoutFakeScript(task.prompt));
-  // A local-only repository has no PR: the result is the branch the work is on, which the user merges.
+  // A local-only repository has no PR: the result is the branch the work is on. The merge queue merges it when the
+  // Worker asked for that (T-0601), otherwise the user does.
   const local = task.kind === 'code' && isLocalRepo(repo) && !!task.branch;
   const prUrl = local ? null : parsed.prUrl;
-  const summary = local ? `${parsed.summary} ${t('res.localBranch', { branch: task.branch!, base: repo!.defaultBranch })}` : parsed.summary;
+  const summary = local ? `${parsed.summary} ${t(merging(task.id) ? 'res.localQueued' : 'res.localBranch', { branch: task.branch!, base: repo!.defaultBranch })}` : parsed.summary;
   const { files } = parsed;
   task.updatedAt = nowIso();
   // Review comments handed to it: the number sent this round (0 for a merge conflict).

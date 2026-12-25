@@ -20,7 +20,7 @@ const repoOf = (x: Task) => (x.repo ? store.repo(x.repo) ?? null : null);
 export const waitersOf = (id: string) => store.data.tasks.filter((x) => x.status === 'blocked' && x.afterTaskId === id);
 
 /** Its branch is in the merge queue now (not one that left it). */
-const merging = (id: string) => (store.data.mergeQueue ?? []).some((e) => e.taskId === id && !e.left);
+export const merging = (id: string) => (store.data.mergeQueue ?? []).some((e) => e.taskId === id && !e.left);
 
 /** Whether a local-only repository's branch has work its default branch does not; null when git could not tell. Read-only. */
 export async function branchLeft(repo: Repo, branch: string): Promise<boolean | null> {

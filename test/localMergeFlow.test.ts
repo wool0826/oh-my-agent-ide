@@ -220,6 +220,21 @@ test('localMergeFlow: a branch whose changes are on main already leaves the queu
   assert.doesNotMatch(updates(), /tests/);
 });
 
+test('localMergeFlow: the result of a task in the merge queue does not say to merge the branch by hand', async () => {
+  const g = fixture();
+  const w = addWorker(g.wt);
+  const x = addTask(w);
+  await build(g, w, x, 'b.txt', 'first\n');
+  assert.equal(x.summary, `Done The work is on branch ${x.branch}; the merge queue merges it into main.`);
+  assert.doesNotMatch(updates(), /git merge/);
+  // Without request_merge the merge is the user's.
+  const y = addTask(w);
+  g.branch(y.branch!);
+  g.commit('c.txt', 'second\n');
+  report(w);
+  assert.match(y.summary!, new RegExp(`merge it with \`git merge ${y.branch}\` on main\\.$`));
+});
+
 // Bug 2: a chain in a local-only repository waits for the merge, as one on a PR does.
 
 test('localMergeFlow: a chained task waits while the one before it is in the merge queue, and starts on its merge', async () => {
