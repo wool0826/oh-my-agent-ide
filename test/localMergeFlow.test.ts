@@ -4,10 +4,12 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createTask } from '../src/main/agents/dispatcher/tasks';
 import { workers } from '../src/main/agents/workers';
 import { AgentSession } from '../src/main/agents/session';
 import { requestMerge } from '../src/main/mergeRequest';
-import { runMergeQueue } from '../src/main/prmonitor';
+import { checkLocalMerges } from '../src/main/localMerges';
+import { runMergeQueue, unqueueMerge } from '../src/main/prmonitor';
 import { store } from '../src/main/store';
 import type { Repo, Task, Worker } from '../src/shared/types';
 
@@ -49,6 +51,8 @@ function fixture() {
   git(repo, 'add', '.');
   git(repo, 'commit', '-q', '-m', 'init');
   git(repo, 'worktree', 'add', '-q', '--detach', wt, 'main');
+  const wt2 = path.join(root, 'wt2');
+  git(repo, 'worktree', 'add', '-q', '--detach', wt2, 'main');
   store.data.repos.push({ name: 'demo', url: repo, path: repo, description: '', defaultBranch: 'main', addedAt: now(), local: true } as Repo);
   const commitIn = (cwd: string, file: string, text: string, msg: string) => {
     fs.writeFileSync(path.join(cwd, file), text);
@@ -56,11 +60,16 @@ function fixture() {
     git(cwd, 'commit', '-q', '-m', msg);
   };
   return {
-    repo, wt,
+    repo, wt, wt2,
     /** A new branch in the Worker's worktree. */
     branch: (name: string, from = 'main') => git(wt, 'switch', '-q', '-c', name, from),
     /** A commit in the Worker's worktree, or on main by the user. */
     commit: (file: string, text: string) => commitIn(wt, file, text, `work on ${file}`),
+    /** The default branch taken into the Worker's branch, with the one file in conflict as given. */
+    take: (from: string, file: string, text: string) => {
+      try { git(wt, 'merge', '-q', from); } catch { /* the conflict */ }
+      commitIn(wt, file, text, `take ${from} in`);
+    },
     onMain: (file: string, text: string) => commitIn(repo, file, text, `user edit of ${file}`),
     inRepo: (...args: string[]) => git(repo, ...args),
     /** A file as it is on main, null when it is not there. */
@@ -120,6 +129,14 @@ async function drain() {
   }
   assert.fail('the merge queue did not drain');
 }
+
+/** A task chained after another (after_task_id), on a Worker of its own in the same repository or on the one given. */
+function follower(g: ReturnType<typeof fixture>, dep: Task, over: Partial<Task> = {}, w = addWorker(g.wt2)): [Worker, Task] {
+  return [w, addTask(w, { status: 'blocked', afterTaskId: dep.id, startedAt: null, ...over })];
+}
+
+/** Every look at git the app has started is over. */
+const looked = (dep: Task) => until(() => dep.toMerge !== undefined || !!dep.mergeCommit, 'git is asked what is left to merge');
 
 /** The Worker's task: a commit on its branch, request_merge, and the report. */
 async function build(g: ReturnType<typeof fixture>, w: Worker, x: Task, file: string, text: string) {
@@ -201,4 +218,164 @@ test('localMergeFlow: a branch whose changes are on main already leaves the queu
   assert.deepEqual(queue(), []);
   assert.match(updates(), new RegExp(`${x.id} ".*" left the merge queue: there is nothing to merge, the changes of ${x.branch} are on main of demo already\\.`));
   assert.doesNotMatch(updates(), /tests/);
+});
+
+// Bug 2: a chain in a local-only repository waits for the merge, as one on a PR does.
+
+test('localMergeFlow: a chained task waits while the one before it is in the merge queue, and starts on its merge', async () => {
+  const g = fixture();
+  const w = addWorker(g.wt);
+  const x = addTask(w);
+  const [w2, y] = follower(g, x);
+  await build(g, w, x, 'b.txt', 'first\n');
+  assert.equal(x.status, 'done');
+  await looked(x);
+  assert.equal(y.status, 'blocked');
+  assert.doesNotMatch(updates(), /Waiting for its merge/, 'the queue is merging it: nothing to tell');
+  await drain();
+  await until(() => y.status === 'running', 'the merge starts the next task');
+  assert.ok(x.mergeCommit);
+  assert.equal(g.show('b.txt'), 'first');
+  assert.match(last(w2), new RegExp(`This task builds on ${x.id} "Task \\d+", which has been merged into main \\(${x.mergeCommit!.slice(0, 8)}\\)\\.`));
+  assert.doesNotMatch(last(w2), /start your branch from it/);
+});
+
+test('localMergeFlow: a chained task goes on waiting when the merge queue hands the work back, and starts once the fix is merged', async () => {
+  const g = fixture();
+  const w = addWorker(g.wt);
+  const x = addTask(w);
+  const [, y] = follower(g, x, {}, w);
+  await build(g, w, x, 'a.txt', 'one\nTWO\nthree\n');
+  g.onMain('a.txt', 'one\n2\nthree\n');
+  await drain();
+  assert.equal(queue()[0]?.left?.why, 'conflict');
+  assert.match(last(w), /conflicts with main/);
+  assert.equal(x.status, 'running', 'its Worker has the conflict');
+  assert.equal(y.status, 'blocked');
+  // The fix: main taken into the branch, the conflict resolved.
+  g.take('main', 'a.txt', 'one\nTWO and 2\nthree\n');
+  assert.match(await requestMerge(w, x), /^Queued for merge/);
+  report(w);
+  await drain();
+  await until(() => y.status === 'running', 'the merge of the fix starts the next task');
+  assert.equal(g.show('a.txt'), 'one\nTWO and 2\nthree');
+  // It starts from main, so its change of the same line merges.
+  await build(g, w, y, 'a.txt', 'one\nnext\nthree\n');
+  await drain();
+  assert.ok(y.mergeCommit);
+  assert.equal(g.show('a.txt'), 'one\nnext\nthree');
+});
+
+test('localMergeFlow: a fix of handed-back work that fails leaves the chained task waiting, not cancelled', async () => {
+  const g = fixture();
+  const w = addWorker(g.wt);
+  const x = addTask(w);
+  const [, y] = follower(g, x);
+  await build(g, w, x, 'a.txt', 'one\nTWO\nthree\n');
+  g.onMain('a.txt', 'one\n2\nthree\n');
+  await drain();
+  assert.equal(x.status, 'running');
+  const s = workers.sessions.get(w.id)! as AgentSession;
+  s.busy = false;
+  s.ev.onTurnEnd!({ text: 'API Error: 500', isError: true, internal: false });
+  await until(() => x.status === 'failed', 'the fix fails');
+  assert.equal(y.status, 'blocked');
+  // The user merges the branch by hand after all.
+  g.inRepo('merge', '-q', '--no-edit', '-X', 'theirs', x.branch!);
+  await until(() => { workers.recheckLocalWaits(); return y.status === 'running'; }, 'that merge starts the next task');
+});
+
+test('localMergeFlow: taking the branch out of the merge queue leaves the chained task waiting and tells the Dispatcher; it can be released', async () => {
+  const g = fixture();
+  const w = addWorker(g.wt);
+  const x = addTask(w);
+  const [w2, y] = follower(g, x);
+  await build(g, w, x, 'b.txt', 'first\n');
+  await looked(x);
+  assert.match((workers.startUnmerged(y.id) as { error: string }).error, new RegExp(`${x.id} is in the merge queue`));
+  unqueueMerge(x.id);
+  assert.deepEqual(queue(), []);
+  assert.match(updates(), new RegExp(`The user took ${x.id} "Task \\d+" \\(${x.branch}\\) out of the merge queue; it is not merged\\. Waiting for its merge \\(after_task_id\\): ${y.id} .*start_task`));
+  workers.recheckLocalWaits();
+  workers.fillSlots();
+  assert.equal(y.status, 'blocked');
+  // The user says to start it without that merge.
+  assert.deepEqual(workers.startUnmerged(y.id), { task: y, dep: x });
+  assert.equal(y.status, 'running');
+  assert.equal(y.afterTaskId, null);
+  assert.doesNotMatch(last(w2), new RegExp(x.id), 'it is not told to build on work it does not have');
+  assert.equal(g.show('b.txt'), null);
+});
+
+test('localMergeFlow: work finished without a merge request keeps the chained task waiting, and the Dispatcher hears it once', async () => {
+  const g = fixture();
+  const w = addWorker(g.wt);
+  const x = addTask(w);
+  const [, y] = follower(g, x);
+  g.branch(x.branch!);
+  g.commit('b.txt', 'first\n');
+  report(w);
+  await looked(x);
+  assert.equal(y.status, 'blocked');
+  const told = () => updates().split(`its branch ${x.branch} is not merged into main yet`).length - 1;
+  assert.equal(told(), 1);
+  workers.recheckLocalWaits();
+  // The user merges it by hand.
+  g.inRepo('merge', '-q', '--squash', x.branch!);
+  g.inRepo('commit', '-q', '-m', 'merged by hand');
+  await until(() => { workers.recheckLocalWaits(); return y.status === 'running'; }, 'a merge by hand starts the next task');
+  assert.ok(x.mergeCommit, 'and it is recorded as merged');
+  assert.equal(told(), 1);
+});
+
+test('localMergeFlow: a task that finished with nothing to merge lets the chained one start', async () => {
+  const g = fixture();
+  const w = addWorker(g.wt);
+  // It only looked at the code: no branch was made.
+  const x = addTask(w);
+  const [w2, y] = follower(g, x);
+  report(w, 'RESULT: Nothing to change');
+  await until(() => y.status === 'running', 'the next task starts');
+  assert.equal(x.toMerge, false);
+  assert.match(last(w2), new RegExp(`This task waited for ${x.id} "Task \\d+", which finished with nothing to merge`));
+});
+
+test('localMergeFlow: a chain an older version left in its state waits for the merge after the update, and starts on it', async () => {
+  const g = fixture();
+  const w = addWorker(g.wt);
+  const x = addTask(w, { status: 'done', finishedAt: now() });
+  g.branch(x.branch!);
+  g.commit('b.txt', 'first\n');
+  // Let go too early, but still in line for a slot; and one waiting on work whose merge the older version did not follow.
+  const [, early] = follower(g, x, { status: 'queued', queueReason: 'slot' });
+  const [, waiting] = follower(g, x);
+  workers.resumeAfterRestart();
+  await looked(x);
+  assert.deepEqual([early.status, waiting.status], ['blocked', 'blocked']);
+  await checkLocalMerges(true);
+  g.inRepo('merge', '-q', '--no-ff', '--no-edit', x.branch!);
+  await until(() => { workers.recheckLocalWaits(); return early.status === 'running' && waiting.status === 'running'; }, 'the merge starts both');
+});
+
+test('localMergeFlow: a chain an older version left waiting on work already merged starts after the update', async () => {
+  const g = fixture();
+  const w = addWorker(g.wt);
+  const x = addTask(w, { status: 'done', finishedAt: now(), mergeCommit: 'fcea9bcf1e128d96', mergedAt: now() });
+  const [, y] = follower(g, x);
+  workers.resumeAfterRestart();
+  await until(() => y.status === 'running', 'nothing is left to wait for');
+});
+
+test('localMergeFlow: a new task may be chained after finished work that is not merged yet', async () => {
+  const g = fixture();
+  const w = addWorker(g.wt);
+  const x = addTask(w);
+  g.branch(x.branch!);
+  g.commit('b.txt', 'first\n');
+  report(w);
+  const { task: y } = await createTask({ title: 'Next', prompt: 'Do it.', kind: 'code', repo: 'demo', after_task_id: x.id, hold: true });
+  assert.deepEqual([y.status, y.afterTaskId], ['blocked', x.id]);
+  // With nothing to merge there is nothing to wait for.
+  const z = addTask(addWorker(g.wt2), { status: 'done', finishedAt: now() });
+  await assert.rejects(createTask({ title: 'Next', prompt: 'Do it.', kind: 'code', repo: 'demo', after_task_id: z.id, hold: true }), /nothing to wait for/);
 });

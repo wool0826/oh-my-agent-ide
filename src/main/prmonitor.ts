@@ -36,6 +36,8 @@ import { localTestKey, moveDefault, prTestKey, runFacts, startLocalTests, startP
 import { RECOVER_FORMAT, RECOVER_LOG, movingEntry, queueCommitOf, recoverStep, recovered } from '../shared/queueRecovery';
 import { markLocalMerge } from '../shared/localMerge';
 import { isLocalRepo } from '../shared/localRepo';
+import { unqueuedNote, waitersNote } from '../shared/localChain';
+import { waitersOf } from './agents/workers/localChain';
 import type { Decision, MergeHold, MergeQueueEntry, MergeQueueLeft, Task } from '../shared/types';
 
 /**
@@ -389,13 +391,20 @@ function moveQueue(after: readonly MergeQueueEntry[]) {
     const x = store.task(e.taskId);
     if (!x) continue;
     store.event(t('ev.queueLeft', { title: x.title, why: t(leftKey(e.left!.why)) }), { k: 'queueLeft', ...evAbout(x), note: t(leftKey(e.left!.why)) });
-    store.pushUpdate(leftNote({ ...x, branch: e.branch ?? null }, e.left!.why, e.left!.detail));
+    const repo = x.repo ? store.repo(x.repo) : null;
+    const waits = !x.prUrl && isLocalRepo(repo) ? waitersNote(waitersOf(x.id), repo!.defaultBranch) : '';
+    store.pushUpdate(`${leftNote({ ...x, branch: e.branch ?? null }, e.left!.why, e.left!.detail)}${waits ? ` ${waits}` : ''}`);
   }
 }
 
 /** The user takes a PR out of the queue, or clears the line of one that left. The PR itself is not touched. */
 export function unqueueMerge(taskId: string) {
+  const task = store.task(taskId);
+  const repo = task?.repo ? store.repo(task.repo) : null;
+  const waiting = queue().some((e) => e.taskId === taskId && !e.left) && isLocalRepo(repo) ? waitersOf(taskId) : [];
   setQueue(removeEntry(queue(), taskId));
+  // What waits for that merge goes on waiting; the Dispatcher hears it, and how to start it without (T-0601).
+  if (task && repo && waiting.length) store.pushUpdate(unqueuedNote(task, waiting, repo.defaultBranch));
   void runMergeQueue();
 }
 
@@ -601,6 +610,7 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
       markLocalMerge(task, done, nowIso(), nowIso());
       log.info('merge queue: merge found after a restart', repo.name, branch, done);
       setQueue(merged(queue(), task.id));
+      workers.followUp(task);
       store.changed();
       return null;
     }
@@ -634,6 +644,7 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
         store.pushUpdate(`${task.id} "${task.title}" left the merge queue: there is nothing to merge, the changes of ${branch} are on ${base} of ${repo.name} already.`);
         store.changed();
       }
+      workers.followUp(task);
       return null;
     case 'test': {
       putEntry(inPhase(cur, 'testing', nowIso()));
@@ -666,6 +677,7 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
       log.info('merged from the queue', repo.name, branch, commit);
       store.pushUpdate(`${task.id} "${task.title}" was squash-merged into ${base} of ${repo.name} by the merge queue (${commit.slice(0, 8)}).`);
       setQueue(merged(queue(), task.id));
+      workers.followUp(task);
       store.changed();
       // The after-merge script (T-0580): for the merge made here, not for one found after a restart (above).
       if (base === repo.defaultBranch) afterMerge.onMerge({ repo: repo.name, task: task.id, key: mergeKey({ task: task.id, commit }) });
@@ -835,6 +847,7 @@ export async function checkPrs(opts: { full?: boolean } = {}): Promise<void> {
     if (full) await checkMainsRed(watches);
     // Local-only repositories have no PR: their merges are read from git (T-0514), at most once a minute.
     await checkLocalMerges().catch((e) => log.warn('local merges', (e as Error).message));
+    workers.recheckLocalWaits();
   } catch (e) {
     // Not thrown on: callers fire and forget, and the round still counts as failed for the backoff.
     roundFailed = true;

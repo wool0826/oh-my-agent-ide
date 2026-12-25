@@ -3,9 +3,10 @@
 // show the short form (queueLine). Built only from the app state.
 
 import { taskRef, type Say } from './askWhy';
+import { isLocalRepo } from './localRepo';
 import { afterDependency, hasOpenPr, isHeld, isQueued } from './queue';
 import { canStart, queueOrder, slotsUsed, waitsForSlot } from './slots';
-import type { AccountView, Task } from './types';
+import type { AccountView, Repo, Task } from './types';
 import { freeAt } from './usage';
 import { allPaused, isPaused, pauseEnd } from './accountPause';
 import { pinWait } from './accountPin';
@@ -15,6 +16,8 @@ export interface QueueCtx {
   tasks: Task[];
   accounts: (Pick<AccountView, 'label' | 'limitedUntil'> & Partial<Pick<AccountView, 'id' | 'paused' | 'pausedUntil'>>)[];
   maxWorkers: number;
+  /** Tells a local-only repository's task, which is merged without a PR (T-0601). */
+  repos?: readonly Pick<Repo, 'name' | 'local'>[];
   /** Formats a reset time for the reader (the renderer's clock time). */
   time: (ms: number) => string;
   now?: number;
@@ -36,6 +39,11 @@ export function queuePlace(tasks: Task[], id: string): { pos: number; total: num
   const line = queueOrder(tasks, 'slot');
   const i = line.findIndex((x) => x.id === id);
   return i < 0 ? null : { pos: i + 1, total: line.length };
+}
+
+/** A code task of a local-only repository: what waits for it waits for its branch's merge, not a PR's (T-0601). */
+function mergesLocally(dep: Task, ctx: QueueCtx): boolean {
+  return dep.kind === 'code' && !dep.prUrl && (dep.toMerge !== undefined || !!dep.mergeCommit || isLocalRepo(ctx.repos?.find((r) => r.name === dep.repo) ?? null));
 }
 
 const prNo = (url: string | null) => url?.match(/\/pull\/(\d+)/)?.[1] ?? '';
@@ -65,8 +73,13 @@ export function queueWhy(say: Say, task: Task, ctx: QueueCtx): QueueWhy | null {
     const cancelled = (starts: string) => ({ why, starts, cancelled: true, again });
     const next = afterDependency(dep);
     if (next === 'cancel') return cancelled(say('q.afterCancel', { id: dep?.id ?? depId }));
-    if (next === 'start') return { why, starts: dep?.prUrl ? say('q.afterMerged', { n: prNo(dep.prUrl) }) : say('q.afterDone', { id: depId }), cancelled: false, again };
+    const local = !!dep && mergesLocally(dep, ctx);
+    if (next === 'start') {
+      const starts = dep?.prUrl ? say('q.afterMerged', { n: prNo(dep.prUrl) }) : say(!local ? 'q.afterDone' : dep.mergeCommit ? 'q.afterLocalMerged' : 'q.afterNothing', { id: depId });
+      return { why, starts, cancelled: false, again };
+    }
     if (dep && hasOpenPr(dep)) return { why, starts: say('q.afterPr', { n: prNo(dep.prUrl) }), cancelled: false, again };
+    if (local) return { why, starts: say(dep.toMerge ? 'q.afterToMerge' : 'q.afterLocal', { id: depId }), cancelled: false, again };
     return { why, starts: say('q.afterNoPr', { id: depId }), cancelled: false, again };
   }
 
@@ -167,7 +180,7 @@ export function queueLine(say: Say, task: Task, ctx: QueueCtx): QueueLine | null
     if (next === 'cancel') return { pos: null, text: say('ql.cancelled', { id: dep?.id ?? depId }), cancelled: true };
     if (next === 'start') return soon(null);
     if (dep && hasOpenPr(dep)) return { pos: null, text: say('ql.afterPr', { n: prNo(dep.prUrl) }), cancelled: false };
-    return { pos: null, text: say('ql.afterTask', { id: depId }), cancelled: false };
+    return { pos: null, text: say(dep?.toMerge && mergesLocally(dep, ctx) ? 'ql.afterMerge' : 'ql.afterTask', { id: depId }), cancelled: false };
   }
 
   if (waitsForSlot(task)) {

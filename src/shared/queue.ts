@@ -195,15 +195,21 @@ export function followersOf(tasks: Task[], id: string): Task[] {
 /**
  * What a task blocked on `dep` (after_task_id) does now.
  * wait: dep is still in progress, or has an open PR to merge (a failed review fix leaves the PR open too).
- * start: dep's PR was merged, or dep finished without a PR, so there is nothing more to wait for.
+ *   In a local-only repository, also while its finished branch is not merged yet (toMerge, T-0601).
+ * start: dep's PR (or local-only branch) was merged, or dep finished with nothing to merge, so there is nothing more to wait for.
  * cancel: dep failed, was cancelled, its PR was closed without merging, or it is gone: what the task builds on never comes.
  */
-export function afterDependency(dep: Pick<Task, 'status' | 'prUrl' | 'prState'> | null | undefined): 'wait' | 'start' | 'cancel' {
+export function afterDependency(dep: Pick<Task, 'status' | 'prUrl' | 'prState'> & Partial<Pick<Task, 'mergeCommit' | 'toMerge'>> | null | undefined): 'wait' | 'start' | 'cancel' {
   if (!dep) return 'cancel';
   if (dep.prState === 'MERGED') return 'start';
   if (dep.prState === 'CLOSED') return 'cancel';
   if (hasOpenPr(dep)) return 'wait';
-  if (dep.status === 'done') return 'start';
+  // Merged in a local-only repository; one opened again since (an older version did) is waited for.
+  const over = dep.status === 'done' || dep.status === 'failed' || dep.status === 'cancelled';
+  if (dep.mergeCommit) return over ? 'start' : 'wait';
+  if (dep.status === 'done') return dep.toMerge ? 'wait' : 'start';
+  // What it finished before is still on its branch: a failed fix leaves it to merge, like an open PR.
+  if (dep.status === 'failed' && dep.toMerge) return 'wait';
   if (dep.status === 'failed' || dep.status === 'cancelled') return 'cancel';
   return 'wait';
 }

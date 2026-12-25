@@ -62,9 +62,9 @@ export function taskMessage(m: WorkerManager, w: Worker, task: Task) {
   if (task.afterTaskId) {
     const dep = store.task(task.afterTaskId);
     if (dep?.prUrl && dep.prState === 'MERGED') head.push(`This task builds on ${dep.prUrl}, which has been merged into the default branch.`);
-    else if (dep?.status === 'done') head.push(`This task waited for ${dep.id} "${dep.title}", which finished without a PR: ${dep.summary ?? ''}${dep.files.length ? ` Files: ${dep.files.join(', ')}` : ''}`);
-    // A local-only repository's finished work is on its branch until the user merges it: build on that branch.
-    if (dep?.status === 'done' && dep.branch && isLocalRepo(repo) && task.branch) head.push(`Its work is on branch ${dep.branch}, which may not be merged into ${repo!.defaultBranch} yet: unless it is, start your branch from it (\`git switch -c ${task.branch} ${dep.branch}\`) instead of ${repo!.defaultBranch}.`);
+    // It waited for the merge in a local-only repository too (T-0601), so the default branch has that work.
+    else if (dep?.mergeCommit) head.push(`This task builds on ${dep.id} "${dep.title}", which has been merged into ${store.repo(dep.repo ?? '')?.defaultBranch ?? 'the default branch'}${dep.repo === task.repo ? '' : ` of ${dep.repo}`} (${dep.mergeCommit.slice(0, 8)}).`);
+    else if (dep?.status === 'done') head.push(`This task waited for ${dep.id} "${dep.title}", which finished ${dep.toMerge === false ? 'with nothing to merge' : 'without a PR'}: ${dep.summary ?? ''}${dep.files.length ? ` Files: ${dep.files.join(', ')}` : ''}`);
   }
   // The skills the user picked, the repository's defaults and the Dispatcher's (shared/skills.ts).
   if (task.skills?.length) head.push(skillsTaskLine(skillsWhere(task.skills, task.repo)));

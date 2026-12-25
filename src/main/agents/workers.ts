@@ -48,6 +48,7 @@ import * as spending from './workers/spend';
 import * as carry from './workers/carry';
 import * as cancel from './workers/cancel';
 import * as amend from './workers/amend';
+import * as localChain from './workers/localChain';
 import * as messages from './workers/messages';
 import * as permissions from './workers/permissions';
 import * as pausing from './workers/pause';
@@ -525,6 +526,10 @@ export class WorkerManager {
   slotFree() { return queue.slotFree(this); }
   accountFree(model: string, account?: string | null) { return queue.accountFree(model, account); }
   onPrSettled(doneTask: Task, merged: boolean) { return queue.onPrSettled(this, doneTask, merged); }
+  /** A task ended, or its local-only branch was merged or has nothing to merge: what waits on it goes on (T-0601). */
+  followUp(dep: Task) { return queue.followUp(this, dep); }
+  recheckLocalWaits() { return localChain.recheckLocalWaits(this); }
+  startUnmerged(id: string) { return localChain.startUnmerged(this, id); }
   uiMerged(task: Task) { return uiOverlap.uiMerged(this, task); }
   sweepWaiting(now?: number) { return queue.sweepWaiting(this, now); }
   /** Tasks held near the usage limit start when their hold is over (T-0579). */

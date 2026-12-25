@@ -23,7 +23,10 @@ import { runMergeQueue } from '../../prmonitor';
 import { dispatcherPolicyNote } from '../../../shared/mergePolicy';
 import { ok, fail } from './reply';
 import type { Dispatcher } from '../dispatcher';
-import { handOut, taskFields } from './handOut';
+import { handOut, mergeOf, taskFields } from './handOut';
+
+/** What start_task says of a task it let go. */
+const released = (x: Task) => `${x.id} "${x.title}" ${x.status === 'blocked' ? `released; it still waits for ${mergeOf(x)} to merge` : x.status === 'running' ? `started on ${x.workerId}` : 'released; it starts as soon as a Worker slot and an account are free, and you are told on which Worker'}.`;
 
 export function queueTools(d: Dispatcher) {
   return [
@@ -47,7 +50,7 @@ export function queueTools(d: Dispatcher) {
         return fail((e as Error).message);
       }
     }),
-    tool('cancel_task', 'Cancel a task that is waiting to start: queued (waiting for a free Worker slot, or paused until a usage limit resets) or blocked (waiting for another task\'s PR to merge). It will not start. Tasks waiting on it with after_task_id are cancelled too. Its branch is deleted (and its Worker archived if it has nothing else) unless the branch holds commits or uncommitted changes. If it has an open PR, only the queued review, CI or follow-up work is dropped and the PR stays. Running work is not affected; use stop_worker for that.', {
+    tool('cancel_task', 'Cancel a task that is waiting to start: queued (waiting for a free Worker slot, or paused until a usage limit resets) or blocked (waiting for another task\'s PR, or local-only branch, to merge). It will not start. Tasks waiting on it with after_task_id are cancelled too. Its branch is deleted (and its Worker archived if it has nothing else) unless the branch holds commits or uncommitted changes. If it has an open PR, only the queued review, CI or follow-up work is dropped and the PR stays. Running work is not affected; use stop_worker for that.', {
       task_id: z.string(),
     }, async (a) => {
       try {
@@ -105,8 +108,8 @@ export function queueTools(d: Dispatcher) {
       const rs = await workers.clearQueue('dispatcher');
       return ok(rs.length ? rs.map(describeCancel).join('\n') : 'The queue was already empty.');
     }),
-    tool('start_task', 'Release held tasks (created with hold) when the user says to start them: each then waits for a free Worker slot as usual, or, with after_task_id still unmerged, for that merge. Only on the user\'s word: in a turn the user did not start (Worker news, with the user away or not) it is refused unless user_said quotes what the user told you earlier.', {
-      task_id: z.string().optional().describe('The held task to start'),
+    tool('start_task', 'Release held tasks (created with hold) when the user says to start them: each then waits for a free Worker slot as usual, or, with after_task_id still unmerged, for that merge. In a local-only repository it also starts a task (by task_id) without the merge it waits for, once the task before it finished and its branch is not in the merge queue; it then starts from the default branch, without that work. Only on the user\'s word: in a turn the user did not start (Worker news, with the user away or not) it is refused unless user_said quotes what the user told you earlier.', {
+      task_id: z.string().optional().describe('The held task to start, or one waiting for a local-only branch to merge'),
       all: z.boolean().optional().describe('Start every held task, when the user says to start them all'),
       user_said: z.string().optional().describe('Only in a turn the user did not start: the user\'s earlier words telling you to start it (e.g. "start T-0012 once T-0011 merges")'),
     }, async (a) => {
@@ -116,10 +119,17 @@ export function queueTools(d: Dispatcher) {
       const go = workers.startHeld(a.all ? 'all' : [a.task_id!], 'dispatcher');
       if (!go.length) {
         const x = a.task_id ? store.task(a.task_id) : null;
+        // Not held but waiting for a local-only branch nobody merges now: the user's word starts it without (T-0601).
+        const un = x && !a.all ? workers.startUnmerged(x.id) : null;
+        if (un && 'error' in un) return fail(un.error);
+        if (un) {
+          d.acted();
+          return ok(`${released(un.task)} It no longer waits for ${un.dep.id}: it starts from the default branch, without the work on ${un.dep.branch}, which is not merged. Tell its Worker if it needs that work.`);
+        }
         return fail(a.all ? 'No task is held.' : !x ? `No such task: ${a.task_id}` : `${x.id} is not held (${x.status}${isQueued(x) ? ', it starts by itself' : ''}).`);
       }
       d.acted();
-      return ok(go.map((x) => `${x.id} "${x.title}" ${x.status === 'blocked' ? `released; it still waits for ${x.afterTaskId}'s PR to merge` : x.status === 'running' ? `started on ${x.workerId}` : 'released; it starts as soon as a Worker slot and an account are free, and you are told on which Worker'}.`).join('\n'));
+      return ok(go.map(released).join('\n'));
     }),
     tool('reorder_queue', 'Move a task waiting to start ahead of or behind others for the next free Worker slot, when the user wants it sooner or later ("do T-0012 first", "run it after T-0010"); left alone, the longest waiting starts first. Pass one of position (1: the next to start), before_task_id, or priority (urgent: first of the whole line, ahead of every task not urgent; normal: takes urgent off). A task out of that line (waiting for its after_task_id merge, held, or waiting for a usage limit or its account) only takes priority: urgent puts it first once it joins the line. Chains and account pins stay as they are: nothing starts before what it waits for, and a task pinned to an account still waits for that account. The queue in the window shows the new order; the result lists it.', {
       task_id: z.string(),
@@ -175,7 +185,7 @@ export function queueTools(d: Dispatcher) {
         return fail(`Could not schedule it: ${(e as Error).message}`);
       }
     }),
-    tool('create_chain', `Create several tasks at once, each starting only after the one before it is merged (after_task_id), when the user lays out work in steps ("A, then B on top of it, then C"): one call instead of create_task per step. The first starts as create_task would (after after_task_id, when given); a step whose task finishes without a PR lets the next start then, and one that fails or is closed unmerged cancels the rest. With same_worker every task runs on the first one's Worker, keeping its context. repo, kind and topic given once apply to every task that leaves them out. At most ${MAX_CHAIN} tasks; if one cannot be made, the ones before it stay and you are told which.`, {
+    tool('create_chain', `Create several tasks at once, each starting only after the one before it is merged (after_task_id), when the user lays out work in steps ("A, then B on top of it, then C"): one call instead of create_task per step. The first starts as create_task would (after after_task_id, when given); a step whose task finishes without a PR (in a local-only repository: with nothing to merge) lets the next start then, and one that fails or is closed unmerged cancels the rest. With same_worker every task runs on the first one's Worker, keeping its context. repo, kind and topic given once apply to every task that leaves them out. At most ${MAX_CHAIN} tasks; if one cannot be made, the ones before it stay and you are told which.`, {
       tasks: z.array(z.object({
         title: taskFields.title, prompt: taskFields.prompt, kind: taskFields.kind.optional(), repo: taskFields.repo, topic: taskFields.topic, scope: taskFields.scope,
         effort: taskFields.effort, model: taskFields.model, model_id: taskFields.model_id, plan_first: taskFields.plan_first, skills: taskFields.skills,
