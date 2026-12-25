@@ -329,11 +329,24 @@ flow('the keyboard over Settings: Tab closes an open list, Escape closes one lay
   await app.until("!document.querySelector('.cpick')", 'the picker closed');
   await app.until("!!document.activeElement?.matches('[data-te=\"color\"][data-tok=\"accent\"]')", 'the focus on the swatch');
 
-  // Settings closed with the picker open takes the picker with it.
+  // Ctrl/Cmd+W closes the picker as Escape does, and Settings only on the next press (T-0636).
   await app.click('#te [data-te="color"][data-tok="accent"]');
   await app.until("!!document.querySelector('.cpick')", 'the picker again');
   await app.evaluate("document.querySelector('.cpick [data-cp=\"sv\"]').focus(); return 1;");
-  await app.key('KeyW', 'w', 87, process.platform === 'darwin' ? 4 : 2);
+  const closeKey = () => app.key('KeyW', 'w', 87, process.platform === 'darwin' ? 4 : 2);
+  await closeKey();
+  await app.until("!document.querySelector('.cpick') && !!document.activeElement?.matches('[data-te=\"color\"][data-tok=\"accent\"]')", 'the picker closed, the focus on the swatch');
+  assert.equal(await app.evaluate("!!document.getElementById('set-q')?.offsetParent"), true, 'Settings still open');
+  await closeKey();
+  await app.until("!document.getElementById('set-q')?.offsetParent", 'Settings closed');
+
+  // Settings closed with the picker open takes the picker with it.
+  await app.click('[data-action="open-settings"]');
+  await app.click('[data-action="pane"][data-id="display"]');
+  await app.until("!!document.querySelector('#te [data-te=\"color\"][data-tok=\"accent\"]')", 'the theme editor again');
+  await app.click('#te [data-te="color"][data-tok="accent"]');
+  await app.until("!!document.querySelector('.cpick')", 'the picker once more');
+  await app.evaluate("document.querySelector('#sheet [data-action=\"close-settings\"]').click(); return 1;");
   await app.until("!document.getElementById('set-q')?.offsetParent", 'Settings closed');
   assert.equal(await app.evaluate("!!document.querySelector('.cpick')"), false, 'no picker left behind');
 });

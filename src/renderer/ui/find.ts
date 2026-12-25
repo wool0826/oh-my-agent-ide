@@ -3,6 +3,7 @@
 import { findCount, firstFrom, matchRanges, tickAt } from '../../shared/findMarks';
 import { stepIndex } from '../../shared/palette';
 import { searchWords } from '../../shared/textSearch';
+import { addLayer } from './close';
 import { esc, iconButton, sym, t, ui } from './core';
 
 type ThreadId = 'chat-thread' | 'ws-thread';
@@ -59,6 +60,7 @@ export function closeFind() {
   bar(el)?.remove();
   ticks(el)?.remove();
 }
+addLayer({ name: 'find', kind: 'bar', open: findOpen, close: closeFind });
 
 /** Marks the thread again after it was drawn. `arrive`: centre the current match and pulse it. */
 export function refreshFind(th: ThreadId, arrive = false) {

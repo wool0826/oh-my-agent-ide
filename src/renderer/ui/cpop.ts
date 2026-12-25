@@ -3,6 +3,7 @@
 import { filterSent, historyKey, historyRows, historyStep, keptRow, matchParts, opensHistory, sentAge, type MatchPart, type SentPrompt } from '../../shared/quickInput';
 import type { Key } from '../../shared/i18n';
 import { rovingIndex } from '../../shared/roving';
+import { addLayer } from './close';
 import { $, call, esc, sym, t, ui } from './core';
 import type { Box } from './chat';
 
@@ -68,6 +69,7 @@ export function closeCpop(box: Box) {
   input.removeAttribute('aria-activedescendant');
   input.setAttribute('aria-expanded', 'false');
 }
+for (const box of ['chat', 'ws'] as const) addLayer({ name: `composer-${box}`, kind: 'popup', open: () => cpopOpen(box), close: () => closeCpop(box) });
 
 function labelHtml(l: CpopRow['label']) {
   if (typeof l === 'string') return esc(l);

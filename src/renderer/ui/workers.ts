@@ -29,13 +29,12 @@ import { type WorkerFilter } from '../../shared/history';
 import { decisionHint, decisionHtml, trayHeadHtml, reportLinkHtml, tickDecisions, updateSendButton } from './chat';
 import { linkUrl, linkify, reportLinks, shortUrls } from '../../shared/linkify';
 import { openPop } from './controls';
-import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
 import { refLine, refsHtml } from './taskRef';
 import { $, closeBtn, spinner, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, hhmm, holdTop, holdWhileComposing, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask, pauseButton } from './core';
 import { closeTab } from './xterm';
 import { go } from './history';
-import { dlgHead, tile } from './popup';
+import { closeDlg, dlgHead, dlgOpen, drawDlg, openDlg, tile } from './popup';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { grantsHtml } from './repos';
 import { workerIcon } from './sidebar';
@@ -737,12 +736,16 @@ export async function archiveWorker(id: string, asked = false) {
   if (!w) return;
   const tasks = w.taskIds.map((x) => task(x)).filter(Boolean) as Task[];
   if (!asked && w.repo && !tasks.some(holdsWorktree)) {
-    ui.confirmAsk = { title: t('arch.title', { id: w.id }), body: `<p>${esc(t('arch.body', { folder: base(w.cwd) }))}</p>`, ok: t('wk.archive'), action: 'archive', id };
-    renderConfirmDialog();
+    askConfirm({ title: t('arch.title', { id: w.id }), body: `<p>${esc(t('arch.body', { folder: base(w.cwd) }))}</p>`, ok: t('wk.archive'), action: 'archive', id });
     return;
   }
   const r = await call<{ kept: 'task' | 'dirty' | null }>('worker:archive', id);
   if (r?.kept === 'dirty') toast(t('arch.keptDirty'));
+}
+
+/** Start a new Dispatcher conversation: its context is gone for good. */
+export function askClearContext() {
+  askConfirm({ title: t('ctx.clearTitle'), body: `<p>${esc(t('ctx.clearBody'))}</p>`, ok: t('ctx.clear'), action: 'ctx-clear', id: '' });
 }
 
 /** Remove a repository: what is affected is listed first, and it is refused while its tasks are open. */
@@ -752,48 +755,39 @@ export function askRepoRemove(name: string) {
   const prs = tasks.filter((x) => x.status === 'pr_open');
   const ws = S!.workers.filter((w) => w.repo === name && w.status !== 'archived');
   const list = (xs: string[]) => `<ul class="dlg-list">${xs.slice(0, 5).map((x) => `<li>${esc(x)}</li>`).join('')}${xs.length > 5 ? `<li class="more">${t('cancel.more', { n: xs.length - 5 })}</li>` : ''}</ul>`;
-  ui.confirmAsk = open.length
+  askConfirm(open.length
     ? { title: t('repoRm.busyTitle', { name }), body: `<p>${esc(t('repoRm.busy'))}</p>${list(open.map((x) => `${x.id} ${x.title}`))}`, ok: null, action: 'repo-remove', id: name }
     : {
       title: t('repoRm.title', { name }),
       body: `<p>${esc(t('repoRm.body'))}</p>${ws.length ? `<p>${esc(t('repoRm.workers'))}</p>${list(ws.map((w) => w.id))}` : ''}${prs.length ? `<p>${esc(t('repoRm.prs'))}</p>${list(prs.map((x) => `${x.id} ${x.title}`))}` : ''}`,
       ok: t('remove'), action: 'repo-remove', id: name,
-    };
-  renderConfirmDialog();
+    });
 }
 
-/** The confirm dialog for archiving, removing and starting a new conversation (ui.confirmAsk); without an OK label it only explains. */
-export function renderConfirmDialog() {
-  const root = $('#dlg');
-  const ask = ui.confirmAsk;
-  if (!ask) {
-    root.hidden = true;
-    root.innerHTML = '';
-    root.dataset.key = '';
-    layerClose('confirm');
-    return;
-  }
-  const key = JSON.stringify(ask);
-  if (!root.hidden && root.dataset.key === key) return;
-  const opening = root.hidden === true;
-  if (opening) layerOpen('confirm');
-  root.dataset.key = key;
-  root.innerHTML = `<div class="dlg-back" data-action="confirm-dismiss"></div>
+/** The confirm dialog for archiving, removing and starting a new conversation; without an OK label it only explains. */
+export function askConfirm(ask: typeof ui.confirmAsk) {
+  if (!ask || dlgOpen()) return;
+  ui.confirmAsk = ask;
+  openDlg({
+    key: 'confirm', focus: '.dlg-btns .btn', close: closeConfirm,
+    html: `<div class="dlg-back" data-action="confirm-dismiss"></div>
   <div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="xdlg-t">
     ${dlgHead({ id: 'xdlg-t', title: ask.title, lead: tile('s-alert', ask.ok ? 'dan' : '') })}<div class="pp-bd">${ask.body}</div>
     <footer class="pp-ft dlg-btns"><button class="btn${ask.ok ? '' : ' btn-primary'}" data-action="confirm-dismiss">${t(ask.ok ? 'cancel' : 'close')}</button>${ask.ok ? `<button class="btn btn-danger-fill" data-action="confirm-ok">${esc(ask.ok)}</button>` : ''}</footer>
-  </div>`;
-  root.classList.toggle('opening', opening);
-  root.hidden = false;
-  if (opening) root.querySelector<HTMLButtonElement>('.dlg-btns .btn')?.focus();
+  </div>`,
+  });
+}
+
+export function closeConfirm() {
+  ui.confirmAsk = null;
+  closeDlg('confirm');
 }
 
 export async function confirmOk() {
   const ask = ui.confirmAsk;
   // Read before the dialog goes.
   const why = ask?.action === 'revert' ? revertReason() : '';
-  ui.confirmAsk = null;
-  renderConfirmDialog();
+  closeConfirm();
   if (!ask?.ok) return;
   if (ask.action === 'revert') return startRevert(ask.id, why);
   if (ask.action === 'archive') return archiveWorker(ask.id, true);
@@ -808,21 +802,28 @@ export async function confirmOk() {
 
 /* ---------- cancelling queued tasks ---------- */
 
+/** Asks before cancelling queued tasks. */
+export function askCancel(ask: NonNullable<typeof ui.cancelAsk>) {
+  if (dlgOpen()) return;
+  ui.cancelAsk = ask;
+  renderCancelDialog();
+}
+
+export function closeCancel() {
+  ui.cancelAsk = null;
+  closeDlg('cancel');
+}
+
+/** The text drawn in the dialog now: state updates arrive often, and only new text draws it again, so the focus stays. */
+let cancelDrawn = '';
+
 /** Ask before cancelling: what goes, what only loses its queued work, and which waiting tasks go with it. */
 export function renderCancelDialog() {
-  const root = $('#dlg');
   const ask = ui.cancelAsk;
   // The whole queue as it is now, so a task queued while the dialog is open is listed too.
   const set = ask && S ? cancelSet(S.tasks, ask.all ? S.tasks.filter(isQueued).map((x) => x.id) : ask.ids) : null;
-  if (!ask || !set?.picked.length) {
-    // Nothing left to ask about (closed, or the task started or was cancelled meanwhile).
-    ui.cancelAsk = null;
-    root.hidden = true;
-    root.innerHTML = '';
-    root.dataset.key = '';
-    layerClose('cancel');
-    return;
-  }
+  // Nothing left to ask about (closed, or the task started or was cancelled meanwhile).
+  if (!ask || !set?.picked.length) { closeCancel(); return; }
   const list = (xs: Task[]) => {
     const shown = xs.slice(0, 5);
     return `<ul class="dlg-list">${shown.map((x) => `<li>${esc(x.title)}</li>`).join('')}${xs.length > shown.length ? `<li class="more">${t('cancel.more', { n: xs.length - shown.length })}</li>` : ''}</ul>`;
@@ -839,26 +840,19 @@ export function renderCancelDialog() {
     body = `<p>${t(st === 'pr_open' ? 'cancel.bodyPr' : st === 'done' ? 'cancel.bodyFollowup' : 'cancel.body')}</p>${set.followers.length ? `<p>${t('cancel.followers')}</p>${list(set.followers)}` : ''}`;
     ok = t('cancel.ok');
   }
-  // State updates arrive often; re-render only when the content changes, so focus stays put.
-  const key = JSON.stringify([title, body, ok]);
-  if (!root.hidden && root.dataset.key === key) return;
-  const opening = root.hidden;
-  if (opening) layerOpen('cancel');
-  root.dataset.key = key;
-  root.innerHTML = `<div class="dlg-back" data-action="cancel-dismiss"></div>
+  const html = `<div class="dlg-back" data-action="cancel-dismiss"></div>
   <div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="cdlg-t">
     ${dlgHead({ id: 'cdlg-t', title, lead: tile('e-cancel', 'dan'), meta: ask.all ? String(set.picked.length) : '' })}<div class="pp-bd">${body}</div>
     <footer class="pp-ft dlg-btns"><button class="btn" data-action="cancel-dismiss">${t('cancel.keep')}</button><button class="btn btn-danger-fill" data-action="cancel-ok">${esc(ok)}</button></footer>
   </div>`;
-  root.classList.toggle('opening', root.hidden === true);
-  root.hidden = false;
-  if (opening) root.querySelector<HTMLButtonElement>('.dlg-btns .btn')?.focus();
+  if (!dlgOpen('cancel')) openDlg({ key: 'cancel', html, focus: '.dlg-btns .btn', close: closeCancel });
+  else if (html !== cancelDrawn) drawDlg('cancel', html);
+  cancelDrawn = html;
 }
 
 export async function confirmCancel() {
   const ask = ui.cancelAsk;
-  ui.cancelAsk = null;
-  renderCancelDialog();
+  closeCancel();
   if (!ask) return;
   const rs = ask.all ? await call<CancelReport[]>('queue:clear') : await call<CancelReport[]>('task:cancel', ask.ids[0]);
   if (rs?.length) toast(rs.some((r) => r.kept) ? t('toast.cancelKept') : t('toast.cancelled', { n: rs.length }));

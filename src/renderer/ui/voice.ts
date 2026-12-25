@@ -5,6 +5,7 @@
 import { VOICE_MAX_MS, insertSpoken, levelBar, osDictation, releaseAction, voiceBy, voiceClock, voiceKeyLabel, type VoiceError, type VoicePartial } from '../../shared/voice';
 import { CORRECT_MS, offsetMarks, revertAll, revertMark, shiftMarks, type VoiceFix, type VoiceMark } from '../../shared/voiceCorrect';
 import { downloadText, sizeText, type VoiceModelView } from '../../shared/voiceModel';
+import { dlgOpen } from './popup';
 import { $, closeBtn, esc, fileTarget, iconButton, ide, isMac, S, sym, t, tryCall, ui } from './core';
 import { tipLeave, tipPlace } from '../../shared/tip';
 import { hovIn } from './tip';
@@ -72,7 +73,7 @@ const mode = () => S?.settings.voiceMode ?? 'both';
 /** The system's dictation listens, not the app (shared/voice.ts VoiceBy): the key and the mic only focus the input. */
 const byOs = () => voiceBy(S?.settings.voiceBy, ide.platform) === 'os';
 /** A composer takes voice now: on screen, not in shell mode, nothing over the window. */
-const takes = (box: Box | null): box is Box => !!box && on() && !(box === 'chat' && ui.shell) && $('#dlg').hidden === true;
+const takes = (box: Box | null): box is Box => !!box && on() && !(box === 'chat' && ui.shell) && !dlgOpen();
 
 /** Send while a recording is on in this composer: it ends the recording, and the text waits to be sent. */
 export function voiceSubmit(box: Box): boolean {

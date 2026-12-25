@@ -6,6 +6,7 @@ import { $, S, esc, ic, ide, patchInto, sym, t, ui, worker, workerTask } from '.
 import { hovIn, hovOut } from './tip';
 import { workerIcon } from './sidebar';
 import { workerState } from '../../shared/workerState';
+import { addLayer } from './close';
 import { ubtn, watchPop } from './popup';
 import { POP_GAP } from '../../shared/menu';
 import { loadUsage, onUsageDraw, usageBody, usagePeriodSeg, usageStale } from './usageTab';
@@ -296,7 +297,7 @@ export function hideResPop(back = false) {
   syncResWant();
 }
 
-export const resPopOpen = () => R.pop;
+addLayer({ name: 'resources', kind: 'popup', open: () => R.pop, close: hideResPop });
 
 // ---------- the Monitor view ----------
 
