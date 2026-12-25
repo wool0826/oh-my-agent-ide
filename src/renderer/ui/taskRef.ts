@@ -53,6 +53,15 @@ export function refsHtml(html: string, o: ChipOpts = {}): string {
 /** Plain text, escaped, with its task ids as chips and their titles: a status line. */
 export const refLine = (text: string, o: ChipOpts = {}) => refsHtml(esc(text), { titled: true, ...o });
 
+/**
+ * A row's one status line that names a task or PR, `lead` before it (the repository). Short of room, the lead gives way
+ * first, then the title; the id stays (T-0664). `text` is plain; the parts around its chip shrink on their own.
+ */
+export function refRow(lead: string, text: string): string {
+  const parts = linkTaskIds(esc(text), (id) => { const c = refChip(id, { titled: true, inert: true }); return c && `</span>${c}<span>`; });
+  return `<span class="ref-row"><span class="ref-lead"><span>${esc(lead)}</span> · </span><span class="ref-text"><span>${parts}</span></span></span>`;
+}
+
 /** The chip's card: id, Worker, title, then the state and repository. */
 export function refCardHtml(id: string): string {
   const x = known(id);
