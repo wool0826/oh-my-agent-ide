@@ -69,6 +69,8 @@ export class CodexSession {
   private turnId: string | null = null;
   private queue: string[] = [];
   private pumping = false;
+  /** The process died while pump() was starting a turn. */
+  private lostInStart = false;
   private attached = false;
   private detach: (() => void) | null = null;
   private turnText: string[] = [];
@@ -191,9 +193,16 @@ export class CodexSession {
       // The turn may already have ended by the time this answer is read.
       if (this.busy && !this.turnId) this.turnId = r.turn.id;
     } catch (e) {
+      // The process died while it started this turn: what came after it was never sent, so it still goes out.
+      const rest = this.lostInStart ? this.queue : [];
       this.fail((e as Error).message ?? String(e));
+      this.queue = this.closed ? [] : rest;
     } finally {
       this.pumping = false;
+    }
+    if (this.lostInStart) {
+      this.lostInStart = false;
+      if (this.queue.length) this.goOn();
     }
   }
 
@@ -236,10 +245,27 @@ export class CodexSession {
       this.turnId = null;
       this.dropApprovals();
       if (this.closed) return;
+      const { relocating } = this;
+      this.relocating = false;
+      if (this.pumping) this.lostInStart = true;
+      else if (relocating || this.queue.length) return this.goOn(relocating);
       this.busy = this.queue.length > 0;
       if (!this.busy) this.ev.onStatus?.('idle', '');
     },
   };
+
+  /**
+   * What waited for the turn of a process that died goes out on the next one: no turn end comes to send it. When its
+   * account is off (`wait`: the turn was stopped for that), it waits for the account in the queue.
+   */
+  private goOn(wait = false) {
+    // Takes up the account that is signed in now, if it was added again.
+    this.ready();
+    this.busy = !wait && !accounts.isPausedId(this.cfg.accountId);
+    this.ev.onStatus?.(this.busy ? 'busy' : 'idle', '');
+    if (this.busy) void this.pump();
+    else this.ev.onLimited?.();
+  }
 
   private onNotify(method: string, p: any) {
     switch (method) {
