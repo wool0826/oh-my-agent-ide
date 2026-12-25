@@ -171,7 +171,7 @@ function scan(st: Scan, close: string, doc = false): void {
     // `$PWD` is a folder of its own only up to a slash: `$PWD.bak` is another one.
     const w = word.replace(/(?<!\uE000)\$PWD(?![/\\]|$)/g, `${LIVE}$PWD`);
     if (next === 'arg') {
-      if (w === '[[') comparing ||= !ps && cur.words.every((x) => KEYWORDS.has(x)); else if (w === ']]') comparing = false;
+      if (w === '[[') comparing ||= !ps && /(?:^|[\s;&|(){}])\[\[$/.test(src.slice(Math.max(0, st.i - 3), st.i)) && cur.words.every((x) => KEYWORDS.has(x)); else if (w === ']]') comparing = false;
       cur.words.push(w);
     }
     else if (next === 'doc') cur.docs.push(w);
@@ -192,6 +192,8 @@ function scan(st: Scan, close: string, doc = false): void {
   const endCmd = (piped = false) => {
     endWord();
     next = 'arg';
+    // `[[ a; b`: no test ends so.
+    if (comparing) st.lim.unread = true;
     comparing = false;
     const last = cur;
     if (last.words.length || last.docs.length || st.docs.some((d) => d.into === last)) st.out.push(last);
@@ -526,7 +528,7 @@ const PREFIX: Record<string, string[]> = {
 const OPAQUE_PREFIX: Record<string, string[]> = {
   sudo: ['-u', '-g', '-h', '-p', '-C', '-D', '-R', '-T', '-U', '-r', '-t', '--user', '--group', '--host', '--prompt', '--chdir', '--chroot', '--role', '--type'],
   doas: ['-u', '-C'],
-  xargs: ['-I', '-n', '-P', '-L', '-d', '-s', '-E', '-a', '--max-args', '--max-procs', '--max-chars', '--delimiter', '--arg-file', '--process-slot-var'],
+  xargs: ['-I', '-J', '-R', '-S', '-n', '-P', '-L', '-d', '-s', '-E', '-a', '--max-args', '--max-procs', '--max-chars', '--delimiter', '--arg-file', '--process-slot-var'],
 };
 const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'ash', 'fish']);
 const POWERSHELLS = new Set(['powershell', 'pwsh']);
@@ -549,10 +551,13 @@ function decoded(b64: string): string {
   } catch { return ''; }
 }
 
+/** Where the first letter that takes a value stands in a word of one-letter options (`-nu` of `sudo -nu root`), or -1. */
+const valueLetter = (w: string, valued: string[]) => (/^-[^-]/.test(w) ? [...w].findIndex((x, i) => i > 0 && valued.includes(`-${x}`)) : -1);
+
 /** The words after a wrapper's own options. */
 function afterOptions(words: string[], valued: string[]): string[] {
   let k = 1;
-  while (k < words.length && words[k].startsWith('-') && words[k] !== '--') k += valued.includes(words[k]) ? 2 : 1;
+  while (k < words.length && words[k].startsWith('-') && words[k] !== '--') k += valued.includes(words[k]) || valueLetter(words[k], valued) === [...words[k]].length - 1 ? 2 : 1;
   if (words[k] === '--') k++;
   return words.slice(k);
 }
@@ -653,10 +658,18 @@ interface Found { cmds: ShellCmd[]; opaque: boolean; lim: Notes }
 
 /** The word `xargs` puts its input in the place of, by its own options (`-I N`, `-i`, `--replace=N`); '' when the input comes at the end. */
 function xargsSlot(own: string[]): string {
-  const named = optionValues(own, '-I', '--replace').at(-1)?.value;
+  const named = optionValues(own, '-I', '-J', '--replace').at(-1)?.value;
   if (named) return named;
   const w = own.find((x) => x === '--replace' || x.startsWith('-i'));
   return w === undefined ? '' : w.startsWith('--') ? '{}' : w.slice(2) || '{}';
+}
+
+/** A wrapper's own options with the one-letter ones that take a value in words of their own: `-0I{}` is `-0 -I{}`. */
+function apart(own: string[], valued: string[]): string[] {
+  return own.flatMap((w) => {
+    const at = [...w].findIndex((x, i) => i > 0 && (x === 'i' || valued.includes(`-${x}`)));
+    return /^-[^-]/.test(w) && at > 1 ? [w.slice(0, at), `-${w.slice(at)}`] : [w];
+  });
 }
 
 /** What `echo`, `printf` or a here-document given to `cat` prints, as far as the line says it. */
@@ -722,7 +735,7 @@ function resolve(raw: Raw, shell: Shell, depth: number, out: Found, slot: string
     if (Object.hasOwn(PREFIX, prog) || Object.hasOwn(OPAQUE_PREFIX, prog)) {
       if (Object.hasOwn(OPAQUE_PREFIX, prog)) out.opaque = true;
       if (prog === 'xargs') {
-        const own = args.slice(0, args.length - afterOptions(words, OPAQUE_PREFIX.xargs).length);
+        const own = apart(args.slice(0, args.length - afterOptions(words, OPAQUE_PREFIX.xargs).length), OPAQUE_PREFIX.xargs);
         slot = plain(xargsSlot(own));
         out.lim.said.push(...raw.docs.map(plain), ...(raw.from ? prints(raw.from) : []));
         for (const f of optionValues(own, '-a', '--arg-file')) out.lim.reads.push(toPath(f.value));
@@ -730,7 +743,7 @@ function resolve(raw: Raw, shell: Shell, depth: number, out: Found, slot: string
       bareEnv = prog === 'env' ? cmd(name, args) : null;
       words = afterOptions(words, Object.hasOwn(PREFIX, prog) ? PREFIX[prog] : OPAQUE_PREFIX[prog]);
       if (prog === 'env' || prog === 'sudo') {
-        const own = args.slice(0, args.length - words.length);
+        const own = apart(args.slice(0, args.length - words.length), Object.hasOwn(PREFIX, prog) ? PREFIX[prog] : OPAQUE_PREFIX[prog]);
         for (const d of optionValues(own, prog === 'env' ? '-C' : '-D', '--chdir')) dirs.push(toPath(d.value));
         const text = prog === 'env' ? optionValues(own, '-S', '--split-string').map((v) => v.value) : [];
         if (text.length) { reread(plain([...text, ...words].join(' ')), 'bash'); return; }

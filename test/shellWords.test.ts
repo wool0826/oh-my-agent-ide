@@ -102,7 +102,7 @@ test('shell words: every form of redirect names its file (T-0603)', () => {
   ] as [string, string[]][]) assert.deepEqual(files('writes', line, 'powershell'), want, line);
   // What is read in: a file, not a stream, a here-document or a here-string.
   for (const [line, want] of [
-    ['cat < f', ['f']], ['cat 0<f', ['f']], ['cat < "$F"', ['$F?']], ['while read x; do a; done < f', ['f']], ['xargs -a f rm', ['f']], ['xargs --arg-file=f rm', ['f']],
+    ['cat < f', ['f']], ['cat 0<f', ['f']], ['cat < "$F"', ['$F?']], ['while read x; do a; done < f', ['f']], ['xargs -a f rm', ['f']], ['xargs --arg-file=f rm', ['f']], ['xargs -0a f rm', ['f']],
     ['cat <<EOF\nx\nEOF', []], ['cat <<< "x"', []], ['cat < /dev/null', []], ['cat <&3', []], ['diff <(sort a) <(sort b)', []],
     ['[[ $a < b || $c < d ]]', []], ['[[ ( $a < b ) ]]', []], ['[[ $a < b ]] && cat < f', ['f']],
   ] as [string, string[]][]) assert.deepEqual(files('reads', line, 'bash'), want, line);
@@ -123,7 +123,7 @@ test('shell words: the patterns of a case close no group, and its branches are c
 test('shell words: where the input of xargs and the finds of a search go (T-0603)', () => {
   const slot = (line: string) => { const c = readShell(line, 'bash').cmds.at(-1)!; return c.fed ? c.slot ?? 'end' : null; };
   for (const [line, want] of [
-    ['a | xargs b', 'end'], ['a | xargs -n1 b {}', 'end'], ['a | xargs -I{} b {}', '{}'], ['a | xargs -I % b %', '%'], ['a | xargs -IN b N', 'N'], ['a | xargs --replace=N b', 'N'], ['a | xargs --replace b', '{}'], ['a | xargs -i b', '{}'], ['a | xargs -iN b', 'N'],
+    ['a | xargs b', 'end'], ['a | xargs -n1 b {}', 'end'], ['a | xargs -I{} b {}', '{}'], ['a | xargs -I % b %', '%'], ['a | xargs -IN b N', 'N'], ['a | xargs --replace=N b', 'N'], ['a | xargs --replace b', '{}'], ['a | xargs -i b', '{}'], ['a | xargs -iN b', 'N'], ['a | xargs -0I{} b {}', '{}'], ['a | xargs -0rI N b N', 'N'], ['a | xargs -0n 1 b', 'end'],
     ['find . -exec b {} \\;', '{}'], ['fd x -x b', 'end'], ['fd x -x b {}', '{}'], ['a | b', null],
   ] as [string, string | null][]) assert.equal(slot(line), want, line);
 });
