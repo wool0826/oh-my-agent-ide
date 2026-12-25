@@ -433,13 +433,15 @@ export async function launch({ settings = {}, repos = [], local = [], gh = {}, f
       if (!t) throw new Error(`No frame at ${urlPart}`);
       const fws = new WebSocket(t.webSocketDebuggerUrl);
       await new Promise((r, j) => { fws.addEventListener('open', r); fws.addEventListener('error', j); });
+      // A key that makes the window leave the page takes the frame away, sometimes before it answers: no answer comes then.
+      const gone = new Promise((r) => { fws.addEventListener('close', r); });
       let n = 0;
-      const call = (params) => new Promise((r) => {
+      const call = (params) => Promise.race([gone, new Promise((r) => {
         const i = ++n;
         const on = (e) => { if (JSON.parse(e.data).id === i) { fws.removeEventListener('message', on); r(); } };
         fws.addEventListener('message', on);
         fws.send(JSON.stringify({ id: i, method: 'Input.dispatchKeyEvent', params: { code, key, windowsVirtualKeyCode: vk, modifiers, ...params } }));
-      });
+      })]);
       try { await call({ type: 'rawKeyDown' }); await call({ type: 'keyUp' }); } finally { fws.close(); }
     },
     /** Rests the pointer on an element, or on a point of the window, as the mouse does (trusted events, :hover included). */
