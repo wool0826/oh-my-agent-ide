@@ -1,15 +1,10 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- SDK result fields the SDK types leave out (structured_output, rate_limit_info). */
 // The Today view's summaries (T-0444): one quick model pass for the topics of a day whose tasks changed since their
 // summary was written, kept in the state file by day. What a topic is and when it is stale is in shared/today.ts.
-import { query } from '@anthropic-ai/claude-agent-sdk';
-import { accounts } from './accounts';
 import { fakeMode } from './fake';
+import { helperQuery, type HelperAsk } from './helperQuery';
 import { langName } from './i18n';
 import { log } from './log';
-import { paths } from './paths';
-import { claudeExecutable } from './runtime';
 import { store } from './store';
-import { hasSpend, spendOf } from '../shared/spend';
 import { NOTE_SCHEMA, TODAY_MODEL, applyNotes, askedTopics, changesOf, needsChange, cleanNotes, dayDigest, notePrompt, noteSystem, recentAreas, staleTopics, topicSig, type DayNotes, type Topic } from '../shared/today';
 
 /** A pass takes at most this long; the results stand in after it. */
@@ -37,17 +32,17 @@ export function readNotes(day: string): DayNotes {
  * Writes the summaries of a day's topics that changed (every topic with a result, with `force`) and returns the day's
  * summaries. With no account, or when the pass fails, the ones saved come back and the view shows the results instead.
  */
-export function summarizeDay(day: string, force = false): Promise<DayNotes> {
+export function summarizeDay(day: string, force = false, model?: HelperAsk, limitMs = PASS_MS): Promise<DayNotes> {
   day = String(day);
   const was = running.get(day);
   // Summarize again during a pass that was not forced: once it ends, a forced one follows.
-  if (was) return force ? was.then(() => summarizeDay(day, true)) : was;
-  const p = pass(day, force).finally(() => running.delete(day));
+  if (was) return force ? was.then(() => summarizeDay(day, true, model, limitMs)) : was;
+  const p = pass(day, force, model, limitMs).finally(() => running.delete(day));
   running.set(day, p);
   return p;
 }
 
-async function pass(day: string, force: boolean): Promise<DayNotes> {
+async function pass(day: string, force: boolean, model: HelperAsk | undefined, limitMs: number): Promise<DayNotes> {
   const now = new Date();
   const notes = dayNotes(day);
   const digest = dayDigest(store.data.tasks, day, now);
@@ -55,7 +50,7 @@ async function pass(day: string, force: boolean): Promise<DayNotes> {
   if (!stale.length) return notes;
   let answer: unknown = null;
   try {
-    answer = fakeMode() ? fakeAnswer(stale) : await ask(stale);
+    answer = fakeMode() ? fakeAnswer(stale) : await ask(stale, model, limitMs);
   } catch (e) {
     log.warn('today: summary', (e as Error).message);
   }
@@ -96,45 +91,16 @@ function fakeAnswer(topics: Topic[]) {
   return answer;
 }
 
-async function ask(topics: Topic[]): Promise<unknown> {
-  const acc = accounts.pick();
-  if (!acc) return null;
-  const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), PASS_MS);
-  try {
-    const q = query({
-      // Each repository's area names in use, so a task's tag keeps the name its area had (T-0514).
-      prompt: notePrompt(topics, recentAreas(store.data.tasks, [...new Set(topics.flatMap((t) => t.repos))], new Date())),
-      options: {
-        model: TODAY_MODEL,
-        // Its own instructions only: the tasks' results are data to sum up, not work to do.
-        systemPrompt: noteSystem(langName()),
-        cwd: paths().home,
-        env: accounts.env(acc.id),
-        tools: [],
-        settingSources: [],
-        maxTurns: 2,
-        persistSession: false,
-        effort: 'low',
-        abortController: ac,
-        pathToClaudeCodeExecutable: claudeExecutable(),
-        outputFormat: { type: 'json_schema', schema: NOTE_SCHEMA as any },
-      },
-    });
-    for await (const m of q) {
-      if (m.type === 'rate_limit_event') accounts.applyEvent(acc.id, m.rate_limit_info as any);
-      if (m.type === 'result') {
-        const spend = spendOf(m);
-        if (hasSpend(spend)) store.dispatcherSpent(spend);
-        if (m.subtype !== 'success') {
-          log.warn('today: summary ended with', m.subtype);
-          return null;
-        }
-        return (m as any).structured_output ?? null;
-      }
-    }
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+function ask(topics: Topic[], model: HelperAsk | undefined, limitMs: number): Promise<unknown> {
+  return helperQuery({
+    name: 'today: summary',
+    // Each repository's area names in use, so a task's tag keeps the name its area had (T-0514).
+    prompt: notePrompt(topics, recentAreas(store.data.tasks, [...new Set(topics.flatMap((t) => t.repos))], new Date())),
+    model: TODAY_MODEL,
+    // Its own instructions only: the tasks' results are data to sum up, not work to do.
+    options: { systemPrompt: noteSystem(langName()) },
+    schema: NOTE_SCHEMA,
+    limitMs,
+    ask: model,
+  });
 }

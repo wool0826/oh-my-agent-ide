@@ -324,16 +324,16 @@ flow('with the dock open and a tray up, a reader a little above the end stays th
   await app.until("!!document.querySelector('#chat-tray.open .dec')", 'the tray open with the card', 20_000);
   await app.click('#chat-tm');
   await app.until("document.querySelector('#chat-thread').parentElement.classList.contains('dock-open') && !document.querySelector('#dock').getAnimations({ subtree: true }).length", 'the dock open and settled');
-  // The tray's height reaches the dock and the thread's box a frame after the card shows; the scroll is set in the final box.
-  await app.until(`${REACH} > 100 && Math.abs(parseFloat(document.querySelector('#chat-thread').parentElement.style.getPropertyValue('--tray-at')) - ${REACH}) <= 1`, 'the dock and the thread at the height the tray leaves them');
   // 120px above the end: past the 80px that counts as at the end.
-  const top = await app.evaluate("const th = document.querySelector('#chat-thread'); th.scrollTop = th.scrollHeight - th.clientHeight - 120; return Math.round(th.scrollTop);");
+  // The reader's place is where the first message in view shows, not scrollTop: when text above it wraps onto one more
+  // line, the browser moves scrollTop to keep that message where it was.
+  const [id, top] = await app.evaluate("const th = document.querySelector('#chat-thread'); th.scrollTop = th.scrollHeight - th.clientHeight - 120; const y = th.getBoundingClientRect().top; const m = [...th.querySelectorAll('[data-msg]')].find((x) => x.getBoundingClientRect().top >= y); return [m.dataset.msg, m.getBoundingClientRect().top - y];");
   // The user's own message holds the script, so only the Dispatcher's answers count.
   const late = "[...document.querySelectorAll('#chat-thread .bub.ai')].some((b) => b.innerText.includes('Late one.'))";
   assert.equal(await app.evaluate(late), false, 'the late answer is still to come');
   await app.until(late, 'the late answer', 20_000);
-  const now = await app.evaluate("const th = document.querySelector('#chat-thread'); return { top: Math.round(th.scrollTop), scrollHeight: th.scrollHeight, clientHeight: th.clientHeight };");
-  assert.ok(Math.abs(now.top - top) <= 2, `the reader stays where they were: ${top}, now ${JSON.stringify(now)}`);
+  const after = await app.evaluate(`document.querySelector('#chat-thread [data-msg="${id}"]').getBoundingClientRect().top - document.querySelector('#chat-thread').getBoundingClientRect().top`);
+  assert.ok(Math.abs(after - top) <= 2, `the reader stays where they were: ${top} -> ${after}`);
 });
 
 flow('a question is answered with one of its options', {}, async (app) => {

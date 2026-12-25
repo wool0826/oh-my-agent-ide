@@ -1,32 +1,23 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- SDK result fields the SDK types leave out (structured_output, rate_limit_info). */
 // A permission card whose Worker gave no reason (no two-part description, no words before it asked) gets one guess
 // from the small model: why the call is needed and what it changes. The card shows first; the guess fills it in when
 // it comes, marked as the model's (decision 318).
-import { query } from '@anthropic-ai/claude-agent-sdk';
-import { accounts } from '../accounts';
 import { fakeMode } from '../fake';
 import { langName } from '../i18n';
-import { log } from '../log';
-import { paths } from '../paths';
-import { claudeExecutable } from '../runtime';
-import { helperPick } from '../helperPick';
+import { helperQuery, type HelperAsk } from '../helperQuery';
 import { store } from '../store';
-import { safeJson } from './advisor';
-import { hasSpend, spendOf } from '../../shared/spend';
 import { needsGuess, withGuess } from '../../shared/brief';
+import { HELPER_TIMEOUT_MS } from '../../shared/timeLimit';
 
 export interface GuessInput { task: string | null; step: string | null; said: string | null; call: string }
 type Guess = { why: string; out: string };
 
-const TIMEOUT_MS = 20_000;
-
 /** Ask the small model for a pending permission's why, and put it on the card when it comes. Once per decision. */
-export function guessWhy(decisionId: string, input: GuessInput) {
+export function guessWhy(decisionId: string, input: GuessInput, model?: HelperAsk, limitMs = HELPER_TIMEOUT_MS) {
   const d = store.data.decisions.find((x) => x.id === decisionId);
   if (!d?.brief || !needsGuess(d.brief) || d.brief.guessing) return;
   d.brief = { ...d.brief, guessing: true };
   store.changed();
-  void ask(input).then((g) => {
+  void ask(input, model, limitMs).then((g) => {
     const now = store.data.decisions.find((x) => x.id === decisionId);
     if (!now?.brief) return;
     now.brief = withGuess(now.brief, now.status === 'pending' ? g : null);
@@ -34,10 +25,8 @@ export function guessWhy(decisionId: string, input: GuessInput) {
   });
 }
 
-async function ask(input: GuessInput): Promise<Guess | null> {
+async function ask(input: GuessInput, model: HelperAsk | undefined, limitMs: number): Promise<Guess | null> {
   if (fakeMode()) return fake(input);
-  const { acc, model: helperModel } = helperPick();
-  if (!acc) return null;
   const prompt = [
     'A coding agent stopped to ask the user for approval of one tool call, without saying why. From what it was doing, guess:',
     '- why: why it needs this call now, as the agent would say it;',
@@ -52,48 +41,14 @@ async function ask(input: GuessInput): Promise<Guess | null> {
     `<said>${(input.said ?? '').slice(-1500)}</said>`,
     `<call>${input.call.slice(0, 1500)}</call>`,
   ].join('\n');
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
-  try {
-    const q = query({
-      prompt,
-      options: {
-        model: helperModel,
-        cwd: paths().home,
-        env: accounts.env(acc.id),
-        tools: [],
-        settingSources: [],
-        maxTurns: 2,
-        persistSession: false,
-        effort: 'low',
-        abortController: abort,
-        pathToClaudeCodeExecutable: claudeExecutable(),
-        outputFormat: {
-          type: 'json_schema',
-          schema: {
-            type: 'object', additionalProperties: false, required: ['why', 'out'],
-            properties: { why: { type: 'string' }, out: { type: 'string' } },
-          },
-        },
-      },
-    });
-    for await (const m of q) {
-      if (m.type === 'rate_limit_event') accounts.applyEvent(acc.id, m.rate_limit_info as any);
-      if (m.type === 'result') {
-        // A one-off session like the memory check: its totals count as the Dispatcher's own spend.
-        const spend = spendOf(m);
-        if (hasSpend(spend)) store.dispatcherSpent(spend);
-        if (m.subtype !== 'success') return null;
-        const r = (m as any).structured_output ?? safeJson(m.result);
-        return r && typeof r.why === 'string' ? { why: r.why, out: typeof r.out === 'string' ? r.out : '' } : null;
-      }
-    }
-  } catch (e) {
-    log.warn('permission guess failed', (e as Error).message);
-  } finally {
-    clearTimeout(timer);
-  }
-  return null;
+  const r = await helperQuery({
+    name: 'permission guess', prompt, limitMs, ask: model,
+    schema: {
+      type: 'object', additionalProperties: false, required: ['why', 'out'],
+      properties: { why: { type: 'string' }, out: { type: 'string' } },
+    },
+  }) as { why?: unknown; out?: unknown } | null;
+  return typeof r?.why === 'string' ? { why: r.why, out: typeof r.out === 'string' ? r.out : '' } : null;
 }
 
 /**
