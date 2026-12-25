@@ -629,9 +629,11 @@ class Store extends EventEmitter {
 
   takeUpdates(): string[] {
     const u = this.data.pendingUpdates.splice(0);
-    // Shell runs waiting for this turn: the Dispatcher has them now (main/shell.ts).
-    for (const c of this.data.chat.slice(-200)) if (c.shell?.sent === 'queued') c.shell.sent = 'sent';
-    if (u.length) this.changed();
+    // Shell runs waiting for this turn: the Dispatcher has them now (main/shell.ts). Every one in memory, however far
+    // back it started: one left `queued` would keep all the chat after it from moving out (shared/stateSplit.ts, T-0602).
+    let sent = false;
+    for (const c of this.data.chat) if (c.shell?.sent === 'queued') { c.shell.sent = 'sent'; sent = true; }
+    if (u.length || sent) this.changed();
     return u;
   }
 }

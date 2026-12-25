@@ -394,6 +394,26 @@ test('store: with the state unread, the staged copy of a bot proposal waiting in
   assert.ok(!fs.existsSync(staged), 'no open card names it');
 });
 
+test('store: a long shell run far up the chat lets the chat after it move out once its result was taken (T-0602)', () => {
+  seed({ state: v1([], []) });
+  store.load();
+  const run: ChatItem = { ...said(0), kind: 'shell', shell: { cmd: 'npm run dev', repo: '', running: true, stopped: false, code: null, startedAt: ago(HOUR), ms: 0, out: '', lines: 0, sent: 'wait' } };
+  store.data.chat = [run, ...Array.from({ length: 300 }, (_x, i) => said(i + 1))];
+  flushNow();
+  assert.equal(main().chat.length, 301, 'a run still going keeps its place');
+  Object.assign(run.shell!, { running: false, code: 0, sent: 'queued' });
+  flushNow();
+  // As a state saved before the fix is: the result was taken, the mark was not.
+  store.load();
+  store.takeUpdates();
+  assert.equal(store.data.chat[0].shell?.sent, 'sent');
+  flushNow();
+  assert.equal(main().chat.length, SPLIT.tailMin);
+  assert.equal(chatFile().items.length, 301 - SPLIT.tailMin);
+  store.load();
+  assert.deepEqual(ids(store.data.chat), Array.from({ length: 301 }, (_x, i) => `c${i}`), 'nothing lost, in order');
+});
+
 test('state files: a write-back to version 1 stops at a file it cannot read (T-0602)', () => {
   seed({ folder: 'v2' });
   const was = text(paths().state);
