@@ -79,6 +79,17 @@ test('voice download: a file already there at its size is not fetched again', as
   assert.equal(out, path.join(dir, 'm.bin'));
 });
 
+test('voice download: a file that cannot be written ends with its error instead of waiting for ever (T-0608)', { timeout: 10_000 }, async () => {
+  const dir = tmp();
+  // A folder of the part's name: opening it for writing fails, and its stream has closed before the first bytes come.
+  fs.mkdirSync(path.join(dir, 'm.bin.part'));
+  let letGo = false;
+  const body = new ReadableStream<Uint8Array>({ async start(c) { await new Promise((r) => setTimeout(r, 60)); c.enqueue(BODY); }, cancel() { letGo = true; } });
+  const spec = { file: 'm.bin', url: 'http://x/m.bin', bytes: BODY.length, sha256: SHA };
+  await assert.rejects(fetchFile(spec, dir, { fetch: async () => new Response(body), signal: new AbortController().signal, onBytes: () => {} }), { code: /^E(ISDIR|PERM|ACCES)$/ });
+  assert.ok(letGo, 'the connection is let go');
+});
+
 test('voice download: a cancelled download stops and keeps what it has', async () => {
   const s = await serve({ cutAt: 50_000 });
   const dir = tmp();

@@ -10,7 +10,7 @@ import { paths } from './paths';
 import { claudeExecutable } from './runtime';
 import { store } from './store';
 import { hasSpend, spendOf } from '../shared/spend';
-import { NOTE_SCHEMA, TODAY_MODEL, applyNotes, changesOf, needsChange, cleanNotes, dayDigest, notePrompt, noteSystem, recentAreas, staleTopics, topicSig, type DayNotes, type Topic } from '../shared/today';
+import { NOTE_SCHEMA, TODAY_MODEL, applyNotes, askedTopics, changesOf, needsChange, cleanNotes, dayDigest, notePrompt, noteSystem, recentAreas, staleTopics, topicSig, type DayNotes, type Topic } from '../shared/today';
 
 /** A pass takes at most this long; the results stand in after it. */
 const PASS_MS = 60_000;
@@ -19,8 +19,8 @@ const PASS_MS = 60_000;
 const running = new Map<string, Promise<DayNotes>>();
 /** The signatures a pass failed for, by day and topic: not asked again until they change or the user asks. */
 const failed = new Map<string, string>();
-/** E2e: the topics each fake pass was asked for, and how many passes from now fail. */
-export const fakeToday = { asked: [] as string[][], fail: 0, failRead: 0 };
+/** E2e: the topics each fake pass was asked for, and how many passes from now fail. Unit tests: `meanwhile` runs while the model writes. */
+export const fakeToday = { asked: [] as string[][], fail: 0, failRead: 0, meanwhile: null as (() => void) | null };
 
 /** A day's summaries as saved. */
 export function dayNotes(day: string): DayNotes {
@@ -51,7 +51,7 @@ async function pass(day: string, force: boolean): Promise<DayNotes> {
   const now = new Date();
   const notes = dayNotes(day);
   const digest = dayDigest(store.data.tasks, day, now);
-  const stale = staleTopics(digest, notes, force).filter((t) => force || failed.get(`${day}|${t.key}`) !== topicSig(t));
+  const stale = askedTopics(staleTopics(digest, notes, force).filter((t) => force || failed.get(`${day}|${t.key}`) !== topicSig(t)));
   if (!stale.length) return notes;
   let answer: unknown = null;
   try {
@@ -60,15 +60,16 @@ async function pass(day: string, force: boolean): Promise<DayNotes> {
     log.warn('today: summary', (e as Error).message);
   }
   // Onto the summaries saved now: an edit made during the pass (edit_summary) stays.
-  const next = applyNotes(dayNotes(day), stale, answer, now.toISOString(), force);
+  const next = applyNotes(dayNotes(day), stale, answer, now.toISOString(), force, notes);
   // Each task's change (T-0514), on the task itself: the view reads it from the state.
-  for (const [id, change] of changesOf(stale, answer)) {
+  const changes = changesOf(stale, answer);
+  for (const [id, change] of changes) {
     const x = store.task(id);
     if (x) x.change = change;
   }
   // A pass that left a task with a result without its change failed for that topic too: not asked again by itself.
   for (const t of stale) {
-    if (next[t.key]?.sig === topicSig(t) && !t.tasks.some((x) => !!x.summary?.trim() && needsChange(x))) failed.delete(`${day}|${t.key}`);
+    if (next[t.key]?.sig === topicSig(t) && !t.tasks.some((x) => !!x.summary?.trim() && !changes.has(x.id) && needsChange(x))) failed.delete(`${day}|${t.key}`);
     else failed.set(`${day}|${t.key}`, topicSig(t));
   }
   // Saved with the other days still kept; days past NOTES_KEPT_DAYS go.
@@ -84,13 +85,15 @@ function fakeAnswer(topics: Topic[]) {
     fakeToday.fail--;
     throw new Error('fake summary failed');
   }
-  return {
+  const answer = {
     topics: topics.map((t) => ({
       key: t.key,
       text: `Summary of ${t.name}: ${[...t.tasks].reverse().map((x) => x.id).join(', ')}.`,
       tasks: t.tasks.map((x) => ({ id: x.id, area: x.area || t.name, what: `Update ${(x.area || t.name).toLowerCase()}` })),
     })),
   };
+  fakeToday.meanwhile?.();
+  return answer;
 }
 
 async function ask(topics: Topic[]): Promise<unknown> {
