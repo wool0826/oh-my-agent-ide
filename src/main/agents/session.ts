@@ -545,9 +545,19 @@ export class AgentSession {
       }
       if (q === this.q && !this.closed && !this.failingOver) {
         // Ended while the input queue is open: the process died. The next send resumes it.
+        this.endComment();
         this.q = null;
         this.busy = false;
-        this.ev.onStatus?.('idle', '');
+        this.turnGone();
+        if (this.compacting) this.failCompact('Claude Code ended');
+        this.compactFailure = null;
+        this.pendingInternal = 0;
+        // What waited for its compaction starts the next process now: nothing else would send it.
+        const held = this.takeHeld();
+        if (held.length && this.ready()) held.forEach((x) => this.send(x));
+        else this.ev.onStatus?.('idle', '');
+        // Its account went off meanwhile and no other can take it: it waits for one.
+        if (held.length && !this.busy) this.ev.onLimited?.(held);
       }
     } catch (e) {
       if (q !== this.q || this.closed) return;
@@ -556,14 +566,29 @@ export class AgentSession {
       this.endComment();
       this.q = null;
       this.busy = false;
+      this.turnGone();
+      this.compactFailure = null;
       if (LIMIT_RE.test(msg)) {
         this.markLimit(msg);
         return void this.failover();
       }
       // The compaction went with the process: what waited for it would wait for ever, so it goes back to the owner.
+      // Nor does its /compact still come: the next process's turns are the agent's own.
       this.compacting = null;
+      this.pendingInternal = 0;
       this.ev.onStatus?.('error', msg.slice(0, 300), this.takeHeld());
     }
+  }
+
+  /** The process ended in the middle of a turn: nothing of that turn, nor its background work, belongs to the next process. */
+  private turnGone() {
+    this.internalTurn = false;
+    this.modelSpoke = false;
+    this.relocating = false;
+    this.turnText = [];
+    this.ghCalls.clear();
+    this.background = 0;
+    this.shells = 0;
   }
 
   /** The comment turn is over: say whether it was answered. */
