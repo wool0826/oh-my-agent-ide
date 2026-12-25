@@ -23,7 +23,7 @@ let ctxReturnKey = '';
 let ctxAnchor: Element | null = null;
 let ctxWatch: (() => void) | null = null;
 /** The buttons that open the menu: a press on one is theirs to answer (it closes the menu it opened). */
-export const CTX_OWNERS = '#chat-ctx, #tm-shell, .osplit, #ws-more, [data-action="queue-menu"], [data-action="res-menu"]';
+export const CTX_OWNERS = '#chat-ctx, #tm-shell, .osplit, [data-action="export-menu"], [data-action="queue-menu"], [data-action="res-menu"], [data-action="fv-more"], [data-fv="toc"]';
 type MenuAt = number | ((size: number) => number);
 export function openCtxMenu(x: MenuAt, y: MenuAt, back = document.activeElement as HTMLElement | null, anchor: Element | null = back) {
   const menu = $('#ctxmenu');
