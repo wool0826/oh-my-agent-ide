@@ -30,9 +30,8 @@ export async function fetchFile(spec: FileSpec, dir: string, o: { fetch: Fetch; 
   const hash = crypto.createHash('sha256');
   if (from) for await (const c of fs.createReadStream(part, { end: from - 1 })) hash.update(c as Buffer);
   const out = fs.createWriteStream(part, { flags: from ? 'a' : 'w' });
-  // A write that fails (disk full) is thrown below, never left as an unhandled 'error' on the stream.
-  let werr: Error | null = null;
-  out.on('error', (e) => { werr = e; });
+  // A write that fails (disk full) is thrown below (`out.errored`), never left as an unhandled 'error' on the stream.
+  out.on('error', () => {});
   let got = from;
   o.onBytes(got);
   const reader = res.body.getReader();
@@ -40,17 +39,18 @@ export async function fetchFile(spec: FileSpec, dir: string, o: { fetch: Fetch; 
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      if (werr) throw werr;
+      if (out.errored) throw out.errored;
       hash.update(value);
       got += value.length;
       if (!out.write(value)) await once(out, 'drain');
       o.onBytes(got);
     }
   } finally {
-    // 'close' comes after the last write is flushed, or after a failed stream is torn down.
-    await new Promise<void>((resolve) => { out.once('close', () => resolve()); out.end(); });
+    // 'close' comes after the last write is flushed, or after a failed stream is torn down. A stream that failed while
+    // the next bytes were on their way has closed by now, and 'close' does not come again (T-0608).
+    if (!out.closed) await new Promise<void>((resolve) => { out.once('close', () => resolve()); out.end(); });
   }
-  if (werr) throw werr;
+  if (out.errored) throw out.errored;
   if (got !== spec.bytes || hash.digest('hex') !== spec.sha256) {
     await fs.promises.rm(part, { force: true });
     throw new Error('download: checksum');
