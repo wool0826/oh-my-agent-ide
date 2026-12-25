@@ -106,9 +106,12 @@ export function mentionRows(src: MentionSources, query: string, words: { done: s
   return { repo: repos, file: files, pr: prs, task: tasks, worker: workers };
 }
 
+/** What a mention is of, whatever its title or its place in a list: the same key, the same thing. */
+export const mentionKey = (m: Pick<Mention, 'kind' | 'id' | 'repo'>) => JSON.stringify([m.kind, m.repo ?? '', m.id]);
+
 /** The chips once one more is picked: the same mention is not there twice. */
 export function addMention(list: readonly Mention[], m: Mention): Mention[] {
-  return list.some((x) => x.kind === m.kind && x.id === m.id && x.repo === m.repo) ? [...list] : [...list, m];
+  return list.some((x) => mentionKey(x) === mentionKey(m)) ? [...list] : [...list, m];
 }
 
 /** The chips shown and how many fold into "+N". */

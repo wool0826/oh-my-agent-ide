@@ -1,7 +1,7 @@
 // What the Memory view does: its files, tidying, promoting a lesson and the skill PR dialog.
-import { $, call, S, t, toast, ui } from '../ui/core';
+import { $, call, S, t, toast, tryCall, ui } from '../ui/core';
 import { go, readMemFile } from '../ui/history';
-import { loadMemory, tidyMemFile, undoTidy } from '../ui/memory';
+import { loadMemory, renderMemory, tidyMemFile, undoTidy } from '../ui/memory';
 import { closeSkillPr, openSkillPr, skillGo } from '../ui/skillPr';
 
 export async function memoryAct(a: string, el: HTMLElement, e: Event, pass: () => void) {
@@ -16,11 +16,21 @@ export async function memoryAct(a: string, el: HTMLElement, e: Event, pass: () =
     case 'mem-tidy': await tidyMemFile(); break;
     case 'mem-untidy': undoTidy(); break;
     case 'mem-save': {
-      if (!ui.memSel) return;
+      const path = ui.memSel;
+      // Not before the file came: the empty editor is not its text.
+      if (!path || !ui.memLoaded) return;
       const saved = ui.memText = $<HTMLTextAreaElement>('#mem-edit').value;
-      await call('memory:write', ui.memSel, saved);
-      // What was typed while it was being written stays an edit.
-      if (ui.memText === saved) { ui.memDirty = false; ui.memTidy = null; }
+      const r = await tryCall<string>('memory:write', path, saved, ui.memBase);
+      // Not saved: what was typed stays an edit, to save again.
+      if (!r.ok) { toast(r.error, true); break; }
+      if (ui.memSel === path) {
+        // The editor shows what was written, with what came into the file meanwhile. What was typed while it was being
+        // written stays an edit, of the text it was typed on.
+        ui.memBase = ui.memText === saved ? r.v : saved;
+        if (ui.memText === saved) { ui.memText = r.v; ui.memDirty = false; ui.memTidy = null; }
+        // At once: a key pressed before the editor has the new text would make an edit of the old one.
+        renderMemory();
+      }
       toast(t('toast.memSaved'));
       void loadMemory();
       break;

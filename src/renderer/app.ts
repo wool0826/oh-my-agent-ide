@@ -213,6 +213,10 @@ function init() {
 
   // The main process sends the parts of the state that changed; the panels that read them are drawn again.
   let accCards = '';
+  // At launch: what happened since the app was last looked at, a quit included. Once, with whichever state comes
+  // first, a pushed one or the one asked for below (T-0607).
+  let launched = false;
+  const launch = () => { if (!launched) { launched = true; checkAway(); } };
   const gotState = (msg: StateMsg) => {
     const got = readState(msg, gotState);
     if (!got) return;
@@ -222,10 +226,8 @@ function init() {
     const firstSetup = !S && s.setupNeeded;
     const langChanged = S && S.settings.language !== s.settings.language;
     if (S && has('chat')) ui.chatOlder = slideOlder(ui.chatOlder, S.chat, s.chat, ui.chatFrom);
-    const first = !S;
     setS(s);
-    // At launch: what happened since the app was last looked at, a quit included.
-    if (first) checkAway();
+    launch();
     awayHereToast(() => void switchAway(false));
     renderAll(false, parts);
     if (has('tasks', 'workers', 'decisions', 'away', 'accounts', 'sleep', 'settings')) syncMascot(s);
@@ -320,6 +322,7 @@ function init() {
     const got = readState(msg, gotState);
     if (got) setS(got.state);
     if (!S) return;
+    launch();
     renderAll(true);
     syncMascot(S);
     await restoreSession();

@@ -1485,3 +1485,31 @@ flow('the folded Bots dots: colour by time to the next run, a pulse only while a
   await app.click('#side-sec-bots .bot-fdot[data-id="b-far"]');
   await app.until("document.querySelector('#bh-name')?.textContent === 'far'", 'the bot home of far');
 });
+
+flow('a bot: a Korean syllable being composed stays whole when the bot changes, and its form keeps what is typed when Remove lapses', { repos: ['demo'] }, async (app) => {
+  await app.evaluate("await window.ide.call('bot:add', { name: 'release', repo: 'demo', job: 'Write the release notes.', permission: 'auto', telegram: true, triggers: [] }); return 1;");
+  const [bot] = (await app.state()).bots;
+  await app.click('#views [data-v="bots"]');
+  await app.until("!!document.querySelector('#bots-main #bh-ask')", 'the Ask box');
+  await app.evaluate("window.ends = 0; document.addEventListener('compositionstart', () => { window.composing = true; }, true); document.addEventListener('compositionend', () => window.ends++, true); document.getElementById('bh-ask').focus(); return 1;");
+  await app.key('ShiftLeft', 'Shift', 16);
+  await app.cdp('Input.imeSetComposition', { text: '하', selectionStart: 1, selectionEnd: 1 });
+  await app.until('window.composing === true', 'a syllable being composed');
+  // The bot is paused elsewhere; the sidebar, drawn in the same step, says when the window has it.
+  await app.evaluate(`window.drawn = 0; new MutationObserver(() => window.drawn++).observe(document.querySelector('#side'), { subtree: true, childList: true, attributes: true, characterData: true }); await window.ide.call('bot:pause', ${JSON.stringify(bot.id)}, true); return 1;`);
+  await app.until('window.drawn > 0', 'the window drawn with the paused bot');
+  assert.equal(await app.evaluate('return window.ends;'), 0, 'still composing');
+  await app.cdp('Input.imeSetComposition', { text: '한', selectionStart: 1, selectionEnd: 1 });
+  await app.cdp('Input.insertText', { text: '한' });
+  // The draw that waited comes once the syllable is whole.
+  await app.until("!!document.querySelector('#bots-main [data-action=\"bot-pause\"][data-v=\"0\"]')", 'the paused bot on its page');
+  assert.equal(await app.evaluate("return document.getElementById('bh-ask').value;"), '한');
+
+  await app.click('#bots-main [data-action="bot-edit"]');
+  await app.click('#dlg [data-action="bot-remove"]');
+  await app.until("document.querySelector('#dlg [data-action=\"bot-remove\"]').textContent === 'Remove?'", 'asked once more');
+  await app.evaluate("const e = document.querySelector('#bd-job'); e.focus(); e.select(); return 1;");
+  await app.cdp('Input.insertText', { text: 'Write them in Korean.' });
+  await app.until("document.querySelector('#dlg [data-action=\"bot-remove\"]').textContent === 'Remove bot'", 'the question taken back', 20_000);
+  assert.deepEqual(await app.evaluate("const e = document.querySelector('#bd-job'); return { typed: e.value, focus: document.activeElement === e };"), { typed: 'Write them in Korean.', focus: true });
+});

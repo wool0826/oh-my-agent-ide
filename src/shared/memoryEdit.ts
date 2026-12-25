@@ -98,6 +98,55 @@ export function replaceEntry(text: string, quote: string, entry: string): { text
   return { text: splice(text, e, entry.replace(/\r?\n$/, '').split('\n')), replaced: e.text };
 }
 
+/** A text as units: an entry with its indented lines is one, every other line is one. No \r, no spaces at the ends. */
+function units(text: string): string[] {
+  const lines = text.split('\n').map((l) => l.trimEnd());
+  const entries = new Map(fileEntries(lines.join('\n')).map((e) => [e.start, e]));
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const e = entries.get(i);
+    out.push(e ? e.text : lines[i]);
+    if (e) i = e.end - 1;
+  }
+  return out;
+}
+
+const countOf = (list: string[], x: string) => list.reduce((n, y) => n + (y === x ? 1 : 0), 0);
+
+/**
+ * What a save of the memory editor writes (T-0607). `base` is the file as the editor took it, `now` the file at the
+ * save and `mine` the editor's text. What came into the file since `base` is kept: put into `mine` behind the line it
+ * follows in the file. What was taken out since goes from `mine` too, so a forgotten entry does not come back. An entry
+ * changed on both sides is kept both ways.
+ */
+export function keepAdded(base: string, now: string, mine: string): string {
+  const lf = (s: string) => s.replace(/\r\n?/g, '\n');
+  [base, now, mine] = [lf(base), lf(now), lf(mine)];
+  if (now === base || !now.trim()) return mine;
+  if (mine === base) return now;
+  const was = units(base), is = units(now), out = units(mine);
+  if (out[out.length - 1] === '') out.pop();
+  let changed = false;
+  for (const x of new Set(was)) {
+    if (!x) continue;
+    const gone = Math.min(countOf(was, x) - countOf(is, x), countOf(out, x) - countOf(is, x));
+    for (let n = 0; n < gone; n++) { out.splice(out.lastIndexOf(x), 1); changed = true; }
+  }
+  is.forEach((x, i) => {
+    // Added since: more of it up to here than `base` has in all, and not in the editor's text already.
+    const upTo = countOf(is.slice(0, i + 1), x);
+    if (!x || upTo <= countOf(was, x) || upTo <= countOf(out, x)) return;
+    let at = -1;
+    for (let j = i - 1; j >= 0 && at < 0; j--) if (is[j]) at = out.lastIndexOf(is[j]);
+    if (at < 0) at = out.length - 1;
+    // Behind a heading comes its blank line first.
+    else if (BULLET.test(x) && !BULLET.test(out[at])) while (out[at + 1] === '') at++;
+    out.splice(at + 1, 0, x);
+    changed = true;
+  });
+  return changed ? `${out.join('\n')}\n` : mine;
+}
+
 /**
  * A saved entry that already says what `candidate` says (SAME_WORDS both ways), or null. `exact`: only the same text
  * counts, for records that differ in a number or a date the word check leaves out (a bot's "released 0.7.0").

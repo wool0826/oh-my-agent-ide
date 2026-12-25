@@ -9,6 +9,9 @@ import { startTelegramStub } from './telegram-stub.mjs';
 
 const tg = await startTelegramStub();
 after(() => tg.close());
+// The first flow ends with a revoked token on its stub.
+const tg2 = await startTelegramStub();
+after(() => tg2.close());
 
 /** Every file the app wrote under its profile, read as text: none may hold the token. */
 function filesHolding(dir, secret) {
@@ -368,3 +371,20 @@ flow('the second row: Retry runs a failed task again, Follow up\'s reply goes to
     assert.equal(news().filter((m) => /^(⏳|🛑) /.test(m.text)).length, 2);
   });
 }
+
+flow('a token being typed stays in its field when the group is drawn again', { env: { OMA_TELEGRAM_API: tg2.url } }, async (app) => {
+  await app.click('[data-action="open-settings"]');
+  await app.click('[data-action="pane"][data-id="integrations"]');
+  await app.click('#tg-on');
+  await app.click('[data-action="tg-warn-yes"]');
+  await app.until("return !!document.getElementById('tg-tok')", 'the token field');
+  await app.evaluate("const e = document.getElementById('tg-tok'); e.was = true; e.focus(); return 1;");
+  await app.cdp('Input.insertText', { text: '987:half-a-tok' });
+  // A key the user pressed, then something else in the app: every part of the window is drawn.
+  await app.key('ShiftLeft', 'Shift', 16);
+  await app.evaluate("await window.ide.call('memo:add', 'Call the bank'); return 1;");
+  // The group itself changes: a token set elsewhere brings the code.
+  await app.evaluate(`await window.ide.call('telegram:token', ${JSON.stringify(tg2.token)}); return 1;`);
+  await app.until("return !!document.querySelector('code#tg-code')", 'the group drawn with the code');
+  assert.deepEqual(await app.evaluate("const e = document.getElementById('tg-tok'); return { typed: e.value, same: !!e.was, focus: document.activeElement === e, at: e.selectionStart };"), { typed: '987:half-a-tok', same: true, focus: true, at: 14 });
+});

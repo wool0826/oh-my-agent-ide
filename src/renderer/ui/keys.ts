@@ -242,7 +242,9 @@ export function windowKeys(e: KeyboardEvent) {
     if ((e.target as HTMLElement).closest?.('.sure') && endSure()) return;
     if (closeLayer()) return;
     if (endSure()) return;
-    if (ui.diffDraft) { ui.diffDraft = null; const w = worker(ui.wSel); if (w) renderDiff(w); return; }
+    // Only the box on screen: a comment kept for later (another tab, a folded file) is not what Escape closes.
+    const dw = worker(ui.wSel);
+    if (dw && ui.diffDraft.has(dw.id) && $(`#dnote-in[data-wid="${dw.id}"]`)?.offsetParent) { ui.diffDraft.delete(dw.id); renderDiff(dw); return; }
     if (ui.aaEdit) { ui.aaEdit = null; renderChatInspector(); return; }
     if (ui.sugEdit) { ui.sugEdit = null; renderChatInspector(); return; }
     // Then the right sidebar's drawer in a narrow window (I1).

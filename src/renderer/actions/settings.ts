@@ -1,6 +1,6 @@
 // What the Settings sheet's buttons do: accounts, folders, sounds, the font, updates and diagnostics.
 import { FONT_SIZE_DEFAULT } from '../../shared/font';
-import { $, call, Pane, playSound, S, t, toast, ui } from '../ui/core';
+import { $, call, Pane, playSound, S, t, toast, tryCall, ui } from '../ui/core';
 import { midPath } from '../../shared/pathText';
 import { setJira } from '../ui/repos';
 import { closeSettings, loadModels, openSettings, previewFont, readSettingsForm, saveSettingsNow, showPane } from '../ui/settings';
@@ -17,7 +17,12 @@ export async function settingsAct(a: string, el: HTMLElement, e: Event, pass: ()
       if (file) toast(t('set.diagSaved'));
       break;
     }
-    case 'jira-token-clear': await call('jira:token', ''); setJira(undefined); S!.settings.jiraTokenSet = false; openSettings(); break;
+    case 'jira-token-clear': {
+      const r = await tryCall('jira:token', '');
+      if (!r.ok) { toast(r.error, true); break; }
+      setJira(undefined); S!.settings.jiraTokenSet = false; openSettings();
+      break;
+    }
     case 'acc-add': {
       const r = await call('account:add', $<HTMLInputElement>('#acc-label').value, 'token', $<HTMLInputElement>('#acc-token').value, $<HTMLInputElement>('#acc-plan').value);
       if (r) { $<HTMLInputElement>('#acc-token').value = ''; $<HTMLInputElement>('#acc-label').value = ''; toast(t('toast.accAdded')); }
@@ -39,8 +44,12 @@ export async function settingsAct(a: string, el: HTMLElement, e: Event, pass: ()
     case 'acc-rename-cancel': ui.accRename = null; openSettings(); break;
     case 'acc-rename-save': {
       const nv = ($('#acc-rename') as HTMLInputElement | null)?.value.trim();
-      ui.accRename = null;
-      if (nv) await call('account:rename', id, nv);
+      if (nv) {
+        const r = await tryCall('account:rename', id, nv);
+        // Not saved: the field stays open with the name typed.
+        if (!r.ok) { toast(r.error, true); break; }
+      }
+      if (ui.accRename === id) ui.accRename = null;
       openSettings();
       break;
     }

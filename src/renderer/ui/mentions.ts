@@ -1,7 +1,7 @@
 // "@" in a composer (decision 7C): the list of repositories, files, PRs, tasks and Workers over the composer, and the
 // chips the picked ones become over its text. The rules are in shared/mentions.ts.
 
-import { addMention, chipFold, dropMention, mentionAt, mentionBlock, mentionRows, MENTION_KINDS, type MentionRow } from '../../shared/mentions';
+import { addMention, chipFold, dropMention, mentionAt, mentionBlock, mentionKey, mentionRows, MENTION_KINDS, type MentionRow } from '../../shared/mentions';
 import { matchParts } from '../../shared/quickInput';
 import type { Mention, MentionKind, Task } from '../../shared/types';
 import { $, call, closeBtn, esc, MENTION_ICON, mentionChip, S, t, ui } from './core';
@@ -51,8 +51,8 @@ function mentionList(box: Box, at: { start: number; query: string }, retry: () =
   const picks = new Map<string, Mention>();
   const rows: CpopRow[] = [];
   for (const k of MENTION_KINDS) {
-    groups[k].forEach((r, i) => {
-      const id = `${k}:${i}`;
+    groups[k].forEach((r) => {
+      const id = mentionKey(r.mention);
       picks.set(id, r.mention);
       rows.push({ id, icon: k === 'task' ? taskIcon(r.state) : MENTION_ICON[k], label: rowLabel(r, at.query), meta: r.meta, group: t(GROUP[k]) });
     });
@@ -71,12 +71,12 @@ function mentionList(box: Box, at: { start: number; query: string }, retry: () =
   };
 }
 
-/** The list again for what is typed now, if it is still open. */
+/** The list again for what is typed now, if it is still open; the row chosen in it stays chosen (T-0607). */
 function redraw(box: Box) {
   if (!cpopOpen(box, 'mentions')) return;
   const input = inputOf(box);
   const at = mentionAt(input.value, input.selectionStart);
-  if (at) showCpop(box, mentionList(box, at, () => void readIndex(box, true)));
+  if (at) showCpop(box, mentionList(box, at, () => void readIndex(box, true)), true);
 }
 
 /** Tasks, Workers or repositories changed: an open list shows them as they are now. */

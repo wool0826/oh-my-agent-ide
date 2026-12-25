@@ -583,6 +583,8 @@ export function openSettings(pane?: Pane) {
   const root = $('#sheet');
   const keep = new Map<string, string | boolean>();
   if (ui.settingsShown) root.querySelectorAll<HTMLInputElement>('.spanes input').forEach((el) => { if (el.id && el.id !== 'acc-rename') keep.set(el.id, el.type === 'checkbox' ? el.checked : el.value); });
+  // An account's name being typed stays through a redraw the user did not ask for.
+  const naming = document.getElementById('acc-rename') as HTMLInputElement | null;
   layerOpen('settings');
   syncMascot();
   const had = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
@@ -607,7 +609,12 @@ export function openSettings(pane?: Pane) {
   const vol = document.getElementById('set-vol') as HTMLInputElement | null;
   if (vol) syncSlider(vol);
   const ren = document.getElementById('acc-rename') as HTMLInputElement | null;
-  if (ren) { ren.focus(); ren.select(); } else if (focusId) document.getElementById(focusId)?.focus(); else if (focusSel) root.querySelector<HTMLElement>(focusSel)?.focus();
+  if (ren && naming && ren.dataset.id === naming.dataset.id) {
+    const sel = [naming.selectionStart, naming.selectionEnd] as const;
+    ren.value = naming.value;
+    ren.focus();
+    ren.setSelectionRange(...sel);
+  } else if (ren) { ren.focus(); ren.select(); } else if (focusId) document.getElementById(focusId)?.focus(); else if (focusSel) root.querySelector<HTMLElement>(focusSel)?.focus();
   if (!pane) scrollQuietly(root.querySelector<HTMLElement>('.spanes')!, scroll);
   syncSoundRows();
   markQuiet();

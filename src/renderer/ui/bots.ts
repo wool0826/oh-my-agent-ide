@@ -8,7 +8,7 @@ import { askLine } from '../../shared/workerState';
 import type { Bot, BotPermission, BotTemplateId, ModelList, Task } from '../../shared/types';
 import { gateCi } from '../../shared/prMerge';
 import type { Key } from '../../shared/i18n';
-import { $, agoHtml, call, patchInto, esc, ic, keepFocus, locale, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui, switchHtml, errLine, iconButton, ddTrigger } from './core';
+import { $, agoHtml, call, patchInto, esc, holdWhileComposing, ic, keepFocus, locale, modelLabel, prNum, S, sym, t, taskLabel, toast, tryCall, ui, switchHtml, errLine, iconButton, ddTrigger } from './core';
 import { armSure, settleSure } from './sure';
 import { autoChip, runWords, triggerLabel, TRIG_ICON } from './chat';
 import { closePop, openPop, placePop, pop, type Opt } from './controls';
@@ -448,6 +448,8 @@ export function renderBots() {
     <div class="bl-rows">${all.map((x) => botRow(x, x.bot.id === sel.bot.id)).join('')}${draftRows(S!.decisions).map((x) => draftRow(x, false)).join('')}</div></nav>${homeHtml(sel)}</div>`;
   // Nothing changed: nothing is written, so a selection, a scroll and what is typed stay as they are.
   if (html === lastHtml && main.firstElementChild) return;
+  // Putting back what is typed (keepTyping) would cut a syllable being composed short: the draw waits for it (T-0607).
+  if (holdWhileComposing(main, redrawBots, 'input, textarea')) return;
   const scrolled = SCROLLERS.map((q) => [...main.querySelectorAll<HTMLElement>(q)].map((el) => [el.scrollTop, el.scrollLeft] as const));
   const typed = keepTyping(main);
   const on = `${sel.bot.id}|${ui.botTab}`;
@@ -612,6 +614,8 @@ function trigChip(x: BotTrigger, i: number) {
   return `<span class="achip bd-trig${isEventKind(x.trigger.kind) ? ' ev' : ''}">${sym(TRIG_ICON[x.trigger.kind === 'daily' && x.trigger.weekdays ? 'weekdays' : x.trigger.kind as TriggerChoice])}<span>${esc(label)}</span><button type="button" class="btn btn-icon btn-mark btn-ghost achip-x" data-action="bot-trig-x" data-v="${i}" aria-label="${esc(`${t('bot.removeTrigger')}: ${label}`)}" data-tip="${esc(t('bot.removeTrigger'))}">${sym('s-x')}</button></span>`;
 }
 
+const removeCls = (sure: boolean) => `btn btn-danger ${sureCls(sure)}`;
+
 export function renderBotDialog() {
   const root = $('#dlg');
   const d = dlg;
@@ -633,7 +637,7 @@ export function renderBotDialog() {
   // Run from (T-0347): the command line that runs it from a terminal, and the phone (`/bot <name>`, its results there too).
   const tg = `<span class="bd-l">${t('bot.runFrom')}</span><span class="bd-v bd-from">${cliHtml(d.name)}<label class="bd-l" for="bd-tg">${t('bot.telegram')}</label>${switchHtml(!!d.telegram, ' id="bd-tg"')}</span>`;
   const err = d.err ? `${errLine(esc(d.err), 'bd-err')}` : '';
-  const remove = isNew ? '' : `<button type="button" class="btn btn-danger ${sureCls(!!d.sure)}" data-action="bot-remove">${t(d.sure ? 'bot.removeSure' : 'bot.remove')}</button>`;
+  const remove = isNew ? '' : `<button type="button" class="${removeCls(!!d.sure)}" data-action="bot-remove">${t(d.sure ? 'bot.removeSure' : 'bot.remove')}</button>`;
   // Drawn again in place (a template, a trigger, an error): no opening again, the form where it was scrolled to.
   const drawn = root.querySelector('.bot-dlg .pp-bd');
   const top = drawn?.scrollTop ?? 0;
@@ -779,6 +783,8 @@ export async function saveBot() {
   if (dlg !== d) return;
   d.busy = false;
   if (!r.ok || !r.v) {
+    // Also what was typed while it was being saved.
+    readFields();
     d.err = r.ok ? '' : r.error;
     renderBotDialog();
     $('#dlg').querySelector<HTMLElement>(d.id ? '#bd-job' : '#bd-name')?.focus();
@@ -803,6 +809,7 @@ async function buildFromDialog(d: Dlg) {
   if (dlg !== d) return;
   d.busy = false;
   if (!r.ok || !r.v) {
+    readFields();
     d.err = r.ok ? '' : r.error;
     renderBotDialog();
     return;
@@ -820,14 +827,19 @@ export async function removeBot() {
   if (!d.sure) {
     readFields();
     d.sure = true;
-    armSure('bot-remove', () => dlg === d && !!d.sure, () => { d.sure = false; renderBotDialog(); });
+    armSure('bot-remove', () => dlg === d && !!d.sure, () => {
+      // Only the button: the form may have been typed in since, and a syllable may be half-composed there.
+      d.sure = false;
+      const btn = $('#dlg').querySelector<HTMLElement>('[data-action="bot-remove"]');
+      if (btn) { btn.className = removeCls(false); btn.textContent = t('bot.remove'); }
+    });
     renderBotDialog();
     $('#dlg').querySelector<HTMLElement>('[data-action="bot-remove"]')?.focus();
     return;
   }
   settleSure('bot-remove');
   const r = await tryCall('bot:remove', d.id);
-  if (!r.ok) { d.err = r.error; d.sure = false; renderBotDialog(); return; }
+  if (!r.ok) { readFields(); d.err = r.error; d.sure = false; renderBotDialog(); return; }
   closeBotDialog();
 }
 

@@ -10,7 +10,7 @@ import { leftKey, phaseKey, queueRows, type QueueRow } from '../../shared/mergeQ
 import { policyChip } from '../../shared/mergePolicy';
 import { patchLines } from '../../shared/diffComment';
 import { seenCount } from '../../shared/diffView';
-import { fileCardHtml, fileListHtml, isOpen, layoutNow, seenSet } from './diffView';
+import { fileCardHtml, fileListHtml, followLine, isOpen, layoutNow, seenSet } from './diffView';
 import { lastLines } from '../../shared/runOutput';
 import { shellTook } from '../../shared/shell';
 import { workerPort } from '../../shared/runEnv';
@@ -31,7 +31,7 @@ import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
 import { refLine, refsHtml } from './taskRef';
-import { $, closeBtn, spinner, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, hhmm, holdTop, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask, pauseButton } from './core';
+import { $, closeBtn, spinner, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, hhmm, holdTop, holdWhileComposing, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask, pauseButton } from './core';
 import { closeTab } from './xterm';
 import { go } from './history';
 import { dlgHead, tile } from './popup';
@@ -357,7 +357,9 @@ export function ckptAskHtml(w: Worker) {
 
 /** The Worker's checkpoints as a list under the button: picking one asks before anything changes. */
 export async function openCheckpoints(owner: HTMLElement, wid: string) {
-  const list = (await call<Checkpoint[]>('worker:checkpoints', wid)) ?? [];
+  const list = await call<Checkpoint[]>('worker:checkpoints', wid);
+  // Not read (call() said why): that is not "no checkpoints".
+  if (!list) return;
   if (!list.length) { toast(t('ckpt.none')); return; }
   openPop(owner, list.map((c) => ({ value: c.ref, label: c.label || t('ckpt.title'), sub: hhmm(c.at) })), '', (ref) => {
     const c = list.find((x) => x.ref === ref);
@@ -370,14 +372,16 @@ export async function openCheckpoints(owner: HTMLElement, wid: string) {
 
 /** Keep the comment being written as one of the Worker's review comments. */
 export function addDiffNote() {
-  const d = ui.diffDraft;
-  const text = $<HTMLTextAreaElement>('#dnote-in')?.value.trim();
   const w = worker(ui.wSel);
+  const d = w && ui.diffDraft.get(w.id);
   if (!d || !w) return;
-  const v = ui.diffs.get(d.wid);
+  const text = ($<HTMLTextAreaElement>(`#dnote-in[data-wid="${w.id}"]`)?.value ?? d.text).trim();
+  const v = ui.diffs.get(w.id);
   const line = v && v !== 'loading' ? patchLines(v.files.find((f) => f.path === d.path)?.patch ?? '')[d.at] : undefined;
-  ui.diffDraft = null;
-  if (text && line) ui.diffNotes.set(d.wid, [...(ui.diffNotes.get(d.wid) ?? []), { path: d.path, at: d.at, no: line.no, code: line.text, text }]);
+  // The changes are being read again, or the line is gone: what was typed waits.
+  if (text && !line) { d.text = text; return; }
+  ui.diffDraft.delete(w.id);
+  if (text && line) ui.diffNotes.set(w.id, [...(ui.diffNotes.get(w.id) ?? []), { path: d.path, at: d.at, no: line.no, code: line.text, text }]);
   renderDiff(w);
 }
 
@@ -386,6 +390,8 @@ export function addDiffNote() {
  * list of files and a card per file (ui/diffView.ts). Side by side needs a pane 900 wide; below that the switch is off.
  */
 export function renderDiff(w: Worker, root = $('#ws-diff')) {
+  // Also the lines below that write the root whole (reading, an error): they would cut a comment's syllable short.
+  if (holdWhileComposing(root, () => renderDiff(w, root))) return;
   const v = ui.diffs.get(w.id);
   if (v === undefined) { void loadDiff(w.id); }
   if (v === undefined || v === 'loading') { root.innerHTML = `<div class="diff-state" role="status">${spinner()}<span>${t('diff.loading')}</span></div>`; return; }
@@ -409,6 +415,7 @@ export async function loadDiff(id: string) {
   ui.diffs.set(id, 'loading');
   try {
     ui.diffs.set(id, (await ide.call<DiffView | null>('worker:diff', id)) ?? null);
+    followLine(id);
   } catch (e) {
     // Kept as an error, not as "no repository" (L17).
     ui.diffs.set(id, { base: '', branch: '', files: [], truncated: false, error: errText(e) || 'error' });

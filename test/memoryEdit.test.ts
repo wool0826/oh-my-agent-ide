@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  entryBody, entryShown, fileEntries, findEntry, forgotReply, memoryUpdatedNote, MEMORY_NOTES_MAX, nearEntry, removeEntry,
+  entryBody, entryShown, fileEntries, findEntry, forgotReply, keepAdded, memoryUpdatedNote, MEMORY_NOTES_MAX, nearEntry, removeEntry,
   replaceEntry, sameEntry, savedReply, withdrawal, withdrawnLines,
 } from '../src/shared/memoryEdit';
 
@@ -99,4 +99,36 @@ test('memoryEdit: the [Memory updated] note lists the newest saves, none when th
   const note = memoryUpdatedNote(many);
   assert.equal(note.split('\n').length, MEMORY_NOTES_MAX + 1);
   assert.match(note, new RegExp(`n${MEMORY_NOTES_MAX + 2}$`));
+});
+
+
+const BASE = '# Preferences\n\n- Old rule _(2026-12-01)_\n- Second rule _(2026-12-02)_\n';
+const NEW = '- Always write release notes in Korean _(2026-12-25)_\n';
+
+test('memoryEdit: a save keeps an entry that came into the file during the edit, behind the entry it follows', () => {
+  assert.equal(keepAdded(BASE, BASE + NEW, `${BASE}- My own line\n`), `${BASE}${NEW}- My own line\n`);
+  // Also when the entry it follows was edited or taken out, and when the edit has no line end.
+  assert.equal(keepAdded(BASE, BASE + NEW, '# Preferences\n\n- Old rule, changed'), `# Preferences\n\n${NEW}- Old rule, changed\n`);
+  assert.equal(keepAdded('# Preferences\n', `# Preferences\n${NEW}`, '# Preferences\n\n'), `# Preferences\n\n${NEW}`);
+  assert.equal(keepAdded('', NEW, '- Mine\n'), `- Mine\n${NEW}`);
+  // An entry of several lines comes whole.
+  const two = '- UI mock-ups are built on the actual UI,\n  reusing its CSS.\n';
+  assert.equal(keepAdded(BASE, BASE + two, BASE.replace('Old', 'Older')), BASE.replace('Old', 'Older') + two);
+});
+
+test('memoryEdit: a save writes the editor as it is when the file did not change, and the file when the editor did not', () => {
+  assert.equal(keepAdded(BASE, BASE, 'anything'), 'anything');
+  assert.equal(keepAdded(BASE, BASE.replace(/\n/g, '\r\n'), '- Mine'), '- Mine');
+  assert.equal(keepAdded(BASE, BASE + NEW, BASE), BASE + NEW);
+  // An emptied file is filled again.
+  assert.equal(keepAdded(BASE, '', `${BASE}- Mine\n`), `${BASE}- Mine\n`);
+});
+
+test('memoryEdit: a save does not bring back an entry taken out of the file meanwhile, nor write one twice', () => {
+  const now = `# Preferences\n\n- Second rule _(2026-12-02)_\n${NEW}`;
+  assert.equal(keepAdded(BASE, now, `${BASE}- Mine\n`), `# Preferences\n\n- Second rule _(2026-12-02)_\n${NEW}- Mine\n`);
+  // Changed in the editor: the user's words stay.
+  assert.match(keepAdded(BASE, now, BASE.replace('Old rule', 'Older rule')), /Older rule/);
+  assert.equal(keepAdded(BASE, BASE + NEW, BASE + NEW), BASE + NEW);
+  assert.equal(keepAdded(BASE, BASE + NEW, `${BASE}- Mine\n${NEW}`), `${BASE}- Mine\n${NEW}`);
 });

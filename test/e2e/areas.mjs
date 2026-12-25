@@ -19,6 +19,7 @@ export const AREAS = {
   files: /(^|\/)(files|fileList|fileView|filePreview|docChunks|codeView|highlight|openWith|previews|attachments|attachPaths)\.ts$|i18n\/inspector\.ts$/i,
   inbox: /(^|\/)(inbox|notify|notifyRules|notifyActions|swipe|tray|trayRoom|decisionTray)\.ts$|i18n\/inspector\.ts$/i,
   layout: /(^|\/)(side|sidebar|sideRail|rail|panes|insPanes|insRail|memos|resize|panelWidth|split|fit|dock|windowState|windowPlace|keyedList)\.ts$|i18n\/sidebar\.ts$|\.(css|html)$/i,
+  lostInput: /(^|\/)(core|history|workers|diffView|telegram|bots|voiceSettings|themeEdit|events|memory|inspector|chat|mentions|cpop)\.ts$/i,
   marks: /bookmark|(^|\/)(marks|findMarks)\.ts$/i,
   mascot: /mascot|(^|\/)(sprite|motion)\.ts$/i,
   memory: /memory|memories|lessons/i,
