@@ -355,6 +355,8 @@ function accountWaitText(w: Worker, held: boolean, task: Task | null = null) {
       : { status: t('st.pinLimit', { name, time }), log: t('log.pinLimitWait', { name, time }) };
   }
   const provider = providerOf(w.model, cachedModels().models);
+  // The last one was removed (T-0604).
+  if (!accounts.list().some((a) => (a.provider ?? 'claude') === provider)) return { status: t('st.noAccount'), log: t(held ? 'log.noAccountHeld' : 'log.noAccountWait') };
   const wait = accounts.wait(provider);
   const time = limitResetText(accounts.nextFreeAt(provider));
   if (wait?.kind === 'off') return { status: t('st.accountsOff'), log: t(held ? 'log.offHeld' : 'log.offWait') };

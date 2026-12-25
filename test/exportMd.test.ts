@@ -94,6 +94,21 @@ test('exportMd: home paths are found with either slash and any case, but not a l
   assert.deepEqual(hidePaths('/x', '/', '[h]'), { text: '/x', n: 0 });
 });
 
+test('exportMd: a Windows home is found as Git Bash, WSL and Claude Code\'s folder names write it (T-0608)', () => {
+  const hide = (s: string, home = 'C:\\Users\\kim') => hidePaths(s, home, '[h]').text;
+  assert.equal(hide('cd /c/Users/kim/x'), 'cd /c/Users/[h]/x');
+  assert.equal(hide('/mnt/c/Users/kim/x'), '/mnt/c/Users/[h]/x');
+  assert.equal(hide('.claude/projects/C--Users-kim-work-app/x.jsonl'), '.claude/projects/C--Users-[h]-work-app/x.jsonl');
+  assert.equal(hide('projects/-mnt-c-Users-kim-app, projects/-c-Users-kim-app'), 'projects/-mnt-c-Users-[h]-app, projects/-c-Users-[h]-app');
+  assert.equal(hide('D--Users-kim-a, /d/Users/kim/a, /c/Users/kimberly, C--Users-kimberly-a'), 'D--Users-kim-a, /d/Users/kim/a, /c/Users/kimberly, C--Users-kimberly-a');
+  // The name's own marks are "-" in the folder name too.
+  assert.equal(hide('C--Users-kim-lee-app', 'C:\\Users\\kim.lee'), 'C--Users-[h]-app');
+  assert.equal(hide('projects/-home-kim-app', '/home/kim'), 'projects/-home-[h]-app');
+  assert.equal(hide('--root -root', '/root'), '--root -root');
+  // A name with no letter or digit left in it names nobody there.
+  assert.equal(hide('C--Users----app and C:/Users/김찬/x', 'C:\\Users\\김찬'), 'C--Users----app and C:/Users/[h]/x');
+});
+
 test('exportMd: the redaction with a mask keeps what comes before the value, and without one stays as it was', () => {
   assert.deepEqual(redactCount('Bearer abcdefgh1234 and ghp_abcdefghijklmnop12', '[h]'), { text: 'Bearer [h] and ghp_[h]', n: 2 });
   assert.equal(redact('token: "abc"'), 'token: "***"');

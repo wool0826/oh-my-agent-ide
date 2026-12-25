@@ -11,7 +11,7 @@ import { type Task } from '../../../shared/types';
 import { BOARD_FILTERS, type Reached, broadcastTargets, broadcastText, deliveryOf, messageBlock } from '../../../shared/taskBoard';
 import { accountListText } from '../../../shared/accountPin';
 import { ok, fail } from './reply';
-import { clock, workerLine, readWorker, accountsOffLines, unassignedLines, heldNote } from '../dispatcher/lines';
+import { clock, workerLine, readWorker, accountsOffLines, unassignedLines, heldNote, wayNote } from '../dispatcher/lines';
 import type { Dispatcher } from '../dispatcher';
 
 export function workersTools(d: Dispatcher) {
@@ -41,7 +41,7 @@ export function workersTools(d: Dispatcher) {
         if (no) return fail(no);
         const how = await workers.send(a.worker_id, 'dispatcher', a.message, false, a.title ?? null);
         d.wrote(a.worker_id);
-        return ok(how === 'sent' ? 'Sent.' : heldNote(how, w!));
+        return ok(how === 'sent' ? `Sent. ${await wayNote(w!)}`.trim() : heldNote(how, w!));
       } catch (e) {
         return fail((e as Error).message);
       }
@@ -65,7 +65,7 @@ export function workersTools(d: Dispatcher) {
         if (no) return { ...base, how: 'failed', why: no };
         const how = await workers.send(w.id, 'dispatcher', a.message, false, null);
         d.wrote(w.id);
-        return how === 'sent' ? { ...base, how: 'message' } : how === 'paused' ? { ...base, how: 'onResume' } : { ...base, how: 'message', why: heldNote(how, w) };
+        return how === 'sent' ? { ...base, how: 'message', why: await wayNote(w) } : how === 'paused' ? { ...base, how: 'onResume' } : { ...base, how: 'message', why: heldNote(how, w) };
       };
       for (const task of targets) {
         const way = deliveryOf(task);
@@ -103,7 +103,7 @@ export function workersTools(d: Dispatcher) {
         if (how !== 'sent') return ok(`${heldNote(how, w!)} ${later}`);
         return ok(w!.status === 'waiting'
           ? `Asked. ${w!.id} is waiting for the user to decide something, so it reads the question after that. ${later}`
-          : `Asked. ${later}`);
+          : ['Asked.', await wayNote(w!), later].filter(Boolean).join(' '));
       } catch (e) {
         return fail((e as Error).message);
       }

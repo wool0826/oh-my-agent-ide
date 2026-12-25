@@ -11,6 +11,7 @@ import { PREVIEW, cacheKey, csvRows, imageSize, previewHow, pruneList, textLines
 import { isLocalPath, shotUrl } from '../shared/shots';
 import { DIFF_LIMITS, isDiffPath, parseDiffText, type DiffRead } from '../shared/diffText';
 import { IMAGE_CSP, PAGE_CSP, VIEW_IMAGE_MAX_BYTES, VIEW_SCHEME, imageRoot, viewCap, pageDoc, pagePath, pathIn, viewImageType, viewKind, viewText, type ViewFile } from '../shared/fileView';
+import { textOf } from '../shared/multiRead';
 
 /**
  * The Files tab's previews (T-0300, shared/filePreview.ts says which file gets what). Asked for one file at a time,
@@ -159,12 +160,15 @@ async function picture(file: string, how: 'image' | 'page', st: fs.Stats): Promi
   });
 }
 
+/** A file's bytes as text, by its byte-order mark (T-0608); with none, one that looks binary is read as UTF-8 too. */
+const decoded = (b: Buffer) => textOf(b) ?? b.toString('utf8');
+
 async function head(file: string, size: number): Promise<{ text: string; whole: boolean }> {
   const fh = await fs.promises.open(file, 'r');
   try {
     const buf = Buffer.alloc(Math.min(size, PREVIEW.textHead));
     const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
-    return { text: buf.subarray(0, bytesRead).toString('utf8'), whole: size <= PREVIEW.textHead };
+    return { text: decoded(buf.subarray(0, bytesRead)), whole: size <= PREVIEW.textHead };
   } finally { await fh.close(); }
 }
 
@@ -214,7 +218,7 @@ export async function diffFile(p: unknown, known: (p: string) => boolean): Promi
       const buf = Buffer.allocUnsafe(DIFF_LIMITS.bytes + 1);
       const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
       if (bytesRead > DIFF_LIMITS.bytes) return { state: 'big', size: bytesRead };
-      return { state: 'ok', files: parseDiffText(buf.subarray(0, bytesRead).toString('utf8')), size: bytesRead };
+      return { state: 'ok', files: parseDiffText(decoded(buf.subarray(0, bytesRead))), size: bytesRead };
     } finally { await fh.close(); }
   } catch {
     return { state: 'none' };
@@ -241,7 +245,7 @@ export async function viewFile(p: unknown, known: (p: string) => boolean): Promi
       const cut = bytesRead > cap.bytes;
       if (cut && !cap.cuts) return { state: 'big', size: bytesRead };
       // A cut file's first part: a character the cut split in two is dropped.
-      const text = viewText(buf.subarray(0, Math.min(bytesRead, cap.bytes)).toString('utf8'));
+      const text = viewText(decoded(buf.subarray(0, Math.min(bytesRead, cap.bytes))));
       return { state: 'ok', kind, text: cut ? text.replace(/�+$/, '') : text, size: cut ? Math.max(st.size, bytesRead) : bytesRead, mtime: st.mtimeMs, ...(cut ? { cut } : {}) };
     } finally { await fh.close(); }
   } catch {

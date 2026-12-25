@@ -44,6 +44,7 @@ export async function pauseTask(m: WorkerManager, id: string, by: 'user' | 'disp
     // What it was given but had not run waits for the resume with the rest.
     const left = 'takeQueued' in s ? s.takeQueued() : [];
     if (left.length) m.held.set(w.id, [...left, ...(m.held.get(w.id) ?? [])]);
+    if ('stopCommands' in s) s.stopCommands();
     s.close();
     m.sessions.delete(w.id);
   }

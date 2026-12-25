@@ -94,16 +94,30 @@ function patchBlock(d: DiffFile, w: ExportWords): string {
 
 const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Paths in the home folder with its last part (the user's name) hidden, whichever slashes and case they use. */
+/** A path as Claude Code names its project folders: every character but letters and digits is a "-". */
+const dashed = (s: string) => s.replace(/[^A-Za-z0-9]/g, '-');
+
+/**
+ * Paths in the home folder with its last part (the user's name) hidden, whichever slashes and case they use; a Windows
+ * home also as Git Bash and WSL write it (/c/Users/…, /mnt/c/Users/…), and any as a dashed folder name (C--Users-…).
+ */
 export function hidePaths(text: string, home: string, mask: string): { text: string; n: number } {
   const parts = home.split(/[\\/]+/).filter(Boolean);
   const name = parts.pop();
   if (!name || name.length < 2) return { text, n: 0 };
   const sep = '[\\\\/]+';
   const lead = /^[\\/]/.test(home) ? sep : '';
-  const re = new RegExp(`(${lead}${parts.map(escRe).map((p) => `${p}${sep}`).join('')})${escRe(name)}(?![\\w.-])`, 'gi');
+  const part = (p: string) => (/^[A-Za-z]:$/.test(p) ? `(?:${p}|[\\\\/]${p[0]})` : escRe(p));
   let n = 0;
-  const out = text.replace(re, (_m, before: string) => { n++; return before + mask; });
+  const hide = (_m: string, before: string) => { n++; return before + mask; };
+  let out = text.replace(new RegExp(`(${lead}${parts.map((p) => `${part(p)}${sep}`).join('')})${escRe(name)}(?![\\w.-])`, 'gi'), hide);
+  // In a dashed name the next part follows a "-" too, so a longer name that starts with this one and a "-" is cut as well.
+  if (parts.length && /[A-Za-z0-9]/.test(dashed(name))) {
+    // A folder opened from WSL or Git Bash has the drive as "-mnt-c-" or "-c-".
+    const start = '(?<![A-Za-z0-9])';
+    const dash = (p: string, i: number) => (/^[A-Za-z]:$/.test(p) ? `(?:${start}${p[0]}-|-${p[0]})` : `${i ? '' : start + (lead && '-')}${dashed(p)}`);
+    out = out.replace(new RegExp(`(${parts.map((p, i) => `${dash(p, i)}-`).join('')})${dashed(name)}(?![A-Za-z0-9])`, 'gi'), hide);
+  }
   return { text: out, n };
 }
 
