@@ -287,3 +287,20 @@ test('prmonitor: a PR a Worker opened in the middle of its turn does not set off
     assert.deepEqual(await poll([pr(10, 'fix-typo'), pr(9, 'agent/t-own')]), ['10']);
   });
 });
+
+test('prmonitor: what a watch has seen is saved with where it starts, and state from before that goes on (T-0609)', async () => {
+  await watching('securityAlert', async (poll) => {
+    const alerts = (...without: number[]) => Array.from({ length: 36 }, (_, i) => 36 - i).filter((n) => !without.includes(n)).slice(0, 30).map((number) => ({ number, state: 'open' }));
+    const key = 'securityAlert|demo';
+    assert.deepEqual(await poll(alerts(36)), []);
+    assert.equal(store.data.autoFloor?.[key], 6);
+    // As an older version saved it, and an alert was closed and one opened before the first look after the update.
+    store.data.autoFloor = undefined;
+    assert.deepEqual(await poll(alerts(20, 21)), ['36']);
+    assert.deepEqual(await poll(alerts(19, 20, 21)), []);
+    // Switched off, the watch forgets both, so the next look takes note again.
+    automations.setEnabled(automations.list()[0].id, false);
+    await poll([]);
+    assert.deepEqual([store.data.autoSeen, store.data.autoFloor], [{}, {}]);
+  });
+});

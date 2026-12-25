@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appsPr, atLimit, autoTitle, choiceOf, clampPerDay, countRun, editedAutomation, eventContext, eventWatches, freshEvents, automationMessage, isDue, matchesEvent, nextRun, normalizeTrigger, needsLogin, parseEvents, parseTime, runsToday, SEEN_MAX, watchArgs, type AutoEvent } from '../src/shared/automations';
+import { appsPr, atLimit, autoTitle, choiceOf, clampPerDay, countRun, editedAutomation, eventContext, eventWatches, freshEvents, automationMessage, isDue, matchesEvent, nextRun, normalizeTrigger, needsLogin, parseEvents, parseTime, runsToday, SEEN_MAX, watchArgs, type AutoEvent, type EventWatch, type Look } from '../src/shared/automations';
 import type { Automation, Repo, Task } from '../src/shared/types';
 
 test('a time of day is read loosely and written as HH:MM', () => {
@@ -138,6 +138,19 @@ test('runs are counted per local day, and the limit is reached at the count', ()
 });
 
 const own = (...urls: string[]) => (pr: { url: string }) => urls.includes(pr.url);
+/** The events of a look. */
+const read = (...args: Parameters<typeof parseEvents>) => parseEvents(...args).rows.filter((r) => r.is === 'event').map((r) => r.ev);
+/** A look that listed all there is. */
+const all = (...events: AutoEvent[]): Look => ({ rows: events.map((e) => ({ ev: e, is: 'event' })), lowest: 0 });
+/** What each look in turn sets off: the numbers or ids. `from`: what was seen before them. */
+function looks(w: EventWatch, rows: object[][], from?: Parameters<typeof freshEvents>[0], isOwn?: Parameters<typeof parseEvents>[2]): string[][] {
+  let seen = from;
+  return rows.map((r) => { const x = freshEvents(seen, parseEvents(w, JSON.stringify(r), isOwn)); seen = x.seen; return x.fresh.map((e) => e.id); });
+}
+/** Open alerts, issues or PRs `from` down to `to`, as a look lists them: the newest 30. */
+const down = (from: number, to: number, ...without: number[]) => Array.from({ length: from - to + 1 }, (_, i) => from - i).filter((n) => !without.includes(n)).slice(0, 30)
+  .map((n) => ({ number: n, title: `No. ${n}`, url: `u${n}`, html_url: `u${n}`, baseRefName: 'main' }));
+
 const ev = (over: Partial<AutoEvent> = {}): AutoEvent => ({ kind: 'ciFailed', repo: 'demo', id: '1', branch: 'main', ...over });
 
 test('an event sets off a trigger of its kind, in the repository and branch it names', () => {
@@ -175,19 +188,79 @@ test('each event kind is watched once per repository; no repository means every 
 });
 
 test('the first look only takes note; later ones bring what is new', () => {
-  const first = freshEvents(undefined, [ev({ id: '1' }), ev({ id: '2' })]);
-  assert.deepEqual(first.fresh, []);
-  assert.deepEqual(first.seen, ['1', '2']);
-  const next = freshEvents(first.seen, [ev({ id: '3' }), ev({ id: '2' })]);
+  const first = freshEvents(undefined, all(ev({ id: '1' }), ev({ id: '2' })));
+  assert.deepEqual(first, { fresh: [], seen: { ids: ['1', '2'], floor: 0 } });
+  const next = freshEvents(first.seen, all(ev({ id: '3' }), ev({ id: '2' })));
   assert.deepEqual(next.fresh.map((e) => e.id), ['3']);
-  assert.deepEqual(next.seen, ['3', '1', '2']);
+  assert.deepEqual(next.seen, { ids: ['3', '2', '1'], floor: 0 });
 });
 
 test('what is seen is kept to the newest few hundred', () => {
-  const many = Array.from({ length: SEEN_MAX + 10 }, (_, i) => String(i));
-  const r = freshEvents(many, [ev({ id: 'new' })]);
-  assert.equal(r.seen.length, SEEN_MAX);
-  assert.equal(r.seen[0], 'new');
+  const ids = Array.from({ length: SEEN_MAX + 10 }, (_, i) => String(1000 - i));
+  const r = freshEvents({ ids, floor: 0 }, all(ev({ id: '1001' })));
+  assert.equal(r.seen.ids.length, SEEN_MAX);
+  assert.equal(r.seen.ids[0], '1001');
+});
+
+test('automations: an old alert, PR or issue that comes into the rows read is not new (T-0609)', () => {
+  for (const w of [{ kind: 'securityAlert', repo: 'demo' }, { kind: 'prOpened', repo: 'demo' }, { kind: 'issueLabel', repo: 'demo', label: 'bug' }] as EventWatch[]) {
+    // 35 open, 30 read. 20 is closed, so 5 comes in; then 36 opens, and it and 30 to 35 close, so 1 to 4 come in too.
+    assert.deepEqual(looks(w, [down(35, 1), down(35, 1, 20), down(36, 1, 20), down(29, 1, 20)]), [[], [], ['36'], []], w.kind);
+  }
+});
+
+test('automations: once GitHub lists all there is, an old number that comes in is new (T-0609)', () => {
+  const w: EventWatch = { kind: 'issueLabel', repo: 'demo', label: 'bug' };
+  // Issue 3 gets the label while 4 to 9 have it: a short list hid nothing.
+  assert.deepEqual(looks(w, [down(9, 4), down(9, 3)]), [[], ['3']]);
+  assert.deepEqual(looks(w, [down(40, 5), down(20, 5), down(20, 3, 4)]), [[], [], ['3']]);
+});
+
+test('automations: what GitHub still lists is not forgotten, however much came after it (T-0609)', () => {
+  const w: EventWatch = { kind: 'prOpened', repo: 'demo' };
+  const [one] = down(1, 1);
+  const newer = Array.from({ length: SEEN_MAX + 60 }, (_, i) => [...down(i + 2, i + 2), one]);
+  assert.deepEqual(looks(w, [[one], ...newer]).flat(), newer.map((r) => String(r[0].number)));
+});
+
+test('automations: a PR forgotten below the rows read stays old when it comes back in (T-0609)', () => {
+  const w: EventWatch = { kind: 'prOpened', repo: 'demo' };
+  const many = Array.from({ length: 10 }, (_, i) => down(30 + 30 * i, 1));
+  const fired = looks(w, [...many, down(20, 1)]);
+  assert.equal(fired.flat().length, 270);
+  assert.deepEqual(fired.at(-1), []);
+});
+
+test('automations: a conflict GitHub had not worked out at the first look is not new, one that comes later is (T-0609)', () => {
+  const w: EventWatch = { kind: 'mergeConflict', repo: 'demo' };
+  const pr = (mergeable: string, head = 'abcdef123456') => [{ number: 4, mergeable, headRefOid: head, url: 'u4', title: 'Old', baseRefName: 'main' }];
+  assert.deepEqual(looks(w, [pr('UNKNOWN'), pr('UNKNOWN'), pr('CONFLICTING'), pr('CONFLICTING')]), [[], [], [], []]);
+  assert.deepEqual(looks(w, [pr('UNKNOWN'), pr('MERGEABLE'), pr('UNKNOWN'), pr('CONFLICTING')]), [[], [], [], ['4@abcdef123456']], 'its base moved');
+  assert.deepEqual(looks(w, [pr('CONFLICTING'), pr('UNKNOWN'), pr('CONFLICTING'), pr('CONFLICTING', 'fedcba654321')]), [[], [], [], ['4@fedcba654321']]);
+});
+
+test('automations: a CI run under way that fails after a newer one is new (T-0609)', () => {
+  const run = (databaseId: number, conclusion: string) => ({ databaseId, conclusion, headBranch: 'main' });
+  const older = Array.from({ length: 18 }, (_, i) => run(50 - i, 'success'));
+  assert.deepEqual(looks({ kind: 'ciFailed', repo: 'demo' }, [[run(61, 'failure'), run(60, ''), ...older], [run(61, 'failure'), run(60, 'failure'), ...older]]), [[], ['60']]);
+});
+
+test('automations: a PR of the app\'s own is not new once its task is gone (T-0609)', () => {
+  let mine = true;
+  const isOwn = (pr: { url: string }) => mine && pr.url === 'u9';
+  const w: EventWatch = { kind: 'prOpened', repo: 'demo' };
+  const before = freshEvents({ ids: [], floor: 0 }, parseEvents(w, JSON.stringify(down(9, 9)), isOwn));
+  mine = false;
+  assert.deepEqual([before.fresh, looks(w, [down(10, 9)], before.seen, isOwn)], [[], [['10']]]);
+});
+
+test('automations: what an older version saw goes on, and nothing old fires after the update (T-0609)', () => {
+  const w: EventWatch = { kind: 'securityAlert', repo: 'demo' };
+  const ids = down(35, 6).map((r) => String(r.number));
+  // 36 opened and 20 was closed while the app was updated.
+  assert.deepEqual(looks(w, [down(36, 1, 20, 21), down(36, 1, 19, 20, 21)], { ids }), [['36'], []]);
+  assert.deepEqual(looks(w, [down(3, 1)], { ids: ['3', '2'] }), [['1']], 'a short list hid nothing');
+  assert.deepEqual(looks(w, [down(1, 1)], { ids: [] }), [['1']]);
 });
 
 test('failed CI runs are read from gh, the rest left out', () => {
@@ -195,16 +268,16 @@ test('failed CI runs are read from gh, the rest left out', () => {
     { databaseId: 7, conclusion: 'failure', headBranch: 'main', displayTitle: 'Add tax', url: 'u7' },
     { databaseId: 8, conclusion: 'success', headBranch: 'main' }, { databaseId: 9, conclusion: '', headBranch: 'main' },
   ]);
-  assert.deepEqual(parseEvents({ kind: 'ciFailed', repo: 'demo' }, text), [{ kind: 'ciFailed', repo: 'demo', id: '7', branch: 'main', title: 'Add tax', url: 'u7' }]);
-  assert.deepEqual(parseEvents({ kind: 'ciFailed', repo: 'demo' }, 'not json'), []);
+  assert.deepEqual(read({ kind: 'ciFailed', repo: 'demo' }, text), [{ kind: 'ciFailed', repo: 'demo', id: '7', branch: 'main', title: 'Add tax', url: 'u7' }]);
+  assert.deepEqual(read({ kind: 'ciFailed', repo: 'demo' }, 'not json'), []);
 });
 
 test('opened PRs leave out the ones the app opened, and issues carry their labels', () => {
   const prs = JSON.stringify([{ number: 4, title: 'Mine', url: 'u4', baseRefName: 'main' }, { number: 5, title: 'Theirs', url: 'u5', baseRefName: 'main' }]);
-  assert.deepEqual(parseEvents({ kind: 'prOpened', repo: 'demo' }, prs, own('u4')).map((e) => e.id), ['5']);
-  assert.deepEqual(parseEvents({ kind: 'reviewRequested', repo: 'demo' }, prs, own('u4')).map((e) => e.id), ['4', '5']);
+  assert.deepEqual(read({ kind: 'prOpened', repo: 'demo' }, prs, own('u4')).map((e) => e.id), ['5']);
+  assert.deepEqual(read({ kind: 'reviewRequested', repo: 'demo' }, prs, own('u4')).map((e) => e.id), ['4', '5']);
   const issues = JSON.stringify([{ number: 12, title: 'Tax', url: 'u12', labels: [{ name: 'bug' }, { name: 'ui' }] }]);
-  assert.deepEqual(parseEvents({ kind: 'issueLabel', repo: 'demo', label: 'bug' }, issues)[0].labels, ['bug', 'ui']);
+  assert.deepEqual(read({ kind: 'issueLabel', repo: 'demo', label: 'bug' }, issues)[0].labels, ['bug', 'ui']);
 });
 
 test('automations: a PR is the app\'s own by its URL, or by its branch until the task has the URL (T-0609)', () => {
@@ -212,7 +285,7 @@ test('automations: a PR is the app\'s own by its URL, or by its branch until the
   const task = (over: Partial<Task>) => ({ kind: 'code', repo: 'demo', branch: 'agent/t-7', status: 'running', prUrl: null, ...over }) as Task;
   const pr = (n: number, headRefName: string, isCrossRepository = false) => ({ number: n, title: `PR ${n}`, url: `https://github.com/o/demo/pull/${n}`, baseRefName: 'main', headRefName, isCrossRepository, mergeable: 'CONFLICTING', headRefOid: 'abcdef1234567890' });
   const text = JSON.stringify([pr(9, 'agent/t-7'), pr(8, 'agent/t-7', true), pr(7, 'fix-typo')]);
-  const opened = (tasks: Task[], kind: 'prOpened' | 'mergeConflict' = 'prOpened') => parseEvents({ kind, repo: 'demo' }, text, appsPr(tasks, repo)).map((e) => e.url!.split('/').at(-1));
+  const opened = (tasks: Task[], kind: 'prOpened' | 'mergeConflict' = 'prOpened') => read({ kind, repo: 'demo' }, text, appsPr(tasks, repo)).map((e) => e.url!.split('/').at(-1));
   assert.deepEqual(opened([task({})]), ['8', '7'], 'the Worker opened 9 and its turn goes on; 8 is a fork\'s');
   assert.deepEqual(opened([task({})], 'mergeConflict'), ['8', '7']);
   assert.deepEqual(opened([task({ status: 'done', prUrl: pr(9, '').url })]), ['8', '7']);
@@ -250,7 +323,7 @@ test('automations: PR comments leave out the user\'s own, bots\', issues\' and t
     c(4, 'https://github.com/o/demo/issues/9#issuecomment-4', 'amy'),
     c(5, 'https://github.com/o/demo/pull/7#issuecomment-5', 'amy'),
   ]);
-  const evs = parseEvents({ kind: 'prComment', repo: 'demo' }, text, own('https://github.com/o/demo/pull/7'), 'me');
+  const evs = read({ kind: 'prComment', repo: 'demo' }, text, own('https://github.com/o/demo/pull/7'), 'me');
   assert.deepEqual(evs, [{ kind: 'prComment', repo: 'demo', id: '1', title: 'Please rename this', url: 'https://github.com/o/demo/pull/4#issuecomment-1', author: 'amy' }]);
   assert.match(eventContext(evs[0]), /^New PR comment https:\/\/github\.com\/o\/demo\/pull\/4#issuecomment-1 by @amy \("Please rename this"\)/);
 });
@@ -258,16 +331,16 @@ test('automations: PR comments leave out the user\'s own, bots\', issues\' and t
 test('automations: a PR in conflict is an event once per head, the app\'s own PRs left out; alerts carry severity and package', () => {
   const pr = (n: number, mergeable: string, head = 'abcdef1234567890') => ({ number: n, title: `PR ${n}`, url: `u${n}`, baseRefName: 'main', mergeable, headRefOid: head });
   const text = JSON.stringify([pr(4, 'CONFLICTING'), pr(5, 'MERGEABLE'), pr(6, 'UNKNOWN'), pr(7, 'CONFLICTING')]);
-  const evs = parseEvents({ kind: 'mergeConflict', repo: 'demo' }, text, own('u7'));
+  const evs = read({ kind: 'mergeConflict', repo: 'demo' }, text, own('u7'));
   assert.deepEqual(evs.map((e) => [e.id, e.branch]), [['4@abcdef123456', 'main']]);
-  assert.notEqual(parseEvents({ kind: 'mergeConflict', repo: 'demo' }, JSON.stringify([pr(4, 'CONFLICTING', '0123456789abcdef')]))[0].id, evs[0].id);
+  assert.notEqual(read({ kind: 'mergeConflict', repo: 'demo' }, JSON.stringify([pr(4, 'CONFLICTING', '0123456789abcdef')]))[0].id, evs[0].id);
   assert.ok(matchesEvent({ kind: 'mergeConflict', repo: 'demo', branch: 'main' }, evs[0]));
   assert.ok(!matchesEvent({ kind: 'mergeConflict', repo: 'demo', branch: 'dev' }, evs[0]));
   const alerts = JSON.stringify([
     { number: 3, state: 'open', html_url: 'a3', security_advisory: { summary: 'Prototype pollution' }, security_vulnerability: { severity: 'high' }, dependency: { package: { name: 'lodash' } } },
     { number: 2, state: 'dismissed', html_url: 'a2' },
   ]);
-  const a = parseEvents({ kind: 'securityAlert', repo: 'demo' }, alerts);
+  const a = read({ kind: 'securityAlert', repo: 'demo' }, alerts);
   assert.deepEqual(a.map((e) => [e.id, e.title]), [['3', 'high · lodash: Prototype pollution']]);
   assert.match(eventContext(a[0]), /^Security alert a3 \("high · lodash: Prototype pollution"\) was opened \(repository demo\)/);
 });

@@ -67,6 +67,8 @@ export interface Data {
   bots?: Bot[];
   /** What each automation event watch saw on GitHub last (shared/automations.ts, freshEvents), by watch key. */
   autoSeen?: Record<string, string[]>;
+  /** The number below which everything is old to that watch (freshEvents). Unset in state files saved before T-0609. */
+  autoFloor?: Record<string, number>;
   /** Saved shell scripts (shared/scripts.ts). Unset in state files saved before they existed. */
   scripts?: ShellScript[];
   /** Each repository's after-merge script as approved (shared/afterMerge.ts), by repository name. */

@@ -217,19 +217,54 @@ export function eventWatches(list: readonly Pick<Automation, 'enabled' | 'trigge
   return [...out.values()];
 }
 
-/** How many ids a watch remembers. */
+/** How many ids a watch remembers, past those GitHub still lists. */
 export const SEEN_MAX = 200;
 
+/** How many rows a look at a watch reads: the newest ones (watchArgs). */
+const rowsRead = (kind: EventWatch['kind']) => (kind === 'ciFailed' ? 20 : 30);
+
 /**
- * The events not seen before, and what is seen after them. The first look (`seen` undefined) only takes note, so
- * what was already there when an automation was set up does not set it off.
+ * A row of a look: an event; `known`, one that never sets anything off (the app's own PR); `unsure`, a PR whose
+ * conflict GitHub has not worked out yet; `none`, nothing now (a run that passed or goes on, a PR without a conflict).
  */
-export function freshEvents(seen: readonly string[] | undefined, events: readonly AutoEvent[]): { fresh: AutoEvent[]; seen: string[] } {
-  const ids = events.map((e) => e.id);
-  if (!seen) return { fresh: [], seen: ids.slice(0, SEEN_MAX) };
-  const had = new Set(seen);
-  const fresh = events.filter((e) => !had.has(e.id));
-  return { fresh, seen: [...fresh.map((e) => e.id), ...seen].slice(0, SEEN_MAX) };
+export interface LookRow { ev: AutoEvent; is: 'event' | 'known' | 'unsure' | 'none' }
+
+/** One look at a watch. `lowest`: the lowest number read, with older ones GitHub did not list below it; 0: it listed all. */
+export interface Look { rows: LookRow[]; lowest: number }
+
+/**
+ * What a watch has seen: ids, newest first ("?" before one first seen `unsure`), and the number below which everything
+ * is old (0: nothing is). State saved before T-0609 has no `floor`.
+ */
+export interface Seen { ids: string[]; floor?: number }
+
+/** The number an id starts with: "4" of a conflict's "4@abc". */
+const numberOf = (id: string) => Number.parseInt(id.replace('?', ''), 10) || 0;
+
+/**
+ * The events not seen before, and what is seen after them. The first look (`was` undefined) only takes note, so what
+ * was already there when an automation was set up does not set it off. Neither does what was there but not listed
+ * (T-0609): a look reads the newest rows only, and an older one comes in when a newer one is closed. A PR first seen
+ * `unsure` that turns out to be in conflict was in conflict already; once it is seen without one, a conflict is new.
+ */
+export function freshEvents(was: Seen | undefined, look: Look): { fresh: AutoEvent[]; seen: Seen & { floor: number } } {
+  const had = new Set(was?.ids);
+  // No floor saved: what is below all of a long list of ids fell off it or was never listed.
+  const floor = was?.floor ?? (had.size >= 30 ? Math.min(...[...had].map(numberOf)) : 0);
+  const fresh: AutoEvent[] = [];
+  const listed: string[] = [];
+  for (const { ev, is } of look.rows) {
+    const quiet = !was || numberOf(ev.id) < floor || had.has(`?${ev.id}`);
+    if (had.has(ev.id) || is === 'known') listed.push(ev.id);
+    else if (is === 'event') { listed.push(ev.id); if (!quiet) fresh.push(ev); }
+    else if (is === 'unsure' && quiet) listed.push(`?${ev.id}`);
+  }
+  // What is listed is kept whatever its age: only an id GitHub does not list now can fall off.
+  const rows = new Set(look.rows.flatMap(({ ev }) => [ev.id, `?${ev.id}`]));
+  const ids = [...listed, ...[...had].filter((id) => !rows.has(id))];
+  // One that falls off below the rows read may still be open there, so it stays old.
+  const off = ids.slice(SEEN_MAX).map(numberOf).filter((n) => n < look.lowest);
+  return { fresh, seen: { ids: ids.slice(0, SEEN_MAX), floor: Math.max(Math.min(was?.floor ?? look.lowest, look.lowest), ...off.map((n) => n + 1)) } };
 }
 
 type Json = Record<string, unknown>;
@@ -258,46 +293,53 @@ export function appsPr(tasks: readonly Pick<Task, 'kind' | 'repo' | 'branch' | '
 const listed = (r: Json, url = str(r.url)): ListedPr => ({ url: url ?? '', state: 'OPEN', headRefName: str(r.headRefName), isCrossRepository: r.isCrossRepository === true });
 
 /**
- * GitHub's answer for a watch as events. `gh run list --json databaseId,conclusion,headBranch,displayTitle,url`
- * keeps the failed runs; `gh pr list --json number,title,url,baseRefName` the PRs (`own`: a PR the app's own Workers
+ * GitHub's answer for a watch as a look at it, each row an event or not. `gh run list --json databaseId,conclusion,headBranch,displayTitle,url`
+ * gives the failed runs; `gh pr list --json number,title,url,baseRefName` the PRs (`own`: a PR the app's own Workers
  * opened (appsPr), left out of "PR opened" and "Merge conflict", as the PR watch handles it); `gh issue list --json
  * number,title,url,labels` the issues. PR comments (T-0341) leave out the user's own (`me`), bots' and those on the app's
- * own PRs (their Workers hear them as review comments); a conflict is new again once the PR's head moved.
+ * own PRs (their Workers hear them as review comments); a conflict is new again once the PR's head moved. What is left
+ * out is `known`, so it is not news later either, when its task is gone or gh is signed in as somebody else.
  */
-export function parseEvents(w: EventWatch, text: string, own: (pr: ListedPr) => boolean = () => false, me = ''): AutoEvent[] {
-  const rows = arr(text);
+export function parseEvents(w: EventWatch, text: string, own: (pr: ListedPr) => boolean = () => false, me = ''): Look {
+  const all = arr(text);
+  const id = w.kind === 'ciFailed' ? 'databaseId' : w.kind === 'prComment' ? 'id' : 'number';
+  const rows = all.filter((r) => r[id] != null);
+  return {
+    rows: rows.map((r) => readRow(w, r, own, me)),
+    lowest: all.length < rowsRead(w.kind) ? 0 : Math.min(...rows.map((r) => Number(r[id]))),
+  };
+}
+
+function readRow(w: EventWatch, r: Json, own: (pr: ListedPr) => boolean, me: string): LookRow {
   if (w.kind === 'prComment') {
-    return rows.filter((r) => {
-      const url = str(r.html_url) ?? '';
-      const user = obj(r.user);
-      return r.id != null && /\/pull\/\d+/.test(url) && !own(listed(r, url.replace(/#.*$/, ''))) && user.type !== 'Bot' && (!me || str(user.login) !== me);
-    }).map((r) => ({ kind: w.kind, repo: w.repo, id: String(r.id), title: firstLine(r.body), url: str(r.html_url), author: str(obj(r.user).login) }));
+    const url = str(r.html_url) ?? '';
+    const user = obj(r.user);
+    const theirs = /\/pull\/\d+/.test(url) && !own(listed(r, url.replace(/#.*$/, ''))) && user.type !== 'Bot' && (!me || str(user.login) !== me);
+    return { is: theirs ? 'event' : 'known', ev: { kind: w.kind, repo: w.repo, id: String(r.id), title: firstLine(r.body), url: str(r.html_url), author: str(user.login) } };
   }
   if (w.kind === 'mergeConflict') {
-    return rows.filter((r) => r.number != null && r.mergeable === 'CONFLICTING' && !own(listed(r)))
-      .map((r) => ({ kind: w.kind, repo: w.repo, id: `${r.number}@${(str(r.headRefOid) ?? '').slice(0, 12)}`, branch: str(r.baseRefName), title: str(r.title), url: str(r.url) }));
+    const is = r.mergeable === 'CONFLICTING' ? (own(listed(r)) ? 'known' : 'event') : r.mergeable === 'UNKNOWN' ? 'unsure' : 'none';
+    return { is, ev: { kind: w.kind, repo: w.repo, id: `${r.number}@${(str(r.headRefOid) ?? '').slice(0, 12)}`, branch: str(r.baseRefName), title: str(r.title), url: str(r.url) } };
   }
   if (w.kind === 'securityAlert') {
-    return rows.filter((r) => r.number != null && (r.state === undefined || r.state === 'open')).map((r) => {
-      const sev = str(obj(r.security_vulnerability).severity) ?? str(obj(r.security_advisory).severity);
-      const pkg = str(obj(obj(r.dependency).package).name);
-      const what = [sev, pkg].filter(Boolean).join(' · ');
-      const summary = str(obj(r.security_advisory).summary);
-      return { kind: w.kind, repo: w.repo, id: String(r.number), title: [what, summary].filter(Boolean).join(': ') || undefined, url: str(r.html_url) };
-    });
+    const sev = str(obj(r.security_vulnerability).severity) ?? str(obj(r.security_advisory).severity);
+    const pkg = str(obj(obj(r.dependency).package).name);
+    const what = [sev, pkg].filter(Boolean).join(' · ');
+    const summary = str(obj(r.security_advisory).summary);
+    return {
+      is: r.state === undefined || r.state === 'open' ? 'event' : 'none',
+      ev: { kind: w.kind, repo: w.repo, id: String(r.number), title: [what, summary].filter(Boolean).join(': ') || undefined, url: str(r.html_url) },
+    };
   }
   if (w.kind === 'ciFailed') {
-    return rows.filter((r) => r.conclusion === 'failure' && r.databaseId != null)
-      .map((r) => ({ kind: w.kind, repo: w.repo, id: String(r.databaseId), branch: str(r.headBranch), title: str(r.displayTitle), url: str(r.url) }));
+    return { is: r.conclusion === 'failure' ? 'event' : 'none', ev: { kind: w.kind, repo: w.repo, id: String(r.databaseId), branch: str(r.headBranch), title: str(r.displayTitle), url: str(r.url) } };
   }
   if (w.kind === 'issueLabel') {
-    return rows.filter((r) => r.number != null).map((r) => ({
-      kind: w.kind, repo: w.repo, id: String(r.number), title: str(r.title), url: str(r.url),
-      labels: (Array.isArray(r.labels) ? r.labels : []).map((l: Json) => str(l?.name) ?? '').filter(Boolean),
-    }));
+    const labels = (Array.isArray(r.labels) ? r.labels : []).map((l: Json) => str(l?.name) ?? '').filter(Boolean);
+    return { is: 'event', ev: { kind: w.kind, repo: w.repo, id: String(r.number), title: str(r.title), url: str(r.url), labels } };
   }
-  return rows.filter((r) => r.number != null && !(w.kind === 'prOpened' && own(listed(r))))
-    .map((r) => ({ kind: w.kind, repo: w.repo, id: String(r.number), branch: str(r.baseRefName), title: str(r.title), url: str(r.url) }));
+  const is = w.kind === 'prOpened' && own(listed(r)) ? 'known' : 'event';
+  return { is, ev: { kind: w.kind, repo: w.repo, id: String(r.number), branch: str(r.baseRefName), title: str(r.title), url: str(r.url) } };
 }
 
 /** Watches that need the signed-in user's login (parseEvents `me`). */
@@ -306,14 +348,15 @@ export const needsLogin = (w: EventWatch) => w.kind === 'prComment';
 /** The `gh` arguments that read a watch of the repository `slug` ("owner/name") on `host`. */
 export function watchArgs(w: EventWatch, host: string, slug: string): string[] {
   const R = ['-R', `${host}/${slug}`];
+  const n = String(rowsRead(w.kind));
   const api = (p: string) => ['api', `repos/${slug}/${p}`, '--hostname', host];
   switch (w.kind) {
-    case 'ciFailed': return ['run', 'list', '--limit', '20', '--json', 'databaseId,conclusion,headBranch,displayTitle,url', ...R];
-    case 'prOpened': return ['pr', 'list', '--state', 'open', '--limit', '30', '--json', 'number,title,url,baseRefName,headRefName,isCrossRepository', ...R];
-    case 'reviewRequested': return ['pr', 'list', '--state', 'open', '--search', 'review-requested:@me', '--limit', '30', '--json', 'number,title,url,baseRefName', ...R];
-    case 'issueLabel': return ['issue', 'list', '--state', 'open', '--label', w.label ?? '', '--limit', '30', '--json', 'number,title,url,labels', ...R];
-    case 'mergeConflict': return ['pr', 'list', '--state', 'open', '--limit', '30', '--json', 'number,title,url,baseRefName,mergeable,headRefOid,headRefName,isCrossRepository', ...R];
-    case 'prComment': return api('issues/comments?sort=created&direction=desc&per_page=30');
-    case 'securityAlert': return api('dependabot/alerts?state=open&sort=created&direction=desc&per_page=30');
+    case 'ciFailed': return ['run', 'list', '--limit', n, '--json', 'databaseId,conclusion,headBranch,displayTitle,url', ...R];
+    case 'prOpened': return ['pr', 'list', '--state', 'open', '--limit', n, '--json', 'number,title,url,baseRefName,headRefName,isCrossRepository', ...R];
+    case 'reviewRequested': return ['pr', 'list', '--state', 'open', '--search', 'review-requested:@me', '--limit', n, '--json', 'number,title,url,baseRefName', ...R];
+    case 'issueLabel': return ['issue', 'list', '--state', 'open', '--label', w.label ?? '', '--limit', n, '--json', 'number,title,url,labels', ...R];
+    case 'mergeConflict': return ['pr', 'list', '--state', 'open', '--limit', n, '--json', 'number,title,url,baseRefName,mergeable,headRefOid,headRefName,isCrossRepository', ...R];
+    case 'prComment': return api(`issues/comments?sort=created&direction=desc&per_page=${n}`);
+    case 'securityAlert': return api(`dependabot/alerts?state=open&sort=created&direction=desc&per_page=${n}`);
   }
 }
