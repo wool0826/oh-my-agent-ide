@@ -4,11 +4,12 @@
 
 import { cmdTags } from './brief';
 import { BOT_DRY_RUN_TOOL } from './botBuild';
+import { ghApi, methodIn } from './ghApi';
 import { ASK_RULES, type AskRule } from './grants';
 import { canMerge } from './prMerge';
 import { recommendedOf } from './recommend';
 import { recommendedAnswer } from './decisionParts';
-import { commandPaths, hidesOption, pathsOf, searchPatterns, searchRuns, sedReaches, steers } from './shellPaths';
+import { commandPaths, hidesOption, pathsOf, searchPatterns, searchRuns, sedReaches, steers, unsaidOption } from './shellPaths';
 import { GIT_RUNS, readShell, shellOf, type Shell, type ShellCmd, type ShellPath } from './shellWords';
 import { protectedBranchWhy } from './taskBranch';
 import { ALLOW, type AwayEntry, type AwayRun, type Decision, type PrChecks } from './types';
@@ -293,7 +294,8 @@ export function pushesOwnBranch(c: ShellCmd, own: AwayOwn | null | undefined): b
 }
 
 /** `gh pr merge`'s one-letter options that take a value; the others (`-d`, `-s`, `-m`, `-r`) take none. */
-const PR_MERGE_SHORT_VALUE = new Set(['R', 't', 'b', 'F', 'A']);
+const PR_MERGE_LETTERS = 'RtbFA';
+const PR_MERGE_SHORT_VALUE = new Set(PR_MERGE_LETTERS);
 
 /**
  * Every repository a `gh` command's options name (T-0539): `-R o/r`, `-Ro/r`, `-R=o/r`, `--repo o/r`, `--repo=o/r`,
@@ -350,6 +352,7 @@ function prMergeOf(c: ShellCmd): { repos: string[]; target: string; unread: bool
     const a = c.args[i];
     // `-t x`, or a group ending in an option that takes a value (`-dR o/r`): the next word is its value.
     if (PR_MERGE_VALUE.test(a) || shortTakesNext(a)) { i++; continue; }
+    if (unsaidOption(a, !!c.live?.includes(i), PR_MERGE_LETTERS)) unread = true;
     if (a.startsWith('-')) continue;
     if (c.live?.includes(i) || UNREAD_NAME.test(a)) unread = true;
     target ||= a;
@@ -360,11 +363,11 @@ function prMergeOf(c: ShellCmd): { repos: string[]; target: string; unread: bool
 /** A word the shell or xargs puts something else in the place of: a variable, a substitution, `{7,8}`, `{}`, a wildcard. */
 const UNREAD_NAME = /[$`%{}*?[\]\s]/;
 
-/** A PR as `gh pr merge` reads its name: `#7` and `007` are 7, a URL may go on (`…/pull/7/files`), `owner:branch` is that branch. */
+/** A PR as `gh pr merge` reads its name: `#7`, `007` and `+7` are 7, a URL may go on (`…/pull/7/files`), `owner:branch` is that branch. */
 function prName(target: string): string {
   const url = prRef(target);
   if (url) return `https://github.com/${url.repo}/pull/${url.n}`;
-  const n = /^#?(\d+)$/.exec(target)?.[1];
+  const n = /^#?\+?(\d+)$/.exec(target)?.[1];
   return n ? String(Number(n)) : target.replace(/^[^/:]+:/, '');
 }
 
@@ -372,8 +375,8 @@ function prName(target: string): string {
  * The PR a merge through the API names: its URL, or its number alone when the call leaves the repository to gh
  * (`{owner}/{repo}`) or to a variable. Null when its number cannot be read, undefined when it merges no PR.
  */
-function apiMergeOf(c: ShellCmd): { ref: string | null; method: string } | undefined {
-  const api = ghApi(c);
+function apiMergeOf(c: ShellCmd, hidden: boolean): { ref: string | null; method: string } | undefined {
+  const api = ghApi(c, hidden);
   const m = api ? /(?:^|\/)pulls\/([^/]+)\/merge$/i.exec(api.path) : null;
   if (!api || !m) return undefined;
   if (!/^\d+$/.test(m[1])) return { ref: null, method: api.method };
@@ -389,7 +392,8 @@ export function awayMergeRef(act: Pick<AwayAct, 'tool' | 'input'>, own: AwayOwn 
   const shell = shellOf(act.tool);
   if (!shell) return null;
   const text = String(((act.input ?? {}) as Record<string, unknown>).command ?? '');
-  const cmds = readShell(text, shell).cmds;
+  const line = readShell(text, shell);
+  const { cmds } = line;
   const mine = ownForLine(own, text, cmds.length);
   if (!mine) return null;
   const refs = new Set<string>();
@@ -399,7 +403,7 @@ export function awayMergeRef(act: Pick<AwayAct, 'tool' | 'input'>, own: AwayOwn 
     // Naming none merges the branch checked out: looked up only when that is the own one.
     if (m && (m.unread || (!m.target && mine.current !== mine.branch))) return null;
     if (m) { refs.add(prName(m.target) || mine.branch); continue; }
-    const api = apiMergeOf(c);
+    const api = apiMergeOf(c, hidesOption(line));
     if (api?.method !== 'PUT') continue;
     if (!api.ref) return null;
     refs.add(api.ref);
@@ -417,11 +421,12 @@ export function prMergeTargets(tool: string, input: unknown): (string | null)[] 
   if (!shell) return [];
   const text = String(((input ?? {}) as Record<string, unknown>).command ?? '');
   const out: (string | null)[] = [];
-  for (const c of readShell(text, shell).cmds) {
+  const line = readShell(text, shell);
+  for (const c of line.cmds) {
     if (c.prog !== 'gh') continue;
     const m = prMergeOf(c);
     if (m) { out.push(m.unread ? null : prName(m.target)); continue; }
-    const api = apiMergeOf(c);
+    const api = apiMergeOf(c, hidesOption(line));
     if (api && api.method !== 'GET') out.push(api.ref);
   }
   return out;
@@ -435,22 +440,6 @@ function ghWords(c: ShellCmd): string[] {
     else if (!a.startsWith('-')) out.push(a.toLowerCase());
   }
   return out;
-}
-
-function ghApi(c: ShellCmd): { method: string; path: string } | null {
-  if (ghWords(c)[0] !== 'api') return null;
-  let method = '', path = '', body = false;
-  for (let i = c.args.indexOf('api') + 1; i < c.args.length; i++) {
-    const a = c.args[i];
-    if (a === '-X' || a === '--method') method = c.args[++i] ?? '';
-    else if (/^--method=/.test(a)) method = a.slice(9);
-    else if (/^-X./.test(a)) method = a.slice(2);
-    else if (/^(-f|-F|--field|--raw-field|--input)$/.test(a)) { body = true; i++; }
-    else if (/^-[fF]./.test(a) || /^(--field|--raw-field|--input)=/.test(a)) body = true;
-    else if (/^(-H|--header|-q|--jq|-t|--template|--hostname|--cache|-p|--preview)$/.test(a)) i++;
-    else if (!a.startsWith('-') && !path) path = a;
-  }
-  return { method: (method || (body ? 'POST' : 'GET')).toUpperCase(), path: path.replace(/^https?:\/\/[^/]+\//i, '').replace(/^\/+/, '').replace(/[?#].*$/, '') };
 }
 
 /** The command prints the environment, or reads it through PowerShell's env: drive or variable list. */
@@ -500,10 +489,10 @@ function cmdLock(c: ShellCmd, cwd: string | null, own?: AwayOwn | null): AwayLoc
     if (w0 === 'gist' && w1 === 'create') return 'message';
     const api = ghApi(c);
     if (api && api.method !== 'GET') {
-      if (/(^|\/)git\/refs?\b/.test(api.path) && api.method === 'DELETE') return 'remoteDelete';
+      if (/(^|\/)git\/refs?\b/.test(api.path) && methodIn(api, 'DELETE')) return 'remoteDelete';
       if (/(^|\/)(releases|deployments|dispatches)\b/.test(api.path)) return 'release';
       if (/(^|\/)(comments|issues|reviews|discussions|gists)\b/.test(api.path) || api.path === 'graphql') return 'message';
-      if (api.method === 'DELETE') return 'remoteDelete';
+      if (methodIn(api, 'DELETE')) return 'remoteDelete';
     }
   }
   const pub = PUBLISH[c.prog];
@@ -608,7 +597,7 @@ function cmdNotReversible(c: ShellCmd, shell: Shell, cwd: string, own?: AwayOwn 
   // Words after the text are its $0, $1…: what they stand for in it is not read, so such a call is not passed.
   const text = c.args.findIndex((a) => SHELL_TEXT.test(a));
   if (SHELLS.has(c.prog) && text >= 0) return c.args.length <= text + 2 ? null : 'outside';
-  if (gitSetup(c) || c.opts?.some((a) => GIT_RUNS.test(a))) return 'guarded';
+  if (gitSetup(c)) return 'guarded';
   const words = c.args.filter((a) => a && !isFlag(a) && notUrl(a));
   const paths = commandPaths(c, shell);
   if (words.some((a) => guardedPath(cwd, a)) || paths.some((p) => guardedPath(cwd, p.path))) return 'guarded';
@@ -644,8 +633,8 @@ function notReversible(tool: string, input: unknown, cwd: string | null, skip: R
   const text = String(v.command ?? '');
   const line = readShell(text, shell);
   if (line.unread || !line.cmds.length) return 'outside';
-  // `git -c core.hooksPath=… commit` runs what the option names; the reader leaves git's global options out.
-  if (/\bgit(?:\.exe)?\s+(?:-\S+\s+)*?(?:-c\s*\S|--config-env)/i.test(text)) return 'guarded';
+  // `git -c core.hooksPath=… commit` runs what the option names, also where a rule's setting covers the command.
+  if (line.cmds.some((c) => c.opts?.some((a) => GIT_RUNS.test(a)))) return 'guarded';
   // A command that runs code is told last: what else the line does (outside, guarded) is a stricter reason (T-0335).
   let code = false;
   for (let i = 0; i < line.cmds.length; i++) {

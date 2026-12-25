@@ -75,6 +75,7 @@ test('awayHook: a merge whose PR the line does not say may be its own, so it is 
     'echo 7 | xargs gh pr merge --squash', 'gh pr list --json number --jq ".[].number" | xargs -I{} gh pr merge {} --squash',
     'for n in 7 8; do gh pr merge $n --squash; done', 'gh pr merge {7,8} --squash',
     'gh api -X PUT "repos/o/r/pulls/$PR/merge"', 'gh api -X PUT "repos/o/r/pulls/$(cat pr.txt)/merge" -f merge_method=squash',
+    'X=min; gh pr merge 7 --ad$X', 'gh pr merge 7 --{admin,squash}', 'gh pr merge 7 -$X', 'gh api -iX PUT repos/o/r/pulls/$PR/merge',
   ]) assert.match(await refusal(line) ?? 'let through', /^Refused\. To merge another PR, write its number/, line);
   assert.match(await refusal('gh api -X PUT "$URL"') ?? 'let through', /^Refused\./);
   assert.match(await refusal('$pr = 7; gh pr merge $pr --squash', 'PowerShell') ?? 'let through', /^Refused\./);
@@ -86,7 +87,12 @@ test('awayHook: every way to write a PR of the task is read as that PR (T-0603)'
     'gh pr merge 7', 'gh pr merge "#7" --squash', 'gh pr merge 007 --squash', 'gh pr merge https://github.com/o/r/pull/7/files --squash', 'gh pr merge o:agent/t-1 --squash',
     'gh pr merge --squash --body "done" 7', 'gh pr merge -R o/r 7', 'bash -c "gh pr merge 7 --squash"', 'true && (gh pr merge 7)',
     'gh api -X PUT "repos/{owner}/{repo}/pulls/7/merge"', 'gh api -X PUT repos/$REPO/pulls/7/merge', 'gh api -X PUT "repos/$(gh repo view --json nameWithOwner -q .nameWithOwner)/pulls/7/merge"',
-    'gh pr merge 99 --squash; gh pr merge 7 --squash',
+    'gh pr merge 99 --squash; gh pr merge 7 --squash', 'gh pr merge +7 --squash', 'gh pr merge "#+7"',
+    // The method in a group of one-letter options, as a value, or in a variable of its own.
+    'gh api -iX PUT repos/o/r/pulls/7/merge', 'gh api -iXPUT repos/o/r/pulls/7/merge', 'gh api -X=PUT repos/o/r/pulls/7/merge', 'gh api -iX=PUT repos/o/r/pulls/7/merge', 'gh api -iH "a: b" -XPUT repos/o/r/pulls/7/merge',
+    'gh api -if merge_method=squash -X PUT repos/o/r/pulls/7/merge', 'O="-X PUT"; gh api $O repos/o/r/pulls/7/merge', 'gh api repos/o/r/pulls/7/merge $O', 'gh api {-XPUT,repos/o/r/pulls/7/merge}', 'gh api --$X repos/o/r/pulls/7/merge',
+    // A GraphQL call that sends what the line keeps elsewhere.
+    `Q='mutation{mergePullRequest(input:{pullRequestId:"X"}){clientMutationId}}'; gh api graphql -f query="$Q"`, `gh api graphql -f query="$(cat <<'EOF'\nmutation{enablePullRequestAutoMerge(input:{pullRequestId:"X"}){clientMutationId}}\nEOF\n)"`,
     // The second merge names a node id, which says no PR.
     `gh pr merge 99; gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: "X"}) { clientMutationId } }'`,
   ]) assert.match(await refusal(line) ?? 'let through', /^Refused\./, line);
@@ -96,12 +102,13 @@ test('awayHook: another PR written out, and a line that merges nothing, are not 
   for (const line of [
     'gh pr merge 99 --squash', 'gh pr merge 99 --squash --body "$BODY"', 'cd "$DIR" && gh pr merge 99', 'gh api -X PUT repos/$REPO/pulls/99/merge',
     'gh pr view "$PR" --json state', 'gh api "repos/o/r/pulls/$PR" --jq .merged', 'gh api -X PATCH "repos/o/r/pulls/$PR" -f title=x',
+    'gh pr merge 99 --squash -t"$TITLE"', 'gh api repos/o/r/pulls/7/merge', 'gh api -i repos/o/r/pulls/7/merge --jq "$Q"', 'gh api "$URL"', 'gh api "repos/$REPO/pulls" --paginate', 'gh api graphql -f query="$Q"', 'gh api graphql -F number="$N" -f query=\'{repository(owner:"o",name:"r"){id}}\'',
     'git merge "$BRANCH"', 'echo "gh pr merge $PR"', 'git commit -m "gh pr merge 7"',
   ]) assert.equal(await refusal(line), null, line);
 });
 
 test('awayHook: while away a merge whose PR the line does not say waits, though the PR of the task is green (T-0603)', () => {
   const x = { limited: false, rules: {}, prUrl: PR, pr: green };
-  for (const line of ['gh pr merge "$PR" --squash', 'gh pr merge $(cat pr.txt) --squash', 'gh api -X PUT "repos/o/r/pulls/$PR/merge"', 'gh pr merge 12 --squash; gh pr merge $N'])
+  for (const line of ['gh pr merge "$PR" --squash', 'gh pr merge $(cat pr.txt) --squash', 'gh api -X PUT "repos/o/r/pulls/$PR/merge"', 'gh pr merge 12 --squash; gh pr merge $N', 'gh pr merge 12 --ad$X', 'X=min; gh pr merge 12 --ad$X', 'gh pr merge 12 --{admin,squash}'])
     assert.equal(awayVerdict({ source: 'permission' }, { ...x, act: awayAct('Bash', { command: line }, WT) }).kind, 'wait', line);
 });

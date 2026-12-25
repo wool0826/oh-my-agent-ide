@@ -133,6 +133,9 @@ const ASKS: Row[] = [
   [B, 'gh api repos/o/r/merges -f base=main -f head=feature', 'ask.merge'],
   [B, `gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }'`, 'ask.merge'],
   [B, `gh api graphql -F id=x -f query='mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }'`, 'ask.merge'],
+  [B, `Q='mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }'; gh api graphql -f query="$Q"`, 'ask.merge'],
+  // The method in a group of one-letter options (T-0603).
+  [B, 'gh api -iX PUT repos/o/r/pulls/5/merge', 'ask.merge'],
   // The endpoint partly or wholly in a variable: what is written out can be a PR's merge (T-0603).
   [B, 'gh api -X PUT "repos/$REPO/pulls/$PR/merge"', 'ask.merge'],
   [B, 'gh api -X PUT "repos/{owner}/{repo}/pulls/5/merge"', 'ask.merge'],
@@ -157,6 +160,7 @@ const ASKS: Row[] = [
   [P, 'gh api -X DELETE repos/o/r', 'ask.repoDelete'],
   [B, 'gh api --method DELETE repos/o/r/issues/comments/9', 'ask.apiDelete'],
   [B, 'gh api -XDELETE repos/o/r/actions/runs/77', 'ask.apiDelete'],
+  [B, 'gh api -iXDELETE repos/o/r/actions/runs/77', 'ask.apiDelete'],
   [B, `gh api graphql -f query='mutation { deleteRef(input: {refId: "x"}) { clientMutationId } }'`, 'ask.apiDelete'],
   [P, 'gh api -X DELETE repos/o/r/git/refs/heads/feature', 'ask.apiDelete'],
 

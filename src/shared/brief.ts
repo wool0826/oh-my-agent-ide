@@ -5,6 +5,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tool input is whatever the model sent, read field by field. */
 
 import { firstSentence, ruleRisk, toolAction, type Say } from './askWhy';
+import { ghApi } from './ghApi';
 import type { Key } from './i18n';
 import { searchRuns } from './shellPaths';
 import { readShell, runsCommand, shellOf, type ShellCmd } from './shellWords';
@@ -172,8 +173,7 @@ function readCmd(say: Say, c: ShellCmd): { what: string; tags: RiskTag[] } | nul
   if (c.prog === 'gh') {
     const verb = (c.args[1] ?? '').toLowerCase();
     if (sub === 'api') {
-      const method = c.args.find((_, i) => /^(-X|--method)$/.test(c.args[i - 1] ?? '')) ?? c.args.find((a) => /^--method=/.test(a))?.slice(9);
-      if (/^delete$/i.test(method ?? '')) return { what: say('sh.ghDelete'), tags: ['delete', 'network'] };
+      if (ghApi(c)?.method === 'DELETE') return { what: say('sh.ghDelete'), tags: ['delete', 'network'] };
       return { what: say('sh.ghApi'), tags: ['network'] };
     }
     if (verb === 'delete') return { what: say('sh.ghDelete'), tags: ['delete', 'network'] };
