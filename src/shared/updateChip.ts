@@ -2,7 +2,7 @@
 // the settings-problem dot. The chip says there is one and how far it is, and leads to the restart.
 
 import { BUILD_STEPS } from './selfBuild';
-import { checkFailed, mayApply, type UpdateView } from './update';
+import { NO_BLOCKERS, checkFailed, mayApply, type UpdateView } from './update';
 
 export interface UpdateChip {
   icon: 's-import' | 's-refresh' | 's-alert';
@@ -21,7 +21,7 @@ export function updateChip(u: UpdateView | null | undefined): UpdateChip | null 
     case 'behind': return { icon: 's-import', label: u.commits != null ? `main +${u.commits}` : 'main', tone: 'accent', apply: false };
     case 'building': return { icon: 's-import', label: `${Math.min(Math.max(u.step ?? 1, 1), BUILD_STEPS.length)}/${BUILD_STEPS.length}`, tone: 'neutral', apply: false };
     case 'downloading': return { icon: 's-import', label: `${Math.round(Math.min(Math.max(u.percent, 0), 100))}%`, tone: 'neutral', apply: false };
-    case 'ready': return { icon: 's-refresh', label: v, tone: 'accent', apply: mayApply(u.state, u.blockers ?? { workers: 0, queued: 0, dispatcher: false }) };
+    case 'ready': return { icon: 's-refresh', label: v, tone: 'accent', apply: mayApply(u.state, u.blockers ?? NO_BLOCKERS) };
     case 'link': return v ? { icon: 's-import', label: v, tone: 'accent', apply: false } : null;
     // A failed download names its version; a failed check of main has none (as Settings > About says it).
     case 'failed': return v || (u.source === 'main' && !u.url) ? { icon: 's-alert', label: v, tone: 'danger', apply: false } : null;
