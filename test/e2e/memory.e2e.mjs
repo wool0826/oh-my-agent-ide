@@ -232,3 +232,94 @@ flow('an entry saved to the open file meanwhile is shown when the view comes bac
   for (const x of ['Old rule', 'release notes in Korean', 'Name branches after their task', 'My own line']) assert.equal(onDisk().split(x).length, 2, `"${x}" once in the file`);
   await app.until(`${editor}.value === ${JSON.stringify(onDisk())}`, 'the editor showing what was written');
 });
+
+const editor = "document.getElementById('mem-edit')";
+const memToast = (words) => `[...document.querySelectorAll('#toasts .toast')].some((x) => x.textContent.includes(${JSON.stringify(words)}))`;
+/** Opens a memory file from the list and waits for `has` in its editor. */
+const openFile = async (app, id, has) => {
+  await app.until(`!!document.querySelector('#mem-list [data-id="${id}"]')`, `${id} in the list`);
+  await app.click(`#mem-list [data-id="${id}"]`);
+  await app.until(`${editor}?.dataset.id === ${JSON.stringify(id)} && !${editor}.readOnly && ${editor}.value.includes(${JSON.stringify(has)})`, `"${has}" in the editor of ${id}`);
+};
+const TWO_FILES = { files: { 'memory/repos/app.md': '# app\n\n- original line\n', 'memory/repos/web.md': '# web\n\n- web line\n' } };
+
+flow('an edit not saved yet is there again after another memory file was opened, and nothing is written until Save (T-0631)', TWO_FILES, async (app) => {
+  const file = path.join(app.home, 'memory', 'repos', 'app.md');
+  const original = fs.readFileSync(file, 'utf8');
+  await app.click('#views button[data-v="memory"]');
+  await openFile(app, 'repos/app.md', 'original line');
+  await typeAtEnd(app, '- Half a thought');
+  await openFile(app, 'repos/web.md', 'web line');
+  assert.equal(await app.evaluate(`return ${editor}.value;`), '# web\n\n- web line\n');
+  await openFile(app, 'repos/app.md', 'Half a thought');
+  assert.equal(await app.evaluate(`return ${editor}.value;`), '# app\n\n- original line\n- Half a thought');
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+  assert.equal(await app.evaluate(`return ${memToast('changed meanwhile')};`), false);
+
+  // Still an edit: picking the open file again does not read over it.
+  await app.click('#mem-list [data-id="repos/app.md"]');
+  await app.evaluate("await window.ide.call('memory:read', 'repos/app.md'); await window.ide.call('memory:read', 'repos/app.md'); return 1;");
+  assert.equal(await app.evaluate(`return ${editor}.value;`), '# app\n\n- original line\n- Half a thought');
+  // Saved, it is one no longer: the file as it is on disk comes back, not the draft.
+  await app.click('#mem-ins [data-action="mem-save"]');
+  await app.until(memToast('Memory saved.'), 'the saved toast');
+  assert.match(fs.readFileSync(file, 'utf8'), /- original line\r?\n- Half a thought/);
+  await openFile(app, 'repos/web.md', 'web line');
+  fs.writeFileSync(file, '# app\n\n- written by a Worker\n');
+  await openFile(app, 'repos/app.md', 'written by a Worker');
+  assert.equal(await app.evaluate(`return ${editor}.value;`), '# app\n\n- written by a Worker\n');
+});
+
+flow('a kept edit of a memory file that changed meanwhile comes back with the change, said in a toast, and Save writes both (T-0631)', TWO_FILES, async (app) => {
+  const file = path.join(app.home, 'memory', 'repos', 'app.md');
+  const changed = '# app\n\n- original line\n- learned by a Worker\n';
+  await app.click('#views button[data-v="memory"]');
+  await openFile(app, 'repos/app.md', 'original line');
+  await typeAtEnd(app, '- My own line\n');
+  await openFile(app, 'repos/web.md', 'web line');
+  fs.writeFileSync(file, changed);
+  await openFile(app, 'repos/app.md', 'My own line');
+  assert.match(await app.evaluate(`return ${editor}.value;`), /- learned by a Worker\n/);
+  await app.until(memToast('File changed meanwhile'), 'the toast saying the file changed');
+  assert.equal(fs.readFileSync(file, 'utf8'), changed);
+  await app.click('#mem-ins [data-action="mem-save"]');
+  await waitFor(() => fs.readFileSync(file, 'utf8').includes('My own line'), 'the edit on disk');
+  for (const x of ['original line', 'learned by a Worker', 'My own line']) assert.equal(fs.readFileSync(file, 'utf8').split(x).length, 2, `"${x}" once in the file`);
+
+  // Changed while the edit was open: the save says it put both together.
+  await typeAtEnd(app, '- One more\n');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n') + '- learned later\n');
+  await app.click('#mem-ins [data-action="mem-save"]');
+  await app.until(memToast('Memory saved with the changes made meanwhile'), 'the save saying what came with it');
+  for (const x of ['One more', 'learned later']) assert.ok(fs.readFileSync(file, 'utf8').includes(x), x);
+});
+
+flow('a kept edit of a memory file emptied meanwhile says that Save writes over the file (T-0631)', TWO_FILES, async (app) => {
+  await app.click('#views button[data-v="memory"]');
+  await openFile(app, 'repos/app.md', 'original line');
+  await typeAtEnd(app, '- My own line\n');
+  await openFile(app, 'repos/web.md', 'web line');
+  fs.writeFileSync(path.join(app.home, 'memory', 'repos', 'app.md'), '');
+  await openFile(app, 'repos/app.md', 'My own line');
+  await app.until(memToast("Save writes the editor's text over it"), 'the toast saying what Save does');
+  assert.equal(await app.evaluate(`return ${memToast('its changes are in the editor')};`), false);
+});
+
+flow('a kept edit is shown also when its file cannot be read, and one saved on the way out is not kept (T-0631)', TWO_FILES, async (app) => {
+  const file = path.join(app.home, 'memory', 'repos', 'app.md');
+  await app.click('#views button[data-v="memory"]');
+  await openFile(app, 'repos/app.md', 'original line');
+  await typeAtEnd(app, '- Half a thought\n');
+  await openFile(app, 'repos/web.md', 'web line');
+  await app.evaluate("await window.ide.call('e2e:failNext', 'memory:read', 1); return 1;");
+  await openFile(app, 'repos/app.md', 'Half a thought');
+  await app.until(memToast('memory:read failed'), 'the read error');
+
+  // Save, and another file at once: the answer to the save finds the editor gone.
+  await app.evaluate("document.querySelector('#mem-ins [data-action=\"mem-save\"]').click(); document.querySelector('#mem-list [data-id=\"repos/web.md\"]').click(); return 1;");
+  await app.until(memToast('Memory saved.'), 'the saved toast');
+  assert.match(fs.readFileSync(file, 'utf8'), /- original line\r?\n- Half a thought/);
+  fs.writeFileSync(file, '# app\n\n- written by a Worker\n');
+  await openFile(app, 'repos/app.md', 'written by a Worker');
+  assert.equal(await app.evaluate(`return ${editor}.value;`), '# app\n\n- written by a Worker\n');
+});

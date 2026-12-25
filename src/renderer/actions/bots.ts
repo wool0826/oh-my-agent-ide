@@ -1,7 +1,7 @@
 // What the Bots view does (T-0317): Bot Home, its tabs, the new-bot dialog and a builder's proposal card.
 import { openCardFiles, pickCardFile, trialFromCard } from '../ui/botCard';
 import { applyTidy, rejectTidy, tidyMemory, checkClis, closeRun, cancelSecret, editSecret, refreshMcp, rerunTrigger, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, setSecretFrom, setRunFilter, showFailedRun, setRunView, toggleCompare, trialBot } from '../ui/botTabs';
-import { addBotTrigger, askBot, copyBotCli, closeBotDialog, dropBotTrigger, newBotMenu, openBot, openBotDialog, openBuilderFor, pickBotModel, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, trigMenu } from '../ui/bots';
+import { addBotTrigger, askBot, botDlgOutside, copyBotCli, closeBotDialog, dropBotTrigger, newBotMenu, openBot, openBotDialog, openBuilderFor, pickBotModel, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, trigMenu } from '../ui/bots';
 import { call, S, store, ui } from '../ui/core';
 import { go } from '../ui/history';
 import { renderSidebar } from '../ui/sidebar';
@@ -31,6 +31,8 @@ export async function botsAct(a: string, el: HTMLElement, e: Event, pass: () => 
     case 'bot-auto': if (id) openAutoEdit(id); break;
     case 'bot-trig-menu': trigMenu(el); break;
     case 'bot-dlg-close': closeBotDialog(); break;
+    case 'bot-dlg-out': botDlgOutside(); break;
+    case 'bot-dlg-cancel': closeBotDialog(false); break;
     case 'bot-tpl': pickBotTemplate(el.dataset.v); break;
     case 'bot-repo': pickBotRepo(el); break;
     case 'bot-model': pickBotModel(el); break;

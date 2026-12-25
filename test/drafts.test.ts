@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DISPATCHER_DRAFT, Drafts, parseDraft } from '../src/shared/drafts';
+import { DISPATCHER_DRAFT, Drafts, Kept, parseDraft } from '../src/shared/drafts';
 import { menuPlace } from '../src/shared/menu';
 
 const none = { text: '', files: [], reply: null };
@@ -99,4 +99,40 @@ test('drafts: the next start gets back the drafts of the Workers still there', (
   assert.equal(d.has('W-09'), false);
   assert.equal(d.has('W-02'), false);
   assert.equal(parseDraft('text', () => null), null);
+});
+
+test('drafts: any field keeps its own by key, handed back once', () => {
+  const k = new Kept<string>((s) => !s.trim());
+  k.put('note', 'half a note');
+  assert.equal(k.take('script'), null);
+  assert.equal(k.peek('note'), 'half a note');
+  assert.equal(k.take('note'), 'half a note');
+  assert.equal(k.take('note'), null);
+});
+
+test('drafts: a blank one leaves nothing, also over a kept one', () => {
+  const k = new Kept<{ text: string; base: string }>((d) => d.text === d.base);
+  k.put('app.md', { text: 'edited', base: 'read' });
+  assert.equal(k.has('app.md'), true);
+  k.put('app.md', { text: 'edited', base: 'edited' });
+  assert.equal(k.has('app.md'), false);
+});
+
+test('drafts: what is dropped, or whose owner is gone, is not handed back', () => {
+  const k = new Kept<string>((s) => !s);
+  for (const id of ['a', 'b', 'c']) k.put(id, id);
+  k.drop('a');
+  k.keep((id) => id !== 'b');
+  assert.deepEqual(['a', 'b', 'c'].map((id) => k.take(id)), [null, null, 'c']);
+});
+
+test('drafts: without a copy the object itself is kept, with one a copy', () => {
+  const form = { name: 'x' };
+  const same = new Kept<{ name: string }>((d) => !d.name);
+  same.put('new', form);
+  assert.equal(same.take('new'), form);
+  const copied = new Kept<{ name: string }>((d) => !d.name, (d) => ({ ...d }));
+  copied.put('new', form);
+  form.name = 'y';
+  assert.deepEqual(copied.take('new'), { name: 'x' });
 });

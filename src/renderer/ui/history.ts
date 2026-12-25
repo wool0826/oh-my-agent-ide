@@ -4,8 +4,8 @@ import { onePerPane } from '../../shared/split';
 import { autosize, swapDraft } from './composer';
 import { setView } from './draw';
 import { closePop } from './controls';
-import { $, call, isMac, S, ui, worker } from './core';
-import { renderMemory } from './memory';
+import { $, isMac, S, ui, worker } from './core';
+import { swapMemFile } from './memory';
 import { closeSettings } from './settings';
 import { closePublish, publishOpen } from './exportMd';
 import { botDlgOpen, closeBotDialog } from './bots';
@@ -61,26 +61,11 @@ export function show(to: Screen, from: Screen) {
   // Fresh changes each time a Worker's Changes tab comes on screen.
   const shown = beside && from.pair?.tab === to.wTab;
   if (to.wTab === 'changes' && to.wSel && (from.wTab !== 'changes' || from.wSel !== to.wSel) && !shown) ui.diffs.delete(to.wSel);
-  if (to.memSel !== from.memSel) {
-    ui.memText = '';
-    ui.memBase = '';
-    ui.memDirty = false;
-    ui.memLoaded = false;
-    ui.memTidy = null;
-    if (to.memSel) void readMemFile(to.memSel);
-  }
+  if (to.memSel !== from.memSel) swapMemFile(from.memSel, to.memSel);
   setView(to.view);
   if (to.view === 'bots' && from.view !== 'bots') revealBotsSide();
   // The composer fits the draft that came back, measured now that it is on screen.
   if (opened && (to.wSel !== from.wSel || !conv(from))) autosize($<HTMLTextAreaElement>('#ws-input'));
-}
-
-export async function readMemFile(id: string) {
-  const text = await call<string>('memory:read', id);
-  // Not read: the editor stays read-only, so an empty text is not saved over the file.
-  if (text === undefined) return;
-  // As the editor holds it (a textarea keeps \n only), so the text read and the text typed compare.
-  if (ui.memSel === id && !ui.memDirty) { ui.memBase = ui.memText = text.replace(/\r\n?/g, '\n'); ui.memLoaded = true; renderMemory(); }
 }
 
 /** What a saved screen looks like now: a removed repository is deselected; a Worker that is gone too, and its conversation dropped. */
