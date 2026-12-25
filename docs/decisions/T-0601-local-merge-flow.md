@@ -20,7 +20,8 @@ The rest was chosen here.
      deleted, would hold the next one for ever.
 
 3. **A failed fix of work that was handed back leaves the waiting tasks waiting.**
-   - The earlier commits are still on the branch, as with a failed review fix on an open PR.
+   - The earlier commits are still on the branch, as with a failed review fix on an open PR. A task chained while the
+     work was being fixed counts too, so git is asked after any failure of a task that finished before.
 
 4. **`start_task` with the task's id releases it from the merge.**
    - It exists already, and the check that the user asked for it (not the Dispatcher by itself) covers it. `all: true`
@@ -44,10 +45,11 @@ The rest was chosen here.
 8. **The result of a task in the merge queue says that the queue merges its branch.**
    - `git merge …` stays in the result of a task that did not call `request_merge`: there the merge is the user's.
 
-9. **A report on a PR that ended already leaves the task done, with that PR's state.**
-   - Nobody watches a merged or closed PR, so "in review" would stay for good. What any task recorded for the PR counts.
+9. **A report on a PR that is merged already leaves the task done.**
+   - Nobody watches a merged PR, so "in review" would stay for good. A merge any task recorded for the PR counts.
+   - A PR recorded as closed is watched again instead: it may have been opened again. Still closed, it settles in the next
+     round without a second announcement.
    - A new PR no longer takes over the merged state of the task's earlier one, so it is watched.
-   - Rejected: watching the PR once more. It would announce the same merge twice.
 
 10. **A cited PR is a chip only when its repository is registered or a task opened it.**
     - Changes 344 for PRs of other repositories: they stay plain links, and the app does not ask GitHub for them.

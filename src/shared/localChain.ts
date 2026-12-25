@@ -5,15 +5,15 @@
 import { afterDependency } from './queue';
 import type { Task } from './types';
 
-type Dep = Pick<Task, 'id' | 'title' | 'kind' | 'status' | 'branch' | 'prUrl' | 'prState'> & Partial<Pick<Task, 'mergeCommit' | 'toMerge'>>;
+type Dep = Pick<Task, 'id' | 'title' | 'kind' | 'status' | 'branch' | 'prUrl' | 'prState' | 'finishedAt'> & Partial<Pick<Task, 'mergeCommit' | 'toMerge'>>;
 type Waiter = Pick<Task, 'id' | 'title' | 'status' | 'afterTaskId'> & Partial<Pick<Task, 'held'>>;
 
 /**
  * Only git tells what its followers do: a finished code task of a local-only repository, on a branch not known merged.
- * One whose later fix failed counts while its earlier work is still to merge.
+ * One that finished before and whose later fix failed counts too: its earlier work may still be to merge.
  */
 export function needsLook(dep: Dep, local: boolean): boolean {
-  const ended = dep.status === 'done' || (dep.status === 'failed' && !!dep.toMerge);
+  const ended = dep.status === 'done' || (dep.status === 'failed' && !!dep.finishedAt);
   return local && ended && dep.kind === 'code' && !!dep.branch && !dep.prUrl && !dep.mergeCommit;
 }
 
@@ -50,8 +50,8 @@ export function waitersNote(waiting: readonly Waiter[], base: string): string {
 }
 
 /** The Dispatcher's news when the task before them finished unmerged and nothing is merging it. */
-export function unmergedNote(dep: Pick<Task, 'id' | 'title' | 'branch'>, waiting: readonly Waiter[], base: string): string {
-  return `${dep.id} "${dep.title}" finished, and its branch ${dep.branch} is not merged into ${base} yet. ${waitersNote(waiting, base)}`;
+export function unmergedNote(dep: Pick<Task, 'id' | 'title' | 'branch' | 'status'>, waiting: readonly Waiter[], base: string): string {
+  return `${dep.id} "${dep.title}" ${dep.status === 'failed' ? 'failed after it had finished once' : 'finished'}, and its branch ${dep.branch} is not merged into ${base} yet. ${waitersNote(waiting, base)}`;
 }
 
 /** The Dispatcher's news when the user takes the branch out of the merge queue while others wait for its merge. */

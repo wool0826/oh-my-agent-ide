@@ -320,6 +320,24 @@ test('localMergeFlow: a fix of handed-back work that fails leaves the chained ta
   await until(() => { workers.recheckLocalWaits(); return y.status === 'running'; }, 'that merge starts the next task');
 });
 
+test('localMergeFlow: a task chained while handed-back work is being fixed goes on waiting when that fix fails', async () => {
+  const g = fixture();
+  const w = addWorker(g.wt);
+  const x = addTask(w);
+  // Nobody waits when it finishes, so git was not asked what is left to merge.
+  await build(g, w, x, 'a.txt', 'one\nTWO\nthree\n');
+  g.onMain('a.txt', 'one\n2\nthree\n');
+  await drain();
+  assert.deepEqual([x.status, x.toMerge], ['running', undefined]);
+  const [, y] = follower(g, x);
+  const s = workers.sessions.get(w.id)! as AgentSession;
+  s.busy = false;
+  s.ev.onTurnEnd!({ text: 'API Error: 500', isError: true, internal: false });
+  await until(() => x.status === 'failed' && x.toMerge !== undefined, 'the fix fails and git is asked');
+  assert.equal(y.status, 'blocked');
+  assert.match(updates(), new RegExp(`${x.id} "Task \\d+" failed after it had finished once, and its branch ${x.branch} is not merged into main yet\\. Waiting for its merge`));
+});
+
 test('localMergeFlow: taking the branch out of the merge queue leaves the chained task waiting and tells the Dispatcher; it can be released', async () => {
   const g = fixture();
   const w = addWorker(g.wt);

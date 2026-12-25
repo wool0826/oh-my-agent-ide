@@ -17,8 +17,8 @@ test('localChain: git is asked only about a finished code task of a local-only r
   assert.equal(needsLook(dep({ branch: null }), true), false);
   assert.equal(needsLook(dep({ prUrl: 'https://github.com/o/r/pull/1' }), true), false);
   assert.equal(needsLook(dep({ status: 'running' }), true), false);
-  assert.equal(needsLook(dep({ status: 'failed' }), true), false, 'nothing finished to merge');
-  assert.equal(needsLook(dep({ status: 'failed', toMerge: true }), true), true, 'a later fix failed, the earlier work is still there');
+  assert.equal(needsLook(dep({ status: 'failed', finishedAt: null }), true), false, 'nothing finished to merge');
+  assert.equal(needsLook(dep({ status: 'failed' }), true), true, 'a later fix failed, the earlier work may still be there');
 });
 
 test('localChain: a branch has something to merge unless it is gone, has no commits of its own or changes nothing', () => {
@@ -47,6 +47,7 @@ test('localChain: the Dispatcher hears who goes on waiting and how to start them
   assert.match(waitersNote([waiter()], 'main'), /^Waiting for its merge \(after_task_id\): T-2 "Second"\. It goes on waiting and starts once it is merged into main; .*call start_task with its id/);
   assert.match(waitersNote([waiter(), waiter({ id: 'T-3', title: 'Third' })], 'main'), /T-2 "Second", T-3 "Third"\. They go on waiting and start once/);
   assert.match(unmergedNote(dep(), [waiter()], 'main'), /^T-1 "First" finished, and its branch agent\/t-1 is not merged into main yet\. Waiting for its merge/);
+  assert.match(unmergedNote(dep({ status: 'failed' }), [waiter()], 'main'), /^T-1 "First" failed after it had finished once, and its branch agent\/t-1 is not merged into main yet\./);
   assert.match(unqueuedNote(dep(), [waiter()], 'main'), /^The user took T-1 "First" \(agent\/t-1\) out of the merge queue; it is not merged\. Waiting for its merge/);
 });
 
