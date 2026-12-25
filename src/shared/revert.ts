@@ -4,12 +4,13 @@
 // stops, runs the checks and merges it like any task. Both tasks point at each other (Task.revertOf / revertedBy).
 
 import { isLocalRepo } from './localRepo';
+import { FELL_THROUGH } from './taskStatus';
 import type { Repo, Task } from './types';
 
 type RevertRepo = Pick<Repo, 'name' | 'defaultBranch' | 'local'>;
 
 /** A revert task still under way or done: a second revert of the same task is refused while it stands. */
-export const standing = (x: Pick<Task, 'status' | 'prState'>) => x.status !== 'failed' && x.status !== 'cancelled' && x.prState !== 'CLOSED';
+export const standing = (x: Pick<Task, 'status' | 'prState'>) => !FELL_THROUGH.has(x.status) && x.prState !== 'CLOSED';
 
 /**
  * Why `task` cannot be reverted now, or null when it can: a code task of a registered repository whose PR is merged

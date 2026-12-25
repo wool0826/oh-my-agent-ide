@@ -2,6 +2,7 @@
 // the cards read a task's state from here, so a task waiting on a decision reads as waiting on every screen.
 
 import type { TaskGlyph } from './taskList';
+import { isMerged } from './taskStatus';
 import type { Task } from './types';
 
 /**
@@ -30,8 +31,8 @@ export function taskPhase(x: PhaseTask, asking = false): TaskPhase {
     case 'paused': return 'paused';
     case 'waiting': return x.waitingOn === 'dispatcher' ? 'asked' : 'ask';
     case 'running': return 'run';
-    case 'pr_open': return x.prState === 'MERGED' || x.mergeCommit ? 'merged' : x.prState === 'CLOSED' ? 'done' : 'review';
-    case 'done': return x.prState === 'MERGED' || x.mergeCommit ? 'merged' : 'done';
+    case 'pr_open': return isMerged(x) ? 'merged' : x.prState === 'CLOSED' ? 'done' : 'review';
+    case 'done': return isMerged(x) ? 'merged' : 'done';
   }
 }
 

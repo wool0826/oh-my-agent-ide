@@ -3,6 +3,7 @@
 // lists show it once and the PR monitor handles it once.
 // Shared by the main process (PR monitor) and the renderer (sidebar, repositories).
 
+import { ACTIVE, prSettled } from './taskStatus';
 import type { Task } from './types';
 import { adoptCommentMemo } from './prComments';
 
@@ -14,10 +15,8 @@ export function prKey(url: string): string {
   return (m ? `${m[1]}/${m[2]}/${m[3]}/${m[4]}` : url.trim()).toLowerCase();
 }
 
-const settled = (t: PrTask) => t.prState === 'MERGED' || t.prState === 'CLOSED';
-
 /** Working on the PR, or about to: fixing review comments or CI, a follow-up, or that work paused by a limit. */
-const working = (t: PrTask) => t.status === 'running' || t.status === 'waiting' || t.status === 'paused' || t.status === 'queued' || t.status === 'blocked';
+const working = (t: PrTask) => ACTIVE.has(t.status);
 
 /** Tasks grouped by PR, in the order given. In store order the first task of each group is the one that opened the PR. */
 export function byPr<T extends PrTask>(tasks: T[]): Map<string, T[]> {
@@ -34,7 +33,7 @@ export function byPr<T extends PrTask>(tasks: T[]): Map<string, T[]> {
 
 /** Some task is working on this open PR, so new review comments and failed CI wait. */
 export function prBusy(all: PrTask[]): boolean {
-  return all.some((t) => !settled(t) && working(t));
+  return all.some((t) => !prSettled(t) && working(t));
 }
 
 /**
@@ -45,7 +44,7 @@ export function prsInReview<T extends PrTask>(tasks: T[]): T[] {
   const out: T[] = [];
   for (const group of byPr(tasks).values()) {
     if (prBusy(group)) continue;
-    const first = group.find((t) => t.status === 'pr_open' && !settled(t));
+    const first = group.find((t) => t.status === 'pr_open' && !prSettled(t));
     if (first) out.push(first);
   }
   return out;
@@ -75,8 +74,8 @@ export interface PrWatch<T> {
 export function prsToWatch<T extends PrTask>(tasks: T[]): PrWatch<T>[] {
   const out: PrWatch<T>[] = [];
   for (const all of byPr(tasks).values()) {
-    const open = all.filter((t) => !settled(t) && (t.status === 'pr_open' || t.status === 'running'));
-    if (open.length) out.push({ url: open[0].prUrl!, tasks: open, all, announced: all.some(settled) });
+    const open = all.filter((t) => !prSettled(t) && (t.status === 'pr_open' || t.status === 'running'));
+    if (open.length) out.push({ url: open[0].prUrl!, tasks: open, all, announced: all.some(prSettled) });
   }
   return out;
 }

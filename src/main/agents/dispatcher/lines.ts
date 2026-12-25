@@ -6,6 +6,7 @@ import { accounts } from '../../accounts';
 import { store } from '../../store';
 import { currentTask } from '../../../shared/currentTask';
 import { oneLine } from '../../util';
+import { CURRENT } from '../../../shared/taskStatus';
 import { type Task, type Worker } from '../../../shared/types';
 import { isQueued } from '../../../shared/queue';
 import { waitsForSlot } from '../../../shared/slots';
@@ -37,7 +38,7 @@ export function workerLine(id: string) {
   const last = tasks[tasks.length - 1];
   const idleDays = Math.floor((Date.now() - Date.parse(w.lastActiveAt)) / 86400_000);
   // The plan of an open task; a finished task's steps are history.
-  const steps = last && ['running', 'waiting', 'paused', 'queued'].includes(last.status) ? stepView(last) : null;
+  const steps = last && CURRENT.has(last.status) ? stepView(last) : null;
   // Idle between two turns of its running task is still at work (T-0348).
   const status = statusWord(w, currentTask(w, (x) => store.task(x)));
   return `- ${w.id} [${status}] ${w.repo ?? 'general'}, ${modelLabel(w.model)}${w.accountId ? `, account ${accounts.labelOf(w.accountId)}` : ''}, context ${Math.round(w.contextTokens / 1000)}K` +

@@ -6,6 +6,7 @@
 import { CONTEXT_WINDOW, WORKER_TASK_COMPACT, kTokens } from './context';
 import { memTerms } from './memorySuggest';
 import { providerOf, runsClaudeCode } from './models';
+import { ACTIVE } from './taskStatus';
 import type { Task, Worker } from './types';
 
 /**
@@ -74,9 +75,6 @@ export function keywords(text: string): Set<string> {
   return new Set(memTerms(text).filter((w) => !STOP.has(w) && !/^\d+$/.test(w) && (w.length >= 3 || /[^\x00-\x7f]/.test(w))));
 }
 
-/** Open work keeps a Worker from taking more: a task running, waiting for an answer, queued, or waiting for a merge. */
-const OPEN = new Set<Task['status']>(['running', 'waiting', 'paused', 'queued', 'blocked']);
-
 /** Whether the Worker is compacted before a new task starts: its context is summarized first. */
 const compactedFirst = (w: Pick<Worker, 'model' | 'contextTokens'>) => compactsBeforeTask(w.model) && w.contextTokens >= WORKER_TASK_COMPACT;
 
@@ -88,7 +86,7 @@ export function reuseBlock(w: W, tasks: T[], now = Date.now()): string | null {
   if (w.status === 'archived') return 'archived';
   if (w.compactingSince && now - Date.parse(w.compactingSince) < COMPACT_STALE_MS) return 'compacting its context';
   if (w.status !== 'idle') return w.status === 'error' ? 'stopped with an error' : 'busy';
-  if (tasks.some((x) => x.workerId === w.id && OPEN.has(x.status))) return 'has open work';
+  if (tasks.some((x) => x.workerId === w.id && ACTIVE.has(x.status))) return 'has open work';
   if (!compactsBeforeTask(w.model) && w.contextTokens >= REUSE_MAX_CONTEXT) return `context ${kTokens(w.contextTokens)} cannot be compacted before it starts`;
   return null;
 }

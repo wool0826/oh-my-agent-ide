@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { answerResumes, callers, canReopen, moveLine, REOPEN_MS, setStatus, statusMoves, takesFeedback } from '../src/shared/taskStatus';
-import type { TaskStatus } from '../src/shared/types';
-import type { Task } from '../src/shared/types';
+import {
+  ACTIVE, answerResumes, AT_WORK, callers, canReopen, CURRENT, DELIVERED, ENDED, FELL_THROUGH, FINISHED, isMerged, KEEPS_AWAKE, moveLine, prSettled, QUEUED,
+  REOPEN_MS, setStatus, statusMoves, takesFeedback, UNDER_WAY, UNFINISHED, workSettled,
+} from '../src/shared/taskStatus';
+import type { Task, TaskStatus } from '../src/shared/types';
 
 const NOW = Date.parse('2026-11-26T12:00:00Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -15,6 +17,46 @@ function task(patch: Partial<Task> = {}): Task {
     ...patch,
   };
 }
+
+// Every status, checked by the compiler: a new one fails here until it is placed in the groups.
+const EVERY: Record<TaskStatus, true> = { blocked: true, queued: true, running: true, waiting: true, paused: true, pr_open: true, done: true, failed: true, cancelled: true };
+const ALL = Object.keys(EVERY) as TaskStatus[];
+const members = (g: ReadonlySet<TaskStatus>) => [...g].sort();
+
+test('taskStatus: each group holds exactly its statuses', () => {
+  assert.deepEqual(members(AT_WORK), ['running', 'waiting']);
+  assert.deepEqual(members(UNDER_WAY), ['paused', 'running', 'waiting']);
+  assert.deepEqual(members(QUEUED), ['blocked', 'queued']);
+  assert.deepEqual(members(ACTIVE), ['blocked', 'paused', 'queued', 'running', 'waiting']);
+  assert.deepEqual(members(CURRENT), ['paused', 'queued', 'running', 'waiting']);
+  assert.deepEqual(members(KEEPS_AWAKE), ['blocked', 'queued', 'running', 'waiting']);
+  assert.deepEqual(members(DELIVERED), ['done', 'pr_open']);
+  assert.deepEqual(members(FELL_THROUGH), ['cancelled', 'failed']);
+  assert.deepEqual(members(ENDED), ['cancelled', 'done', 'failed', 'pr_open']);
+  assert.deepEqual(members(FINISHED), ['cancelled', 'done', 'failed']);
+  assert.deepEqual(members(UNFINISHED), ['blocked', 'paused', 'pr_open', 'queued', 'running', 'waiting']);
+});
+
+test('taskStatus: every status is either active or ended, and either finished or not', () => {
+  for (const s of ALL) {
+    assert.notEqual(ACTIVE.has(s), ENDED.has(s), s);
+    assert.notEqual(FINISHED.has(s), UNFINISHED.has(s), s);
+  }
+});
+
+test('taskStatus: a task is merged by its PR or by its branch in a local-only repository', () => {
+  assert.equal(isMerged({ prState: 'MERGED' }), true);
+  assert.equal(isMerged({ prState: null, mergeCommit: 'abc1234' }), true);
+  assert.equal(isMerged({ prState: 'OPEN' }), false);
+  assert.equal(isMerged({ prState: 'CLOSED', mergeCommit: null }), false);
+  assert.equal(isMerged({}), false);
+});
+
+test('taskStatus: a closed PR is settled but not merged, and a local merge settles the work, not a PR', () => {
+  assert.deepEqual([{ prState: 'MERGED' }, { prState: 'CLOSED' }, { prState: 'OPEN' }, {}].map((x) => prSettled(x as Partial<Task>)), [true, true, false, false]);
+  assert.equal(prSettled({ mergeCommit: 'abc1234' } as Partial<Task>), false);
+  assert.deepEqual([{ prState: 'MERGED' }, { prState: 'CLOSED' }, { mergeCommit: 'abc1234' }, { prState: 'OPEN' }, {}].map((x) => workSettled(x as Partial<Task>)), [true, true, true, false, false]);
+});
 
 test('taskStatus: starting a wait starts its timer and names what it waits on', () => {
   const x = task({ slotReleased: true });

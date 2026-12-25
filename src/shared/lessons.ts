@@ -1,5 +1,6 @@
 import { alreadyKnown, canSuggest } from './memorySuggest';
 import { ciRetries, permKind, taskRounds } from './retro';
+import { AT_WORK } from './taskStatus';
 import type { AutoAnswer, MemorySuggestion, Task } from './types';
 
 /**
@@ -17,14 +18,12 @@ export type StuckSignal = 'ci' | 'rounds' | 'dispatcher' | 'denied' | 'corrected
 
 type TaskPart = Pick<Task, 'workerId' | 'history' | 'permissions' | 'ciFixTotal' | 'ciFixAttempts' | 'createdAt' | 'startedAt'>;
 
-const WORKING = new Set(['running', 'waiting']);
-
 /** Whether an auto-answer to the task's Worker came while this task was being worked on (its history), or since it started. */
 function duringTask(x: TaskPart, at: string, now: number) {
   const t = Date.parse(at);
   const h = x.history ?? [];
   if (!h.length) return t >= Date.parse(x.startedAt ?? x.createdAt) && t <= now;
-  return h.some((m, i) => WORKING.has(m.status) && t >= Date.parse(m.at) && t <= (i + 1 < h.length ? Date.parse(h[i + 1].at) : now));
+  return h.some((m, i) => AT_WORK.has(m.status) && t >= Date.parse(m.at) && t <= (i + 1 < h.length ? Date.parse(h[i + 1].at) : now));
 }
 
 /** The Dispatcher's answers to the task's Worker that the user corrected while the task was worked on. */

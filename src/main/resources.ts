@@ -16,6 +16,7 @@ import {
   type CpuTimes, type ProcRow, type ResDisk, type ResHistory, type ResPush, type ResSample,
 } from '../shared/resources';
 import { memFields, sysMem, type MemInput, type SysMem } from '../shared/sysMem';
+import { QUEUED } from '../shared/taskStatus';
 
 /** How long one process table may take before that reading goes without it. */
 const TABLE_MS = 10_000;
@@ -251,7 +252,7 @@ class Resources {
    */
   private fakeIds(): string[] {
     const live = new Set(store.data.workers.filter((w) => w.status !== 'archived').map((w) => w.id));
-    const ws = new Set(store.data.tasks.filter((x) => x.workerId && live.has(x.workerId) && x.status !== 'queued' && x.status !== 'blocked').map((x) => x.workerId!));
+    const ws = new Set(store.data.tasks.filter((x) => x.workerId && live.has(x.workerId) && !QUEUED.has(x.status)).map((x) => x.workerId!));
     return [IDE, DISPATCHER, ...[...ws].sort()];
   }
 

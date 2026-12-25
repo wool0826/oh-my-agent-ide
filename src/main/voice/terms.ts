@@ -1,16 +1,15 @@
 import { loadSettings } from '../settings';
 import { store } from '../store';
-import type { TaskStatus } from '../../shared/types';
+import { UNFINISHED } from '../../shared/taskStatus';
 import { VOICE_PROMPT } from '../../shared/voiceModel';
 import { PROMPT_TOKENS, estTokens, voicePrompt, voiceTerms, type VoiceTermSources, type VoiceTermsView } from '../../shared/voiceTerms';
 
-const OPEN: ReadonlySet<TaskStatus> = new Set(['blocked', 'queued', 'running', 'waiting', 'paused', 'pr_open']);
 const CHAT_KINDS = new Set(['user', 'dispatcher', 'result']);
 
 /** The words of the work now: the user's, the repositories, open tasks and Workers, their files, the last messages. */
 export function termSources(): VoiceTermSources {
   const d = store.data;
-  const tasks = d.tasks.filter((t) => OPEN.has(t.status)).sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+  const tasks = d.tasks.filter((t) => UNFINISHED.has(t.status)).sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
   const workers = d.workers.filter((w) => w.status !== 'archived').sort((a, b) => (b.lastActiveAt ?? '').localeCompare(a.lastActiveAt ?? ''));
   return {
     user: loadSettings().voiceTerms,

@@ -11,7 +11,7 @@ import { t } from './i18n';
 import { run, nowIso } from './util';
 import { adoptBranch } from './taskBranch';
 import { log } from './log';
-import { setStatus } from '../shared/taskStatus';
+import { prSettled, setStatus } from '../shared/taskStatus';
 import { automations } from './automations';
 import { ask, createDecision, waitFor, withdraw } from './decisions';
 import { MAX_CI_FIXES, ciFixBody, failedLogTail, parseChecks, planCiFix, readiness, runsOf, type Check, type RollupItem } from './prchecks';
@@ -94,7 +94,7 @@ export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', _
   const merged = state === 'MERGED';
   const { tasks } = watch;
   const first = tasks[0];
-  const settling = watch.all.filter((x) => x.prState !== 'MERGED' && x.prState !== 'CLOSED');
+  const settling = watch.all.filter((x) => !prSettled(x));
   // Automations waiting for a merge hear of it once per PR: only while some task still has it as open.
   if (merged && settling.length) automations.onMerged(first);
   for (const task of settling) {

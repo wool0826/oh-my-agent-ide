@@ -4,6 +4,7 @@
 
 import { isEventKind, nextRun, PER_DAY_DEFAULT, type TriggerChoice } from './automations';
 import { watchTrouble } from './botWatch';
+import { QUEUED } from './taskStatus';
 import type { AutoTrigger, Automation, Bot, BotPermission, BotRun, BotTemplateId, Decision, Task } from './types';
 
 /* ---------- names ---------- */
@@ -368,7 +369,7 @@ export function botHome(bot: Pick<Bot, 'id' | 'paused'>, tasks: readonly Task[],
   for (const x of mine) if (x.status === 'waiting' && x.waitingOn !== 'dispatcher' && !carded.has(x.id)) needs.push({ task: x, decision: null });
   const asking = new Set(needs.map((r) => r.task.id));
   const progress = mine.filter((x) => !asking.has(x.id) && (x.status === 'running' || (x.status === 'waiting' && x.waitingOn === 'dispatcher')));
-  const waiting = mine.filter((x) => !asking.has(x.id) && (x.status === 'queued' || x.status === 'blocked' || x.status === 'pr_open'));
+  const waiting = mine.filter((x) => !asking.has(x.id) && (QUEUED.has(x.status) || x.status === 'pr_open'));
   const planned = bot.paused ? [] : botAutos(bot, autos)
     .filter((a) => a.enabled && !isEventKind(a.trigger.kind))
     .map((a) => ({ auto: a, at: a.nextRunAt ?? nextRun(a.trigger, now)?.toISOString() ?? '' }))

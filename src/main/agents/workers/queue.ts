@@ -24,7 +24,7 @@ import { busyElsewhere, canStart, queueOrder, slotsUsed, waitStep, waitsForLimit
 import { isPaused } from '../../../shared/pause';
 import { isStalled } from '../../../shared/stall';
 import { leftover, recoveredNote } from '../../../shared/crashRecovery';
-import { setStatus } from '../../../shared/taskStatus';
+import { AT_WORK, isMerged, setStatus } from '../../../shared/taskStatus';
 import type { Task, Worker } from '../../../shared/types';
 import { restoreWorker } from './archive';
 import { restoreCarries, resumeText } from './carry';
@@ -141,7 +141,7 @@ export function startLate(m: WorkerManager, task: Task, dep: Task | null = null)
 
 /** How a task others waited for ended: merged (its PR or its local-only branch), with nothing to merge, or without a PR. */
 function endedAs(dep: Task): 'merged' | 'nothing' | 'noPr' {
-  return dep.prState === 'MERGED' || dep.mergeCommit ? 'merged' : dep.toMerge === false ? 'nothing' : 'noPr';
+  return isMerged(dep) ? 'merged' : dep.toMerge === false ? 'nothing' : 'noPr';
 }
 const ENDED_AS = { merged: 'was merged', nothing: 'finished with nothing to merge', noPr: 'finished without a PR' };
 const START_LOG = { merged: 'log.blockedStarted', nothing: 'log.blockedStartedNothing', noPr: 'log.blockedStartedDone' } as const;
@@ -177,7 +177,7 @@ function waitUnassigned(task: Task, reason: 'slot' | 'limit') {
  * slot it held is free again.
  */
 export function unassigned(m: WorkerManager, task: Task, msg: string) {
-  if (task.status !== 'queued' && task.status !== 'blocked') return;
+  if (!isQueued(task)) return;
   task.status = 'failed';
   task.summary = oneLine(msg, 200);
   delete task.summaryEdits;
@@ -724,7 +724,7 @@ export function resumeAfterRestart(m: WorkerManager) {
       if (w.ask) unanswered(m, w, 'the task was paused', false);
       continue;
     }
-    const inProgress = task && (task.status === 'running' || task.status === 'waiting');
+    const inProgress = task && AT_WORK.has(task.status);
     // An older version archived Workers mid-task; nobody will finish that task, so it failed.
     if (w.status === 'archived') {
       if (inProgress) failed.push({ w, task });

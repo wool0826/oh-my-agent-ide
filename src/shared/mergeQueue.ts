@@ -2,6 +2,7 @@
 // The rules only; src/main/prmonitor.ts reads GitHub and carries out each step.
 
 import type { Key } from './i18n';
+import { ACTIVE } from './taskStatus';
 import type { MergeQueueEntry, MergeQueueLeft, MergeQueuePhase, PrChecks, Repo, Task } from './types';
 import { busyPrs, canMerge, gateCi, readyToMerge } from './prMerge';
 import { protectedBranchWhy } from './taskBranch';
@@ -33,9 +34,6 @@ const active = (e: MergeQueueEntry) => !e.left;
 /** What an entry merges: its PR, or a local-only repository's branch. */
 export const entryKey = (e: Pick<MergeQueueEntry, 'prUrl' | 'branch' | 'repo'>) => (e.prUrl ? key(e.prUrl) : `local:${e.repo ?? ''}/${e.branch ?? ''}`);
 
-/** A task's statuses while its Worker is in a turn on it, or about to be. */
-const IN_TURN: ReadonlySet<string> = new Set(['running', 'waiting', 'paused', 'queued', 'blocked']);
-
 /**
  * An entry its Worker asked for (request_merge) while that Worker's turn on the task goes on: it keeps its place,
  * and the entries behind it go first until the turn ends (T-0522).
@@ -43,7 +41,7 @@ const IN_TURN: ReadonlySet<string> = new Set(['running', 'waiting', 'paused', 'q
 export function heldInTurn(e: MergeQueueEntry, tasks: readonly Pick<Task, 'id' | 'status'>[]): boolean {
   if (!e.requested || e.left) return false;
   const status = tasks.find((x) => x.id === e.taskId)?.status;
-  return !!status && IN_TURN.has(status);
+  return !!status && ACTIVE.has(status);
 }
 
 /**
@@ -66,7 +64,7 @@ type TurnTask = Pick<Task, 'id' | 'status' | 'prUrl'> & { repo?: string | null; 
 export function turnOn(e: MergeQueueEntry, tasks: readonly TurnTask[]): 'held' | 'busy' | null {
   if (heldInTurn(e, tasks)) return 'held';
   const same = (x: TurnTask) => (e.branch ? x.repo === e.repo && x.branch === e.branch : !!x.prUrl && key(x.prUrl) === key(e.prUrl));
-  return tasks.some((x) => IN_TURN.has(x.status) && same(x)) ? 'busy' : null;
+  return tasks.some((x) => ACTIVE.has(x.status) && same(x)) ? 'busy' : null;
 }
 
 /** The entry whose turn it is: the first still in the queue that is not held by its Worker's turn. */
@@ -387,7 +385,7 @@ export function queueRows(queue: readonly MergeQueueEntry[], tasks: readonly Row
       taskId: e.taskId, prUrl: e.prUrl, num: e.prUrl.match(/\/pull\/(\d+)/)?.[1] ?? '', branch: e.branch ?? null, title: task.title, repo: task.repo ?? null, workerId: task.workerId ?? null,
       pos: left ? null : ++pos, state: left ? 'left' : e.phase, why: left?.why ?? null, detail: left?.detail ?? null,
       again: !!left && (e.branch
-        ? !task.mergeCommit && !IN_TURN.has(task.status)
+        ? !task.mergeCommit && !ACTIVE.has(task.status)
         : task.prState === 'OPEN' && canMerge(task.prChecks) && !busy.has(key(e.prUrl))),
     });
   }

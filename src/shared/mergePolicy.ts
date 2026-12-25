@@ -2,6 +2,7 @@
 // chat. By default a failure main has too does not hold a merge and a new one does (shared/ciBaseline.ts). The user
 // can waive CI for one task's PR or for the rest of today; the Dispatcher and the Workers read it from here.
 
+import { prSettled } from './taskStatus';
 import type { MergePolicy, PrChecks, Task } from './types';
 
 export type { MergePolicy };
@@ -24,7 +25,7 @@ export function livePolicies(ps: readonly MergePolicy[] | undefined, now: number
     if (Date.parse(p.until) <= now) return false;
     if (p.scope === 'today') return true;
     const x = tasks.find((t) => t.id === p.taskId);
-    return !!x && x.prState !== 'MERGED' && x.prState !== 'CLOSED';
+    return !!x && !prSettled(x);
   });
 }
 

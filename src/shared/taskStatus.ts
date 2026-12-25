@@ -1,7 +1,47 @@
-// How a Worker's task moves between statuses, and when a follow-up message reopens a finished one.
+// The groups of task statuses and whether a task's work is merged (T-0635), how a Worker's task moves between statuses,
+// and when a follow-up message reopens a finished one.
 
 import { finishSteps, reopenSteps } from './steps';
 import type { Task, TaskStatus } from './types';
+
+// Every rule that asks "is the task one of these" uses a group from here, so a new status is placed once. They are for a
+// task's status only: a Worker's own status shares the words running and waiting but means its session.
+type Group = ReadonlySet<TaskStatus>;
+const group = (...of: (TaskStatus | Group)[]): Group => new Set(of.flatMap((x) => (typeof x === 'string' ? [x] : [...x])));
+
+/** Its Worker is on it: in a turn, or waiting for an answer. */
+export const AT_WORK = group('running', 'waiting');
+/** Started and not ended: at work, or paused until resumed. */
+export const UNDER_WAY = group(AT_WORK, 'paused');
+/** Waiting to start or to go on: for a slot, a usage limit or the user's go (queued), or for another task's merge (blocked). */
+export const QUEUED = group('queued', 'blocked');
+/** Work is still to be done on it. Its complement is ENDED. */
+export const ACTIVE = group(UNDER_WAY, QUEUED);
+/** What a Worker counts as its open task (shared/currentTask.ts). Blocked is not: it has not started. */
+export const CURRENT = group(UNDER_WAY, 'queued');
+/** Holds the automatic sleep (shared/autoSleep.ts). Paused does not: nothing runs for it until the user resumes it. */
+export const KEEPS_AWAKE = group(AT_WORK, QUEUED);
+/** Ended with a result: done, or its PR in review. */
+export const DELIVERED = group('done', 'pr_open');
+/** Ended without one. */
+export const FELL_THROUGH = group('failed', 'cancelled');
+/** Its Worker's work on it has ended, one way or another; an open PR may still be merged. */
+export const ENDED = group(DELIVERED, FELL_THROUGH);
+/** Over, with no PR in review left. Its complement is UNFINISHED. */
+export const FINISHED = group('done', FELL_THROUGH);
+/** Still to be worked on, or its PR in review. */
+export const UNFINISHED = group(ACTIVE, 'pr_open');
+
+type Merged = Partial<Pick<Task, 'prState' | 'mergeCommit'>>;
+
+/** The task's work is on the default branch: its PR is merged, or its branch is in a local-only repository, which has no PRs. */
+export const isMerged = (x: Merged): boolean => x.prState === 'MERGED' || !!x.mergeCommit;
+
+/** The task's PR is over: merged, or closed without merging. A local merge has no PR to settle: see workSettled. */
+export const prSettled = (x: Pick<Merged, 'prState'>): boolean => x.prState === 'MERGED' || x.prState === 'CLOSED';
+
+/** Nothing of the task's is left to merge: it is merged (isMerged), or its PR was closed. */
+export const workSettled = (x: Merged): boolean => isMerged(x) || prSettled(x);
 
 /** How long after a task finished (or failed) a follow-up reopens it instead of being a message on its own. */
 export const REOPEN_MS = 3 * 86400_000;
@@ -38,10 +78,10 @@ export function answerResumes(task: Pick<Task, 'status' | 'waitingOn'> | null | 
  * never reached the default branch). A failed task never got finishedAt; it failed when it was last updated.
  */
 export function canReopen(last: Pick<Task, 'status' | 'finishedAt' | 'updatedAt' | 'prState' | 'mergeCommit'> | null | undefined, now = Date.now()): boolean {
-  if (!last || (last.status !== 'done' && last.status !== 'pr_open' && last.status !== 'failed')) return false;
+  if (!last || !(DELIVERED.has(last.status) || last.status === 'failed')) return false;
   const at = last.finishedAt ?? (last.status === 'failed' ? last.updatedAt : null);
   if (!at || now - Date.parse(at) > REOPEN_MS) return false;
-  return last.prState !== 'MERGED' && last.prState !== 'CLOSED' && !last.mergeCommit;
+  return !workSettled(last);
 }
 
 /**

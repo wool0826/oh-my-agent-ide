@@ -1,6 +1,7 @@
 // How many Workers may run at once, and which waiting task gets a slot next.
 // Shared by the main process (which starts tasks) and the renderer (which shows "3/3").
 
+import { UNDER_WAY } from './taskStatus';
 import type { Task } from './types';
 import { byQueue } from './queue';
 
@@ -68,7 +69,7 @@ export function canStart(tasks: Pick<Task, 'status' | 'workerId' | 'id' | 'slotR
  * starting this one now would take over its turn, steps and result. This one waits for the slot until that one ends.
  */
 export function busyElsewhere(tasks: Pick<Task, 'status' | 'workerId' | 'id'>[], workerId: string, taskId: string): boolean {
-  return tasks.some((t) => t.workerId === workerId && t.id !== taskId && (t.status === 'running' || t.status === 'waiting' || t.status === 'paused'));
+  return tasks.some((t) => t.workerId === workerId && t.id !== taskId && UNDER_WAY.has(t.status));
 }
 
 /** Queued because every slot was taken, not because of a usage limit. A held task (T-0400) waits for the user only. */

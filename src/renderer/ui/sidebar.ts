@@ -1,5 +1,6 @@
 // The left sidebar: what waits for the user, what runs, PRs in review, the queue, then Today and the archive.
 import { sureCls } from '../../shared/controlSize';
+import { CURRENT } from '../../shared/taskStatus';
 import type { AppState, Task, Worker, AccountView } from '../../shared/types';
 import { drawnMismatch } from '../../shared/currentTask';
 import { dayDigest, dayKey } from '../../shared/today';
@@ -132,7 +133,7 @@ export function renderSidebar() {
     // The steps its Worker planned for the open task, when it gave some: how far it is, under the title. A Worker
     // stopped by an error keeps them, so the row says at which step.
     const failed = lastFailed(w, x);
-    const v = x && (OPEN.has(x.status) || failed) ? stepView(x) : null;
+    const v = x && (CURRENT.has(x.status) || failed) ? stepView(x) : null;
     // "W-id · repository · state" as on every screen; under a repository's heading the repository is left out.
     const where = grouped ? w.id : `${w.id} · ${w.repo ?? t('general')}`;
     const state = isPaused(x) ? esc(taskStatus('paused')) : w.status === 'waiting' ? esc(t('st.waitingMe')) : awaitsDispatcher(x) ? esc(t('st.awaitDispatcher')) : stalled ? esc(t('st.stalled'))
@@ -332,8 +333,6 @@ export function pingDecisions() {
   }, d);
 }
 
-const OPEN = new Set(['running', 'waiting', 'paused', 'queued']);
-
 /** The steps the sidebar drew last time, by task, so a step done since then plays once (shared/steps.ts, stepper). */
 const seen = new Map<string, string>();
 
@@ -343,7 +342,7 @@ export type StepState = 'run' | 'wait' | 'all' | 'err' | 'paused';
 /** The Stepper's colour for a Worker's task, or null when it has no steps to show: a sidebar row and a board card (T-0381). */
 export function stepState(w: Worker, x: Task | null | undefined): StepState | null {
   const failed = lastFailed(w, x);
-  const v = x && (OPEN.has(x.status) || failed) ? stepView(x) : null;
+  const v = x && (CURRENT.has(x.status) || failed) ? stepView(x) : null;
   if (!v) return null;
   const waits = w.status === 'waiting' || awaitsDispatcher(x) || shownStalled(w);
   return failed ? 'err' : waits ? 'wait' : v.allDone ? 'all' : x!.status === 'paused' ? 'paused' : 'run';

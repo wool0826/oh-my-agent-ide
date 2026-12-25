@@ -3,16 +3,11 @@
 // store, the Dispatcher and the OS call (src/main/sleep.ts).
 import type { Say } from './askWhy';
 import { WORKING } from './awake';
+import { DELIVERED, KEEPS_AWAKE, prSettled } from './taskStatus';
 import type { PrChecks, TaskStatus } from './types';
 
 /** Seconds between the last work ending and the sleep, with the countdown shown and cancelable. */
 export const SLEEP_SECONDS = 60;
-
-/**
- * Task states that are still going: in a turn, waiting for an answer, in the queue (a slot or a usage limit) or behind
- * another PR. A queued task that is held or scheduled is not (T-0606): it may wait for days, and nothing runs for it.
- */
-const OPEN_TASK = new Set<TaskStatus>(['running', 'waiting', 'queued', 'blocked']);
 
 export interface SleepInput {
   tasks: { id: string; status: TaskStatus; held?: boolean; prState?: 'OPEN' | 'MERGED' | 'CLOSED' | null; prChecks?: PrChecks | null; waitingOn?: 'dispatcher' | null }[];
@@ -37,9 +32,10 @@ export function busyReason(s: SleepInput): string | null {
   const d = s.decisions.find((x) => x.status === 'pending');
   if (d) return `decision ${d.id} pending`;
   for (const t of s.tasks) {
+    // Held or scheduled (T-0606): it may wait for days, and nothing runs for it.
     if (t.status === 'queued' && t.held) continue;
-    if (OPEN_TASK.has(t.status)) return `${t.id} ${t.status}`;
-    if (t.status !== 'pr_open' || t.prState === 'MERGED' || t.prState === 'CLOSED') continue;
+    if (KEEPS_AWAKE.has(t.status)) return `${t.id} ${t.status}`;
+    if (t.status !== 'pr_open' || prSettled(t)) continue;
     if (t.waitingOn === 'dispatcher') return `${t.id} waits on the Dispatcher`;
     if (!t.prChecks || t.prChecks.ci === 'pending') return `${t.id} CI pending`;
   }
@@ -147,14 +143,14 @@ type Finished = { id: string; title: string };
  */
 export function finishedSince(tasks: { id: string; title: string; status: TaskStatus; finishedAt: string | null; updatedAt: string; stopped?: boolean }[], since: number): { done: Finished[]; failed: Finished[] } {
   const when = (t: (typeof tasks)[number]) => {
-    const at = t.status === 'failed' ? t.updatedAt : t.status === 'done' || t.status === 'pr_open' ? t.finishedAt : null;
+    const at = t.status === 'failed' ? t.updatedAt : DELIVERED.has(t.status) ? t.finishedAt : null;
     return at ? Date.parse(at) : NaN;
   };
   const after = tasks
     .filter((t) => !(t.status === 'failed' && t.stopped) && when(t) >= since)
     .sort((a, b) => when(a) - when(b));
   const pick = (ok: (s: TaskStatus) => boolean) => after.filter((t) => ok(t.status)).map(({ id, title }) => ({ id, title }));
-  return { done: pick((s) => s === 'done' || s === 'pr_open'), failed: pick((s) => s === 'failed') };
+  return { done: pick((s) => DELIVERED.has(s)), failed: pick((s) => s === 'failed') };
 }
 
 const shortTitle = (s: string) => {

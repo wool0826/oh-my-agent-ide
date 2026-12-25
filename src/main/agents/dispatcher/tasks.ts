@@ -20,6 +20,7 @@ import { revertPrompt, revertRefusal, revertTitle } from '../../../shared/revert
 import { claudeTaskModel, loadSettings } from '../../settings';
 import { t } from '../../i18n';
 import { nowIso, oneLine } from '../../util';
+import { ACTIVE } from '../../../shared/taskStatus';
 import { type Effort, type Task, type Worker } from '../../../shared/types';
 import { taskEffort } from '../../../shared/taskEffort';
 import { clampBudget } from '../../../shared/budget';
@@ -68,7 +69,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     const depRepo = dep.repo ? store.repo(dep.repo) : null;
     if (depRepo && needsLook(dep, isLocalRepo(depRepo))) dep.toMerge = (await branchLeft(depRepo, dep.branch!)) ?? true;
     const unmerged = !!dep.toMerge && needsLook(dep, isLocalRepo(depRepo));
-    if (!dep.prUrl && !dep.mergeCommit && !unmerged && dep.status !== 'running' && dep.status !== 'waiting' && dep.status !== 'paused' && dep.status !== 'queued' && dep.status !== 'blocked') {
+    if (!dep.prUrl && !dep.mergeCommit && !unmerged && !ACTIVE.has(dep.status)) {
       throw new Error(`${dep.id} has no PR and is not in progress, so there is nothing to wait for.`);
     }
     if (dep.prState !== 'MERGED' && !(dep.mergeCommit && dep.status === 'done')) after = dep.id;

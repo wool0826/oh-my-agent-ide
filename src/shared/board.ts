@@ -4,6 +4,7 @@
 
 import { isQueued } from './queue';
 import { queueOrder } from './slots';
+import { DELIVERED } from './taskStatus';
 import type { Task } from './types';
 
 export type BoardCol = 'ask' | 'wait' | 'run' | 'pr' | 'done';
@@ -41,7 +42,7 @@ const sameDay = (iso: string | null, now: Date) => !!iso && new Date(iso).toDate
  */
 export function boardDone<T extends Pick<Task, 'id' | 'status' | 'finishedAt' | 'updatedAt'>>(tasks: T[], inPr: ReadonlySet<string>, now = new Date()): T[] {
   return tasks
-    .filter((x) => (x.status === 'done' || x.status === 'pr_open' || x.status === 'failed') && !inPr.has(x.id) && sameDay(endedAt(x), now))
+    .filter((x) => (DELIVERED.has(x.status) || x.status === 'failed') && !inPr.has(x.id) && sameDay(endedAt(x), now))
     .sort((a, b) => (endedAt(b) ?? '').localeCompare(endedAt(a) ?? ''));
 }
 

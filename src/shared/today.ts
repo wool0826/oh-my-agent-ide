@@ -6,6 +6,7 @@
 // and the view draws topic cards of task rows, by topic or by area, with counts by repository.
 import { partsNote } from './decisionParts';
 import { inProgress, taskPhase } from './taskPhase';
+import { DELIVERED } from './taskStatus';
 import { ALLOW, ALLOW_TASK, DENY, type Decision, type Task, type TaskChange, type TextEdit } from './types';
 
 /** The model that writes the summaries: one short pass, for the topics that changed only. */
@@ -110,7 +111,7 @@ function ofDay(x: Task, day: string, today: boolean): boolean {
   if (today && running(x)) return true;
   if (x.status === 'cancelled' || x.stopped) return false;
   if (dayOfIso(x.mergedAt) === day) return true;
-  if (x.status === 'done' || x.status === 'pr_open') return dayOfIso(x.finishedAt) === day;
+  if (DELIVERED.has(x.status)) return dayOfIso(x.finishedAt) === day;
   if (x.status === 'failed') return dayOfIso(failedAt(x)) === day;
   return false;
 }
@@ -184,7 +185,7 @@ export function dayDigest(tasks: readonly Task[], day: string, now: Date): Diges
     day,
     topics,
     running: mine.filter((x) => running(x)).sort((a, b) => (b.startedAt ?? b.createdAt).localeCompare(a.startedAt ?? a.createdAt)),
-    done: mine.filter((x) => (x.status === 'done' || x.status === 'pr_open') && dayOfIso(x.finishedAt) === day).length,
+    done: mine.filter((x) => DELIVERED.has(x.status) && dayOfIso(x.finishedAt) === day).length,
     merged: merged.size,
   };
 }

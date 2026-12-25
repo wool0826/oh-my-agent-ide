@@ -1,3 +1,4 @@
+import { prSettled } from './taskStatus';
 import type { Task } from './types';
 import { pathMeets, promptPaths } from './overlap';
 import { partLabel, screenOf } from './uiOverlap';
@@ -100,7 +101,7 @@ export function forecastOverlaps(q: ForecastQuery, tasks: readonly Candidate[]):
   const qDirs = new Set(q.files.map(dirOf).filter((d) => d.includes('/')));
   const qWords = new Set(q.words);
   for (const t of tasks) {
-    if (t.id === q.self || t.repo !== q.repo || !OPEN.has(t.status) || t.prState === 'MERGED' || t.prState === 'CLOSED') continue;
+    if (t.id === q.self || t.repo !== q.repo || !OPEN.has(t.status) || prSettled(t)) continue;
     if (q.compareGroup && t.compare?.group === q.compareGroup) continue;
     const mine = (t.changedFiles ?? []).filter((f) => !LOCKFILES.test(f));
     const named = promptPaths(`${t.prompt}\n${t.scope ? `${t.scope.target} ${t.scope.change}` : ''}`).filter((f) => !LOCKFILES.test(f));

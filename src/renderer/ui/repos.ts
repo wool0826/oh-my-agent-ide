@@ -1,4 +1,5 @@
 // The Repositories view with its issues, Jira issues, and the launch checks shown in Settings.
+import { ACTIVE, AT_WORK } from '../../shared/taskStatus';
 import type { Repo } from '../../shared/types';
 import type { SkillInfo } from '../../shared/skills';
 import type { Task } from '../../shared/types';
@@ -47,7 +48,7 @@ export function jiraHtml() {
 
 /** What the user allowed for the length of a task still in progress, each with a button that takes it back. */
 export function grantsHtml(x: Task) {
-  if (!x.grants?.length || !(x.status === 'running' || x.status === 'waiting' || x.status === 'paused' || x.status === 'queued' || x.status === 'blocked')) return '';
+  if (!x.grants?.length || !ACTIVE.has(x.status)) return '';
   return `<span class="grants"><em>${t('grant.title')}</em>${x.grants.map((g) => `<i class="pill">${esc(g.label)}<button type="button" class="btn btn-icon btn-mark btn-ghost grant-x" data-action="grant-revoke" data-id="${esc(x.id)}" data-key="${esc(g.key)}" data-tip="${t('grant.revoke')}" aria-label="${esc(`${t('grant.revoke')}: ${g.label}`)}"><svg aria-hidden="true"><use href="#s-x"/></svg></button></i>`).join('')}</span>`;
 }
 
@@ -88,7 +89,7 @@ export function renderRepos() {
     const cols = `<div class="li-cols repo" aria-hidden="true"><span></span><span>${t('repo.colName')}</span><span class="c-br">${t('kv.defaultBranch')}</span><span class="c-path">${t('kv.path')}</span><span></span></div>`;
     main.innerHTML = `<div class="vhead"><b role="heading" aria-level="1">${t('nav.repo')}</b><span class="vhead-r"><small>${s.repos.length}</small>${addBtn('')}</span></div><div class="lst" data-scroll="repo-list"><div class="repo-rows">${cols}${s.repos.map((r) => {
       const ts = s.tasks.filter((x) => x.repo === r.name);
-      const run = ts.filter((x) => x.status === 'running' || x.status === 'waiting').length;
+      const run = ts.filter((x) => AT_WORK.has(x.status)).length;
       const pr = prsInReview(ts).length;
       const local = r.local ? `<span class="pill" data-tip="${esc(t('repo.localNote'))}">${t('repo.local')}</span>` : '';
       return `<div tabindex="0" role="button" class="li repo${ui.repoSel === r.name ? ' sel' : ''}" data-action="repo-select" data-id="${esc(r.name)}">${ic('repo', 'box')}<span class="m"><b>${esc(r.name)}</b><span>${esc(r.description || r.url)}</span></span><span class="c-br">${esc(r.defaultBranch || '–')}</span><span class="c-path" data-tip="${esc(r.path)}">${esc(shortPath(r.path, 2))}</span><span class="r">${local}${run ? `<span class="pill" data-tone="accent">${t('repo.running', { n: run })}</span>` : ''}${pr ? `<span class="pill" data-tone="pr-open">PR ${pr}</span>` : ''}${amRowPill(r)}</span></div>`;
@@ -101,7 +102,7 @@ export function renderRepos() {
     // Before a pick, the sidebar sums up every repository rather than standing empty (B2).
     if (!s.repos.length) { ins.innerHTML = `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-box"/></svg><b>${t('repo.pick')}</b></div>`; return; }
     const mine = s.tasks.filter((x) => x.repo && s.repos.some((y) => y.name === x.repo));
-    const running = mine.filter((x) => x.status === 'running' || x.status === 'waiting').length;
+    const running = mine.filter((x) => AT_WORK.has(x.status)).length;
     const local = s.repos.filter((y) => y.local).length;
     const kv = (k: string, v: number) => `<span>${k}</span><span>${v}</span>`;
     ins.innerHTML = `<div class="ins-h"><b role="heading" aria-level="2">${t('repo.sum')}</b></div>
