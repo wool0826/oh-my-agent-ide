@@ -1,5 +1,6 @@
 // "While you were away": what ended and what came to wait for the user since they last looked (decision 122).
 
+import { DELIVERED } from './taskStatus';
 import type { Decision, Task } from './types';
 
 /** Shorter absences get no card: the user has not lost track in five minutes. */
@@ -27,7 +28,7 @@ export function awayDigest(s: { tasks: readonly Task[]; decisions: readonly Pick
   const since = sinceIso ? Date.parse(sinceIso) : NaN;
   if (!Number.isFinite(since) || now - since < minMs) return null;
   const ended = s.tasks.filter((x) => after(x.finishedAt, since));
-  const finished = ended.filter((x) => x.status === 'done' || x.status === 'pr_open').sort(newest);
+  const finished = ended.filter((x) => DELIVERED.has(x.status)).sort(newest);
   const failed = ended.filter((x) => x.status === 'failed' && !x.stopped).sort(newest);
   const merged = s.tasks.filter((x) => after(x.mergedAt, since)).sort(newest);
   const waiting = s.decisions.filter((d) => d.status === 'pending' && after(d.createdAt, since)).length;

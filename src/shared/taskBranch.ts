@@ -4,6 +4,7 @@
 // recorded name. What may never be a task's own: the default branch, the usual long-lived ones, an invalid ref name,
 // and a branch another task still holds.
 
+import { workSettled } from './taskStatus';
 import type { Repo, Task } from './types';
 
 /** The name a code task's branch gets when it starts. */
@@ -39,7 +40,7 @@ export function branchHolder(b: string, task: Pick<BranchTask, 'id' | 'repo' | '
   // Case-blind: on Windows and macOS `git switch Agent/T-2` opens agent/t-2's ref and HEAD reads back as typed.
   return tasks.find((x) => x.id !== task.id && x.kind === 'code' && x.branch?.toLowerCase() === b.toLowerCase() && (x.repo ?? '').toLowerCase() === (task.repo ?? '').toLowerCase()
     && x.id !== task.parentId && x.parentId !== task.id
-    && x.status !== 'cancelled' && x.prState !== 'MERGED' && x.prState !== 'CLOSED' && !x.mergeCommit) ?? null;
+    && x.status !== 'cancelled' && !workSettled(x)) ?? null;
 }
 
 /** Why the task may not take the branch as its own, or null when it may. */

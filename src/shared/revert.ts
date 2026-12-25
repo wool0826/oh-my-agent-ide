@@ -4,12 +4,13 @@
 // stops, runs the checks and merges it like any task. Both tasks point at each other (Task.revertOf / revertedBy).
 
 import { isLocalRepo } from './localRepo';
+import { FELL_THROUGH, isMerged } from './taskStatus';
 import type { Repo, Task } from './types';
 
 type RevertRepo = Pick<Repo, 'name' | 'defaultBranch' | 'local'>;
 
 /** A revert task still under way or done: a second revert of the same task is refused while it stands. */
-export const standing = (x: Pick<Task, 'status' | 'prState'>) => x.status !== 'failed' && x.status !== 'cancelled' && x.prState !== 'CLOSED';
+export const standing = (x: Pick<Task, 'status' | 'prState'>) => !FELL_THROUGH.has(x.status) && x.prState !== 'CLOSED';
 
 /**
  * Why `task` cannot be reverted now, or null when it can: a code task of a registered repository whose PR is merged
@@ -26,7 +27,7 @@ export function revertRefusal(task: Task | null | undefined, repo: RevertRepo | 
     return `${task.id} is not merged (${task.prUrl ? `its PR is ${(task.prState ?? 'OPEN').toLowerCase()}` : 'it has no PR'}): only merged work can be reverted. An open PR can be closed instead.`;
   }
   const by = tasks.find((x) => x.revertOf === task.id && standing(x));
-  if (by) return `${task.id} is already reverted by ${by.id} (${by.status}${by.prState === 'MERGED' ? ', merged' : ''}).`;
+  if (by) return `${task.id} is already reverted by ${by.id} (${by.status}${isMerged(by) ? ', merged' : ''}).`;
   return null;
 }
 

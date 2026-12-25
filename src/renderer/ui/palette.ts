@@ -1,4 +1,5 @@
 // The command palette (Ctrl/Cmd+K).
+import { prSettled } from '../../shared/taskStatus';
 import type { ChatItem } from '../../shared/types';
 import { matchItems, stepIndex, type PaletteItem } from '../../shared/palette';
 import { SEARCH_MIN, type TextHit } from '../../shared/textSearch';
@@ -95,7 +96,7 @@ export function paletteItems(): Cmd[] {
     } });
   }
   // A merge on GitHub shows within seconds anyway; this is for when it should show now.
-  if (s.tasks.some((x) => x.prUrl && x.prState !== 'MERGED' && x.prState !== 'CLOSED'))
+  if (s.tasks.some((x) => x.prUrl && !prSettled(x)))
     out.push({ id: 'pr-refresh', group: t('side.prs'), title: t('pr.refresh'), icon: sym('s-pr'), run: () => void call('pr:refresh').then((ok) => { if (ok) toast(t('pr.refreshed')); }) });
   out.push({ id: 'term', group: t('cmdk.window'), title: t('term.title'), keys: isMac ? '⌃`' : 'Ctrl+`', icon: sym('s-term'), run: () => { go({ view: 'chat' }); openTerm(); } });
   out.push({ id: 'sq', group: t('cmdk.window'), title: t('sq.title'), keys: `${mod}J`, icon: sym('s-side-q'), run: () => { go({ view: 'chat' }); openSide(); } });

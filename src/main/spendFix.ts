@@ -15,11 +15,9 @@ import { recountTokens } from './spendRecount';
 import { isOver } from '../shared/budget';
 import { addSpend, formatUsd } from '../shared/spend';
 import { fixSummary, fixedSpend, grownSince, needsFix } from '../shared/spendFix';
-import type { Task } from '../shared/types';
+import { UNDER_WAY } from '../shared/taskStatus';
 
 const DELAY_MS = 60_000;
-/** A task at work now is left for a later launch. */
-const ACTIVE = new Set<Task['status']>(['running', 'waiting', 'paused']);
 
 /** Copies state.json and tasks-done.jsonl, as just written, to data/spend-before-T-0532-<time>/; null when it fails. */
 function backUp(): string | null {
@@ -57,7 +55,8 @@ export async function fixOldSpend(projects = path.join(claudeHome(), 'projects')
     // Worked out in full first, then applied at once.
     const plan = todo.flatMap((t) => {
       // Gone, marked meanwhile, or at work now (looked at on a later launch, when its turns are over).
-      if (!store.data.tasks.includes(t) || !needsFix(t) || ACTIVE.has(t.status)) return [];
+      // A task under way is left for a later launch.
+      if (!store.data.tasks.includes(t) || !needsFix(t) || UNDER_WAY.has(t.status)) return [];
       const before = then.get(t.id)!;
       const r = fixedSpend(before, found.get(t.id), at);
       // A turn charged while the transcripts were read is the fixed meter's: it stays on top of the recount.

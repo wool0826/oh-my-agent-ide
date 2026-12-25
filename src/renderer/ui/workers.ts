@@ -1,4 +1,5 @@
 // The Worker view: the list, a conversation with its Changes tab, the inspector, and cancelling queued tasks.
+import { ACTIVE, UNDER_WAY } from '../../shared/taskStatus';
 import type { AccountView, Decision, DiffView, LogPage, Task, Worker, WorkerLogItem } from '../../shared/types';
 import { type Key } from '../../shared/i18n';
 import { cancelSet, followersOf, holdsWorktree, isHeld, isQueued, statusAfterCancel, type CancelReport } from '../../shared/queue';
@@ -726,7 +727,7 @@ export function renderWorkerInspector() {
 
 /** The Worker is at work (a turn, or a task running or waiting): it cannot be archived until it stops. */
 export function workerBusy(w: Worker, tasks: Task[]) {
-  return w.status === 'running' || w.status === 'waiting' || w.status === 'starting' || tasks.some((x) => x.status === 'running' || x.status === 'waiting' || x.status === 'paused');
+  return w.status === 'running' || w.status === 'waiting' || w.status === 'starting' || tasks.some((x) => UNDER_WAY.has(x.status));
 }
 
 /* ---------- asking before archiving a Worker or removing a repository ---------- */
@@ -748,7 +749,7 @@ export async function archiveWorker(id: string, asked = false) {
 /** Remove a repository: what is affected is listed first, and it is refused while its tasks are open. */
 export function askRepoRemove(name: string) {
   const tasks = S!.tasks.filter((x) => x.repo === name);
-  const open = tasks.filter((x) => x.status === 'running' || x.status === 'waiting' || x.status === 'paused' || isQueued(x));
+  const open = tasks.filter((x) => ACTIVE.has(x.status));
   const prs = tasks.filter((x) => x.status === 'pr_open');
   const ws = S!.workers.filter((w) => w.repo === name && w.status !== 'archived');
   const list = (xs: string[]) => `<ul class="dlg-list">${xs.slice(0, 5).map((x) => `<li>${refsHtml(esc(x))}</li>`).join('')}${xs.length > 5 ? `<li class="more">${t('cancel.more', { n: xs.length - 5 })}</li>` : ''}</ul>`;

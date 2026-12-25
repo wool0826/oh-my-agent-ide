@@ -2,6 +2,7 @@
 // Worker, copy the request. What a rerun carries is shared/queue.ts rerunInput; main makes the task (task:rerun),
 // which joins the back of the queue.
 import { canRerun, rerunInput, type RerunMode } from '../../shared/queue';
+import { QUEUED } from '../../shared/taskStatus';
 import type { Task } from '../../shared/types';
 import { leaveShell } from './shell';
 import { closeDrawer } from './sidebar';
@@ -42,7 +43,7 @@ function repoGone(x: Task) {
 
 /** What main said after a rerun: in the queue (with Undo, which takes it out again) or started at once. */
 function ranAgain(r: { id: string; worker: string | null; status: Task['status'] }) {
-  if (r.status !== 'queued' && r.status !== 'blocked') {
+  if (!QUEUED.has(r.status)) {
     toast(t('rerun.started', { id: r.id, worker: r.worker ?? '' }), false, undefined, 'run');
     return;
   }

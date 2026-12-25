@@ -8,6 +8,7 @@
 // The store appends first and writes state.json last, so a record is never in neither file; one found in both is
 // taken from the appended file.
 
+import { FINISHED } from './taskStatus';
 import type { ChatItem, Task } from './types';
 
 export const SPLIT = {
@@ -103,8 +104,6 @@ export function sealedFrom(tasks: Fold<Task>, chat: Fold<ChatItem>, keep: number
     chatCount: chat.items.length,
   };
 }
-
-const FINISHED: ReadonlySet<string> = new Set(['done', 'failed', 'cancelled']);
 
 const time = (s: unknown): number => {
   const n = typeof s === 'string' ? Date.parse(s) : NaN;

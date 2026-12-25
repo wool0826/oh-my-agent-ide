@@ -3,6 +3,7 @@
 // tools a turn from the phone may not use, and the short status and inbox texts. Pure: src/main/remote/inbound.ts
 // acts on it.
 import type { Say } from './askWhy';
+import { AT_WORK, QUEUED } from './taskStatus';
 import type { Decision, Task, Worker } from './types';
 import type { TgMessage } from './remote';
 import { plainText } from './remoteNotice';
@@ -105,10 +106,10 @@ export function statusText(say: Say, s: { dispatcherBusy: boolean; workers: Pick
   for (const w of s.workers) {
     const st = WORKER_ST[w.status];
     if (!st) continue;
-    const task = s.tasks.find((x) => x.workerId === w.id && (x.status === 'running' || x.status === 'waiting'));
+    const task = s.tasks.find((x) => x.workerId === w.id && AT_WORK.has(x.status));
     rows.push(`${st.icon} <code>${esc(w.id)}</code> ${task ? esc(`${task.id} ${line(task.title)}`) : esc(say(st.key))}`);
   }
-  const queued = s.tasks.filter((x) => x.status === 'queued' || x.status === 'blocked').length;
+  const queued = s.tasks.filter((x) => QUEUED.has(x.status)).length;
   const asks = s.decisions.filter((d) => d.status === 'pending').length;
   return card({ icon: '📊', title: say('tg.st.title'), rows, foot: [`${say('tg.st.queued')} ${queued}`, `${say('tg.st.decisions')} ${asks}`, s.at].filter(Boolean).join(' · ') });
 }

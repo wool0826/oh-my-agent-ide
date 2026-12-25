@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resultView, taskReport, textPage } from '../src/shared/taskReport';
-import { agentBranches, mergedByPr, parseCommits, parseCounts, repoStatusText } from '../src/shared/repoStatus';
+import { agentBranches, branchMerged, parseCommits, parseCounts, repoStatusText } from '../src/shared/repoStatus';
 import { forecastOverlaps, forecastQuery, forecastText, repoRelative } from '../src/shared/overlapForecast';
 import type { Task } from '../src/shared/types';
 
@@ -49,7 +49,8 @@ test('repo_status: git output is read, merged PR branches are left out, and the 
   ]);
   // Branches a task recorded under the name its Worker gave them are listed too; the user's own are not (T-0557).
   assert.deepEqual(agentBranches('refs/heads/feature/x\nrefs/remotes/origin/feature/x\nrefs/heads/feature/mine\nrefs/remotes/origin/HEAD', new Set(['feature/x'])), [{ name: 'feature/x', local: true, pushed: true }]);
-  assert.equal(mergedByPr('agent/t-0002', [task({ id: 'T-0002', prState: 'MERGED' })]), true);
+  assert.equal(branchMerged('agent/t-0002', 'r', [task({ id: 'T-0002', prState: 'MERGED' })]), true);
+  assert.equal(branchMerged('agent/t-0002', 'r', [task({ id: 'T-0002', prState: 'OPEN' })]), false);
   const text = repoStatusText({
     repo: 'r', path: '/r', local: true, defaultBranch: 'main', base: 'main', commits: parseCommits('abc1234def\x1fMerge T-0001\x1f2026-12-19T10:20:00+09:00'),
     branches: [{ name: 'agent/t-0001', taskId: 'T-0001', taskStatus: 'done', ahead: 3, behind: 0, local: true, pushed: false }],
@@ -58,6 +59,24 @@ test('repo_status: git output is read, merged PR branches are left out, and the 
   assert.match(text, /Head of main: abc1234 Merge T-0001 \(2026-12-19 10:20\)/);
   assert.match(text, /- agent\/t-0001 T-0001 done: 3 ahead, 0 behind\n/);
   assert.match(text, /Main checkout: on main, dirty, 1 changed path\(s\): M a\.ts/);
+});
+
+test('repo_status: a branch merged in a local-only repository is left out too, not shown as unmerged (T-0635)', () => {
+  // The merge queue squashes it, so git still counts its commits as ahead.
+  assert.equal(branchMerged('agent/t-0003', 'r', [task({ id: 'T-0003', branch: 'agent/t-0003', status: 'done', mergeCommit: 'abc1234def' })]), true);
+  assert.equal(branchMerged('agent/t-0004', 'r', [task({ id: 'T-0004', branch: 'agent/t-0004', status: 'done' })]), false);
+});
+
+test('repo_status: a merged branch that a follow-up goes on with is still listed (T-0635)', () => {
+  const parent = { branch: 'agent/t-0003', status: 'done' as const };
+  const followUp = task({ id: 'T-0009', parentId: 'T-0003', branch: 'agent/t-0003', status: 'running' });
+  for (const merged of [{ mergeCommit: 'abc1234def' }, { prState: 'MERGED' as const }]) {
+    const tasks = [task({ id: 'T-0003', ...parent, ...merged }), followUp];
+    assert.equal(branchMerged('agent/t-0003', 'r', tasks), false);
+    assert.equal(branchMerged('agent/t-0003', 'r', [tasks[0], { ...followUp, ...merged }]), true);
+    // Another repository's branch of the same name says nothing about this one.
+    assert.equal(branchMerged('agent/t-0003', 'r', [tasks[0], { ...followUp, repo: 'other' }]), true);
+  }
 });
 
 test('predict_overlap: changed files suggest a chain, prompt-named files are likely, other repositories do not count', () => {
@@ -74,6 +93,14 @@ test('predict_overlap: changed files suggest a chain, prompt-named files are lik
   assert.match(forecastText(q, found, tasks), /Suggestion: chain it after T-1 \(create_task with after_task_id "T-1"\)/);
   const none = forecastQuery('r', { files: ['README.md'] });
   assert.match(forecastText(none, forecastOverlaps(none, tasks), tasks), /Suggestion: run in parallel\.$/);
+});
+
+test('predict_overlap: a paused task counts, as its branch goes on once it is resumed (T-0635)', () => {
+  const tasks = [task({ id: 'T-1', status: 'paused', changedFiles: ['src/shared/overlap.ts'] })];
+  const q = forecastQuery('r', { files: ['src/shared/overlap.ts'] });
+  const found = forecastOverlaps(q, tasks);
+  assert.deepEqual(found.map((f) => [f.taskId, f.level]), [['T-1', 'files']]);
+  assert.match(forecastText(q, found, tasks), /- T-1 "One" \(W-1, paused\)/);
 });
 
 test('read_result: a follow-up task opened by an event line has its own report, apart from its parent', () => {

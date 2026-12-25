@@ -2,6 +2,7 @@
 // Each attempt stops at a commit on its own branch; only the picked one is pushed and gets a PR (in a local-only
 // repository: is merged).
 
+import { ENDED } from './taskStatus';
 import type { Provider, Task } from './types';
 import { providerOf } from './models';
 
@@ -42,8 +43,6 @@ export interface CompareGroup {
   /** Every attempt has ended, one way or another. */
   settled: boolean;
 }
-
-const ENDED: ReadonlySet<Task['status']> = new Set(['done', 'pr_open', 'failed', 'cancelled']);
 
 /** Comparisons still waiting for a pick, oldest first. */
 export function openComparisons(tasks: readonly Task[]): CompareGroup[] {

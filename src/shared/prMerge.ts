@@ -1,6 +1,7 @@
 // Getting an open PR merged: handing a conflict with its base to the Worker, and merging it from the app.
 
-import type { PrChecks } from './types';
+import { ACTIVE } from './taskStatus';
+import type { PrChecks, TaskStatus } from './types';
 
 /**
  * A conflict to hand to the Worker: the PR conflicts with its base, and this pair of head and base commits was not
@@ -70,8 +71,8 @@ export function mergeWait(c: PrChecks, busy = false, queued = false): MergeWait 
 }
 
 /** The PRs (lower-cased URLs) a Worker is still at work on: queued, running, waiting or blocked, or paused (never merged until resumed). */
-export function busyPrs(tasks: readonly { prUrl: string | null; status: string }[]): Set<string> {
-  return new Set(tasks.filter((x) => x.prUrl && (x.status === 'running' || x.status === 'waiting' || x.status === 'paused' || x.status === 'queued' || x.status === 'blocked')).map((x) => x.prUrl!.toLowerCase()));
+export function busyPrs(tasks: readonly { prUrl: string | null; status: TaskStatus }[]): Set<string> {
+  return new Set(tasks.filter((x) => x.prUrl && ACTIVE.has(x.status)).map((x) => x.prUrl!.toLowerCase()));
 }
 
 export type MergeMethod = 'squash' | 'merge' | 'rebase';
@@ -87,7 +88,7 @@ export function mergeMethod(repo: { squashMergeAllowed?: boolean; mergeCommitAll
  * The open PRs that can be merged now, one task per PR in the order given: what "Merge N" merges.
  * A PR whose Worker is still at work on it is left out, since its head is about to change.
  */
-export function readyToMerge<T extends { id: string; prUrl: string | null; prState: string | null; status: string; prChecks?: PrChecks | null }>(tasks: readonly T[]): T[] {
+export function readyToMerge<T extends { id: string; prUrl: string | null; prState: string | null; status: TaskStatus; prChecks?: PrChecks | null }>(tasks: readonly T[]): T[] {
   const seen = new Set<string>();
   const busy = busyPrs(tasks);
   const out: T[] = [];

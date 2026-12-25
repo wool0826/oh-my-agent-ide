@@ -7,14 +7,14 @@ import { nowIso } from '../../util';
 import { taskStarted } from '../workerPrompt';
 import type { WorkerManager } from '../workers';
 import { CRASH_SETTLE_MS, leftover, recoveredNote, type Recovered } from '../../../shared/crashRecovery';
-import { setStatus } from '../../../shared/taskStatus';
+import { AT_WORK, setStatus } from '../../../shared/taskStatus';
 import type { Task, Worker } from '../../../shared/types';
 import { resumeText } from './carry';
 import { pause, startTask } from './queue';
 import { unanswered } from './questions';
 import { fail } from './results';
 
-const underWay = (task: Task | null): task is Task => !!task && (task.status === 'running' || task.status === 'waiting');
+const underWay = (task: Task | null): task is Task => !!task && AT_WORK.has(task.status);
 
 /** Messages a dead process held go out with the Worker's next message instead (they start no turn by themselves). */
 function keepHeld(m: WorkerManager, w: Worker, held: string[]) {

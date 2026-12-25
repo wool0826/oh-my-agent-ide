@@ -7,6 +7,7 @@ import { argsLine } from './botMcp';
 import type { Say } from './askWhy';
 import { modelLabel } from './models';
 import type { Key } from './i18n';
+import { ACTIVE } from './taskStatus';
 import type { Bot, BotProposalRow, Task } from './types';
 
 /** The builder's dry run as a permission card names it: it runs code nobody approved yet, so it asks (T-0321). */
@@ -241,16 +242,13 @@ export function lastBuilder(tasks: readonly Pick<Task, 'role' | 'workerId' | 'cr
   return best?.workerId ?? null;
 }
 
-/** A builder task not ended yet: queued, at work, or waiting for the user or the Dispatcher. */
-const BUILDING = new Set<Task['status']>(['queued', 'blocked', 'running', 'waiting', 'paused']);
-
 /**
  * A builder at work on the bot (T-0341): its newest builder task that has not ended, and the version it would make.
  * Bot Home's chip shows it while the builder works.
  */
 export function builderAt<T extends Pick<Task, 'role' | 'botId' | 'status' | 'createdAt'>>(bot: Pick<Bot, 'id' | 'watch'>, tasks: readonly T[]): { task: T; version: number } | null {
   let best: T | null = null;
-  for (const x of tasks) if (x.role === 'bot-builder' && x.botId === bot.id && BUILDING.has(x.status) && (!best || x.createdAt > best.createdAt)) best = x;
+  for (const x of tasks) if (x.role === 'bot-builder' && x.botId === bot.id && ACTIVE.has(x.status) && (!best || x.createdAt > best.createdAt)) best = x;
   return best ? { task: best, version: (bot.watch?.version ?? 0) + 1 } : null;
 }
 

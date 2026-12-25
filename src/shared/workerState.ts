@@ -4,6 +4,7 @@
 import type { Say } from './askWhy';
 import { shownStalled } from './stall';
 import { stepView, type StepView } from './steps';
+import { QUEUED } from './taskStatus';
 import type { Decision, Task, Worker } from './types';
 
 /**
@@ -36,7 +37,7 @@ export function workerState(w: Pick<Worker, 'status' | 'request' | 'stalledAt'>,
   if (last?.status === 'waiting' && w.request) return 'asked';
   // Between two turns of its task, its session idle (a turn that waits, a compaction): still on it, with its steps.
   if (last?.status === 'running') return 'run';
-  if (last?.status === 'queued' || last?.status === 'blocked') return 'queued';
+  if (last && QUEUED.has(last.status)) return 'queued';
   if (last?.status === 'pr_open') return 'pr';
   if (last?.status === 'done') return 'done';
   if (last?.status === 'failed') return 'stopped';
