@@ -147,7 +147,7 @@ export function newsMessage(say: Say, n: RemoteNews, level: RemoteLevel, answers
       }
       // Words in reply answer a decision only at the summary level (answersByReply), where its text was shown.
       const nav = n.source === 'plan' ? (answers.length ? [navButton.revise(say, n.id)] : [open])
-        : !n.who && full ? [navButton.reply(say, n.id)] : [open];
+        : !n.who && full && !(n.script && !n.command) ? [navButton.reply(say, n.id)] : [open];
       // The pages to read before deciding (an artifact, a PR), named after their own address as a result's are.
       const links = full && n.source !== 'plan' ? linkParts(say, n.links ?? []) : { buttons: [], rows: [] };
       return {
@@ -256,6 +256,8 @@ function decisionQuote(say: Say, n: DecisionNews, answers: TgButton[][], settled
   if (brief.length) parts.push(brief.join('\n'));
   const body = plainText(n.detail, 500);
   if (body && body !== title) parts.push(body);
+  // A saved script as it is, indented lines too: the user runs exactly what they read (T-0605).
+  if (n.command) parts.push(n.command);
   const opts = n.options;
   const told = answers.length > 0 && !opts.some((o) => o.description?.trim() || o.label.length > BUTTON_LABEL_MAX);
   if (!settled && opts.length && !told) {
@@ -283,8 +285,8 @@ function permissionQuote(say: Say, n: DecisionNews): string {
 }
 
 /**
- * The longest command a permission shows on the phone (T-0548). The card keeps up to 1200 characters, cut past that,
- * so a longer one may not be whole: it is answered on the computer.
+ * The longest command a permission (T-0548) or a saved script (T-0605) shows on the phone. A permission's card keeps
+ * up to 1200 characters, cut past that, so a longer one may not be whole: it is answered on the computer.
  */
 export const PHONE_COMMAND_MAX = 1000;
 
@@ -399,11 +401,14 @@ export class SendQueue {
 
   /** Drops a waiting message with buttons about `ref` (a decision settled before it went); true when there was one. */
   drop(ref: string): boolean {
-    const i = this.items.findIndex((x) => x.ref === ref && !!x.buttons?.length);
-    if (i < 0) return false;
-    this.forget(this.items.splice(i, 1)[0]);
+    const x = this.waits(ref);
+    if (!x) return false;
+    this.forget(this.items.splice(this.items.indexOf(x), 1)[0]);
     return true;
   }
+
+  /** The waiting message with buttons about `ref`, if there is one. */
+  waits(ref: string): Outgoing | undefined { return this.items.find((x) => x.ref === ref && !!x.buttons?.length); }
 
   /** A message that will not go: its news counts as untold again. */
   forget(o: Outgoing) { this.recent.delete(o.key); }
@@ -423,10 +428,11 @@ export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 't
   const links = [...new Set((d.refs ?? []).map((r) => r.url).filter((u): u is string => !!u))];
   // Its images on this computer go after the card as photos (T-0492).
   const files = refImages(d.refs);
-  // A saved script to approve (run_script, T-0486): the phone shows the exact command that would run.
-  const detail = d.script && d.code ? [d.detail, d.code].filter(Boolean).join('\n\n') : d.detail;
-  // A permission's command (T-0548), whole, only beside its buttons (newsMessage); one too long has no buttons.
-  const command = d.source === 'permission' && d.code?.trim() && d.code.length <= PHONE_COMMAND_MAX ? d.code : null;
+  // What a permission (T-0548) or a saved script (run_script, T-0486) would run: whole, every line as it is, or not at
+  // all, and then it has no buttons (offersAnswers).
+  const command = (d.source === 'permission' || d.script) && d.code?.trim() && d.code.length <= PHONE_COMMAND_MAX ? d.code : null;
+  // A script too long for that shows how it begins; it is run on the computer (T-0605).
+  const detail = d.script && d.code && !command ? [d.detail, d.code].filter(Boolean).join('\n\n') : d.detail;
   return {
     type: 'decision', id: d.id, source: d.source, who: d.workerId, title: d.title, detail,
     options: d.options.map((o) => ({ label: o.label, ...(o.description ? { description: o.description } : {}), ...(o.recommended ? { recommended: true } : {}) })),

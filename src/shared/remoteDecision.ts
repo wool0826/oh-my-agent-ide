@@ -43,9 +43,8 @@ export function remoteChoices(say: Say, d: Asked): Choice[] {
 export function offersAnswers(n: { source: Decision['source']; choices?: Choice[]; plan?: string; options?: Partial<DecisionOption>[]; script?: boolean; command?: string }, p: { buttons: boolean; level: RemoteLevel }): boolean {
   if (!p.buttons || !n.choices?.length) return false;
   if (n.source === 'plan') return p.level === 'summary' && !!n.plan;
-  // A saved script to run (T-0486): its Run button only under the command it runs, which the summary level shows.
-  if (n.source === 'permission') return p.level === 'summary' && !!n.command;
-  if (n.script) return p.level === 'summary';
+  // A saved script (T-0486) as a permission: its Run button only under the whole command it runs (T-0605).
+  if (n.source === 'permission' || n.script) return p.level === 'summary' && !!n.command;
   return p.level === 'summary' || !(n.options ?? []).some((o) => !!o.description?.trim());
 }
 
@@ -56,6 +55,14 @@ export function offersAnswers(n: { source: Decision['source']; choices?: Choice[
  */
 export function answersByReply(d: Pick<Decision, 'source'>, o: { level: RemoteLevel; stale: boolean }): boolean {
   return d.source !== 'permission' && d.source !== 'bot' && o.level === 'summary' && !o.stale;
+}
+
+/**
+ * Would these words, in reply to a saved script's card, run it (T-0605)? They do not from the phone: the message they
+ * reply to may have shown only part of the script, so it runs from its own Run button, under the whole of it.
+ */
+export function wordsRunScript(d: Partial<Pick<Decision, 'script'>> & Pick<Decision, 'options'>, text: string): boolean {
+  return !!d.script && text.trim() === d.options[0]?.label.trim();
 }
 
 /** The held messages' buttons (remote/inbound.ts): send them, or drop them. */
@@ -69,16 +76,42 @@ const ROW_MAX = 3;
 const ROW_LABEL = 20;
 
 /**
- * A decision's buttons: `d:<id>:<n>`, n the choice's place, looked up again on the press. The decision's uuid keeps it
- * at 41 bytes; an id that would pass Telegram's 64 gets no buttons rather than one that reads back wrong. A few short
- * ones share a row, longer ones stack; the recommended one is starred.
+ * What a button answers, as 8 letters and digits (T-0605): the question and the answer, not the place among the options.
+ * update_decision can change a card while its message still shows the old one, so a press counts only when its card
+ * still asks this and offers this answer. The label is left out, as it follows the app's language.
  */
-export function decisionButtons(id: string, choices: Choice[]): TgButton[][] {
+function choiceKey(title: string, answer: string): string {
+  const s = `${title}\n${answer}`;
+  // cyrb53: 53 bits, well mixed, of which 8 characters (41 bits) are kept.
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36).padStart(KEY_LEN, '0').slice(-KEY_LEN);
+}
+const KEY_LEN = 8;
+
+/** The choice a pressed button's key names on the card as it is now, wherever it stands; undefined when it is gone. */
+export function choiceOf(choices: Choice[], title: string, key: string): Choice | undefined {
+  return choices.find((c) => choiceKey(title, c.answer) === key);
+}
+
+/**
+ * A decision's buttons: `d:<id>:<key>`, the key of what it answers (choiceKey), looked up again on the press. With the
+ * decision's uuid that is 47 bytes; an id that would pass Telegram's 64 gets no buttons rather than one that reads
+ * back wrong. A few short ones share a row, longer ones stack; the recommended one is starred.
+ */
+export function decisionButtons(id: string, choices: Choice[], title: string): TgButton[][] {
   if (!choices.length || choices.length > 99) return [];
-  if (new TextEncoder().encode(`d:${id}:${choices.length - 1}`).length > CALLBACK_MAX || !/^[\w-]{1,48}$/.test(id)) return [];
+  if (`d:${id}:`.length + KEY_LEN > CALLBACK_MAX || !/^[\w-]{1,48}$/.test(id)) return [];
   // Approve and Deny carry their mark (a plan's buttons, 3A); a question's options are its own words.
   const mark = (c: Choice) => (c.answer === ALLOW ? '✅ ' : c.answer === DENY ? '✖ ' : c.recommended ? '⭐ ' : '');
-  const buttons = choices.map((c, i) => ({ text: `${mark(c)}${clip(c.label, BUTTON_LABEL_MAX)}`, data: `d:${id}:${i}` }));
+  const buttons = choices.map((c) => ({ text: `${mark(c)}${clip(c.label, BUTTON_LABEL_MAX)}`, data: `d:${id}:${choiceKey(title, c.answer)}` }));
   const oneRow = buttons.length <= ROW_MAX && choices.every((c) => c.label.length <= ROW_LABEL);
   return oneRow ? [buttons] : buttons.map((b) => [b]);
 }
@@ -111,7 +144,8 @@ export type PressCommand = 'status' | 'inbox' | 'help' | 'stop' | 'refresh';
 const COMMANDS: readonly PressCommand[] = ['status', 'inbox', 'help', 'stop', 'refresh'];
 
 export type Press =
-  | { kind: 'decision'; id: string; n: number }
+  /** An answer (decisionButtons); a button from before T-0605 has the option's place as its key, which names none. */
+  | { kind: 'decision'; id: string; key: string }
   /** A step of a card with parts (stepButtons). */
   | { kind: 'step'; id: string; press: StepPress }
   | { kind: 'held'; run: boolean }
@@ -148,8 +182,8 @@ const REF = /^(?:d:)?[\w-]{1,48}$/;
 export function readPress(data: string | undefined): Press {
   if (data === HELD_RUN || data === HELD_DROP) return { kind: 'held', run: data === HELD_RUN };
   const d = data ?? '';
-  const m = /^d:([\w-]{1,48}):(\d{1,2})$/.exec(d);
-  if (m) return { kind: 'decision', id: m[1], n: Number(m[2]) };
+  const m = /^d:([\w-]{1,48}):([\da-z]{8}|\d{1,2})$/.exec(d);
+  if (m) return { kind: 'decision', id: m[1], key: m[2] };
   const q = /^q:([\w-]{1,48}):(?:(\d):(\d)|([bnrs]))$/.exec(d);
   if (q) {
     const act = (Object.keys(STEP_CODE) as (keyof typeof STEP_CODE)[]).find((k) => STEP_CODE[k] === q[4]);
