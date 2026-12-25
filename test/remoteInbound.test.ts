@@ -11,7 +11,7 @@ type Dec = Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title' | 'pa
 
 const NOW = 1_800_000_000_000;
 
-function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: boolean; held?: boolean; busy?: boolean; refs?: Record<number, string>; waiting?: HeldMessage[]; fail?: boolean; decisions?: Dec[]; files?: boolean; fetchFail?: boolean; fetchWait?: Promise<void>; say?: (k: string) => string; retry?: string | null } = {}) {
+function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: boolean; held?: boolean; busy?: boolean; refs?: Record<number, string>; waiting?: HeldMessage[]; fail?: boolean; decisions?: Dec[]; files?: boolean; fetchFail?: boolean; fetchWait?: Promise<void>; fetchFile?: (id: string) => Promise<void>; say?: (k: string) => string; retry?: string | null } = {}) {
   const seen = new Set<number>();
   const kept = { list: o.waiting ?? [] };
   const log = {
@@ -34,6 +34,7 @@ function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: b
     files: () => o.files ?? true,
     fetchFile: async (file) => {
       if (o.fetchFail) throw new Error('network');
+      await o.fetchFile?.(file.fileId);
       await o.fetchWait;
       log.fetched.push(file.fileId);
       return `/saved/${file.fileId}/${file.name}`;
@@ -375,6 +376,41 @@ test('remoteInbound: the photos of one album go together once no more come, coun
   assert.equal(log.sent[19].text, 'these three');
   assert.equal(log.sent[19].files!.length, 3);
   assert.deepEqual(log.answers, []);
+});
+
+test('remoteInbound: an album waits for a photo that downloads slowly, or fails after a while (T-0605)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { inbound, log } = setup({ fetchFile: async (id) => {
+    if (id === 'a1') return;
+    await new Promise<void>((r) => { setTimeout(r, 5_000); });
+    if (id === 'a3') throw new Error('network');
+  } });
+  await inbound.handle(fileMsg('a1', { group: 'g1', caption: 'these' }));
+  for (const id of ['a2', 'a3']) {
+    const coming = inbound.handle(fileMsg(id, { group: 'g1' }));
+    t.mock.timers.tick(4_900);
+    assert.equal(log.sent.length, 0);
+    t.mock.timers.tick(200);
+    await coming;
+  }
+  assert.equal(log.sent.length, 0);
+  t.mock.timers.tick(2_000);
+  assert.deepEqual(log.sent.map((x) => [x.text, x.files!.length]), [['these', 2]]);
+  assert.deepEqual(log.answers.map((a) => a.text), ['tg.r.fileFailed']);
+});
+
+test('remoteInbound: another bot while an album photo downloads leaves nothing to send later (T-0605)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let land = () => {};
+  const { inbound, log } = setup({ fetchFile: (id) => (id === 'a1' ? Promise.resolve() : new Promise<void>((r) => { land = r; })) });
+  await inbound.handle(fileMsg('a1', { group: 'g1' }));
+  const coming = inbound.handle(fileMsg('a2', { group: 'g1' }));
+  inbound.forget();
+  land();
+  await coming;
+  t.mock.timers.tick(5_000);
+  assert.deepEqual(log.sent, []);
+  assert.equal(log.dropped.length, 2);
 });
 
 test('remoteInbound: an album ends when another message comes', async () => {

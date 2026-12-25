@@ -296,11 +296,16 @@ export class Inbound {
     if (!this.d.files()) return refuse('tg.r.filesOff');
     if (picked.kind !== 'file') return refuse(picked.kind === 'tooBig' ? 'tg.r.tooBig' : 'tg.r.blocked');
     const gen = this.gen;
+    // The album waits for a photo still downloading, however slow, and settles from when it is here (or failed).
+    const open = more ? this.album : null;
+    if (open) clearTimeout(open.timer);
     let file: string;
     try {
       file = await this.d.fetchFile(picked.file);
     } catch {
       return refuse('tg.r.fileFailed');
+    } finally {
+      if (open && open === this.album) open.timer = this.albumTimer();
     }
     // Locked, switched off or another bot while it came: it does not go.
     if (gen !== this.gen || !this.d.requests() || !this.d.files()) return this.d.dropFiles([file]);
