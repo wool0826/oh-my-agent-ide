@@ -1,0 +1,125 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ProcTree, parsePsProcs, parseWinProcs, psTimeMs, type ProcRow, type ProcUse } from '../src/shared/procTree';
+
+const row = (pid: number, ppid: number, start: number, more: Partial<ProcRow> = {}): ProcRow => ({ pid, ppid, start, cpuMs: 0, mem: 0, name: 'p', ...more });
+const pids = (by: Map<string, ProcUse[]>, id: string) => (by.get(id) ?? []).map((u) => u.row.pid).sort((a, b) => a - b);
+/** The app (pid 10) started at 1000, with a Worker's session (pid 20) at 2000. */
+const APP = row(10, 4, 1000);
+const SESSION = row(20, 10, 2000);
+function tree() {
+  const t = new ProcTree();
+  t.track(10, 'IDE', 1005);
+  t.track(20, 'W-01', 2010);
+  return t;
+}
+
+test('procTree: the Windows table reads pid, parent, start, CPU time in ms, memory and a name without .exe', () => {
+  const rows = parseWinProcs('0,0,,21518571875000,8192,System Idle Process\r\n4120,800,134111376010000000,15000000,104857600,claude.exe\r\nnoise\r\n');
+  assert.deepEqual(rows[1], { pid: 4120, ppid: 800, start: Date.UTC(2025, 11, 25, 12, 0, 1), cpuMs: 1500, mem: 104857600, name: 'claude' });
+  assert.deepEqual([rows.length, rows[0].start], [2, 0]);
+});
+
+test('procTree: ps CPU times read in every form ps writes', () => {
+  assert.equal(psTimeMs('0:01.50'), 1500);
+  assert.equal(psTimeMs('01:02:03'), 3723_000);
+  assert.equal(psTimeMs('2-00:00:01'), 172_801_000);
+  assert.ok(Number.isNaN(psTimeMs('x')));
+});
+
+test('procTree: ps lines give the group and the start, keep the command file name and count memory in bytes', () => {
+  const [r] = parsePsProcs('  512     1   498 Thu Dec 25 12:00:01 2025   0:02.00  2048 /Applications/Oh My Agent IDE.app/Contents/MacOS/Oh My Agent IDE\n');
+  assert.deepEqual(r, { pid: 512, ppid: 1, group: 498, start: new Date(2025, 11, 25, 12, 0, 1).getTime(), cpuMs: 2000, mem: 2048 * 1024, name: 'Oh My Agent IDE' });
+});
+
+test('procTree: what the app starts goes to the nearest process started for someone, the rest to the app', () => {
+  const t = tree();
+  t.track(30, 'Dispatcher', 2020);
+  const by = t.read([row(1, 0, 0), APP, SESSION, row(21, 20, 3000), row(30, 10, 2015), row(31, 30, 3000), row(40, 10, 3000), row(99, 1, 3000)], 5000);
+  assert.deepEqual([pids(by, 'IDE'), pids(by, 'W-01'), pids(by, 'Dispatcher')], [[10, 40], [20, 21], [30, 31]]);
+  assert.equal([...by.values()].flat().length, 6);
+});
+
+test('procTree: what a Worker started stays its own after the parent and the session ended', () => {
+  const t = tree();
+  t.read([APP, SESSION, row(21, 20, 3000), row(22, 21, 3100)], 5000);
+  assert.deepEqual(pids(t.read([APP, SESSION, row(22, 21, 3100)], 10_000), 'W-01'), [20, 22]);
+  t.ended(20, 12_000);
+  for (const at of [15_000, 20_000, 25_000]) assert.deepEqual(pids(t.read([APP, row(22, 21, 3100)], at), 'W-01'), [22]);
+  assert.deepEqual(pids(t.read([APP, row(22, 21, 3100), row(23, 22, 26_000)], 30_000), 'W-01'), [22, 23], 'and what it starts later');
+});
+
+test('procTree: a parent that ended between two tables still gives its child', () => {
+  const t = tree();
+  t.read([APP, SESSION, row(21, 20, 3000)], 5000);
+  assert.deepEqual(pids(t.read([APP, SESSION, row(24, 21, 6000)], 10_000), 'W-01'), [20, 24]);
+});
+
+test('procTree: a session that came and went between two tables gives what it left', () => {
+  const t = new ProcTree();
+  t.track(10, 'IDE', 1005);
+  t.read([APP], 1500);
+  t.track(20, 'W-01', 2010);
+  t.ended(20, 4000);
+  assert.deepEqual(pids(t.read([APP, row(21, 20, 3000)], 5000), 'W-01'), [21]);
+});
+
+test('procTree: a program that got a reused pid is not counted, nor what it starts', () => {
+  const t = tree();
+  t.read([APP, SESSION, row(21, 20, 3000)], 5000);
+  const by = t.read([APP, SESSION, row(21, 99, 8000), row(50, 21, 9000)], 10_000);
+  assert.deepEqual(pids(by, 'W-01'), [20]);
+  assert.deepEqual(pids(by, 'IDE'), [10]);
+});
+
+test('procTree: a child older than the program that now has its parent pid is not that one\'s', () => {
+  const t = new ProcTree();
+  t.track(10, 'IDE', 1005);
+  t.track(20, 'W-01', 2010);
+  assert.deepEqual(pids(t.read([APP, SESSION, row(60, 20, 500)], 5000), 'W-01'), [20]);
+});
+
+test('procTree: a session started with a pid that was another program\'s before counts, the old one does not', () => {
+  const t = new ProcTree();
+  t.track(10, 'IDE', 1005);
+  t.read([APP, row(20, 99, 1200)], 5000);
+  t.track(20, 'W-01', 7000);
+  assert.deepEqual(pids(t.read([APP, row(20, 10, 6990)], 10_000), 'W-01'), [20]);
+});
+
+test('procTree: a program the user opened from the app is not counted, nor what it starts', () => {
+  const t = tree();
+  t.track(70, null, 3000);
+  const by = t.read([APP, SESSION, row(70, 10, 2990), row(71, 70, 3500)], 5000);
+  assert.deepEqual([pids(by, 'IDE'), pids(by, 'W-01')], [[10], [20]]);
+});
+
+test('procTree: CPU time counts from the last table, all of it for a process that started since', () => {
+  const t = tree();
+  const used = (by: Map<string, ProcUse[]>) => by.get('W-01')!.map((u) => u.usedMs);
+  assert.deepEqual(used(t.read([APP, { ...SESSION, cpuMs: 900 }], 5000)), [0], 'nothing to compare yet');
+  assert.deepEqual(used(t.read([APP, { ...SESSION, cpuMs: 1000 }, row(21, 20, 6000, { cpuMs: 300 })], 10_000)), [100, 300]);
+  // The pid used again by a child of the same session: the old one's time is not taken off.
+  assert.deepEqual(used(t.read([APP, { ...SESSION, cpuMs: 1000 }, row(21, 20, 11_000, { cpuMs: 200 })], 15_000)), [0, 200]);
+});
+
+test('procTree: a process told of once as ended counts its time, and its children are still found', () => {
+  const t = tree();
+  t.read([APP, SESSION], 5000);
+  const by = t.read([APP, SESSION, row(21, 20, 6000, { cpuMs: 80, end: 6200 }), row(22, 21, 6100, { cpuMs: 40, end: 6300 }), row(23, 22, 6250)], 10_000);
+  assert.deepEqual(by.get('W-01')!.map((u) => [u.row.pid, u.usedMs]).sort(), [[20, 0], [21, 80], [22, 40], [23, 0]]);
+  assert.deepEqual(pids(t.read([APP, SESSION, row(23, 22, 6250)], 15_000), 'W-01'), [20, 23]);
+});
+
+test('procTree: on macOS an orphan handed to process 1 is found by its process group', () => {
+  const t = tree();
+  const g = (group: number) => ({ group });
+  const by = t.read([row(1, 0, 0, g(1)), { ...APP, group: 10 }, { ...SESSION, group: 10 }, row(21, 20, 3000, g(21)), row(25, 1, 3000, g(21)), row(80, 1, 3000, g(80))], 5000);
+  assert.deepEqual(pids(by, 'W-01'), [20, 21, 25]);
+  assert.deepEqual(pids(by, 'IDE'), [10]);
+});
+
+test('procTree: rows that name each other as parent do not hang the walk', () => {
+  const by = tree().read([APP, row(90, 91, 3000), row(91, 90, 3000)], 5000);
+  assert.deepEqual([...by.keys()], ['IDE']);
+});

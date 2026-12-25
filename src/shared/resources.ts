@@ -1,10 +1,8 @@
 // The resource monitor (T-0390): what the computer and the app's own processes use, read by main/resources.ts and drawn
 // by the top bar's chip, its popover and the Monitor view (renderer/ui/resources.ts). Pure: the readings come in as
 // text and numbers, the window gets samples, paths and labels.
+import type { ProcRow, ProcUse } from './procTree';
 import type { MemPressure } from './sysMem';
-
-/** One process of the OS table. `cpuMs`: CPU time used since it started, user and kernel. `mem`: resident bytes. */
-export interface ProcRow { pid: number; ppid: number; cpuMs: number; mem: number; name: string }
 
 /** A kind of process group: the IDE itself (and helpers it starts), the Dispatcher, the shared Codex server, a Worker. */
 export type GroupKind = 'ide' | 'dispatcher' | 'codex' | 'worker';
@@ -48,113 +46,37 @@ export const DISK_EVERY_MS = 60_000;
 
 export const groupKind = (id: string): GroupKind => (id === IDE ? 'ide' : id === DISPATCHER ? 'dispatcher' : id === CODEX ? 'codex' : 'worker');
 
-/** The PowerShell line that lists every process as "pid,ppid,cpu (100 ns),working set,name", then an end mark. */
-export const WIN_QUERY = "Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,KernelModeTime,UserModeTime,WorkingSetSize,Name | ForEach-Object { '{0},{1},{2},{3},{4}' -f $_.ProcessId,$_.ParentProcessId,($_.KernelModeTime+$_.UserModeTime),$_.WorkingSetSize,$_.Name }; '@@END'";
-export const WIN_END = '@@END';
-/** ps's columns on macOS and Linux: pid, parent, CPU time, resident KB, command. */
-export const PS_ARGS = ['-axo', 'pid=,ppid=,time=,rss=,comm='];
-
-const num = (s: string | undefined) => { const n = Number(s); return Number.isFinite(n) ? n : NaN; };
-const exeName = (s: string) => s.replace(/\.exe$/i, '');
-
-/** The Windows query's lines. Lines that do not read as a process are left out. */
-export function parseWinProcs(text: string): ProcRow[] {
-  const out: ProcRow[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    const m = /^(\d+),(\d+),(\d*),(\d*),(.*)$/.exec(line.trim());
-    if (!m) continue;
-    out.push({ pid: num(m[1]), ppid: num(m[2]), cpuMs: (num(m[3]) || 0) / 10_000, mem: num(m[4]) || 0, name: exeName(m[5].trim()) });
-  }
-  return out;
-}
-
-/** ps's CPU time: "[[dd-]hh:]mm:ss[.cc]" in ms. */
-export function psTimeMs(s: string): number {
-  const m = /^(?:(\d+)-)?(.+)$/.exec(s.trim());
-  if (!m) return NaN;
-  const parts = m[2].split(':').map(Number);
-  if (!parts.length || parts.length > 3 || parts.some((p) => !Number.isFinite(p))) return NaN;
-  const secs = parts.reduce((a, p) => a * 60 + p, 0);
-  return (secs + (m[1] ? Number(m[1]) * 86_400 : 0)) * 1000;
-}
-
-/** ps's lines (PS_ARGS). The command is the rest of the line; its file name is kept. */
-export function parsePsProcs(text: string): ProcRow[] {
-  const out: ProcRow[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\d+)\s+(.+)$/.exec(line);
-    if (!m) continue;
-    const cpuMs = psTimeMs(m[3]);
-    out.push({ pid: num(m[1]), ppid: num(m[2]), cpuMs: Number.isFinite(cpuMs) ? cpuMs : 0, mem: num(m[4]) * 1024, name: m[5].trim().split('/').pop() ?? m[5].trim() });
-  }
-  return out;
-}
-
-/**
- * The app's processes by group: the IDE's process and all it started, each under the nearest started root that
- * belongs to someone (`roots`: pid → group, a session's process or the Codex server) and else under the IDE.
- */
-export function groupProcs(rows: readonly ProcRow[], mainPid: number, roots: ReadonlyMap<number, string>): Map<string, ProcRow[]> {
-  const byPid = new Map(rows.map((r) => [r.pid, r]));
-  const kids = new Map<number, ProcRow[]>();
-  for (const r of rows) {
-    if (r.pid === r.ppid) continue;
-    const list = kids.get(r.ppid);
-    if (list) list.push(r); else kids.set(r.ppid, [r]);
-  }
-  const out = new Map<string, ProcRow[]>();
-  const main = byPid.get(mainPid);
-  if (!main) return out;
-  const seen = new Set<number>();
-  const stack: [ProcRow, string][] = [[main, IDE]];
-  while (stack.length) {
-    const [r, g0] = stack.pop()!;
-    if (seen.has(r.pid)) continue;
-    seen.add(r.pid);
-    const g = roots.get(r.pid) ?? g0;
-    const list = out.get(g);
-    if (list) list.push(r); else out.set(g, [r]);
-    for (const k of kids.get(r.pid) ?? []) stack.push([k, g]);
-  }
-  return out;
-}
-
 /** The groups' order: the IDE, the Dispatcher, Codex, then the Workers by number. */
 export function groupOrder(a: string, b: string): number {
   const rank = (id: string) => ['ide', 'dispatcher', 'codex', 'worker'].indexOf(groupKind(id));
   return rank(a) - rank(b) || a.localeCompare(b, 'en', { numeric: true });
 }
 
-/**
- * CPU % of the whole computer a process used since the last reading: its CPU time's growth over the time passed on
- * every core. A process that was not there last time started since; the first reading has nothing to compare.
- */
-export function procCpu(r: ProcRow, prev: ReadonlyMap<number, number> | null, dtMs: number, cores: number): number {
-  if (!prev || dtMs <= 0 || cores <= 0) return 0;
-  const was = prev.get(r.pid) ?? 0;
-  return clampPct((Math.max(0, r.cpuMs - was) / (dtMs * cores)) * 100);
-}
-
+/** CPU % of the whole computer (every core is 100) that this much CPU time is, over the time passed. */
+const cpuPct = (usedMs: number, dtMs: number, cores: number) => (dtMs > 0 && cores > 0 ? clampPct((usedMs / (dtMs * cores)) * 100) : 0);
 const clampPct = (v: number) => Math.min(100, Math.max(0, v));
 
-/** The groups of one reading, in order, with their processes by name (most CPU first, then most memory). */
-export function groupsOf(by: ReadonlyMap<string, ProcRow[]>, prev: ReadonlyMap<number, number> | null, dtMs: number, cores: number, label: (r: ProcRow) => string = (r) => r.name): { groups: ResGroup[]; procs: Record<string, ResProc[]> } {
+/**
+ * The groups of one reading, in order, with their processes by name (most CPU first, then most memory). A process that
+ * ended since the last reading adds its CPU time, not its memory, and is not one of the group's processes any more.
+ */
+export function groupsOf(by: ReadonlyMap<string, ProcUse[]>, dtMs: number, cores: number, label: (r: ProcRow) => string = (r) => r.name): { groups: ResGroup[]; procs: Record<string, ResProc[]> } {
   const groups: ResGroup[] = [];
   const procs: Record<string, ResProc[]> = {};
   for (const id of [...by.keys()].sort(groupOrder)) {
-    const rows = by.get(id)!;
     const names = new Map<string, ResProc>();
-    let cpu = 0;
-    let mem = 0;
-    for (const r of rows) {
-      const c = procCpu(r, prev, dtMs, cores);
-      cpu += c;
-      mem += r.mem;
-      const name = label(r);
-      const p = names.get(name);
-      if (p) { p.n += 1; p.cpu += c; p.mem += r.mem; } else names.set(name, { name, n: 1, cpu: c, mem: r.mem });
+    const all: ResGroup = { id, kind: groupKind(id), cpu: 0, mem: 0, n: 0 };
+    for (const { row, usedMs } of by.get(id)!) {
+      const name = label(row);
+      const p = names.get(name) ?? { name, n: 0, cpu: 0, mem: 0 };
+      names.set(name, p);
+      const cpu = cpuPct(usedMs, dtMs, cores);
+      for (const x of [all, p]) {
+        x.cpu += cpu;
+        if (row.end === undefined) { x.mem += row.mem; x.n += 1; }
+      }
     }
-    groups.push({ id, kind: groupKind(id), cpu: clampPct(cpu), mem, n: rows.length });
+    groups.push({ ...all, cpu: clampPct(all.cpu) });
     procs[id] = [...names.values()].sort((a, b) => b.cpu - a.cpu || b.mem - a.mem || a.name.localeCompare(b.name));
   }
   return { groups, procs };

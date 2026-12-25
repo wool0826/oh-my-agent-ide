@@ -11,10 +11,11 @@ import { paths } from './paths';
 import { fakeMode } from './fake';
 import { store } from './store';
 import {
-  DISK_EVERY_MS, DISPATCHER, EVERY_CHIP_MS, EVERY_FULL_MS, FAKE_CORES, FAKE_DISK, IDE, PS_ARGS, WIN_END, WIN_QUERY,
-  cpuTimes, diskRoot, fakeSample, groupProcs, groupsOf, machineCpu, parsePsProcs, parseWinProcs, pushRing,
-  type CpuTimes, type ProcRow, type ResDisk, type ResHistory, type ResPush, type ResSample,
+  DISK_EVERY_MS, DISPATCHER, EVERY_CHIP_MS, EVERY_FULL_MS, FAKE_CORES, FAKE_DISK, IDE,
+  cpuTimes, diskRoot, fakeSample, groupsOf, machineCpu, pushRing,
+  type CpuTimes, type ResDisk, type ResHistory, type ResPush, type ResSample,
 } from '../shared/resources';
+import { PS_ARGS, ProcTree, WIN_END, WIN_QUERY, parsePsProcs, parseWinProcs, type ProcRow, type ProcUse } from '../shared/procTree';
 import { memFields, sysMem, type MemInput, type SysMem } from '../shared/sysMem';
 import { QUEUED } from '../shared/taskStatus';
 
@@ -76,7 +77,7 @@ class WinTable {
 /** macOS and Linux: ps, started each tick (cheap there). */
 function psTable(): Promise<string | null> {
   return new Promise((resolve) => {
-    execFile('ps', PS_ARGS, { timeout: TABLE_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (err, out) => resolve(err ? null : out));
+    execFile('ps', PS_ARGS, { env: { ...process.env, LC_ALL: 'C' }, timeout: TABLE_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (err, out) => resolve(err ? null : out));
   });
 }
 
@@ -120,13 +121,14 @@ function appNames(): Map<number, string> {
 
 class Resources {
   private win: BrowserWindow | null = null;
-  /** The processes started for someone: a session's Claude Code (its label) or the Codex server. */
-  private roots = new Map<number, string>();
+  /** Whose each process is: the app's own from its start, a session's Claude Code (its label), the Codex server. */
+  private tree = new ProcTree();
   private ring: ResSample[] = [];
   private last: ResPush | null = null;
   private prevCpu: CpuTimes | null = null;
-  private prevProcs: Map<number, number> | null = null;
   private prevAt = 0;
+  /** When the last process table came. */
+  private tableAt = 0;
   private disk: ResDisk | null = null;
   private diskAt = 0;
   private table = process.platform === 'win32' ? new WinTable() : null;
@@ -136,14 +138,21 @@ class Resources {
   private stopped = false;
   private fakeAt = 0;
 
-  /** A process started for `owner` (a session's label, CODEX): its tree is counted as that group's until it exits. */
-  track(pid: number | undefined, owner: string) {
-    if (!pid) return;
-    this.roots.set(pid, owner);
+  constructor() {
+    this.tree.track(process.pid, IDE, Date.now());
   }
 
+  /**
+   * A process just started for `owner` (a session's label, CODEX): it and all it starts are that group's for as long as
+   * they run. null: a program the user opened from the app, which is not the app's.
+   */
+  track(pid: number | undefined, owner: string | null) {
+    if (pid) this.tree.track(pid, owner, Date.now());
+  }
+
+  /** It ended: its pid may be another program's from now on. */
   untrack(pid: number | undefined) {
-    if (pid) this.roots.delete(pid);
+    if (pid) this.tree.ended(pid, Date.now());
   }
 
   private fakeHooked = false;
@@ -213,12 +222,12 @@ class Resources {
     this.prevCpu = times;
     const [m, text] = await Promise.all([readSysMem(), this.table ? this.table.read() : psTable()]);
     const rows: ProcRow[] = text === null ? [] : this.table ? parseWinProcs(text) : parsePsProcs(text);
-    const dt = this.prevAt ? at - this.prevAt : 0;
     const names = appNames();
-    const by = groupProcs(rows, process.pid, this.roots);
-    const { groups, procs } = groupsOf(by, rows.length ? this.prevProcs : null, dt, cores, (r) => names.get(r.pid) ?? r.name);
-    // A failed table leaves nothing to compare: the next reading starts again, as the first one does.
-    this.prevProcs = rows.length ? new Map(rows.map((r) => [r.pid, r.cpuMs])) : null;
+    // A failed table is no table: the next one compares with the last that came, over the time since then.
+    const now = Date.now();
+    const by = rows.length ? this.tree.read(rows, now) : new Map<string, ProcUse[]>();
+    const { groups, procs } = groupsOf(by, this.tableAt ? now - this.tableAt : 0, cores, (r) => names.get(r.pid) ?? r.name);
+    if (rows.length) this.tableAt = now;
     this.prevAt = at;
     await this.readDisk(at);
     const sample: ResSample = { at, cpu, ...memFields(m), groups };
