@@ -16,6 +16,8 @@ Fixes bugs 21 to 25 of the T-0595 audit, and its note on the voice limit.
 3. **The text of a comment on a changed line lives in the state, not only in its field.**
    - It is there after another tab, Refresh, marking the file seen and sending the other comments. Cancel, and Escape while the box shows, still drop it.
    - A click on another line of the same Worker's changes takes the text along; before, it was lost.
+   - Each Worker has its own, like the comments already added.
+   - When the changes are read again, the box follows its line by the line's text; if that text is gone, it goes to the nearest line. By position alone it would show, and be added, under another line.
    - Rejected: one draft per line. Several half-written comments would need a mark in the list of files.
 
 4. **A panel is not drawn while a syllable is composed in one of its fields.**

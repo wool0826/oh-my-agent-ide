@@ -101,7 +101,7 @@ export async function workersAct(a: string, el: HTMLElement, e: Event, pass: () 
       break;
     }
     case 'diff-note-add': addDiffNote(); break;
-    case 'diff-note-cancel': { ui.diffDraft = null; const w = worker(ui.wSel); if (w) renderDiff(w); break; }
+    case 'diff-note-cancel': { const w = worker(ui.wSel); if (w) { ui.diffDraft.delete(w.id); renderDiff(w); } break; }
     case 'diff-note-del': {
       const w = worker(ui.wSel);
       if (!w || !id) break;
@@ -120,7 +120,7 @@ export async function workersAct(a: string, el: HTMLElement, e: Event, pass: () 
       if (!r.ok) { (el as HTMLButtonElement).disabled = false; toast(r.error, true); break; }
       ui.diffNotes.delete(w.id);
       // A comment typed but not added was not in the message.
-      if (!ui.diffDraft?.text.trim()) ui.diffDraft = null;
+      if (!ui.diffDraft.get(w.id)?.text.trim()) ui.diffDraft.delete(w.id);
       go({ wTab: 'chat' });
       break;
     }

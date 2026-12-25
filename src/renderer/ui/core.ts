@@ -250,9 +250,9 @@ export const ui = {
   diffBig: new Set<string>(),
   diffFocus: null as { wid: string; path: string } | null,
   diffLayout: (localStorage.getItem('oma.diffLayout') === 'split' ? 'split' : 'unified') as DiffLayout,
-  /** Review comments not sent yet, per Worker, and the line a comment is being written for with what is typed so far. */
+  /** Review comments not sent yet, and the comment being written: its line and what is typed so far. Both per Worker. */
   diffNotes: new Map<string, DiffNote[]>(),
-  diffDraft: null as { wid: string; path: string; at: number; text: string } | null,
+  diffDraft: new Map<string, { path: string; at: number; code: string; text: string }>(),
   /** Open issues per repository, read when its inspector first shows them. */
   issues: new Map<string, Issue[] | 'loading' | { error: string }>(),
   /** The checkpoint the Changes tab is asking about before it puts the files back. */

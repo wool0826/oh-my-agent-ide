@@ -1,6 +1,7 @@
 // The Changes tab's files (item 10A): the list with a seen box per file, each file's card with its fold, comment and
 // seen controls, and its lines in one column or side by side with syntax colours. The rules are shared/diffView.ts and
 // shared/highlight.ts; renderDiff in ui/workers.ts puts these together under the tab's header.
+import { patchLines, placeAgain } from '../../shared/diffComment';
 import { bigFile, diffLayout, numberedLines, seenKey, sizeText, splitRows, stepFile, type DiffLine } from '../../shared/diffView';
 import { highlightDiff, langOf, type Tok } from '../../shared/highlight';
 import type { DiffFile, Worker } from '../../shared/types';
@@ -41,9 +42,9 @@ export function fileListHtml(w: Worker, files: DiffFile[]) {
 function notesHtml(wid: string, path: string, i: number) {
   const key = esc(keyOf(wid, path));
   const said = (ui.diffNotes.get(wid) ?? []).filter((n) => n.path === path && n.at === i).map((n) => `<div class="dnote"><p>${esc(n.text)}</p><button class="btn btn-icon btn-sm clear-x" data-action="diff-note-del" data-id="${key}" data-i="${i}" data-tip="${t('diff.noteDel')}" aria-label="${t('diff.noteDel')}"><svg><use href="#s-x"/></svg></button></div>`).join('');
-  const d = ui.diffDraft;
-  const draft = d && d.wid === wid && d.path === path && d.at === i
-    ? `<div class="dnote edit"><textarea class="inp" id="dnote-in" data-keep="dnote-${key}-${i}" data-enter="diff-note-add" aria-label="${t('diff.note')}">${esc(d.text)}</textarea><div class="btns"><button class="btn" data-action="diff-note-cancel">${t('cancel')}</button><button class="btn btn-primary" data-action="diff-note-add">${t('diff.noteAdd')}</button></div></div>`
+  const d = ui.diffDraft.get(wid);
+  const draft = d && d.path === path && d.at === i
+    ? `<div class="dnote edit"><textarea class="inp" id="dnote-in" data-wid="${esc(wid)}" data-keep="dnote-${key}-${i}" data-enter="diff-note-add" aria-label="${t('diff.note')}">${esc(d.text)}</textarea><div class="btns"><button class="btn" data-action="diff-note-cancel">${t('cancel')}</button><button class="btn btn-primary" data-action="diff-note-add">${t('diff.noteAdd')}</button></div></div>`
     : '';
   return said || draft ? `<div class="dnotes">${said}${draft}</div>` : '';
 }
@@ -127,7 +128,8 @@ export function setSeen(w: Worker, key: string, on: boolean) {
   if (on) s.add(seenKey(f)); else s.delete(seenKey(f));
   ui.diffFold.delete(key);
   // An empty comment box on a file that folds away would wait unseen: it is dropped. One with text is there when it opens.
-  if (on && ui.diffDraft?.wid === w.id && ui.diffDraft.path === f.path && !ui.diffDraft.text.trim()) ui.diffDraft = null;
+  const d = ui.diffDraft.get(w.id);
+  if (on && d?.path === f.path && !d.text.trim()) ui.diffDraft.delete(w.id);
 }
 
 export function toggleFold(w: Worker, key: string) {
@@ -145,8 +147,19 @@ export function foldAll(w: Worker) {
 
 /** Starts a comment on a line. What was typed for another line of the same Worker's changes and not added goes along. */
 export function startComment(wid: string, path: string, at: number) {
-  const was = ui.diffDraft;
-  ui.diffDraft = { wid, path, at, text: was?.wid === wid ? was.text : '' };
+  const v = ui.diffs.get(wid);
+  const patch = v && v !== 'loading' ? v.files.find((f) => f.path === path)?.patch : undefined;
+  ui.diffDraft.set(wid, { path, at, code: patchLines(patch ?? '')[at]?.text ?? '', text: ui.diffDraft.get(wid)?.text ?? '' });
+}
+
+/** After the changes were read again: the comment being written goes to its line, which may be elsewhere now. */
+export function followLine(wid: string) {
+  const d = ui.diffDraft.get(wid), v = ui.diffs.get(wid);
+  const patch = d && v && v !== 'loading' ? v.files.find((f) => f.path === d.path)?.patch : undefined;
+  if (!d || !patch) return;
+  const lines = patchLines(patch);
+  const at = placeAgain(lines, d.at, d.code);
+  if (at !== null) { d.at = at; d.code = lines[at].text; }
 }
 
 /** The comment button: the file opens (a big one is drawn) and a comment starts on its first changed line. */

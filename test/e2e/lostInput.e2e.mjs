@@ -153,6 +153,16 @@ flow('Changes: a comment being typed is there after another tab, Refresh and ano
   await app.until("!!document.querySelector('#dnote-in') && !document.querySelector('#dnote-in').was", 'the changes read again');
   assert.equal(await box(), words, 'after Refresh');
 
+  // The Worker puts a line above it: the box stays with its line.
+  const under = () => app.evaluate("return document.querySelector('#dnote-in')?.closest('.dnotes').previousElementSibling.querySelector('.dc').textContent ?? null;");
+  assert.equal(await under(), 'alpha');
+  await app.evaluate(`await window.ide.call('worker:send', ${JSON.stringify(wid)}, 'Go on.\\n@fake write list.txt first\\\\nalpha\\\\nbeta\\\\ngamma\\n@fake say One more line.', []); return 1;`);
+  await app.until(`const v = await window.ide.call('worker:diff', ${JSON.stringify(wid)}); return v.files.some((f) => f.patch.includes('+first')) && (await window.ide.call('state')).workers.find((w) => w.id === ${JSON.stringify(wid)}).status === 'idle';`, 'the line above it written', 20_000);
+  await app.click('#ws-diff [data-action="diff-refresh"]');
+  await app.until("[...document.querySelectorAll('#ws-diff .dc')].some((x) => x.textContent === 'first') && !!document.querySelector('#dnote-in')", 'the new line shown');
+  assert.equal(await under(), 'alpha', 'under the same line');
+  assert.equal(await box(), words, 'after the lines moved');
+
   await line('beta');
   assert.equal(await box(), words, 'on another line');
   await app.click('#ws-diff [data-action="diff-note-add"]');
@@ -160,6 +170,23 @@ flow('Changes: a comment being typed is there after another tab, Refresh and ano
   assert.equal(await app.evaluate("return document.querySelector('#ws-diff .dnote p').textContent;"), words);
   await line('gamma');
   assert.equal(await box(), '', 'a new comment starts empty');
+
+  // A comment on another Worker's changes leaves this one alone.
+  await type(app, '#dnote-in', 'For the first Worker');
+  // The first one is busy, so the next task goes to a new one.
+  await app.evaluate(`await window.ide.call('worker:send', ${JSON.stringify(wid)}, 'Go on.\\n@fake wait 60000', []); return 1;`);
+  await app.until(`return (await window.ide.call('state')).workers.find((w) => w.id === ${JSON.stringify(wid)}).status !== 'idle';`, 'the first Worker busy');
+  await app.say('@fake task demo Add a second list\n@@fake write other.txt delta\n@@fake commit Add another list\n@@fake result Added the second list.');
+  const other = (await settled(app, 'Add a second list')).workerId;
+  assert.notEqual(other, wid);
+  await openChanges(app, other);
+  await app.until("[...document.querySelectorAll('#ws-diff [data-action=\"diff-note\"] .dc')].some((x) => x.textContent === 'delta')", 'the changes of the other Worker');
+  await line('delta');
+  assert.equal(await box(), '');
+  await type(app, '#dnote-in', 'For the second Worker');
+  await openChanges(app, wid);
+  await app.until("[...document.querySelectorAll('#ws-diff .dc')].some((x) => x.textContent === 'gamma') && !!document.querySelector('#dnote-in')", 'the first Worker again');
+  assert.equal(await box(), 'For the first Worker');
 });
 
 flow('the "@" list: the row chosen with the arrows stays chosen when the tasks change, and Enter puts that one in', { repos: ['demo'] }, async (app) => {

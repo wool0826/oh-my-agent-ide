@@ -103,7 +103,7 @@ export function windowInput(e: Event) {
   if (el.id === 'set-vol') syncSlider(el);
   if (el.classList.contains('step-v')) syncStep(el, false);
   if (el.id === 'set-fsize') previewFont();
-  if (el.id === 'dnote-in' && ui.diffDraft) ui.diffDraft.text = el.value;
+  if (el.id === 'dnote-in') { const d = ui.diffDraft.get(el.dataset.wid ?? ''); if (d) d.text = el.value; }
   if (el.id === 'bh-ask') autosize(el as unknown as HTMLTextAreaElement);
   if (el.id === 'bd-name') botNameTyped(el.value);
   if (el.id === 'set-font') { markFont(el); previewFont(); void openFontPicker(el, false); }
