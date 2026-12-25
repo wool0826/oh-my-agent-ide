@@ -18,7 +18,7 @@ import { guessWhy } from '../permissionGuess';
 import { type GrantScope, answerLabel, grantScope, hasGrant, permissionOptions, withGrant, withoutGrant } from '../../../shared/grants';
 import { turnDecisions } from '../../../shared/inbox';
 import { withPermission } from '../../../shared/retro';
-import { shellOf } from '../../../shared/shellWords';
+import { runsCommand, shellOf } from '../../../shared/shellWords';
 import { setStatus } from '../../../shared/taskStatus';
 import { ALLOW, ALLOW_TASK, DENY, GRANT_USED, type Decision, type Task, type Worker, type WorkerStatus } from '../../../shared/types';
 import { type AwayAct, awayLock } from '../../../shared/awayMode';
@@ -210,7 +210,7 @@ export async function askTool(m: WorkerManager, w: Worker, toolName: string, inp
     const reason = permissionReason(t, { who: w.id, task, tool: toolName, input, rule, blockedPath: opts.blockedPath, decisionReason: cc, impact: opts.description, noAuto });
     const { ans, dec } = await askPermission(m, w, {
       source: 'permission', workerId: w.id, taskId: task?.id ?? null,
-      title: shellOf(toolName) ? t('perm.bash') : t('perm.tool', { tool: connectorToolLabel(toolName) ?? toolName.replace(/^mcp__\w+__/, '') }),
+      title: runsCommand(toolName, input) ? t('perm.bash') : t('perm.tool', { tool: connectorToolLabel(toolName) ?? toolName.replace(/^mcp__\w+__/, '') }),
       detail: '',
       code: summarizeTool(toolName, input, 1200),
       options: permissionOptions(scope),

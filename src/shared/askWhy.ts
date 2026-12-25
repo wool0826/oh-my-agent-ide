@@ -5,6 +5,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tool input is whatever the model sent, read field by field. */
 
 import type { Key } from './i18n';
+import { runsCommand } from './shellWords';
 import type { Decision, DecisionReason, Task } from './types';
 
 /** Translate in the UI language: `t` in the main process, `tr` with a fixed language in tests. */
@@ -35,13 +36,13 @@ function host(url: string) {
 /** What a tool call does, as a short phrase that fits "{who} wants to {action}". */
 export function toolAction(say: Say, tool: string, input: any): string {
   const i = input ?? {};
+  if (runsCommand(tool, i)) {
+    const cmd = clip(String(i.command ?? ''), 80);
+    // Claude Code's shell tools take the model's own one-line description of the command.
+    const desc = typeof i.description === 'string' ? clip(i.description, 80) : '';
+    return desc ? say('why.act.bashDesc', { cmd, desc }) : say('why.act.bash', { cmd });
+  }
   switch (tool) {
-    case 'Bash': case 'PowerShell': {
-      const cmd = clip(String(i.command ?? ''), 80);
-      // Claude Code's shell tools take the model's own one-line description of the command.
-      const desc = typeof i.description === 'string' ? clip(i.description, 80) : '';
-      return desc ? say('why.act.bashDesc', { cmd, desc }) : say('why.act.bash', { cmd });
-    }
     case 'Edit': case 'MultiEdit': case 'Write': case 'NotebookEdit':
       return say('why.act.edit', { path: shortPath(i.file_path ?? i.notebook_path ?? '') });
     case 'Read': case 'Glob': case 'Grep':

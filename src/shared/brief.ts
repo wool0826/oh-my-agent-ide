@@ -6,7 +6,7 @@
 
 import { firstSentence, ruleRisk, toolAction, type Say } from './askWhy';
 import type { Key } from './i18n';
-import { readShell, shellOf, type ShellCmd } from './shellWords';
+import { readShell, runsCommand, shellOf, type ShellCmd } from './shellWords';
 import { saysNone } from './plan';
 import type { Decision, DecisionBrief, RiskTag } from './types';
 
@@ -306,7 +306,7 @@ export function permissionBrief(say: Say, a: {
   steps?: { title: string; doneAt: string | null }[] | null; said?: string | null;
   asked?: string | null; reason?: string | null;
 }): DecisionBrief {
-  const sh = shellOf(a.tool) ? shellBrief(say, a.tool, a.input) : { what: briefLine(toolAction(say, a.tool, a.input)), tags: toolTags(a.tool) };
+  const sh = runsCommand(a.tool, a.input) ? shellBrief(say, a.tool, a.input) : { what: briefLine(toolAction(say, a.tool, a.input)), tags: toolTags(a.tool) };
   const steps = a.steps ?? [];
   const at = steps.findIndex((s) => !s.doneAt);
   const step = at >= 0 && steps[at].title.trim() ? say('brief.step', { n: at + 1, total: steps.length, step: steps[at].title.trim() }) : '';

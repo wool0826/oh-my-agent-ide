@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readShell, shellOf, type Shell } from '../src/shared/shellWords';
+import { readShell, runsCommand, shellOf, type Shell } from '../src/shared/shellWords';
 
 const raw = String.raw;
 /** Each command as `prog arg arg`, in the order found. */
@@ -9,6 +9,9 @@ const single = (line: string, shell: Shell) => { const c = readShell(line, shell
 
 test('shell words: only the shell tools are shells', () => {
   assert.deepEqual([shellOf('Bash'), shellOf('PowerShell'), shellOf('Edit'), shellOf('mcp__x__bash'), shellOf('constructor')], ['bash', 'powershell', null, null, null]);
+  // Monitor runs its command in bash, unless it watches a socket (T-0603).
+  assert.equal(shellOf('Monitor'), 'bash');
+  assert.deepEqual([runsCommand('Monitor', { command: 'ls' }), runsCommand('Monitor', { ws: { url: 'wss://x' } }), runsCommand('Bash', {}), runsCommand('Edit', { command: 'ls' })], [true, false, true, false]);
 });
 
 test('shell words: bash quotes, escapes and separators', () => {

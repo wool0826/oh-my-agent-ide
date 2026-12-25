@@ -14,7 +14,7 @@ const nested = (n: number, inner: string, wrap: (s: string, i: number) => string
 
 type Row = [tool: string, command: string, rule: AskRule | null];
 
-const B = 'Bash', P = 'PowerShell';
+const B = 'Bash', P = 'PowerShell', M = 'Monitor';
 
 const ASKS: Row[] = [
   // --- The four gaps this table was started for ---
@@ -206,6 +206,18 @@ const ASKS: Row[] = [
   [B, `git push --force; echo ${'$('.repeat(100)}date`, 'ask.forcePush'],
 ];
 
+/** Monitor runs its command in the shell Bash uses (T-0603). */
+const MONITOR: Row[] = [
+  [M, 'git push --force origin HEAD:main', 'ask.forcePush'],
+  [M, 'git push origin main', 'ask.pushMain'],
+  [M, 'gh pr checks 5 --watch && gh pr merge 5 --squash', 'ask.merge'],
+  [M, 'while true; do rm -rf ~; sleep 5; done', 'ask.rmHome'],
+  [M, 'gh api -X DELETE repos/o/r', 'ask.repoDelete'],
+  [M, 'gh pr checks 5 --watch', null],
+  [M, 'tail -f app.log | grep --line-buffered "git push --force"', null],
+  [M, 'until gh pr view 5 --json state --jq .state | grep -q MERGED; do sleep 30; done', null],
+];
+
 const DOES_NOT_ASK: Row[] = [
   // Ordinary git and gh.
   [B, 'git status', null],
@@ -291,6 +303,12 @@ test('always-ask rules: every row that must ask does, under its rule', () => {
 
 test('always-ask rules: ordinary commands, and the words of a rule as text, do not ask', () => {
   for (const [tool, command] of DOES_NOT_ASK) assert.equal(alwaysAskRule(tool, { command }), null, `${tool}: ${command}`);
+});
+
+test('always-ask rules: a command run with the Monitor tool goes by the same rules as Bash (T-0603)', () => {
+  for (const [tool, command, rule] of MONITOR) assert.equal(alwaysAskRule(tool, { command }), rule, command);
+  // Watching a socket runs no command.
+  assert.equal(alwaysAskRule(M, { ws: { url: 'wss://example.com/x' } }), null);
 });
 
 test('always-ask rules: every rule has a row in each shell it can be met in, and a rule switched off is passed over', () => {

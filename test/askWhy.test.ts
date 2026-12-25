@@ -22,6 +22,9 @@ test('askWhy: tool calls read as a short action', () => {
   // A PowerShell command reads the same way: the command, then the model's own description of it.
   assert.equal(toolAction(en, 'PowerShell', { command: 'Remove-Item build -Recurse' }), 'run `Remove-Item build -Recurse`');
   assert.equal(toolAction(en, 'PowerShell', { command: 'Remove-Item build -Recurse', description: 'Remove the build folder' }), 'run `Remove-Item build -Recurse` (Remove the build folder)');
+  // Monitor runs a command too (T-0603); one that watches a socket is a tool.
+  assert.equal(toolAction(en, 'Monitor', { command: 'gh pr checks 5 --watch', description: 'Watch the checks' }), 'run `gh pr checks 5 --watch` (Watch the checks)');
+  assert.equal(toolAction(en, 'Monitor', { ws: { url: 'wss://example.com/x' }, description: 'Watch the feed' }), 'use Monitor');
   assert.equal(toolAction(en, 'Edit', { file_path: 'C:\\repo\\src\\main\\index.ts' }), 'change …/main/index.ts');
   assert.equal(toolAction(en, 'Write', { file_path: 'notes.md' }), 'change notes.md');
   assert.equal(toolAction(en, 'Read', { file_path: '/home/me/.ssh/id_rsa' }), 'read …/.ssh/id_rsa');

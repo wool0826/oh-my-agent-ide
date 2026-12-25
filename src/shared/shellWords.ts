@@ -10,12 +10,21 @@
 
 export type Shell = 'bash' | 'powershell';
 
-const SHELL_TOOLS = new Map<string, Shell>([['Bash', 'bash'], ['PowerShell', 'powershell']]);
+/** Monitor runs its `command` in the shell Bash uses (T-0603); one that watches a socket has none and reads as an empty line. */
+const SHELL_TOOLS = new Map<string, Shell>([['Bash', 'bash'], ['PowerShell', 'powershell'], ['Monitor', 'bash']]);
 
 /** The shell a tool runs its `command` in, or null when the tool is not a shell. */
 export function shellOf(tool: string): Shell | null {
   return SHELL_TOOLS.get(tool) ?? null;
 }
+
+/** The call runs a command line: a shell tool's, but not Monitor watching a socket (`ws`). */
+export function runsCommand(tool: string, input: unknown): boolean {
+  return !!shellOf(tool) && (tool !== 'Monitor' || typeof (input as { command?: unknown } | null)?.command === 'string');
+}
+
+/** A file or folder as the line names it; `live` when a variable or a substitution is part of its name. */
+export interface ShellPath { path: string; live: boolean }
 
 export interface ShellCmd {
   /** The program, lower case, without its folder and `.exe`: `git`, `remove-item`. */
