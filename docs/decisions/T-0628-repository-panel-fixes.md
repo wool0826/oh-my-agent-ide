@@ -17,3 +17,6 @@
    - A task cancelled before a Worker took it leads nowhere (`refJump`, T-0487), so its title stays text.
    - The dialog that says why a repository cannot be removed shows its tasks as the same chips; a press closes it.
 5. **The Worker tab asks for a pick only while there is a Worker or a waiting task; an empty Repositories tab never does.**
+6. **The picture test keeps a repository's path on one line.**
+   - The path ends in the run's own random folder name, which took one more line in some runs and moved all below it, so
+     the After merge pictures failed now and then. Rejected: a wider tolerance, which would hide real changes.
