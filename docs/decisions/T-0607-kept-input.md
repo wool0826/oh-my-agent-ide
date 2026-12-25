@@ -19,7 +19,7 @@ Fixes bugs 21 to 25 of the T-0595 audit, and its note on the voice limit.
    - Rejected: one draft per line. Several half-written comments would need a mark in the list of files.
 
 4. **A panel is not drawn while a syllable is composed in one of its fields.**
-   - Chosen: the check of T-0323 is in `patchInto` too, so every patched panel has it; the Bots view and the Telegram group, which put text back by hand, ask before they do.
+   - Chosen: the check `keepInputs` makes (PR #135) is in `patchInto` too, so every patched panel has it; the Bots view and the Telegram group, which put text back by hand, ask before they do.
    - The Telegram group is patched in place, so its token field stays the same element.
    - Remove in a bot's dialog lapses by changing the button alone, not by drawing the form.
 
