@@ -13,7 +13,7 @@ import { awayAnswerText } from '../../../shared/awayMode';
 import { askedLabel, rankOptions } from '../../../shared/recommend';
 import { decisionRefs } from '../../../shared/decisionRefs';
 import { trimAutoAnswers } from '../../../shared/memorySuggest';
-import { post } from './messages';
+import { makeWay, post } from './messages';
 import { awaitDecision, decided } from './permissions';
 
 export async function answerQuestions(m: WorkerManager, w: Worker, input: Record<string, unknown>, signal: AbortSignal) {
@@ -141,5 +141,7 @@ export async function askWorker(m: WorkerManager, workerId: string, text: string
   // Questions asked before an answer came are answered together.
   w.ask = { text: w.ask ? `${w.ask.text}\n${text}` : text, at: w.ask?.at ?? nowIso() };
   m.questioned.add(w.id);
-  return post(m, w, question(text));
+  const how = post(m, w, question(text));
+  if (how === 'sent') makeWay(m, w);
+  return how;
 }

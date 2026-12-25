@@ -21,6 +21,8 @@ import { needsRestart } from '../../shared/botMcp';
 import { scrubSecrets } from '../../shared/botWatch';
 import { spawnTracked } from './spawnTracked';
 import { artifactSwitch } from '../../shared/workerTools';
+import { MOVE_ANSWER_MS, moveIn, startedAt, waitsForShell, type CommandInWay } from '../../shared/longCommand';
+import { withLimit } from '../../shared/timeLimit';
 
 /** Compaction as the owner sees it: Claude Code's own (mid-turn) and the app's /compact alike. */
 export type CompactEvent =
@@ -185,6 +187,14 @@ export class AgentSession {
   private commentReplied = false;
   /** Shell calls in flight that read or post PR comments with gh, until their result comes (onPrComments). */
   private ghCalls = new Map<string, { use: GhCommentUse; at: string }>();
+  /**
+   * Shell commands the turn waits for (T-0604), by tool call, until their result comes. `taskId`: Claude Code's id for
+   * a command that has started; `wanted`: a message waits for it to end.
+   */
+  private commands = new Map<string, { command: string; at: number; taskId: string | null; wanted: boolean; moving?: Promise<boolean> }>();
+  /** Claude Code's ids of the background shells and monitors still running: interrupting a turn does not stop them. */
+  private shellIds = new Set<string>();
+  private inWay: Promise<CommandInWay[]> = Promise.resolve([]);
   /** interrupt() was called during this turn: its error is the Stop, and input queued after it is dropped with it. */
   private interrupted = false;
   /** Sent after interrupt(), before the stopped turn ended: kept when the queue is dropped. */
@@ -344,6 +354,7 @@ export class AgentSession {
     // Background work belongs to the process; a new one starts with none.
     this.background = 0;
     this.shells = 0;
+    this.shellIds.clear();
     // Connectors belong to the process too: the new one is looked at after its first turn, from scratch.
     this.lastConnectorCheck = 0;
     this.connectorSeen.clear();
@@ -503,8 +514,75 @@ export class AgentSession {
     if (this.q) await this.q.setPermissionMode(sessionMode(mode, this.onOllama)).catch((e) => log.warn(`[${this.cfg.label}] mode`, (e as Error).message));
   }
 
+  /**
+   * A message was sent for the Worker to read now (T-0604, shared/longCommand.ts). Claude Code gives it to the model
+   * only when the running command ends, so a long one moves to the background, and a shorter one once it is long. Not
+   * on an Ollama server, nor for a subagent's commands.
+   */
+  makeWay() {
+    if (this.onOllama || !this.busy || this.interrupted) this.inWay = Promise.resolve([]);
+    else {
+      this.inWay = Promise.all([...this.commands].map(async ([id, c]): Promise<CommandInWay | null> => {
+        c.wanted = true;
+        const said = { command: scrubSecrets(c.command, this.hidden), ms: c.taskId ? Date.now() - c.at : null };
+        if (said.ms !== null && !moveIn(said.ms)) {
+          if (await this.moveCommand(id)) return { ...said, way: 'moved' };
+          // Not moved because it ended just then: nothing is in the way.
+          return this.commands.get(id) === c ? { ...said, way: 'stays' } : null;
+        }
+        this.moveLater(id);
+        return { ...said, way: 'soon' };
+      })).then((list) => list.filter((x) => x !== null));
+    }
+    return this.inWay;
+  }
+
+  /** What the last makeWay found running, once Claude Code has said whether it moved. */
+  commandsInWay() { return this.inWay; }
+
+  /** A message waits for this command: move it once it is long. One that has not started yet is looked at when it does. */
+  private moveLater(id: string) {
+    const c = this.commands.get(id);
+    if (!c?.taskId) return;
+    setTimeout(() => {
+      if (this.commands.get(id) === c && !this.interrupted && !this.closed) void this.moveCommand(id);
+    }, moveIn(Date.now() - c.at)).unref();
+  }
+
+  /** Asked once for messages that come together: Claude Code says no for a command that has just moved. */
+  private async moveCommand(id: string): Promise<boolean> {
+    const c = this.commands.get(id);
+    if (!c?.taskId) return false;
+    c.moving ??= this.askToMove(id, c.taskId);
+    const moved = await c.moving;
+    if (!moved) c.moving = undefined;
+    return moved;
+  }
+
+  private async askToMove(id: string, taskId: string): Promise<boolean> {
+    const { q } = this;
+    if (!q) return false;
+    // Known before Claude Code lists it, so that a Stop right after stops it too.
+    this.shellIds.add(taskId);
+    const moved = await withLimit(MOVE_ANSWER_MS, undefined, () => q.backgroundTasks(id)).catch((e) => {
+      log.warn(`[${this.cfg.label}] move to background`, (e as Error).message);
+      return false;
+    });
+    log.info(`[${this.cfg.label}] running command ${moved ? 'moved to the background for a message' : 'not moved to the background'}`);
+    return !!moved;
+  }
+
+  /** End the background commands (T-0604): neither an interrupted turn nor, on Windows, a closed process stops them. */
+  stopCommands() {
+    const ids = [...this.shellIds];
+    this.shellIds.clear();
+    if (this.onOllama) return;
+    for (const id of ids) void this.q?.stopTask(id).catch((e) => log.warn(`[${this.cfg.label}] stop background command`, (e as Error).message));
+  }
+
   async interrupt() {
     if (this.busy) this.interrupted = true;
+    this.stopCommands();
     try { await this.q?.interrupt(); } catch { /* already finished */ }
   }
 
@@ -587,6 +665,8 @@ export class AgentSession {
     this.relocating = false;
     this.turnText = [];
     this.ghCalls.clear();
+    this.commands.clear();
+    this.shellIds.clear();
     this.background = 0;
     this.shells = 0;
   }
@@ -631,7 +711,15 @@ export class AgentSession {
           // The app's /compact may answer here; its text says why it failed.
           this.compactSignal();
           this.turnText.push(m.content);
+        } else if (m.subtype === 'task_started') {
+          const c = m.tool_use_id ? this.commands.get(m.tool_use_id) : undefined;
+          if (c && !c.taskId) {
+            c.taskId = m.task_id;
+            c.at = startedAt(c.at, Date.now());
+            if (c.wanted) this.moveLater(m.tool_use_id!);
+          }
         } else if (m.subtype === 'background_tasks_changed') {
+          this.shellIds = new Set(shellTasks(m.tasks).map((x) => x.task_id));
           const n = liveAgents(m.tasks);
           const sh = liveShells(m.tasks);
           if (n !== this.background || sh !== this.shells) {
@@ -647,6 +735,7 @@ export class AgentSession {
         const content = m.message.content;
         if (Array.isArray(content)) {
           for (const b of content as any[]) {
+            if (b?.type === 'tool_result') this.commands.delete(b.tool_use_id);
             if (b?.type === 'tool_result' && this.commentCalls.has(b.tool_use_id) && !b.is_error) this.commentReplied = true;
             const gh = b?.type === 'tool_result' ? this.ghCalls.get(b.tool_use_id) : undefined;
             if (gh) {
@@ -697,6 +786,7 @@ export class AgentSession {
             if (this.comment && writesComment(b.name, b.input)) this.commentCalls.add(b.id);
             const gh = ghCommentUse(b.name, b.input);
             if (gh) this.ghCalls.set(b.id, { use: gh, at: new Date().toISOString() });
+            if (waitsForShell(b.name, b.input)) this.commands.set(b.id, { command: String(b.input?.command ?? ''), at: Date.now(), taskId: null, wanted: false });
             this.ev.onTool?.(b.name, summarizeTool(b.name, b.input));
           }
         }
@@ -726,6 +816,7 @@ export class AgentSession {
         this.modelSpoke = false;
         this.turnText = [];
         this.ghCalls.clear();
+        this.commands.clear();
         this.countSpend(m);
         this.endComment();
         // A /compact that ends without a boundary did not compact. Claude Code says why in its text ("Error during compaction: ...").
@@ -954,9 +1045,10 @@ export function liveAgents(tasks: BgTask[]) {
 }
 
 /** The other live background tasks: shells, monitors, MCP tasks. Each wakes the session when it ends. */
-export function liveShells(tasks: BgTask[]) {
-  return tasks.filter((x) => !x.ambient && !isAgent(x)).length;
+function shellTasks<T extends BgTask>(tasks: T[]) {
+  return tasks.filter((x) => !x.ambient && !isAgent(x));
 }
+export function liveShells(tasks: BgTask[]) { return shellTasks(tasks).length; }
 
 export function summarizeTool(name: string, input: any, max = 140): string {
   try {

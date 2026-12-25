@@ -15,6 +15,7 @@ import { resultView, taskMark, taskReport } from '../../../shared/taskReport';
 import { newWorkLine } from '../../../shared/routing';
 import { stepView } from '../../../shared/steps';
 import { statusWord } from '../../../shared/workerState';
+import { commandNote } from '../../../shared/longCommand';
 
 /** A task's status for the Dispatcher; a queued one says what it waits for. */
 function statusLine(x: Task) {
@@ -130,6 +131,11 @@ export function pinWaitNote(task: Task) {
 /** Why a new task is held near the usage limit (T-0579, shared/usageHold.ts) and until when, for the Dispatcher. */
 export function usageHoldNote(task: Task) {
   return ` It is held near the usage limit: ${task.account ? `${accounts.labelOf(task.account)} is` : 'every account that is on is'} forecast to run out before its reset (Settings > Accounts > Usage warning). It starts by itself at about ${clock(task.usageHold!)}, when the first limit resets, or sooner if the forecast clears. Running tasks go on. The user can start it now from its queue row; reorder_queue with priority urgent starts it too.`;
+}
+
+/** Said after a message went out, when a running command was in its way (T-0604). A Worker that waits for the user reads it after that. */
+export async function wayNote(w: Worker): Promise<string> {
+  return w.status === 'waiting' ? '' : commandNote(w.id, await workers.commandsInWay(w.id));
 }
 
 /** What the Dispatcher is told when a message or question could not go to the Worker right away. */
