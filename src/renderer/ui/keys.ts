@@ -37,7 +37,6 @@ import { focusComposer, goWaiting, openWorker, switchAway } from './goto';
 import { openResultMenu } from './ctxmenu';
 import { pickFiles } from './composer';
 import { clearOne, focusNav, undoClear } from '../actions/inspector';
-import { answerCustom } from '../actions/decisions';
 
 /**
  * Keys on an item of the right sidebar's list: ↑/↓, Home and End go to another item, which is selected when it can
@@ -212,7 +211,9 @@ export function windowKeys(e: KeyboardEvent) {
   if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && el.dataset?.enter && !(e.shiftKey && el.tagName === 'TEXTAREA')) {
     e.preventDefault();
     if (el.dataset.enter === 'answer-custom') {
-      answerCustom(el as HTMLTextAreaElement);
+      // Its send button's press, so the field goes the way of every other answer.
+      const send = el.closest('.reply')?.querySelector<HTMLElement>('[data-action="answer-custom"]');
+      if (send) void act(send, e);
     } else if (el.dataset.enter === 'repo-add') {
       void addRepo();
     } else if (el.dataset.enter === 'diff-note-add') {

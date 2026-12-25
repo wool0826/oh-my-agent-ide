@@ -354,6 +354,18 @@ test('remoteBridge: a card with several questions changed by the Dispatcher keep
   assert.deepEqual(keys(s.state.edits[1], true).slice(0, 2), ['q:abc:1:0', 'q:abc:1:1']);
 }));
 
+test('remoteBridge: a question answered in words in the app shows them on the phone, cut when long, and keeps its buttons (T-0629)', () => withOutbox(async (s, box) => {
+  const { parts } = makeParts([{ key: 'A', question: 'Which database?', options: ['Postgres', 'SQLite'] }, { key: 'B', question: 'Which port?', options: ['80', '8080'] }]);
+  parts[0].answer = `The one we have,
+not a new one ${'x'.repeat(400)}`;
+  box.tell(decisionNews({ id: 'abc', source: 'dispatcher', workerId: null, title: 'Two choices', detail: '', options: [], code: null, parts, step: 1 }));
+  await box.idle();
+  const text = s.state.sent[0].text ?? '';
+  assert.match(text, /✅ A Which database\?: The one we have, not a new one x+…/);
+  assert.ok(text.length < 500, `${text.length} characters`);
+  assert.deepEqual(keys(s.state.sent[0], true).slice(0, 2), ['q:abc:1:0', 'q:abc:1:1']);
+}));
+
 test('remoteBridge: a withdrawn decision says so in place of its buttons', () => withOutbox(async (s, box) => {
   box.tell(asked());
   await box.idle();

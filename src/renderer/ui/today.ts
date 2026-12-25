@@ -77,10 +77,12 @@ export function renderToday() {
   const from = at && el.contains(at) ? at.closest<HTMLElement>('.tdy-card-in')?.dataset.task ?? null : null;
   patchInto(el, `${headHtml(day, days)}<div class="tdy-scroll scroll"><article class="tdy-doc" data-day="${day}">${body}</article></div>`);
   tickDecisions(el);
-  if (from && !el.contains(document.activeElement)) {
+  // So does one in the text field of a question just answered, which the draw hides.
+  const held = document.activeElement;
+  if (from && !(el.contains(held) && held!.checkVisibility())) {
     // A card that is still open keeps the keyboard (the last pick of several questions enables its send button).
     const card = el.querySelector<HTMLElement>(`#tdy-in-${CSS.escape(from)}`);
-    (card?.querySelector<HTMLElement>('[data-action="dec-send"]:not(:disabled)') ?? card?.querySelector<HTMLElement>('button:not(:disabled)') ?? rowStop(el, from))?.focus({ preventScroll: true });
+    (card?.querySelector<HTMLElement>('[data-action="dec-send"]:not(:disabled)') ?? [...card?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []].find((b) => b.checkVisibility()) ?? rowStop(el, from))?.focus({ preventScroll: true });
   }
   want(day, d);
 }
