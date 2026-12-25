@@ -4,7 +4,7 @@
 // stops, runs the checks and merges it like any task. Both tasks point at each other (Task.revertOf / revertedBy).
 
 import { isLocalRepo } from './localRepo';
-import { FELL_THROUGH } from './taskStatus';
+import { FELL_THROUGH, isMerged } from './taskStatus';
 import type { Repo, Task } from './types';
 
 type RevertRepo = Pick<Repo, 'name' | 'defaultBranch' | 'local'>;
@@ -27,7 +27,7 @@ export function revertRefusal(task: Task | null | undefined, repo: RevertRepo | 
     return `${task.id} is not merged (${task.prUrl ? `its PR is ${(task.prState ?? 'OPEN').toLowerCase()}` : 'it has no PR'}): only merged work can be reverted. An open PR can be closed instead.`;
   }
   const by = tasks.find((x) => x.revertOf === task.id && standing(x));
-  if (by) return `${task.id} is already reverted by ${by.id} (${by.status}${by.prState === 'MERGED' ? ', merged' : ''}).`;
+  if (by) return `${task.id} is already reverted by ${by.id} (${by.status}${isMerged(by) ? ', merged' : ''}).`;
   return null;
 }
 

@@ -6,7 +6,7 @@ import { accounts } from '../../accounts';
 import { store } from '../../store';
 import { currentTask } from '../../../shared/currentTask';
 import { oneLine } from '../../util';
-import { CURRENT } from '../../../shared/taskStatus';
+import { CURRENT, isMerged } from '../../../shared/taskStatus';
 import { type Task, type Worker } from '../../../shared/types';
 import { isQueued } from '../../../shared/queue';
 import { waitsForSlot } from '../../../shared/slots';
@@ -43,7 +43,7 @@ export function workerLine(id: string) {
   const status = statusWord(w, currentTask(w, (x) => store.task(x)));
   return `- ${w.id} [${status}] ${w.repo ?? 'general'}, ${modelLabel(w.model)}${w.accountId ? `, account ${accounts.labelOf(w.accountId)}` : ''}, context ${Math.round(w.contextTokens / 1000)}K` +
     `${idleDays ? `, last active ${idleDays} day(s) ago` : ''}${w.statusText ? `\n  Now: ${oneLine(w.statusText, 120)}` : ''}` +
-    `\n  Tasks: ${tasks.map((x) => `${x.id} ${x.title}${x.topic ? ` [${x.topic}]` : ''} (${statusLine(x)}${x.prUrl ? ` ${x.prUrl}` : ''}${x.prState === 'MERGED' ? ' merged' : ''})`).join('; ') || 'none'}` +
+    `\n  Tasks: ${tasks.map((x) => `${x.id} ${x.title}${x.topic ? ` [${x.topic}]` : ''} (${statusLine(x)}${x.prUrl ? ` ${x.prUrl}` : ''}${isMerged(x) ? ' merged' : ''})`).join('; ') || 'none'}` +
     `${steps ? `\n  Steps: ${steps.done}/${steps.total} done${steps.allDone ? '' : `, now: ${steps.current}`}` : ''}` +
     `${last?.summary ? `\n  Latest result${last.summaryEdits?.length ? ' (edited by you)' : ''}: ${oneLine(last.summary, 160)}` : ''}` +
     `${last?.links?.length ? `\n  Links: ${last.links.join(' ')}` : ''}` +

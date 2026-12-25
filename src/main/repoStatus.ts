@@ -2,7 +2,7 @@ import { run } from './util';
 import { ghEnv } from './repos';
 import { isLocalRepo } from '../shared/localRepo';
 import { ranCheck } from '../shared/checkResult';
-import { agentBranches, branchTask, COMMITS_SHOWN, LOG_FORMAT, mergedByPr, parseCommits, parseCounts, repoStatusText, type BranchState, type OpenPr, type RepoStatusView } from '../shared/repoStatus';
+import { agentBranches, branchTask, COMMITS_SHOWN, LOG_FORMAT, branchMerged, parseCommits, parseCounts, repoStatusText, type BranchState, type OpenPr, type RepoStatusView } from '../shared/repoStatus';
 import { recordedBranches } from '../shared/taskBranch';
 import type { Repo, Task } from '../shared/types';
 
@@ -51,7 +51,7 @@ export async function repoStatus(repo: Repo, tasks: readonly Task[]): Promise<st
   let counted = 0;
   let uncounted = 0;
   for (const b of agentBranches(branchesError ? '' : refs.stdout, recordedBranches(repo.name, tasks, def))) {
-    if (mergedByPr(b.name, tasks)) { mergedBranches++; continue; }
+    if (branchMerged(b.name, tasks)) { mergedBranches++; continue; }
     if (counted++ >= MAX_COUNTED) { uncounted++; continue; }
     const ref = b.local ? `refs/heads/${b.name}` : `refs/remotes/origin/${b.name}`;
     const n = await counts(ref);

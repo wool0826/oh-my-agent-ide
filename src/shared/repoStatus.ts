@@ -1,3 +1,4 @@
+import { isMerged } from './taskStatus';
 import type { Task } from './types';
 import { isTaskBranch } from './taskBranch';
 
@@ -55,10 +56,11 @@ export function branchTask(branch: string, tasks: readonly Pick<Task, 'id' | 'br
   return m ? `T-${m[1]}` : null;
 }
 
-/** A branch worth no git call: its task's PR was merged (a squash merge leaves its commits "ahead"). */
-export function mergedByPr(branch: string, tasks: readonly Pick<Task, 'id' | 'branch' | 'prState'>[]) {
+/** A branch worth no git call: its task is merged, by its PR or in a local-only repository (a squash merge leaves its commits "ahead"). */
+export function branchMerged(branch: string, tasks: readonly Pick<Task, 'id' | 'branch' | 'prState' | 'mergeCommit'>[]): boolean {
   const id = branchTask(branch, tasks);
-  return !!id && tasks.find((x) => x.id === id)?.prState === 'MERGED';
+  const own = tasks.find((x) => x.id === id);
+  return !!own && isMerged(own);
 }
 
 export interface BranchState {
@@ -97,7 +99,7 @@ export interface RepoStatusView {
   branchesError?: string | null;
   /** Task branches whose commits could not be counted, each with why: merged or not is not known. */
   unread?: { name: string; reason: string }[];
-  /** agent/* branches left out because their task's PR is merged. */
+  /** agent/* branches left out because their task is merged. */
   mergedBranches: number;
   /** agent/* branches not counted with git, past the most it counts. */
   uncounted?: number;
@@ -149,7 +151,7 @@ export function repoStatusText(v: RepoStatusView): string {
     for (const b of unread.slice(0, BRANCHES_SHOWN)) out.push(`- ${b.name}: ${b.reason}`);
     if (unread.length > BRANCHES_SHOWN) out.push(`- +${unread.length - BRANCHES_SHOWN} more`);
   }
-  if (v.mergedBranches) out.push(`(${v.mergedBranches} task branch(es) of merged PRs left out.)`);
+  if (v.mergedBranches) out.push(`(${v.mergedBranches} task branch(es) already merged left out.)`);
   if (v.uncounted) out.push(`(${v.uncounted} more task branch(es) not counted.)`);
   if (!v.tree) out.push('Main checkout: git could not read it.');
   else {
