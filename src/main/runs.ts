@@ -4,6 +4,7 @@ import { store } from './store';
 import { ghEnv } from './repos';
 import { t } from './i18n';
 import { log } from './log';
+import { kill, whenEnded, type Ending } from './procs';
 import { nowIso } from './util';
 import { appendOutput, localUrl } from '../shared/runOutput';
 import { portCandidates, psPrelude, runEnv, workerPort } from '../shared/runEnv';
@@ -15,7 +16,7 @@ import type { RunView } from '../shared/types';
  * without a save of the state), and quitting stops it.
  */
 class Runs {
-  private procs = new Map<string, { proc: ChildProcess; view: RunView; out: string }>();
+  private procs = new Map<string, { proc: ChildProcess; view: RunView; out: string; ending?: Ending }>();
   private pushTimer: NodeJS.Timeout | null = null;
   /** Workers whose run is looking for a free port, so a second click does not start it twice. */
   private starting = new Set<string>();
@@ -46,10 +47,12 @@ class Runs {
       // Its own process group, so stopping it also stops what it started (a dev server behind npm).
       detached: !win,
     });
-    const entry = { proc, out: '', view: { workerId, running: true, code: null, tail: '', url: null, startedAt: nowIso(), ...(port ? { port } : {}), ...(want && port !== want ? { busyPort: want } : {}) } as RunView };
+    const entry: { proc: ChildProcess; view: RunView; out: string; ending?: Ending } = { proc, out: '', view: { workerId, running: true, code: null, tail: '', url: null, startedAt: nowIso(), ...(port ? { port } : {}), ...(want && port !== want ? { busyPort: want } : {}) } };
     this.procs.set(workerId, entry);
     if (port) this.reserved.delete(port);
     const keep = (d: Buffer) => {
+      // What a program left in the background still prints is not this run's.
+      if (!entry.view.running) return;
       entry.out = appendOutput(entry.out, d.toString());
       entry.view.tail = entry.out;
       entry.view.url ??= localUrl(entry.out);
@@ -57,18 +60,13 @@ class Runs {
     };
     proc.stdout?.on('data', keep);
     proc.stderr?.on('data', keep);
-    let ended = false;
-    const end = (code: number | null, note = '') => {
-      if (ended) return;
-      ended = true;
+    entry.ending = whenEnded(proc, (code, note) => {
       entry.view.running = false;
       entry.view.code = code;
       if (note) entry.view.tail = appendOutput(entry.out, `${note}\n`);
       log.info(`run in ${w.cwd} exited`, code);
       store.emit('changed');
-    };
-    proc.on('error', (e) => end(1, e.message));
-    proc.on('close', (code) => end(code));
+    });
     log.info(`run started in ${w.cwd}`, cmd);
     store.emit('changed');
   }
@@ -88,6 +86,7 @@ class Runs {
   stop(workerId: string) {
     const r = this.procs.get(workerId);
     if (!r?.view.running || !r.proc.pid) return;
+    if (r.ending?.exited()) { r.ending.finish(); return; }
     r.view.stopped = true;
     kill(r.proc);
   }
@@ -125,23 +124,6 @@ async function firstFree(ports: number[]): Promise<number | null> {
     if (free) return p;
   }
   return null;
-}
-
-/** Stop the process and everything it started. */
-export function kill(proc: ChildProcess) {
-  if (!proc.pid) return;
-  try {
-    if (process.platform === 'win32') {
-      // taskkill that cannot start reports it later, as an event: without a listener it would end the app.
-      spawn('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true }).on('error', (e) => {
-        log.warn('stopping a run failed', e.message);
-        try { proc.kill(); } catch { /* already gone */ }
-      });
-    } else process.kill(-proc.pid, 'SIGTERM');
-  } catch (e) {
-    log.warn('stopping a run failed', (e as Error).message);
-    try { proc.kill(); } catch { /* already gone */ }
-  }
 }
 
 export const runs = new Runs();

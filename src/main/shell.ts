@@ -5,9 +5,9 @@ import { StringDecoder } from 'node:string_decoder';
 import { store } from './store';
 import { ghEnv } from './repos';
 import { paths } from './paths';
-import { kill } from './runs';
 import { t } from './i18n';
 import { log } from './log';
+import { kill, whenEnded } from './procs';
 import { nowIso } from './util';
 import { loadSettings } from './settings';
 import { addOutput, dropRcNoise, errRows, lineCount, markErr, shellArgs, SHELL_KEEP, tailLines } from '../shared/shell';
@@ -67,7 +67,7 @@ export interface Running { stop(): void }
 
 /**
  * Runs `run.cmd` in `cwd` and keeps the end of its output on `run` as it comes (`output`), then its exit code and
- * time (`ended`, once).
+ * time (`ended`, once). It is over when its own process is (main/procs.ts whenEnded).
  */
 export function startLine(run: ShellRun, cwd: string, output: () => void, ended: () => void): Running {
   const win = process.platform === 'win32';
@@ -80,6 +80,7 @@ export function startLine(run: ShellRun, cwd: string, output: () => void, ended:
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
+  let done = false;
   // Line breaks seen in all: the count of lines, past what is kept.
   let breaks = 0;
   const count = () => breaks + (out && !out.endsWith('\n') ? 1 : 0);
@@ -93,7 +94,8 @@ export function startLine(run: ShellRun, cwd: string, output: () => void, ended:
     if (rows.length) run.err = rows; else delete run.err;
   };
   const keep = (text: string, err = false) => {
-    if (!text) return;
+    // What a program left in the background still prints is not this line's.
+    if (!text || done) return;
     // The line this chunk starts on (the one being written, or the next).
     const from = breaks;
     out = addOutput(out, text);
@@ -108,6 +110,8 @@ export function startLine(run: ShellRun, cwd: string, output: () => void, ended:
     syncErr();
     output();
   };
+  /** Shows what each stream still holds back: at its end, or when it is not waited for any longer. */
+  const flush: (() => void)[] = [];
   // One decoder for each stream, so a character split between chunks stays whole.
   // A marked run's output starts with what the rc files print; each pipe drops it up to its own RC_DONE.
   for (const [stream, err] of [[proc.stdout, false], [proc.stderr, true]] as const) {
@@ -118,13 +122,15 @@ export function startLine(run: ShellRun, cwd: string, output: () => void, ended:
       rc = r.pending;
       keep(r.show, err);
     };
-    stream?.on('data', (d: Buffer) => take(dec.write(d)));
-    stream?.on('end', () => take(dec.end(), true));
+    let open = true;
+    const last = () => { if (open) { open = false; take(dec.end(), true); } };
+    flush.push(last);
+    stream?.on('data', (d: Buffer) => { if (open) take(dec.write(d)); });
+    stream?.on('end', last);
   }
   const started = Date.now();
-  let done = false;
-  const end = (code: number | null, note = '') => {
-    if (done) return;
+  const ending = whenEnded(proc, (code, note) => {
+    for (const f of flush) f();
     done = true;
     if (note) {
       out = addOutput(out, `${note}\n`);
@@ -141,13 +147,13 @@ export function startLine(run: ShellRun, cwd: string, output: () => void, ended:
     run.ms = Date.now() - started;
     log.info(`shell run in ${cwd} ended`, run.code);
     ended();
-  };
-  proc.on('error', (e) => end(1, e.message));
-  proc.on('close', (code) => end(code));
+  });
   log.info(`shell run in ${cwd} (${how.file}${profile ? ', profile' : ''})`, run.cmd);
   return {
     stop() {
       if (done) return;
+      // It ended by itself and only its output is waited for: it keeps its exit code.
+      if (ending.exited()) { ending.finish(); return; }
       run.stopped = true;
       kill(proc);
       // A command that ignores the stop signal is ended for good a little later.
@@ -167,7 +173,7 @@ export const newRun = (line: string, repo: string): ShellRun => ({ cmd: line, re
 export type Relay = (workerId: string, text: string, shell: ShellRelayLog) => Exclude<RelayState, 'skipped'>;
 
 /** Windows and macOS compare folders without case. */
-const caseless = process.platform !== 'linux';
+export const caseless = process.platform !== 'linux';
 
 /** The Workers as the relay rule reads them (shared/shellRelay.ts RelayWorker). */
 const relayWorkers = (): RelayWorker[] => store.data.workers.map((w) => ({ id: w.id, repo: w.repo, cwd: w.cwd, status: w.status, lastActiveAt: w.lastActiveAt, open: !!openTask(w, (id) => store.task(id)) }));
@@ -178,12 +184,10 @@ class Shell {
 
   /** Who passes a run's result on to a Worker (T-0314). */
   onRelay(fn: Relay) { this.relay = fn; }
-  /** Runs still going whose result goes to the Dispatcher (`ask`). */
-  private asks = new Set<string>();
   private pushTimer: NodeJS.Timeout | null = null;
 
-  /** How many runs still going will start a Dispatcher turn when they end. */
-  get asking() { return this.asks.size; }
+  /** How many runs are still going: a restart or the sleep would cut them off (T-0606). */
+  get going() { return this.procs.size; }
 
   /**
    * Starts `cmd` in `repo` ('' or null for the IDE home). Returns the chat item's id.
@@ -206,9 +210,7 @@ class Shell {
     };
     const item: ChatItem = store.chat('shell', line);
     item.shell = run;
-    if (ask) this.asks.add(item.id);
     this.procs.set(item.id, startLine(run, where.cwd, () => this.pushSoon(), () => {
-      this.procs.delete(item.id);
       const end = settleRun(run, store.data.workers.find((w) => w.id === run.to), (id) => {
         const w = store.data.workers.find((x) => x.id === id)!;
         return this.relay?.(id, relayMessage(run, w, caseless), relayLog(run)) ?? 'gone';
@@ -219,7 +221,8 @@ class Shell {
       store.changed();
       if (run.ask && run.sent !== 'off') store.emit('shell-done');
       // Still counted until the Dispatcher took its turn for it, so "sleep when done" sees no gap in between.
-      if (this.asks.delete(item.id)) store.emit('changed');
+      this.procs.delete(item.id);
+      store.emit('changed');
       opts.onEnd?.(run);
     }));
     return item.id;
