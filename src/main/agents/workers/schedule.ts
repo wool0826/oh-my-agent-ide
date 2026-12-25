@@ -4,6 +4,7 @@ import { isQueued } from '../../../shared/queue';
 import { dueToStart, localStamp, nextScheduleIn } from '../../../shared/schedule';
 import type { Task } from '../../../shared/types';
 import { hasStarted } from './amend';
+import { mergeOf } from './localChain';
 import { startHeld } from './queue';
 
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -51,6 +52,6 @@ export function scheduleTask(m: WorkerManager, id: string, at: string | null): T
 /** One line for the Dispatcher on a scheduled task. */
 export function scheduledText(x: Task): string {
   if (!x.startAt) return `${x.id} "${x.title}" has no start time now; it stays held until the user starts it (start_task on their word) or it is cancelled.`;
-  const dep = x.status === 'blocked' ? ` It also waits for ${x.afterTaskId}'s PR to merge, whichever comes later.` : '';
+  const dep = x.status === 'blocked' ? ` It also waits for ${mergeOf(x)} to merge, whichever comes later.` : '';
   return `${x.id} "${x.title}" starts at ${localStamp(x.startAt)} (local time): it waits held until then, then queues for a Worker slot as usual.${dep} The user can start it early from the queue.`;
 }

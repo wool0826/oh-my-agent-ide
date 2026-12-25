@@ -14,6 +14,7 @@ import { describeAmend } from '../../../shared/amend';
 import { queueOrder } from '../../../shared/slots';
 import { chainRefusal, chainStepArgs, chainText, lineText, MAX_CHAIN, outOfLine, reorderMove } from '../../../shared/queueTools';
 import { parseStartAt, scheduleRefusal } from '../../../shared/schedule';
+import { mergeOf } from '../workers/localChain';
 import { scheduledText } from '../workers/schedule';
 import { overlapNote } from '../../../shared/overlap';
 import { knownModel } from '../../../shared/accountPin';
@@ -23,7 +24,7 @@ import { runMergeQueue } from '../../prmonitor';
 import { dispatcherPolicyNote } from '../../../shared/mergePolicy';
 import { ok, fail } from './reply';
 import type { Dispatcher } from '../dispatcher';
-import { handOut, mergeOf, taskFields } from './handOut';
+import { handOut, taskFields } from './handOut';
 
 /** What start_task says of a task it let go. */
 const released = (x: Task) => `${x.id} "${x.title}" ${x.status === 'blocked' ? `released; it still waits for ${mergeOf(x)} to merge` : x.status === 'running' ? `started on ${x.workerId}` : 'released; it starts as soon as a Worker slot and an account are free, and you are told on which Worker'}.`;
@@ -141,7 +142,7 @@ export function queueTools(d: Dispatcher) {
       if (!task) return fail(`No such task: ${a.task_id}`);
       if (!isQueued(task)) return fail(`${task.id} is ${task.status}, not waiting to start: only queued or blocked tasks have a place in the queue.`);
       const line = queueOrder(store.data.tasks, 'slot');
-      const r = reorderMove(line, task, a);
+      const r = reorderMove(line, task, a, mergeOf(task));
       if ('error' in r) return fail(r.error);
       const moved = workers.moveInQueue(task.id, r.move);
       // Next pins only when a pinned task was ahead; urgent is always pinned, so later tasks do not pass it.
@@ -150,7 +151,7 @@ export function queueTools(d: Dispatcher) {
       d.acted();
       const now = store.task(task.id)!;
       const out = line.some((x) => x.id === now.id) ? ''
-        : `${now.id} is ${now.queuePinned ? 'urgent' : 'back to normal'}: ${outOfLine(now)}; it ${now.queuePinned ? 'goes ahead of every task not urgent' : 'joins at the back'} once it joins the line.\n`;
+        : `${now.id} is ${now.queuePinned ? 'urgent' : 'back to normal'}: ${outOfLine(now, mergeOf(now))}; it ${now.queuePinned ? 'goes ahead of every task not urgent' : 'joins at the back'} once it joins the line.\n`;
       const acct = now.account ? `\n${now.id} runs only on ${accounts.labelOf(now.account)}: if that account is at its limit when a slot frees, it waits for it and the next task takes the slot.` : '';
       return ok(`${out}${lineText(queueOrder(store.data.tasks, 'slot'))}${acct}`);
     }),

@@ -7,11 +7,11 @@ import { applyPreset } from '../../../shared/preset';
 import { accounts } from '../../accounts';
 import { store } from '../../store';
 import { loadSettings } from '../../settings';
-import { EFFORTS, type Effort, type Task } from '../../../shared/types';
-import { isLocalRepo } from '../../../shared/localRepo';
+import { EFFORTS, type Effort } from '../../../shared/types';
 import { EFFORT_FIELD } from '../../../shared/taskEffort';
 import { waitsForSlot } from '../../../shared/slots';
 import { isUsageHeld } from '../../../shared/usageHold';
+import { mergeOf } from '../workers/localChain';
 import { scheduledText } from '../workers/schedule';
 import { overlapNote } from '../../../shared/overlap';
 import { userPicks } from '../../../shared/skills';
@@ -48,11 +48,6 @@ export const taskFields = {
   skills: z.array(z.string()).optional().describe('Skills the Worker must use, by name without "/". Always pass every skill the user picked ("[Skills the user picked: ...]"). You may add a skill list_repos names for that repository when it clearly fits the task; the user sees which ones you added. The repository\'s "always added" skills are added by the app.'),
   bot: z.string().optional().describe('In a "[Bot: name]" turn, the bot\'s name; left out, the task is the turn\'s bot\'s. Ignored in other turns.'),
   role: z.enum(['bot-builder']).optional().describe('bot-builder: the user wants a bot that checks or fetches something by itself on a timer (a script), or wants such a bot\'s script changed. Use kind other, the bot\'s repository as repo, and the user\'s request as the prompt; the Worker gets the builder\'s rules and tools and proposes the bot for the user\'s approval.'),
-};
-/** What a task waiting on another waits for: that one's PR, or its branch in a local-only repository (T-0601). */
-export const mergeOf = (task: Task) => {
-  const dep = store.task(task.afterTaskId ?? '');
-  return isLocalRepo(dep?.repo ? store.repo(dep.repo) : null) ? `${task.afterTaskId}'s branch` : `${task.afterTaskId}'s PR`;
 };
 /** create_task's hand-out, shared by schedule_task and create_chain: the task, its Worker if it has one, and the text for the Dispatcher. Throws why it could not. */
 export const handOut = async (d: Dispatcher, a: z.infer<z.ZodObject<typeof taskFields>> & { start_at?: string }) => {

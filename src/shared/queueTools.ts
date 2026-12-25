@@ -19,10 +19,10 @@ export interface ReorderInput {
   priority?: QueuePriority;
 }
 
-/** Why it is not in the line for a slot: what it waits for instead. */
-export function outOfLine(t: Queued): string {
+/** Why it is not in the line for a slot: what it waits for instead. `merge`: what a blocked one waits to see merged ("T-4's PR"). */
+export function outOfLine(t: Queued, merge: string): string {
   if (isHeld(t)) return t.startAt ? 'it is scheduled to start later (held until then)' : 'it is held for the user\'s go';
-  if (t.status === 'blocked') return `it waits for ${t.afterTaskId ?? 'another task'}'s PR to merge`;
+  if (t.status === 'blocked') return `it waits for ${merge} to merge`;
   if (isUsageHeld(t)) return 'it is held near the usage limit until the first reset or until the forecast clears (priority urgent starts it now)';
   return t.account ? 'it waits for its account (a usage limit, or switched off)' : 'it waits for a usage limit to reset';
 }
@@ -30,9 +30,9 @@ export function outOfLine(t: Queued): string {
 /**
  * The move that does what reorder_queue asks, on `line` (the tasks waiting for a slot, in queue order). A task out
  * of the line (blocked, held, waiting for a limit) can only take a priority: urgent pins it, so it goes ahead of the
- * tasks not pinned once it joins the line.
+ * tasks not pinned once it joins the line. `merge`: as in outOfLine.
  */
-export function reorderMove(line: readonly Queued[], task: Queued, a: ReorderInput): { move: QueueMove } | { error: string } {
+export function reorderMove(line: readonly Queued[], task: Queued, a: ReorderInput, merge: string): { move: QueueMove } | { error: string } {
   const given = [a.position !== undefined, !!a.before_task_id, !!a.priority].filter(Boolean).length;
   if (given !== 1) return { error: 'Pass exactly one of position, before_task_id or priority.' };
   const i = line.findIndex((x) => x.id === task.id);
@@ -42,7 +42,7 @@ export function reorderMove(line: readonly Queued[], task: Queued, a: ReorderInp
     if (a.priority === 'urgent') return { move: 'next' };
     return pinned ? { move: 'pin' } : { error: `${task.id} is not urgent; its priority is already normal.` };
   }
-  if (i < 0) return { error: `${task.id} is not in the line for a Worker slot: ${outOfLine(task)}. Only priority applies to it (urgent: it goes first once it joins the line).` };
+  if (i < 0) return { error: `${task.id} is not in the line for a Worker slot: ${outOfLine(task, merge)}. Only priority applies to it (urgent: it goes first once it joins the line).` };
   if (a.before_task_id) {
     if (a.before_task_id === task.id) return { error: 'before_task_id is the task itself.' };
     const at = line.find((x) => x.id === a.before_task_id);

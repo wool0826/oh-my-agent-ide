@@ -7,6 +7,7 @@ test('long command: only a shell command the turn waits for can be in the way of
   assert.equal(waitsForShell('PowerShell', { command: 'npm test' }), true);
   assert.equal(waitsForShell('Bash', { command: 'npm test', run_in_background: true }), false);
   assert.equal(waitsForShell('Agent', { prompt: 'npm test' }), false);
+  assert.equal(waitsForShell('Monitor', { command: 'tail -f x.log' }), false, 'in the background from the start');
   assert.equal(waitsForShell('Bash', null), true);
 });
 

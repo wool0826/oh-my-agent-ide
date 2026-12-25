@@ -15,7 +15,7 @@ const START_REPORT_MS = 3_000;
  */
 export interface CommandInWay { command: string; ms: number | null; way: 'moved' | 'soon' | 'stays' }
 
-/** A tool call the Worker waits for that runs a shell command. */
+/** A tool call the Worker waits for that runs a shell command. Not Monitor: its command runs in the background from the start. */
 export function waitsForShell(tool: string, input: unknown): boolean {
   return (tool === 'Bash' || tool === 'PowerShell') && !(input as { run_in_background?: boolean } | null)?.run_in_background;
 }

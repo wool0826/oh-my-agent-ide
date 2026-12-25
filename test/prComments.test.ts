@@ -63,6 +63,11 @@ test('prComments: other gh and shell calls are neither, and a line that does bot
   assert.equal(ghCommentUse('Bash', null), null);
 });
 
+test('prComments: a Monitor watching for new comments does not count the earlier ones as read (T-0611)', () => {
+  assert.equal(ghCommentUse('Monitor', { command: 'while true; do gh api "repos/o/r/issues/1/comments?since=$last"; sleep 30; done' }), null);
+  assert.equal(ghCommentUse('Monitor', { command: 'gh pr view 1 --comments' }), null);
+});
+
 test('prComments: a tool result is its text or its text blocks', () => {
   assert.equal(toolResultText('a'), 'a');
   assert.equal(toolResultText([{ type: 'text', text: 'a' }, { type: 'image' }, { type: 'text', text: 'b' }]), 'a\n\nb');

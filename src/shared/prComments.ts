@@ -50,6 +50,10 @@ export function isWorkerComment(body: string): boolean {
 /** What a shell command does with PR comments: reads them (`prs`: whose, as commentReads keys), posts one, or both. */
 export interface GhCommentUse { read: boolean; write: boolean; prs: string[] }
 
+/**
+ * Not Monitor: its result comes before its command prints anything, so there are no links to take as the Worker's own,
+ * and a watch for new comments (`since=…`) must not count the ones before it as read: they would never be handed over.
+ */
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 const API_FIELDS = /(?:^|\s)(?:-[fF]|--field\b|--raw-field\b|--input\b)/;
 const API_WRITE_METHOD = /(?:^|\s)(?:-X|--method)(?:\s+|=)['"]?(?:POST|PATCH|PUT)\b/i;

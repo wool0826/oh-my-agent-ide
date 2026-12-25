@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { workers } from '../src/main/agents/workers';
-import { taskMessage } from '../src/main/agents/workers/messages';
+import { taskMessage, toolSeen } from '../src/main/agents/workers/messages';
 import { workerCodexTools } from '../src/main/agents/workerTools';
 import { suggestFromWorker } from '../src/main/agents/memorySuggest';
 import { STEPS_TASK_LINE } from '../src/main/agents/stepsReminder';
@@ -2242,6 +2242,25 @@ test('local-only repository: the task message has no fetch, push or PR, and a fi
     assert.match(x.summary!, /^Built it .*agent\/t-9.*git merge agent\/t-9/);
   } finally {
     store.data.repos = store.data.repos.filter((r) => r.name !== 'loc');
+  }
+});
+
+test('a branch a Worker switches to with a Monitor command is read as the task branch, as with Bash (T-0611)', async () => {
+  const dir = path.join(tmp, 'monitor-branch');
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: dir, stdio: 'pipe' });
+  fs.mkdirSync(dir);
+  git('init', '-q', '-b', 'main');
+  git('commit', '-q', '--allow-empty', '-m', 'init');
+  store.data.repos.push({ name: 'mon', url: dir, path: dir, description: '', defaultBranch: 'main', addedAt: now, local: true });
+  try {
+    const w = addWorker({ repo: 'mon', cwd: dir });
+    const x = addTask(w, { kind: 'code', repo: 'mon', branch: 'agent/t-mon' });
+    git('switch', '-q', '-c', 'feature/monitor');
+    toolSeen(workers, w, 'Monitor', '$ git switch -c feature/monitor && npm test');
+    for (let i = 0; i < 200 && x.branch === 'agent/t-mon'; i++) await new Promise((r) => setTimeout(r, 25));
+    assert.equal(x.branch, 'feature/monitor');
+  } finally {
+    store.data.repos = store.data.repos.filter((r) => r.name !== 'mon');
   }
 });
 
