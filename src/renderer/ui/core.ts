@@ -843,10 +843,12 @@ const held = new Map<Element, () => void>();
 /** The composition is over: the draws held for it run, each through its own check again (a new one may have begun). */
 function release() {
   composing = null;
-  const due = [...held.values()];
-  held.clear();
   // After the input event that carries the finished syllable.
-  setTimeout(() => due.forEach((draw) => draw()), 0);
+  setTimeout(() => {
+    const due = [...held.values()];
+    held.clear();
+    due.forEach((draw) => draw());
+  }, 0);
 }
 document.addEventListener('compositionstart', (e) => { composing = e.target as Element; }, true);
 document.addEventListener('compositionend', release, true);
@@ -861,7 +863,11 @@ document.addEventListener('focusout', (e) => { if (e.target === composing) relea
 export function holdWhileComposing(root: Element, draw: () => void, replaced = '[data-keep]'): boolean {
   if (composing && !composing.isConnected) release();
   // Only a field the draw replaces: a composition elsewhere in the root does not hold it.
-  if (!composing || !root.contains(composing) || !composing.matches(replaced)) return false;
+  if (!composing || !root.contains(composing) || !composing.matches(replaced)) {
+    // Drawn now: an older draw still held for the root would undo it.
+    held.delete(root);
+    return false;
+  }
   held.set(root, draw);
   return true;
 }
@@ -942,8 +948,12 @@ const lastPatch = new WeakMap<Element, { html: string; turn: number }>();
  * Writes markup into an element as skipSameHtml does: nothing when it is what the element was last given and the user
  * did nothing since, else a patch of its elements (ui/patch.ts). For a part drawn now and then, or one made anew with
  * the panel around it, where a replaced setter would not last.
+ *
+ * Not while a syllable is composed in one of its fields (T-0607): a panel whose fields have no data-keep, or whose draw
+ * does not go through keepInputs, waits for it too.
  */
 export function patchInto(el: Element, html: string) {
+  if (holdWhileComposing(el, () => patchInto(el, html), 'input, textarea')) return;
   const was = lastPatch.get(el);
   if (was && was.html === html && was.turn === drawTurn) return;
   lastPatch.set(el, { html, turn: drawTurn });
