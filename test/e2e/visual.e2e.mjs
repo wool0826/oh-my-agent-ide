@@ -32,12 +32,13 @@ const MAX_SHARE = 0.0005;
 // Before the window's own scripts: the window's clock stands at SEEN_AT, nothing moves (animations, transitions, the
 // caret), and what every release changes (the version in Settings) is not drawn. The toolbar keeps clear of the caption
 // buttons by the real window's size, which the screen it is on limits (the CI runner's is smaller than the pictures), so
-// it keeps the 150px they take at 100%.
+// it keeps the 150px they take at 100%. A repository's path ends in the run's own random folder name, which took one more
+// line in some runs and moved all below it: it stays on one (T-0628).
 const FREEZE = `(() => {
   const Real = Date;
   class Seen extends Real { constructor(...a) { if (a.length) super(...a); else super(${SEEN_AT}); } static now() { return ${SEEN_AT}; } }
   globalThis.Date = Seen;
-  const css = '*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; } #ver-n, #set-ver-v { visibility: hidden; } .toolbar { padding-right: 150px !important; }';
+  const css = '*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; } #ver-n, #set-ver-v { visibility: hidden; } .toolbar { padding-right: 150px !important; } #repo-ins [data-action="reveal"] { display: block; overflow: hidden; white-space: nowrap; }';
   const add = () => { const s = document.createElement('style'); s.id = 'e2e-still'; s.textContent = css; document.head.append(s); };
   if (document.head) add(); else document.addEventListener('DOMContentLoaded', add, { once: true });
 })();`;
