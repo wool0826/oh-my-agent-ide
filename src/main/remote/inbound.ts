@@ -7,7 +7,7 @@ import type { Say } from '../../shared/askWhy';
 import { isStale, type TgCallback, type TgMessage, type TgUpdate } from '../../shared/remote';
 import { InboundLimit, forwardedBlock, heldText, readInbound, writeText, type RemoteCommand } from '../../shared/remoteChat';
 import { ALBUM_MAX, ALBUM_SETTLE_MS, pickFile, type PickedFile, type TgAttachment } from '../../shared/remoteFile';
-import { HELD_DROP, HELD_RUN, answersByReply, readPress, remoteChoices, type TgButton } from '../../shared/remoteDecision';
+import { HELD_DROP, HELD_RUN, answersByReply, readPress, remoteChoices, wordsRunScript, type TgButton } from '../../shared/remoteDecision';
 import { helloButtons, type RemoteLevel } from '../../shared/remoteNotice';
 import type { Decision } from '../../shared/types';
 import { partsAnswer, type StepAct } from '../../shared/decisionParts';
@@ -41,7 +41,7 @@ export interface InboundDeps {
   level(): RemoteLevel;
   /** The bot's answer, as a reply to the phone's message, with buttons under it. */
   answer(text: string, replyTo?: number, buttons?: TgButton[][]): void;
-  decision(id: string): Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title' | 'parts'> | null;
+  decision(id: string): Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title' | 'parts'> & Partial<Pick<Decision, 'script'>> | null;
   /** Answers a decision as the user, from the phone. */
   answerDecision(id: string, answer: string): void;
   /** A step on a card with several questions (T-0500): the card after it, or null when it means nothing now. */
@@ -254,6 +254,8 @@ export class Inbound {
       const d = this.d.decision(ref.slice(2));
       if (d?.status === 'pending') {
         if (!answersByReply(d, { level: this.d.level(), stale: isStale(m.date, this.d.now()) })) return this.tell(say('tg.r.desktopOnly'), m.message_id);
+        // A saved script runs from the button under its whole command: its card goes again, with it when it fits.
+        if (wordsRunScript(d, r.text)) { this.d.showDecision(d.id); return; }
         return this.d.answerDecision(d.id, r.text);
       }
     }

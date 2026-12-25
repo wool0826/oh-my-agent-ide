@@ -43,9 +43,8 @@ export function remoteChoices(say: Say, d: Asked): Choice[] {
 export function offersAnswers(n: { source: Decision['source']; choices?: Choice[]; plan?: string; options?: Partial<DecisionOption>[]; script?: boolean; command?: string }, p: { buttons: boolean; level: RemoteLevel }): boolean {
   if (!p.buttons || !n.choices?.length) return false;
   if (n.source === 'plan') return p.level === 'summary' && !!n.plan;
-  // A saved script to run (T-0486): its Run button only under the command it runs, which the summary level shows.
-  if (n.source === 'permission') return p.level === 'summary' && !!n.command;
-  if (n.script) return p.level === 'summary';
+  // A saved script (T-0486) as a permission: its Run button only under the whole command it runs (T-0605).
+  if (n.source === 'permission' || n.script) return p.level === 'summary' && !!n.command;
   return p.level === 'summary' || !(n.options ?? []).some((o) => !!o.description?.trim());
 }
 
@@ -56,6 +55,14 @@ export function offersAnswers(n: { source: Decision['source']; choices?: Choice[
  */
 export function answersByReply(d: Pick<Decision, 'source'>, o: { level: RemoteLevel; stale: boolean }): boolean {
   return d.source !== 'permission' && d.source !== 'bot' && o.level === 'summary' && !o.stale;
+}
+
+/**
+ * Would these words, in reply to a saved script's card, run it (T-0605)? They do not from the phone: the message they
+ * reply to may have shown only part of the script, so it runs from its own Run button, under the whole of it.
+ */
+export function wordsRunScript(d: Partial<Pick<Decision, 'script'>> & Pick<Decision, 'options'>, text: string): boolean {
+  return !!d.script && text.trim() === d.options[0]?.label.trim();
 }
 
 /** The held messages' buttons (remote/inbound.ts): send them, or drop them. */

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HELD_DROP, HELD_RUN, PHONE_CHOICES, answersByReply, decisionButtons, navButton, offersAnswers, pressData, readPress, remoteChoices, shownAnswer,
+  HELD_DROP, HELD_RUN, PHONE_CHOICES, answersByReply, decisionButtons, navButton, offersAnswers, pressData, readPress, remoteChoices, shownAnswer, wordsRunScript,
 } from '../src/shared/remoteDecision';
 import { fromOwner } from '../src/shared/remote';
 import type { Say } from '../src/shared/askWhy';
@@ -59,6 +59,17 @@ test('remoteDecision: answers go as buttons only while on; at the title level on
   assert.equal(offersAnswers(perm, { buttons: false, level: 'summary' }), false);
   // No command to show whole (too long): answered on the computer.
   assert.equal(offersAnswers({ ...perm, command: undefined }, { buttons: true, level: 'summary' }), false);
+});
+
+test('remoteDecision: a saved script is run from the phone only under its whole command, and never by words (T-0605)', () => {
+  const run = { source: 'dispatcher' as const, choices: [{ label: 'Run', answer: 'Run' }], script: true };
+  assert.equal(offersAnswers({ ...run, command: 'npm test' }, { buttons: true, level: 'summary' }), true);
+  assert.equal(offersAnswers({ ...run, command: 'npm test' }, { buttons: true, level: 'title' }), false);
+  assert.equal(offersAnswers(run, { buttons: true, level: 'summary' }), false);
+  const card = { options: opts('Run', 'Not now'), script: { id: 's', name: 'build', repo: '', cmd: 'npm test' } };
+  assert.equal(wordsRunScript(card, ' Run '), true);
+  assert.equal(wordsRunScript(card, 'Not now'), false);
+  assert.equal(wordsRunScript({ ...card, script: null }, 'Run'), false);
 });
 
 test('remoteDecision: short options share a row, longer or more stack one a row, and the recommended one is starred', () => {

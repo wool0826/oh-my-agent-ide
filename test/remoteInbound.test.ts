@@ -6,7 +6,7 @@ import { TG_FILE_MAX } from '../src/shared/remoteFile';
 import type { Decision } from '../src/shared/types';
 import { applyStep, makeParts } from '../src/shared/decisionParts';
 
-type Dec = Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title' | 'parts' | 'step'>;
+type Dec = Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title' | 'parts' | 'step'> & Partial<Pick<Decision, 'script'>>;
 
 const NOW = 1_800_000_000_000;
 
@@ -254,6 +254,15 @@ test('remoteInbound: a reply to a waiting question answers it, even with request
   assert.deepEqual(log.decided, [['q1', 'MySQL, please']]);
   assert.deepEqual(log.answers.map((a) => a.text), ['tg.r.desktopOnly']);
   assert.deepEqual(log.sent, []);
+});
+
+test('remoteInbound: "Run" in reply to a script card sends the card again instead of running it; other words answer it (T-0605)', async () => {
+  const card: Dec = { id: 's1', source: 'dispatcher', status: 'pending', title: 'Run "build"?', options: [{ label: 'Run' }, { label: 'Not now' }], script: { id: 'x', name: 'build', repo: '', cmd: 'npm run build' } };
+  const { inbound, log } = setup({ decisions: [card], refs: { 7: 'd:s1' } });
+  await inbound.handle(msg('Run', { reply: 7 }));
+  assert.deepEqual([log.decided, log.shown], [[], ['s1']]);
+  await inbound.handle(msg('not today', { reply: 7 }));
+  assert.deepEqual(log.decided, [['s1', 'not today']]);
 });
 
 test('remoteInbound: a reply to a decision at the title level, or an old one, is sent to the computer', async () => {

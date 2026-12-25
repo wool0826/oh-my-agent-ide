@@ -4,7 +4,7 @@ import {
   REMOTE_PREFS_DEFAULT, SendQueue, cleanPrefs, connectedMessage, decisionNews, newsEvent, newsGroup, newsKey, newsMessage, newsRef, plainText,
   PHONE_COMMAND_MAX, helloButtons, platformName, settledMessage, type Outgoing, type RemoteNews,
 } from '../src/shared/remoteNotice';
-import { decisionButtons, readPress } from '../src/shared/remoteDecision';
+import { decisionButtons, offersAnswers, readPress, remoteChoices } from '../src/shared/remoteDecision';
 import { htmlProblem } from '../src/shared/tgMessage';
 
 const say = ((k: string, v?: Record<string, string | number>) => `${k}${v ? JSON.stringify(v) : ''}`) as never;
@@ -12,6 +12,12 @@ const say = ((k: string, v?: Record<string, string | number>) => `${k}${v ? JSON
 const question: RemoteNews = { type: 'decision', id: 'd1', source: 'question', who: 'W-03', title: 'Which name?', detail: 'Pick one:\n```ts\nconst secret = 1;\n```\nFoo or bar', options: [{ label: 'foo' }, { label: 'bar' }], task: 'T-0201', repo: 'app' };
 const result: RemoteNews = { type: 'result', task: 'T-1', who: 'W-03', title: 'Add login', summary: 'Added the form.\n```\ncode\n```', ok: true, code: true, prUrl: 'https://github.com/o/r/pull/7', links: ['https://claude.ai/artifact/x'], repo: 'app' };
 const answers = decisionButtons('d1', [{ label: 'foo', answer: 'foo' }, { label: 'bar', answer: 'bar' }]);
+/** A run_script card as news, and the buttons it goes with at the summary level. */
+const script = (code: string) => {
+  const d = { id: 's1', source: 'dispatcher' as const, workerId: null, title: 'Run "build"?', detail: '', code, options: [{ label: 'Run' }, { label: 'Not now' }], script: { id: 'x', name: 'build', repo: 'app', cmd: code } };
+  return decisionNews(d, remoteChoices(say, d));
+};
+const scriptButtons = (n: RemoteNews) => (n.type === 'decision' && offersAnswers(n, { buttons: true, level: 'summary' }) ? decisionButtons(n.id, n.choices!) : []);
 const prButton = { text: 'noti.pr{"n":"7"}', url: 'https://github.com/o/r/pull/7' };
 const artifactButton = { text: 'tg.l.artifact', url: 'https://claude.ai/artifact/x' };
 const artifactButton2 = { text: 'tg.l.artifact', url: 'https://claude.ai/artifact/abc' };
@@ -88,6 +94,25 @@ test('remoteNotice: a permission\'s command goes whole, indented lines kept; one
   assert.ok(m.text.includes('    rm -rf build\n\tnpm ci'), 'every line, as it would run');
   const long = decisionNews({ ...base, code: `echo ${'x'.repeat(PHONE_COMMAND_MAX)}` });
   assert.equal(long.type === 'decision' && long.command, undefined);
+});
+
+test('remoteNotice: a saved script is shown whole, indented lines kept, above its Run button (T-0605)', () => {
+  const code = "if (Test-Path dist) {\n    Remove-Item -Recurse -Force dist\n}\n\tnpm run build";
+  const n = script(code);
+  const m = newsMessage(say, n, 'summary', scriptButtons(n));
+  assert.ok(m.text.includes('{\n    Remove-Item -Recurse -Force dist\n}\n\tnpm run build'), m.text);
+  assert.deepEqual(m.buttons.map((r) => r.map((b) => b.text)), [['Run', 'Not now'], ['💬 tg.b.reply']]);
+  // At the limit still whole, its last line there.
+  const most = `${'x'.repeat(PHONE_COMMAND_MAX - 9)}\nlast one`;
+  assert.ok(newsMessage(say, script(most), 'summary', scriptButtons(script(most))).text.includes('x\nlast one'));
+});
+
+test('remoteNotice: a saved script too long to show whole has no Run button; it is opened on the computer (T-0605)', () => {
+  const n = script(`${'echo step\n'.repeat(PHONE_COMMAND_MAX / 10)}rm -rf ../releases`);
+  assert.deepEqual(scriptButtons(n), []);
+  const m = newsMessage(say, n, 'summary', []);
+  assert.match(m.text, /echo step…/);
+  assert.deepEqual(m.buttons, [[{ text: '🖥 tg.b.open', data: 'o:d:s1' }]]);
 });
 
 test('remoteNotice: a Dispatcher question offers Answer here at the summary level, and Open on PC otherwise', () => {
