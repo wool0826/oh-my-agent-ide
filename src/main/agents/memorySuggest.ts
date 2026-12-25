@@ -16,6 +16,7 @@ import { nowIso, oneLine, uid } from '../util';
 import { alreadyKnown, answerWorthChecking, canSuggest, pickSuggestion, sourceTag, trimSuggestions, type Picked } from '../../shared/memorySuggest';
 import { lessonAsk, lessonDue, lessonLines, lessonsToday, LESSONS_PER_DAY, proposeRefusal, proposeReply, stuckSignals, taskCorrections } from '../../shared/lessons';
 import { hasSpend, spendOf } from '../../shared/spend';
+import { SUGGEST_TIMEOUT_MS, withLimit } from '../../shared/timeLimit';
 import type { AutoAnswer, Decision, Task } from '../../shared/types';
 
 /**
@@ -40,7 +41,7 @@ interface Source {
 /** Keys being checked right now, so two quick answers in one task make one card at most. */
 const busy = new Set<string>();
 
-export function suggestFromDecision(d: Decision) {
+export function suggestFromDecision(d: Decision, ask: typeof query = query, limitMs = SUGGEST_TIMEOUT_MS) {
   if (fakeMode() || !answerWorthChecking(d.answer)) return;
   const task = d.taskId ? store.task(d.taskId) : null;
   void consider({
@@ -56,7 +57,7 @@ export function suggestFromDecision(d: Decision) {
         : d.source === 'bot' ? `The user rejected it, saying: ${d.answer}`
         : `The user's answer: ${d.answer}`,
     ],
-  });
+  }, ask, limitMs);
 }
 
 export function suggestFromCorrection(a: AutoAnswer) {
@@ -119,12 +120,12 @@ export function suggestFromWorker(task: Task | null, workerId: string, text: str
   return proposeReply(null);
 }
 
-async function consider(src: Source) {
+async function consider(src: Source, ask: typeof query = query, limitMs = SUGGEST_TIMEOUT_MS) {
   if (!loadSettings().memorySuggest || !canSuggest(store.data.memorySuggestions, src.key, busy)) return;
   busy.add(src.key);
   try {
     const repo = store.task(src.taskId ?? '')?.repo ?? store.worker(src.workerId ?? '')?.repo ?? null;
-    const picked = await judge(src, repo);
+    const picked = await judge(src, repo, ask, limitMs);
     // Recall again with the fact itself: skip what memory already says.
     if (!picked || alreadyKnown(picked.text, recall(picked.text, repo).map((h) => h.text))) return;
     if (!loadSettings().memorySuggest || !canSuggest(store.data.memorySuggestions, src.key)) return;
@@ -153,7 +154,8 @@ function recall(q: string, repo: string | null) {
   return [...hits, ...searchClaudeMemory(q, dirs, 8).map((h) => ({ where: `${h.file}:${h.line}`, text: h.text }))];
 }
 
-async function judge(src: Source, repo: string | null): Promise<Picked | null> {
+/** Null when no account can run it, it fails or it takes longer than `limitMs`: no card then. */
+async function judge(src: Source, repo: string | null, ask: typeof query, limitMs: number): Promise<Picked | null> {
   const { acc, model: helperModel } = helperPick();
   if (!acc) return null;
   const exchange = src.lines.filter(Boolean).join('\n');
@@ -179,46 +181,50 @@ async function judge(src: Source, repo: string | null): Promise<Picked | null> {
   ].join('\n');
 
   try {
-    const q = query({
-      prompt,
-      options: {
-        model: helperModel,
-        cwd: paths().home,
-        env: accounts.env(acc.id),
-        tools: [],
-        settingSources: [],
-        maxTurns: 2,
-        persistSession: false,
-        effort: 'low',
-        pathToClaudeCodeExecutable: claudeExecutable(),
-        outputFormat: {
-          type: 'json_schema',
-          schema: {
-            type: 'object',
-            additionalProperties: false,
-            required: ['remember', 'duplicate', 'confidence', 'scope', 'text', 'reason'],
-            properties: {
-              remember: { type: 'boolean' },
-              duplicate: { type: 'boolean' },
-              confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
-              scope: { type: 'string', enum: scopes },
-              text: { type: 'string' },
-              reason: { type: 'string' },
+    return await withLimit(limitMs, undefined, async (abort) => {
+      const q = ask({
+        prompt,
+        options: {
+          model: helperModel,
+          cwd: paths().home,
+          env: accounts.env(acc.id),
+          tools: [],
+          settingSources: [],
+          maxTurns: 2,
+          persistSession: false,
+          effort: 'low',
+          abortController: abort,
+          pathToClaudeCodeExecutable: claudeExecutable(),
+          outputFormat: {
+            type: 'json_schema',
+            schema: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['remember', 'duplicate', 'confidence', 'scope', 'text', 'reason'],
+              properties: {
+                remember: { type: 'boolean' },
+                duplicate: { type: 'boolean' },
+                confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
+                scope: { type: 'string', enum: scopes },
+                text: { type: 'string' },
+                reason: { type: 'string' },
+              },
             },
           },
         },
-      },
-    });
-    for await (const m of q) {
-      if (m.type === 'rate_limit_event') accounts.applyEvent(acc.id, m.rate_limit_info as any);
-      if (m.type === 'result') {
-        // A one-off session like the auto-answer check: its totals count as the Dispatcher's own spend.
-        const spend = spendOf(m);
-        if (hasSpend(spend)) store.dispatcherSpent(spend);
-        if (m.subtype !== 'success') return null;
-        return pickSuggestion((m as any).structured_output ?? safeJson(m.result), repo);
+      });
+      for await (const m of q) {
+        if (m.type === 'rate_limit_event') accounts.applyEvent(acc.id, m.rate_limit_info as any);
+        if (m.type === 'result') {
+          // A one-off session like the auto-answer check: its totals count as the Dispatcher's own spend.
+          const spend = spendOf(m);
+          if (hasSpend(spend)) store.dispatcherSpent(spend);
+          if (m.subtype !== 'success') return null;
+          return pickSuggestion((m as any).structured_output ?? safeJson(m.result), repo);
+        }
       }
-    }
+      return null;
+    }, () => log.warn('memory suggestion check failed', `no answer in ${limitMs / 1000} s`));
   } catch (e) {
     log.warn('memory suggestion check failed', (e as Error).message);
   }

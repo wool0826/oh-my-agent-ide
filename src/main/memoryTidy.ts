@@ -17,6 +17,7 @@ import { t } from './i18n';
 import { safeJson } from './agents/advisor';
 import { fenceUntrusted } from '../shared/awayMode';
 import { hasSpend, spendOf } from '../shared/spend';
+import { TIDY_TIMEOUT_MS, withLimit } from '../shared/timeLimit';
 import { inDigest, memoryBudget } from '../shared/memoryBudget';
 import { botMemoryFile } from '../shared/bots';
 import { cleanTidy, fakeTidy, tidyDue, tidyTarget, type TidyRefusal } from '../shared/memoryTidy';
@@ -54,8 +55,8 @@ const fileSubject = (rel: string): Subject => ({
   ],
 });
 
-/** The model's shorter text for the file; null when no account can run it or it fails. */
-async function modelText(subject: Subject, text: string, budget: number): Promise<string | null> {
+/** The model's shorter text for the file; null when no account can run it, it fails or it takes longer than `limitMs`. */
+async function modelText(subject: Subject, text: string, budget: number, ask: typeof query = query, limitMs = TIDY_TIMEOUT_MS): Promise<string | null> {
   if (fakeMode()) return fakeTidy(text, budget);
   const { acc, model: helperModel } = helperPick();
   if (!acc) return null;
@@ -76,22 +77,25 @@ async function modelText(subject: Subject, text: string, budget: number): Promis
   ].join('\n');
   const schema = { type: 'object', additionalProperties: false, required: ['text'], properties: { text: { type: 'string' } } };
   try {
-    const q = query({
-      prompt,
-      options: {
-        model: helperModel, cwd: paths().home, env: accounts.env(acc.id), tools: [], settingSources: [], maxTurns: 2,
-        persistSession: false, effort: 'low', pathToClaudeCodeExecutable: claudeExecutable(), outputFormat: { type: 'json_schema', schema },
-      },
-    });
-    for await (const m of q) {
-      if (m.type === 'rate_limit_event') accounts.applyEvent(acc.id, m.rate_limit_info as any);
-      if (m.type !== 'result') continue;
-      const spend = spendOf(m);
-      if (hasSpend(spend)) store.dispatcherSpent(spend);
-      if (m.subtype !== 'success') return null;
-      const out = (m as any).structured_output ?? safeJson(m.result);
-      return typeof out?.text === 'string' ? out.text : null;
-    }
+    return await withLimit(limitMs, undefined, async (abort) => {
+      const q = ask({
+        prompt,
+        options: {
+          model: helperModel, cwd: paths().home, env: accounts.env(acc.id), tools: [], settingSources: [], maxTurns: 2,
+          persistSession: false, effort: 'low', abortController: abort, pathToClaudeCodeExecutable: claudeExecutable(), outputFormat: { type: 'json_schema', schema },
+        },
+      });
+      for await (const m of q) {
+        if (m.type === 'rate_limit_event') accounts.applyEvent(acc.id, m.rate_limit_info as any);
+        if (m.type !== 'result') continue;
+        const spend = spendOf(m);
+        if (hasSpend(spend)) store.dispatcherSpent(spend);
+        if (m.subtype !== 'success') return null;
+        const out = (m as any).structured_output ?? safeJson(m.result);
+        return typeof out?.text === 'string' ? out.text : null;
+      }
+      return null;
+    }, () => log.warn('memory tidy failed', `no answer in ${limitMs / 1000} s`));
   } catch (e) {
     log.warn('memory tidy failed', (e as Error).message);
   }
@@ -102,7 +106,7 @@ async function modelText(subject: Subject, text: string, budget: number): Promis
  * Tidy on the Memory view (T-0393): a shorter preferences.md or repos/<repo>.md for its editor, where the user saves or
  * undoes it; nothing is written here. Not held to the budget: the user's own rules are not cut to fit it.
  */
-export async function proposeFileTidy(rel: string): Promise<TidyProposal> {
+export async function proposeFileTidy(rel: string, ask: typeof query = query, limitMs = TIDY_TIMEOUT_MS): Promise<TidyProposal> {
   if (!inDigest(rel)) throw new Error(t('err.noItem'));
   const key = `file:${rel}`;
   if (busy.has(key)) throw new Error(t('bot.mem.err.busy'));
@@ -111,7 +115,7 @@ export async function proposeFileTidy(rel: string): Promise<TidyProposal> {
     const before = readMemory(rel);
     const budget = memoryBudget(rel);
     if (!budget || !norm(before)) throw new Error(t('bot.mem.err.same'));
-    const out = await modelText(fileSubject(rel), before, budget);
+    const out = await modelText(fileSubject(rel), before, budget, ask, limitMs);
     if (out === null) throw new Error(t('bot.mem.err.failed'));
     const r = cleanTidy(before, out);
     if ('refused' in r) throw new Error(t(REFUSED[r.refused]));
