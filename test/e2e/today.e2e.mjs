@@ -7,13 +7,17 @@ import { flow } from './harness.mjs';
 
 const pad = (n) => String(n).padStart(2, '0');
 const key = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const now = new Date();
-// Minutes ago, but never before midnight: the flow's "today" tasks stay on today.
+// The clock of the fixtures, read again for each launch (setNow): read once for the file, a run that passes midnight
+// starts the later flows with yesterday's tasks.
+let now, span, yesterday;
 // `min` minutes ago, squeezed into the part of today already gone when that is under an hour (just after midnight),
 // so every fixture time is today, in the past, distinct and in order at any hour.
-const span = Math.min(60 * 60_000, now.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime());
 const today = (min) => new Date(now.getTime() - (min / 60) * span).toISOString();
-const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12);
+function setNow() {
+  now = new Date();
+  span = Math.min(60 * 60_000, now.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime());
+  yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12);
+}
 const PR = 'https://github.com/o/demo/pull/462';
 const MOD = process.platform === 'darwin' ? 4 : 2;
 
@@ -37,7 +41,7 @@ const SEC = '#today-main .tdy-card[data-topic="t:ci removal"]';
 const text = (sel) => `(document.querySelector('${sel}')?.textContent ?? '').replace(/\\s+/g, ' ').trim()`;
 const asked = () => "return window.ide.call('e2e:todayAsked').then((a) => JSON.stringify(a));";
 
-flow('Today: the sidebar row opens the digest; results stand in until a summary is written, and only changed topics are asked again', { repos: ['demo'], files: { get 'data/state.json'() { return STATE(); } } }, async (app) => {
+flow('Today: the sidebar row opens the digest; results stand in until a summary is written, and only changed topics are asked again', { repos: ['demo'], files: { get 'data/state.json'() { setNow(); return STATE(); } } }, async (app) => {
   // The Today row is where History was, with the count of tasks done today.
   await app.until("document.querySelector('#side-sec-done .badge')?.textContent === '3'", 'the Today row with 3 done');
   assert.equal(await app.evaluate("!!document.getElementById('side-sec-history')"), false);
@@ -123,7 +127,7 @@ flow('Today: an empty day says so, with no refresh button', { repos: ['demo'] },
   assert.equal(await app.evaluate("document.querySelectorAll('#today-main [data-action=\"today-refresh\"]').length"), 0);
 });
 
-flow('Today: summaries that could not be read say so at the foot, and Try again reads them', { repos: ['demo'], files: { get 'data/state.json'() { return STATE(); } } }, async (app) => {
+flow('Today: summaries that could not be read say so at the foot, and Try again reads them', { repos: ['demo'], files: { get 'data/state.json'() { setNow(); return STATE(); } } }, async (app) => {
   await app.until("document.querySelector('#side-sec-done .badge')?.textContent === '3'", 'the Today row');
   await app.evaluate("await window.ide.call('e2e:todayFailRead', 1); return 1;");
   await app.click('#side-sec-done');
@@ -163,7 +167,7 @@ const UNF = (id) => `#today-main [data-action="today-unfold"][data-id="${id}"]`;
 const IN = (id) => `#tdy-in-${id}`;
 const ROW = (id) => `#today-main :is(.tdy-run[data-task="${id}"], .tdy-task[data-id="${id}"])`;
 
-flow('Today: a row with a card waiting has an answer button that unfolds the card under it; answered there or elsewhere, the card folds and the answer stays as a chip (T-0581)', { repos: ['demo'], files: { get 'data/state.json'() { return ROWS(); } } }, async (app) => {
+flow('Today: a row with a card waiting has an answer button that unfolds the card under it; answered there or elsewhere, the card folds and the answer stays as a chip (T-0581)', { repos: ['demo'], files: { get 'data/state.json'() { setNow(); return ROWS(); } } }, async (app) => {
   await app.say(['@fake task - Split or not', '@@fake ask Split the PR in two? | Split | Keep as one', '@@fake wait 60000',
     '@fake task - Clean the build', '@@fake pspermission Remove-Item -Recurse -Force build', '@@fake wait 60000',
     '@fake task - Install the deps', '@@fake plan WHAT: install the deps\\nHOW: one command\\nOUTPUT: a lockfile\\n\\n## Steps\\n### 1. Install\\n- Files: package.json\\n- Change: one dep', '@@fake wait 60000'].join('\n'));

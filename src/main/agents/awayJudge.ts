@@ -1,21 +1,13 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- SDK result fields the SDK types leave out (structured_output, rate_limit_info). */
 import { randomBytes } from 'node:crypto';
-import { query } from '@anthropic-ai/claude-agent-sdk';
 import { fakeMode } from '../fake';
-import { accounts } from '../accounts';
 import { loadSettings } from '../settings';
-import { helperPick } from '../helperPick';
+import { helperQuery, type HelperAsk } from '../helperQuery';
 import { memoryDigest } from '../memory';
 import { userRules } from '../claudeContext';
 import { store } from '../store';
-import { claudeExecutable } from '../runtime';
-import { paths } from '../paths';
-import { log } from '../log';
 import { langName, t } from '../i18n';
 import type { Key } from '../../shared/i18n';
-import { safeJson } from './advisor';
-import { hasSpend, spendOf } from '../../shared/spend';
-import { JUDGE_TIMEOUT_MS, withLimit } from '../../shared/timeLimit';
+import { JUDGE_TIMEOUT_MS } from '../../shared/timeLimit';
 import { RISKY_ACTIONS, type AwayAct, type AwayJudgment, fenceRule, fenceUntrusted, readJudgment } from '../../shared/awayMode';
 import { ALLOW, DENY, type Decision } from '../../shared/types';
 import { recommendedOf } from '../../shared/recommend';
@@ -31,10 +23,8 @@ function fakeJudgment(d: Decision): AwayJudgment {
  * (decision 357). A one-off session like the answer-for-you check, counted as the Dispatcher's own spend. Null when no
  * account can run it, it fails or it takes longer than `limitMs`: the decision then waits for the user.
  */
-export async function judgeDecision(d: Decision, act: AwayAct | null, ask: typeof query = query, limitMs = JUDGE_TIMEOUT_MS): Promise<AwayJudgment | null> {
+export async function judgeDecision(d: Decision, act: AwayAct | null, ask?: HelperAsk, limitMs = JUDGE_TIMEOUT_MS): Promise<AwayJudgment | null> {
   if (fakeMode()) return fakeJudgment(d);
-  const { acc, model: helperModel } = helperPick();
-  if (!acc) return null;
   const task = d.taskId ? store.task(d.taskId) : null;
   const perm = d.source === 'permission';
   // One of the Dispatcher's own cards (T-0335): what it put to the user, with its background.
@@ -67,28 +57,6 @@ export async function judgeDecision(d: Decision, act: AwayAct | null, ask: typeo
   const schema = perm
     ? { type: 'object', additionalProperties: false, required: ['allow', 'reason', 'user'], properties: { allow: { type: 'boolean' }, reason: { type: 'string' }, user: { type: 'boolean' } } }
     : { type: 'object', additionalProperties: false, required: ['answer', 'reason', 'user'], properties: { answer: { type: 'string' }, reason: { type: 'string' }, user: { type: 'boolean' } } };
-  try {
-    return await withLimit(limitMs, undefined, async (abort) => {
-      const q = ask({
-        prompt,
-        options: {
-          model: helperModel, cwd: paths().home, env: accounts.env(acc.id), tools: [], settingSources: [], maxTurns: 2,
-          persistSession: false, effort: 'low', abortController: abort, pathToClaudeCodeExecutable: claudeExecutable(), outputFormat: { type: 'json_schema', schema },
-        },
-      });
-      for await (const m of q) {
-        if (m.type === 'rate_limit_event') accounts.applyEvent(acc.id, m.rate_limit_info as any);
-        if (m.type !== 'result') continue;
-        const spend = spendOf(m);
-        if (hasSpend(spend)) store.dispatcherSpent(spend);
-        if (m.subtype !== 'success') return null;
-        // Checked strictly: a wrong shape, or an answer that is not one of the options, goes to the user.
-        return readJudgment((m as any).structured_output ?? safeJson(m.result), perm, perm ? [] : d.options, ALLOW, DENY);
-      }
-      return null;
-    }, () => log.warn('away judge failed', `no answer in ${limitMs / 1000} s`));
-  } catch (e) {
-    log.warn('away judge failed', (e as Error).message);
-  }
-  return null;
+  // Checked strictly: a wrong shape, or an answer that is not one of the options, goes to the user.
+  return readJudgment(await helperQuery({ name: 'away judge', prompt, schema, limitMs, ask }), perm, perm ? [] : d.options, ALLOW, DENY);
 }
