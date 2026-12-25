@@ -11,13 +11,13 @@ const say = ((k: string, v?: Record<string, string | number>) => `${k}${v ? JSON
 
 const question: RemoteNews = { type: 'decision', id: 'd1', source: 'question', who: 'W-03', title: 'Which name?', detail: 'Pick one:\n```ts\nconst secret = 1;\n```\nFoo or bar', options: [{ label: 'foo' }, { label: 'bar' }], task: 'T-0201', repo: 'app' };
 const result: RemoteNews = { type: 'result', task: 'T-1', who: 'W-03', title: 'Add login', summary: 'Added the form.\n```\ncode\n```', ok: true, code: true, prUrl: 'https://github.com/o/r/pull/7', links: ['https://claude.ai/artifact/x'], repo: 'app' };
-const answers = decisionButtons('d1', [{ label: 'foo', answer: 'foo' }, { label: 'bar', answer: 'bar' }]);
+const answers = decisionButtons('d1', [{ label: 'foo', answer: 'foo' }, { label: 'bar', answer: 'bar' }], 'Q');
 /** A run_script card as news, and the buttons it goes with at the summary level. */
 const script = (code: string) => {
   const d = { id: 's1', source: 'dispatcher' as const, workerId: null, title: 'Run "build"?', detail: '', code, options: [{ label: 'Run' }, { label: 'Not now' }], script: { id: 'x', name: 'build', repo: 'app', cmd: code } };
   return decisionNews(d, remoteChoices(say, d));
 };
-const scriptButtons = (n: RemoteNews) => (n.type === 'decision' && offersAnswers(n, { buttons: true, level: 'summary' }) ? decisionButtons(n.id, n.choices!) : []);
+const scriptButtons = (n: RemoteNews) => (n.type === 'decision' && offersAnswers(n, { buttons: true, level: 'summary' }) ? decisionButtons(n.id, n.choices!, n.title) : []);
 const prButton = { text: 'noti.pr{"n":"7"}', url: 'https://github.com/o/r/pull/7' };
 const artifactButton = { text: 'tg.l.artifact', url: 'https://claude.ai/artifact/x' };
 const artifactButton2 = { text: 'tg.l.artifact', url: 'https://claude.ai/artifact/abc' };
@@ -74,7 +74,7 @@ test('remoteNotice: a permission without its buttons names who asks and never wh
 test('remoteNotice: a permission with Allow and Deny shows what it would run above them (T-0548)', () => {
   const n = decisionNews({ id: 'd1', source: 'permission', workerId: 'W-03', title: 'Run a command', detail: '', code: 'npm install left-pad',
     options: [{ label: 'allow' }, { label: 'deny' }, { label: 'allow-task', description: 'npm' }], taskId: 'T-0201', brief: { what: 'Install a package', why: 'Not on the allow list', risk: '' } }, [], 'app');
-  const yes = decisionButtons('d1', [{ label: 'allow', answer: 'allow' }, { label: 'deny', answer: 'deny' }]);
+  const yes = decisionButtons('d1', [{ label: 'allow', answer: 'allow' }, { label: 'deny', answer: 'deny' }], 'Q');
   const m = newsMessage(say, n, 'summary', yes);
   assert.match(m.text, /^🔐 <b>tg\.k\.perm<\/b>\n<i>tg\.k\.decide · W-03 · #T0201 · app<\/i>/);
   assert.match(m.text, /Run a command[\s\S]*brief\.what: Install a package\nbrief\.why: Not on the allow list[\s\S]*npm install left-pad/);
@@ -90,7 +90,7 @@ test('remoteNotice: a permission\'s command goes whole, indented lines kept; one
   const script = "cat > x.sh <<'EOF'\n    rm -rf build\n\tnpm ci\nEOF";
   const n = decisionNews({ ...base, code: script });
   assert.equal(n.type === 'decision' && n.command, script);
-  const m = newsMessage(say, n, 'summary', decisionButtons('d1', [{ label: 'allow', answer: 'allow' }]));
+  const m = newsMessage(say, n, 'summary', decisionButtons('d1', [{ label: 'allow', answer: 'allow' }], 'Q'));
   assert.ok(m.text.includes('    rm -rf build\n\tnpm ci'), 'every line, as it would run');
   const long = decisionNews({ ...base, code: `echo ${'x'.repeat(PHONE_COMMAND_MAX)}` });
   assert.equal(long.type === 'decision' && long.command, undefined);
@@ -261,11 +261,11 @@ test('remoteNotice: a Dispatcher card shows What, Why, Risk and Result, each opt
     options: [{ label: 'Cards', description: 'Easier to scan', recommended: true }, { label: 'Table' }],
     refs: [{ url: 'https://claude.ai/artifact/abc' }],
   }, [{ label: 'Cards', answer: 'Cards', recommended: true }, { label: 'Table', answer: 'Table' }]);
-  const buttons = decisionButtons('d4', [{ label: 'Cards', answer: 'Cards', recommended: true }, { label: 'Table', answer: 'Table' }]);
+  const buttons = decisionButtons('d4', [{ label: 'Cards', answer: 'Cards', recommended: true }, { label: 'Table', answer: 'Table' }], 'Q');
   const m = newsMessage(say, n, 'summary', buttons);
   assert.equal(m.text, '🟡 <b>Which layout?</b>\n<i>tg.k.decide · tg.st.dispatcher</i>\n'
     + '<blockquote expandable>brief.why: Two mock-ups\nbrief.risk: Low\nbrief.out: A PR\n\n⭐ Cards (dec.recommended) — Easier to scan\n· Table</blockquote>');
-  assert.deepEqual(m.buttons, [[{ text: '⭐ Cards', data: 'd:d4:0' }, { text: 'Table', data: 'd:d4:1' }], [artifactButton2], [{ text: '💬 tg.b.reply', data: 'w:d:d4' }]]);
+  assert.deepEqual(m.buttons, [buttons[0], [artifactButton2], [{ text: '💬 tg.b.reply', data: 'w:d:d4' }]]);
   // Settled, the same card ends with the answer; the options and links are gone with the buttons.
   assert.equal(settledMessage(say, n, 'summary', 'Cards'), '✅ <b>Which layout?</b>\n<i>tg.k.decided · tg.st.dispatcher</i>\n'
     + '<blockquote>brief.why: Two mock-ups\nbrief.risk: Low\nbrief.out: A PR</blockquote>\n→ <b>Cards</b>');
@@ -276,7 +276,7 @@ test('remoteNotice: a Dispatcher card shows What, Why, Risk and Result, each opt
 test('remoteNotice: an option too long for its button is listed whole in the card', () => {
   const long = `Keep ${'the old layout '.repeat(5)}for now`;
   const n = decisionNews({ id: 'd5', source: 'dispatcher', workerId: null, title: 'Which?', detail: '', code: null, options: [{ label: long }, { label: 'New' }] });
-  const buttons = decisionButtons('d5', [{ label: long, answer: long }, { label: 'New', answer: 'New' }]);
+  const buttons = decisionButtons('d5', [{ label: long, answer: long }, { label: 'New', answer: 'New' }], 'Q');
   assert.match(newsMessage(say, n, 'summary', buttons).text, new RegExp(`· ${long}\\n· New`));
   assert.doesNotMatch(newsMessage(say, { ...n, options: [{ label: 'Old' }, { label: 'New' }] } as RemoteNews, 'summary', buttons).text, /blockquote/);
 });

@@ -7,7 +7,7 @@ import type { Say } from '../../shared/askWhy';
 import { isStale, type TgCallback, type TgMessage, type TgUpdate } from '../../shared/remote';
 import { InboundLimit, forwardedBlock, heldText, readInbound, writeText, type RemoteCommand } from '../../shared/remoteChat';
 import { ALBUM_MAX, ALBUM_SETTLE_MS, pickFile, type PickedFile, type TgAttachment } from '../../shared/remoteFile';
-import { HELD_DROP, HELD_RUN, answersByReply, readPress, remoteChoices, wordsRunScript, type TgButton } from '../../shared/remoteDecision';
+import { HELD_DROP, HELD_RUN, answersByReply, choiceOf, readPress, remoteChoices, wordsRunScript, type TgButton } from '../../shared/remoteDecision';
 import { helloButtons, type RemoteLevel } from '../../shared/remoteNotice';
 import type { Decision } from '../../shared/types';
 import { partsAnswer, type StepAct } from '../../shared/decisionParts';
@@ -153,11 +153,17 @@ export class Inbound {
       await this.command(p.run ? 'run' : 'drop', msg);
     } else if (p?.kind === 'decision') {
       const d = this.d.decision(p.id);
-      const choice = d?.status === 'pending' ? remoteChoices(say, d)[p.n] : undefined;
+      const choice = d?.status === 'pending' ? choiceOf(remoteChoices(say, d), d.title, p.key) : undefined;
       if (!this.d.buttons()) note = say('tg.r.answersOff');
-      else if (!d || !choice) {
+      else if (d?.status !== 'pending') {
         note = say('tg.r.handled');
         if (msg !== undefined) this.d.clearButtons(msg);
+      } else if (!choice) {
+        // The card changed since this message, or an older version sent it (T-0605): nothing is answered, the card as it
+        // is now goes instead.
+        note = say('tg.r.changed');
+        if (msg !== undefined) this.d.clearButtons(msg);
+        this.d.showDecision(d.id);
       } else {
         this.d.answerDecision(d.id, choice.answer);
         note = choice.label;

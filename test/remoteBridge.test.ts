@@ -10,6 +10,7 @@ import type { AttachFile, AttachPick, Skipped } from '../src/shared/tgAttach';
 import { TelegramLink, type LinkCrypt, type LinkStore } from '../src/main/remote/telegramLink';
 import { cleanTelegram, type TelegramStored } from '../src/shared/remote';
 import { decisionNews, type RemoteNews } from '../src/shared/remoteNotice';
+import { decisionButtons } from '../src/shared/remoteDecision';
 import { startTelegramStub, type TelegramStub } from './e2e/telegram-stub.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-bridge-'));
@@ -76,7 +77,7 @@ test('remoteBridge: HTML Telegram will not parse goes once more as plain text, w
   box.tell(asked());
   await box.idle();
   assert.equal(s.state.sent[1].parse_mode, undefined);
-  assert.deepEqual(keys(s.state.sent[1]), ['d:abc:0', 'd:abc:1']);
+  assert.deepEqual(keys(s.state.sent[1]), dataOf('abc'));
 }));
 
 test('remoteBridge: a kind switched off is not sent, and title only leaves out the summary and links', () => withOutbox(async (s, box, link) => {
@@ -232,6 +233,8 @@ const asked = (o: { id?: string; source?: 'question' | 'plan' | 'permission'; wh
   { id: o.id ?? 'abc', source: o.source ?? 'question', workerId: o.who ?? 'W-01', title: 'Which database?', detail: '', options: [{ label: 'Postgres' }, { label: 'SQLite' }], code: o.code ?? null },
   o.source === 'permission' ? [] : o.source === 'plan' ? [{ label: 'Approve plan', answer: 'allow' }, { label: 'Deny', answer: 'deny' }] : [{ label: 'Postgres', answer: 'Postgres' }, { label: 'SQLite', answer: 'SQLite' }],
 );
+/** The data asked()'s answers carry on their buttons. */
+const dataOf = (id: string, answers = ['Postgres', 'SQLite']) => decisionButtons(id, answers.map((a) => ({ label: a, answer: a })), 'Which database?').flat().map((b) => b.data);
 /** The data of a message's buttons: its answers only, or with `all` every button with data (3A's second row too). */
 const keys = (m: { [k: string]: unknown }, all = false) => ((m.reply_markup as { inline_keyboard: { text: string; callback_data?: string }[][] } | undefined)?.inline_keyboard.flat().map((b) => b.callback_data ?? '') ?? [])
   .filter((d) => d && (all || d.startsWith('d:')));
@@ -239,7 +242,7 @@ const keys = (m: { [k: string]: unknown }, all = false) => ((m.reply_markup as {
 test('remoteBridge: a question goes with its answers as buttons; answered, they come off and the answer is added', () => withOutbox(async (s, box) => {
   box.tell(asked());
   await box.idle();
-  assert.deepEqual(keys(s.state.sent[0]), ['d:abc:0', 'd:abc:1']);
+  assert.deepEqual(keys(s.state.sent[0]), dataOf('abc'));
   box.settle('abc', 'Postgres');
   await box.idle();
   const e = s.state.edits[0];
@@ -257,7 +260,7 @@ test('remoteBridge: two decisions with buttons from one Worker stay two messages
   box.tell(asked({ id: 'one' }));
   box.tell(asked({ id: 'two' }));
   await box.idle();
-  assert.deepEqual(s.state.sent.slice(1).map((m) => keys(m)), [['d:one:0', 'd:one:1'], ['d:two:0', 'd:two:1']]);
+  assert.deepEqual(s.state.sent.slice(1).map((m) => keys(m)), [dataOf('one'), dataOf('two')]);
 }));
 
 test('remoteBridge: a decision settled before its message went is not sent', () => withOutbox(async (s, box) => {
@@ -345,7 +348,7 @@ test('remoteBridge: a plan goes with its text and buttons at the summary level, 
   box.tell(asked({ id: 'p1', source: 'plan', code: 'WHAT: add a cache\n1. Write it\n2. Test it' }));
   await box.idle();
   assert.match(s.state.sent[0].text, /Write it/);
-  assert.deepEqual(keys(s.state.sent[0]), ['d:p1:0', 'd:p1:1']);
+  assert.deepEqual(keys(s.state.sent[0]), dataOf('p1', ['allow', 'deny']));
   link.setPrefs({ level: 'title' });
   box.tell(asked({ id: 'p2', source: 'plan', code: 'WHAT: other\n1. Secret step' }));
   await box.idle();
@@ -418,7 +421,7 @@ test('remoteBridge: a decision asked for again goes even with its kind off, and 
   assert.equal(box.tell(asked(), { again: true }), true);
   await box.idle();
   assert.equal(s.state.sent.length, 2);
-  assert.deepEqual(keys(s.state.sent[1]), ['d:abc:0', 'd:abc:1']);
+  assert.deepEqual(keys(s.state.sent[1]), dataOf('abc'));
   assert.deepEqual(s.state.edits.map((e) => [e.method, e.message_id]), [['editMessageReplyMarkup', before]]);
   // Answered now, the new card is the one that says so.
   box.settle('abc', 'Postgres');

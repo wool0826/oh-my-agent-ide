@@ -4,6 +4,7 @@ import { Inbound, type HeldMessage, type InboundDeps } from '../src/main/remote/
 import type { TgMessage, TgUpdate } from '../src/shared/remote';
 import { TG_FILE_MAX } from '../src/shared/remoteFile';
 import type { Decision } from '../src/shared/types';
+import { decisionButtons, remoteChoices } from '../src/shared/remoteDecision';
 import { applyStep, makeParts } from '../src/shared/decisionParts';
 
 type Dec = Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title' | 'parts' | 'step'> & Partial<Pick<Decision, 'script'>>;
@@ -96,6 +97,8 @@ const fileMsg = (fileId: string, o: { name?: string; caption?: string; group?: s
   };
 };
 const question: Dec = { id: 'q1', source: 'question', status: 'pending', title: 'Which database?', options: [{ label: 'Postgres' }, { label: 'SQLite' }] };
+/** The data on the button that gives this answer on the card as it is. */
+const answer = (d: Dec, ans: string) => decisionButtons(d.id, remoteChoices((k) => k, d), d.title).flat()[remoteChoices((k) => k, d).findIndex((c) => c.answer === ans)].data!;
 const msg = (text: string | undefined, o: { date?: number; reply?: number; forwarded?: boolean } = {}): TgUpdate => ({
   update_id: next++,
   message: {
@@ -220,7 +223,7 @@ test('remoteInbound: a voice note or a sticker gets "not supported"; unknown com
 
 test('remoteInbound: a press on a decision button answers it as the user and ends the spinner with its label', async () => {
   const { inbound, log } = setup({ decisions: [question] });
-  const u = press('d:q1:1');
+  const u = press(answer(question, 'SQLite'));
   await inbound.handle(u);
   await inbound.handle(u);
   assert.deepEqual(log.decided, [['q1', 'SQLite']]);
@@ -230,17 +233,32 @@ test('remoteInbound: a press on a decision button answers it as the user and end
 
 test('remoteInbound: a press on a decision settled or gone says so and takes the buttons off', async () => {
   const { inbound, log } = setup({ decisions: [{ ...question, status: 'answered' }] });
-  await inbound.handle(press('d:q1:0', 501));
+  await inbound.handle(press(answer(question, 'Postgres'), 501));
   await inbound.handle(press('d:zz:0', 502));
-  await inbound.handle(press('d:q1:9', 503));
   assert.deepEqual(log.decided, []);
-  assert.deepEqual(log.acks.map((a) => a[1]), ['tg.r.handled', 'tg.r.handled', 'tg.r.handled']);
-  assert.deepEqual(log.cleared, [501, 502, 503]);
+  assert.deepEqual(log.acks.map((a) => a[1]), ['tg.r.handled', 'tg.r.handled']);
+  assert.deepEqual(log.cleared, [501, 502]);
+});
+
+test('remoteInbound: a button whose option the card no longer has answers nothing: it says so and the card goes again (T-0605)', async () => {
+  const { inbound, log } = setup({ decisions: [{ ...question, options: [{ label: 'SQLite' }, { label: 'MySQL' }] }] });
+  await inbound.handle(press(answer(question, 'Postgres'), 501));
+  assert.deepEqual([log.decided, log.acks.map((a) => a[1]), log.cleared, log.shown], [[], ['tg.r.changed'], [501], ['q1']]);
+  // An option that only moved is still the one the button says.
+  await inbound.handle(press(answer(question, 'SQLite'), 502));
+  assert.deepEqual(log.decided, [['q1', 'SQLite']]);
+});
+
+test('remoteInbound: a button sent by the version before is refused on a waiting card, never read as an option (T-0605)', async () => {
+  const { inbound, log } = setup({ decisions: [question] });
+  await inbound.handle(press('d:q1:0', 501));
+  await inbound.handle(press('d:q1:1', 501));
+  assert.deepEqual([log.decided, log.acks.map((a) => a[1]), log.shown], [[], ['tg.r.changed', 'tg.r.changed'], ['q1', 'q1']]);
 });
 
 test('remoteInbound: with answers off a press answers nothing; a button the app did not send only ends the spinner', async () => {
   const { inbound, log } = setup({ decisions: [question], buttons: false });
-  await inbound.handle(press('d:q1:0'));
+  await inbound.handle(press(answer(question, 'Postgres')));
   await inbound.handle(press('rm -rf'));
   assert.deepEqual(log.decided, []);
   assert.deepEqual(log.acks.map((a) => a[1]), ['tg.r.answersOff', undefined]);
@@ -303,7 +321,7 @@ test('remoteInbound: /start answers with the hello card, and the bot words go es
 test('remoteInbound: /lock turns answers off as well', async () => {
   const { inbound, log } = setup({ decisions: [question], requests: false });
   await inbound.handle(msg('/lock'));
-  await inbound.handle(press('d:q1:0'));
+  await inbound.handle(press(answer(question, 'Postgres')));
   assert.equal(log.locked, 1);
   assert.deepEqual(log.decided, []);
 });

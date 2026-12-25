@@ -121,7 +121,7 @@ export class Outbox {
     if (n.type === 'decision') {
       // A card with several questions has its step's buttons (T-0500).
       if (n.parts?.length) answers = p.buttons ? stepButtons(this.say, n.id, n) : [];
-      else if (offersAnswers(n, p)) answers = decisionButtons(n.id, n.choices!);
+      else if (offersAnswers(n, p)) answers = decisionButtons(n.id, n.choices!, n.title);
       else news = { ...n, plan: undefined };
     }
     const m = newsMessage(this.say, news, p.level, answers, { waiting: n.type === 'reply' ? this.waiting() : 0 });
@@ -180,7 +180,7 @@ export class Outbox {
     if (this.sending?.id === n.id) { this.sending.revised = n; return; }
     const a = this.asked.get(n.id);
     if (!a || !this.ch.ready) return;
-    const answers = offersAnswers(n, this.ch.prefs()) ? decisionButtons(n.id, n.choices!) : [];
+    const answers = offersAnswers(n, this.ch.prefs()) ? decisionButtons(n.id, n.choices!, n.title) : [];
     const news = answers.length ? n : { ...n, plan: undefined };
     const m = newsMessage(this.say, news, a.level, answers);
     this.asked.set(n.id, { id: a.id, news, level: a.level });

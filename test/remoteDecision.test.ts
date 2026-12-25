@@ -1,13 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HELD_DROP, HELD_RUN, PHONE_CHOICES, answersByReply, decisionButtons, navButton, offersAnswers, pressData, readPress, remoteChoices, shownAnswer, wordsRunScript,
+  HELD_DROP, HELD_RUN, PHONE_CHOICES, answersByReply, choiceOf, decisionButtons, navButton, offersAnswers, pressData, readPress, remoteChoices, shownAnswer, wordsRunScript,
 } from '../src/shared/remoteDecision';
 import { fromOwner } from '../src/shared/remote';
 import type { Say } from '../src/shared/askWhy';
 
 const say: Say = (k) => k;
 const opts = (...l: string[]) => l.map((label) => ({ label }));
+
+/** What a button with this data answers on a card with these choices and title. */
+const answerOf = (data: string | undefined, choices: { label: string; answer: string }[], title: string) => {
+  const p = readPress(data);
+  return p?.kind === 'decision' ? choiceOf(choices, title, p.key)?.answer : undefined;
+};
 
 test('remoteDecision: a permission is allowed or denied from the phone, never by a reply (T-0548)', () => {
   assert.deepEqual(remoteChoices(say, { source: 'permission', options: [{ label: 'allow' }, { label: 'deny' }, { label: 'allow-task', description: 'npm' }] }),
@@ -74,45 +80,63 @@ test('remoteDecision: a saved script is run from the phone only under its whole 
 
 test('remoteDecision: short options share a row, longer or more stack one a row, and the recommended one is starred', () => {
   const id = '6f1c2b0e-8d3a-4c1e-9f7a-0b1c2d3e4f5a';
-  const short = decisionButtons(id, [{ label: 'Yes', answer: 'Yes', recommended: true }, { label: 'No', answer: 'No' }]);
+  const short = decisionButtons(id, [{ label: 'Yes', answer: 'Yes', recommended: true }, { label: 'No', answer: 'No' }], 'Q');
   assert.deepEqual(short.map((r) => r.map((b) => b.text)), [['⭐ Yes', 'No']]);
-  const long = decisionButtons(id, [{ label: 'Keep the old layout for now', answer: 'Keep the old layout for now' }, { label: 'B', answer: 'B' }]);
+  const long = decisionButtons(id, [{ label: 'Keep the old layout for now', answer: 'Keep the old layout for now' }, { label: 'B', answer: 'B' }], 'Q');
   assert.deepEqual(long.map((r) => r.length), [1, 1]);
-  const many = decisionButtons(id, ['A', 'B', 'C', 'D'].map((l) => ({ label: l, answer: l })));
-  assert.deepEqual(many.map((r) => r[0].data), [0, 1, 2, 3].map((i) => `d:${id}:${i}`));
-  const huge = decisionButtons(id, [{ label: 'x'.repeat(200), answer: 'x'.repeat(200) }]);
+  const many = decisionButtons(id, ['A', 'B', 'C', 'D'].map((l) => ({ label: l, answer: l })), 'Q');
+  assert.deepEqual(many.map((r) => r.length), [1, 1, 1, 1]);
+  const huge = decisionButtons(id, [{ label: 'x'.repeat(200), answer: 'x'.repeat(200) }], 'Q');
   assert.equal(huge[0][0].text.length, 60);
   for (const b of [...short, ...long, ...many, ...huge].flat()) assert.ok(Buffer.byteLength(b.data ?? '') <= 64);
 });
 
 test('remoteDecision: a long label is cut on the button without splitting an emoji', () => {
   const label = `${'x'.repeat(58)}😀 tail`;
-  const text = decisionButtons('d1', [{ label, answer: label }])[0][0].text;
+  const text = decisionButtons('d1', [{ label, answer: label }], 'Q')[0][0].text;
   assert.ok(text.endsWith('…'));
   assert.doesNotMatch(text, /[\ud800-\udbff](?![\udc00-\udfff])/);
 });
 
 test('remoteDecision: an id that would not fit in 64 bytes, or not read back, gets no buttons rather than wrong ones', () => {
-  assert.deepEqual(decisionButtons('x'.repeat(61), [{ label: 'A', answer: 'A' }]), []);
-  assert.deepEqual(decisionButtons('a:b', [{ label: 'A', answer: 'A' }]), []);
-  assert.equal(decisionButtons('x'.repeat(48), [{ label: 'A', answer: 'A' }]).length, 1);
+  assert.deepEqual(decisionButtons('x'.repeat(61), [{ label: 'A', answer: 'A' }], 'Q'), []);
+  assert.deepEqual(decisionButtons('a:b', [{ label: 'A', answer: 'A' }], 'Q'), []);
+  assert.equal(decisionButtons('x'.repeat(48), [{ label: 'A', answer: 'A' }], 'Q').length, 1);
 });
 
 test('remoteDecision: a button carries the decision and the choice in at most 64 bytes, and reads back', () => {
   const id = '6f1c2b0e-8d3a-4c1e-9f7a-0b1c2d3e4f5a';
-  const rows = decisionButtons(id, [{ label: 'Yes', answer: 'Yes' }, { label: 'No', answer: 'No' }]);
-  assert.deepEqual(rows[0].map((b) => b.data), [`d:${id}:0`, `d:${id}:1`]);
-  for (const b of rows[0]) assert.ok(Buffer.byteLength(b.data ?? '') <= 64);
-  assert.deepEqual(readPress(rows[0][1].data), { kind: 'decision', id, n: 1 });
-  assert.deepEqual(decisionButtons(id, []), []);
+  const rows = decisionButtons(id, [{ label: 'Yes', answer: 'Yes' }, { label: 'No', answer: 'No' }], 'Q');
+  const choices = [{ label: 'Yes', answer: 'Yes' }, { label: 'No', answer: 'No' }];
+  assert.deepEqual(rows[0].map((b) => answerOf(b.data, choices, 'Q')), ['Yes', 'No']);
+  for (const b of [...rows[0], ...decisionButtons('x'.repeat(48), choices, 'Q')[0]]) assert.ok(Buffer.byteLength(b.data ?? '') <= 64);
+  assert.deepEqual(decisionButtons(id, [], 'Q'), []);
   // A plan's Approve and Deny carry their marks; the answer they send stays the same.
-  assert.deepEqual(decisionButtons(id, [{ label: 'Approve plan', answer: 'allow' }, { label: 'Deny', answer: 'deny' }])[0].map((b) => b.text), ['✅ Approve plan', '✖ Deny']);
+  assert.deepEqual(decisionButtons(id, [{ label: 'Approve plan', answer: 'allow' }, { label: 'Deny', answer: 'deny' }], 'Q')[0].map((b) => b.text), ['✅ Approve plan', '✖ Deny']);
+});
+
+test('remoteDecision: a button answers what it says on the card as it is now, wherever that option stands, or nothing (T-0605)', () => {
+  const list = (...l: string[]) => l.map((x) => ({ label: x, answer: x }));
+  const [merge, wait] = decisionButtons('q1', list('Merge now', 'Wait'), 'Merge #7?')[0].map((b) => b.data);
+  assert.equal(answerOf(merge, list('Wait', 'Merge now'), 'Merge #7?'), 'Merge now');
+  assert.equal(answerOf(merge, list('Merge tomorrow', 'Wait'), 'Merge #7?'), undefined);
+  assert.equal(answerOf(wait, list('Merge now', 'Wait'), 'Merge #8?'), undefined, 'another question');
+  // The app's language names a permission's Allow differently; what it answers is the same.
+  assert.deepEqual(decisionButtons('p', [{ label: 'Allow', answer: 'allow' }], 'x')[0][0].data, decisionButtons('p', [{ label: '허용', answer: 'allow' }], 'x')[0][0].data);
+});
+
+test('remoteDecision: a button of the version before (the place of its option) reads as a decision press that names no option (T-0605)', () => {
+  const eight = Array.from({ length: PHONE_CHOICES }, (_, i) => ({ label: `o${i}`, answer: `o${i}` }));
+  for (let i = 0; i < 12; i++) {
+    assert.deepEqual(readPress(`d:q1:${i}`), { kind: 'decision', id: 'q1', key: `${i}` });
+    assert.equal(answerOf(`d:q1:${i}`, eight, 'Q'), undefined);
+  }
 });
 
 test('remoteDecision: held-message buttons read back; anything else is nothing', () => {
   assert.deepEqual(readPress(HELD_RUN), { kind: 'held', run: true });
   assert.deepEqual(readPress(HELD_DROP), { kind: 'held', run: false });
-  for (const x of [undefined, '', 'd:', 'd:abc', 'd:abc:x', 'd:a b:1', 'x:abc:1']) assert.equal(readPress(x), null);
+  for (const x of [undefined, '', 'd:', 'd:abc', 'd:abc:x', 'd:abc:123', 'd:abc:ABCDEFGH', 'd:a b:1', 'x:abc:1']) assert.equal(readPress(x), null);
 });
 
 test('remoteDecision: answers read as the app names them', () => {
