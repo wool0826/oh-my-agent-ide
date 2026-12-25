@@ -93,10 +93,10 @@ export async function workersAct(a: string, el: HTMLElement, e: Event, pass: () 
       const a = ui.ckptAsk;
       if (!a) break;
       (el as HTMLButtonElement).disabled = true;
-      const done = await call('worker:restore', a.wid, a.ref).then(() => true, () => false);
+      const r = await tryCall('worker:restore', a.wid, a.ref);
       ui.ckptAsk = null;
       ui.diffs.delete(a.wid);
-      if (done !== false) toast(t('ckpt.done', { t: hhmm(a.at) }));
+      toast(r.ok ? t('ckpt.done', { t: hhmm(a.at) }) : r.error, !r.ok);
       renderSession(true);
       break;
     }

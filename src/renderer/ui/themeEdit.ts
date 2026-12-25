@@ -8,7 +8,7 @@ import { KEY_NAMES, KEY_TOKEN, PARTS, cleanFlat, keysFrom, type Flat, type KeyNa
 import { BUILTIN_THEMES, GROUPS, GROUP_KEY, THEME_TOKENS, contrastIssues, findTheme, paletteVars, resolveTheme, tokenGroup, tokenValue, type Group, type Origin, type Resolved, type ThemeDef, type ThemeType } from '../../shared/themes';
 import { THEME_FILE_MAX, exportVsTheme, parseVsTheme, type ParseError } from '../../shared/vsTheme';
 import { closeColorPick, openColorPick } from './colorPick';
-import { call, esc, iconButton, S, sym, t, toast, ui } from './core';
+import { call, esc, iconButton, S, sym, t, toast, tryCall, ui } from './core';
 import { openSettings, segc, syncSlider } from './settings';
 import { activeId, applyTheme, customs, swatch, themeName, themeOf } from './themes';
 
@@ -273,7 +273,7 @@ function chooseFile() {
 }
 
 /** Puts settings in the window and in the pane's hidden fields (the form reads them back on its next save). */
-async function saveSettings(patch: Record<string, unknown>) {
+function showSettings(patch: Record<string, unknown>) {
   if (!S) return;
   Object.assign(S.settings, patch);
   const field: Record<string, string> = { theme: 'set-theme', themeLight: 'set-tlight', themeDark: 'set-tdark' };
@@ -282,7 +282,17 @@ async function saveSettings(patch: Record<string, unknown>) {
     if (el && typeof patch[k] === 'string') el.value = patch[k] as string;
   }
   applyTheme(S.settings);
-  await call('settings:save', patch);
+}
+
+/** Shows and saves settings. Not saved: the window shows what it had, says why, and the answer is false. */
+async function saveSettings(patch: Record<string, unknown>) {
+  if (!S) return false;
+  const now = S.settings as unknown as Record<string, unknown>;
+  const before = Object.fromEntries(Object.keys(patch).map((k) => [k, now[k]]));
+  showSettings(patch);
+  const r = await tryCall('settings:save', patch);
+  if (!r.ok) { showSettings(before); toast(r.error, true); }
+  return r.ok;
 }
 
 async function save(use: boolean) {
@@ -297,9 +307,11 @@ async function save(use: boolean) {
   if (flat) c.flat = flat;
   const next = putCustom(list, c);
   if (!next) { toast(t('theme.errFull', { max: MAX_CUSTOM_THEMES }), true); return; }
+  const was = d.id;
   d.id = id;
   d.name = name;
-  await saveSettings({ customThemes: next, ...(use ? usePatch(S.settings, c) : {}) });
+  // Not saved: the editor stays open with the theme as it was made.
+  if (!(await saveSettings({ customThemes: next, ...(use ? usePatch(S.settings, c) : {}) }))) { d.id = was; return; }
   if (use) closeEditor();
   else redraw();
 }

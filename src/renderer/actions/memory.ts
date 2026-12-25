@@ -1,5 +1,5 @@
 // What the Memory view does: its files, tidying, promoting a lesson and the skill PR dialog.
-import { $, call, S, t, toast, ui } from '../ui/core';
+import { $, call, S, t, toast, tryCall, ui } from '../ui/core';
 import { go, readMemFile } from '../ui/history';
 import { loadMemory, tidyMemFile, undoTidy } from '../ui/memory';
 import { closeSkillPr, openSkillPr, skillGo } from '../ui/skillPr';
@@ -18,7 +18,9 @@ export async function memoryAct(a: string, el: HTMLElement, e: Event, pass: () =
     case 'mem-save': {
       if (!ui.memSel) return;
       const saved = ui.memText = $<HTMLTextAreaElement>('#mem-edit').value;
-      await call('memory:write', ui.memSel, saved);
+      const r = await tryCall('memory:write', ui.memSel, saved);
+      // Not saved: what was typed stays an edit, to save again.
+      if (!r.ok) { toast(r.error, true); break; }
       // What was typed while it was being written stays an edit.
       if (ui.memText === saved) { ui.memDirty = false; ui.memTidy = null; }
       toast(t('toast.memSaved'));

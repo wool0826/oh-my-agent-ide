@@ -357,7 +357,9 @@ export function ckptAskHtml(w: Worker) {
 
 /** The Worker's checkpoints as a list under the button: picking one asks before anything changes. */
 export async function openCheckpoints(owner: HTMLElement, wid: string) {
-  const list = (await call<Checkpoint[]>('worker:checkpoints', wid)) ?? [];
+  const list = await call<Checkpoint[]>('worker:checkpoints', wid);
+  // Not read (call() said why): that is not "no checkpoints".
+  if (!list) return;
   if (!list.length) { toast(t('ckpt.none')); return; }
   openPop(owner, list.map((c) => ({ value: c.ref, label: c.label || t('ckpt.title'), sub: hhmm(c.at) })), '', (ref) => {
     const c = list.find((x) => x.ref === ref);

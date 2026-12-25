@@ -109,6 +109,9 @@ export async function telegramChange(el: HTMLInputElement, redraw: () => void): 
     el.value = '';
     if (!tok) return true;
     const r = await tryCall('telegram:token', tok);
+    // Not saved: the token goes back into its field, unless another is being typed there.
+    const now = document.getElementById('tg-tok') as HTMLInputElement | null;
+    if (!r.ok && now && !now.value) now.value = tok;
     toast(r.ok ? t('tg.saved') : r.error, !r.ok);
     return true;
   }

@@ -4,6 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { flow, waitFor } from './harness.mjs';
 
+/** Types at the end of the memory editor, as a person does. */
+const typeAtEnd = async (app, text) => {
+  await app.evaluate("const e = document.getElementById('mem-edit'); e.focus(); e.setSelectionRange(e.value.length, e.value.length); return 1;");
+  await app.cdp('Input.insertText', { text });
+};
+
 const notes = [
   '# app repository',
   '',
@@ -171,4 +177,23 @@ flow('a "Remember this?" card shows the saved entry like it, and Replace puts th
   await app.evaluate(`${second}.querySelector('[data-action="sug-save"]').click(); return 1;`);
   await app.until(`!${second}`, 'the card answered');
   assert.equal(fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l) => l.startsWith('- ')).length, 2);
+});
+
+flow('a memory file that could not be saved says why and keeps the edit, to save again (T-0607)', { files: { 'memory/repos/app.md': '# app\n\n- original line\n' } }, async (app) => {
+  const file = path.join(app.home, 'memory', 'repos', 'app.md');
+  await app.click('#views button[data-v="memory"]');
+  await app.until("!!document.querySelector('#mem-list [data-id=\"repos/app.md\"]')", 'the file in the list');
+  await app.click('#mem-list [data-id="repos/app.md"]');
+  await app.until("document.getElementById('mem-edit')?.value.includes('original line')", 'the file in the editor');
+  await typeAtEnd(app, '- An hour of notes\n');
+  await app.evaluate("await window.ide.call('e2e:failNext', 'memory:write', 1); return 1;");
+  await app.click('#mem-ins [data-action="mem-save"]');
+  await app.until("[...document.querySelectorAll('#toasts .toast')].some((x) => x.textContent.includes('memory:write failed'))", 'the error');
+  assert.equal(await app.evaluate("return [...document.querySelectorAll('#toasts .toast')].some((x) => x.textContent.includes('Memory saved.'));"), false);
+  // Still an edit: picking the file again does not read over it, and Save writes it.
+  await app.click('#mem-list [data-id="repos/app.md"]');
+  await app.evaluate("await window.ide.call('memory:read', 'repos/app.md'); await window.ide.call('memory:read', 'repos/app.md'); return 1;");
+  assert.ok((await app.evaluate("return document.getElementById('mem-edit').value;")).endsWith('- An hour of notes\n'));
+  await app.click('#mem-ins [data-action="mem-save"]');
+  await waitFor(() => fs.readFileSync(file, 'utf8').includes('An hour of notes'), 'the edit on disk');
 });

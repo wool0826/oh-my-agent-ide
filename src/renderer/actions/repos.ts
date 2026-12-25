@@ -53,7 +53,8 @@ export async function reposAct(a: string, el: HTMLElement, e: Event, pass: () =>
       const issue = Array.isArray(list) ? list.find((i) => i.number === Number(el.dataset.n)) : undefined;
       if (!id || !issue) break;
       (el as HTMLButtonElement).disabled = true;
-      await call('chat:send', issueMessage(id, issue), []);
+      const r = await tryCall('chat:send', issueMessage(id, issue), []);
+      if (!r.ok) { (el as HTMLButtonElement).disabled = false; toast(r.error, true); break; }
       toast(t('issue.sent', { n: issue.number }));
       go({ view: 'chat' });
       break;
@@ -66,7 +67,8 @@ export async function reposAct(a: string, el: HTMLElement, e: Event, pass: () =>
       const issue = Array.isArray(jira) ? jira.find((i) => i.key === id) : undefined;
       if (!issue) break;
       (el as HTMLButtonElement).disabled = true;
-      await call('chat:send', jiraMessage(issue), []);
+      const r = await tryCall('chat:send', jiraMessage(issue), []);
+      if (!r.ok) { (el as HTMLButtonElement).disabled = false; toast(r.error, true); break; }
       toast(t('jira.sent', { key: issue.key }));
       go({ view: 'chat' });
       break;
@@ -111,8 +113,8 @@ export async function reposAct(a: string, el: HTMLElement, e: Event, pass: () =>
     case 'repo-save': {
       const port = $<HTMLInputElement>('#repo-port');
       if (parseBasePort(port.value) === 'bad') { port.focus(); break; }
-      await call('repo:update', id, $<HTMLTextAreaElement>('#repo-desc').value, $<HTMLTextAreaElement>('#repo-setup').value, $<HTMLTextAreaElement>('#repo-run').value, { basePort: port.value, portStep: Number($<HTMLInputElement>('#repo-step').value) });
-      toast(t('toast.descSaved'));
+      const r = await tryCall('repo:update', id, $<HTMLTextAreaElement>('#repo-desc').value, $<HTMLTextAreaElement>('#repo-setup').value, $<HTMLTextAreaElement>('#repo-run').value, { basePort: port.value, portStep: Number($<HTMLInputElement>('#repo-step').value) });
+      toast(r.ok ? t('toast.descSaved') : r.error, !r.ok);
       break;
     }
     case 'repo-remove': askRepoRemove(id); break;

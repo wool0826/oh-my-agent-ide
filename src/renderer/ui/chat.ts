@@ -1326,8 +1326,11 @@ export async function saveSug(id: string, replace = false) {
   const v = inp?.value.trim();
   if (inp && !v) { inp.focus(); return; }
   document.getElementById(`sug-${id}`)?.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true));
-  ui.sugEdit = null;
-  await call('suggest:save', id, v, replace);
+  const r = await tryCall('suggest:save', id, v, replace);
+  if (r.ok) { if (ui.sugEdit === id) { ui.sugEdit = null; renderChatInspector(); } return; }
+  // Not saved: the card stays as it was, with what was typed.
+  toast(r.error, true);
+  document.getElementById(`sug-${id}`)?.querySelectorAll('button').forEach((b) => (b.disabled = false));
 }
 
 /* ---------- while you were away (decision 122) ---------- */
@@ -1549,13 +1552,12 @@ export async function removeMemo(id: string) {
   settleSure('memo');
   const row = document.querySelector<HTMLElement>(`.memo[data-memo="${CSS.escape(id)}"]`);
   if (row) await fold(row);
-  try {
-    await call('memo:remove', id);
-  } catch (e) {
-    // The remove failed: the row opens up again.
-    if (row?.isConnected) { row.getAnimations().forEach((a) => a.cancel()); row.style.overflow = ''; }
-    throw e;
-  }
+  const r = await tryCall('memo:remove', id);
+  if (r.ok) return;
+  // The remove failed: the row opens up again, no longer asking.
+  askMemoDel(null);
+  if (row?.isConnected) { row.getAnimations().forEach((a) => a.cancel()); row.style.overflow = ''; }
+  toast(r.error, true);
 }
 
 export async function addMemo() {

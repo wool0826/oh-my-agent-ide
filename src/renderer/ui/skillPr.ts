@@ -17,8 +17,10 @@ export function skillPrOpen() {
 export async function openSkillPr(repo: string) {
   const root = $('#dlg');
   if (!root.hidden) return;
-  const lessons = repoLessons((await call<string>('memory:read', `repos/${repo}.md`)) ?? '');
-  if (!root.hidden) return;
+  const text = await call<string>('memory:read', `repos/${repo}.md`);
+  // Not read (call() said why): that is not "no lessons".
+  if (text === undefined || !root.hidden) return;
+  const lessons = repoLessons(text);
   if (!lessons.length) { toast(t('err.skillPick'), true); return; }
   sk = { repo, lessons, picked: new Set(lessons.map((l) => l.line)), name: defaultSkillName(repo), busy: false };
   layerOpen('skill');
