@@ -113,7 +113,10 @@ export function hidePaths(text: string, home: string, mask: string): { text: str
   let out = text.replace(new RegExp(`(${lead}${parts.map((p) => `${part(p)}${sep}`).join('')})${escRe(name)}(?![\\w.-])`, 'gi'), hide);
   // In a dashed name the next part follows a "-" too, so a longer name that starts with this one and a "-" is cut as well.
   if (parts.length && /[A-Za-z0-9]/.test(dashed(name))) {
-    out = out.replace(new RegExp(`(?<![A-Za-z0-9])(${lead && '-'}${parts.map((p) => `${dashed(p)}-`).join('')})${dashed(name)}(?![A-Za-z0-9])`, 'gi'), hide);
+    // A folder opened from WSL or Git Bash has the drive as "-mnt-c-" or "-c-".
+    const start = '(?<![A-Za-z0-9])';
+    const dash = (p: string, i: number) => (/^[A-Za-z]:$/.test(p) ? `(?:${start}${p[0]}-|-${p[0]})` : `${i ? '' : start + (lead && '-')}${dashed(p)}`);
+    out = out.replace(new RegExp(`(${parts.map((p, i) => `${dash(p, i)}-`).join('')})${dashed(name)}(?![A-Za-z0-9])`, 'gi'), hide);
   }
   return { text: out, n };
 }

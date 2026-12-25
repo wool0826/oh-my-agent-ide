@@ -99,6 +99,7 @@ test('exportMd: a Windows home is found as Git Bash, WSL and Claude Code\'s fold
   assert.equal(hide('cd /c/Users/kim/x'), 'cd /c/Users/[h]/x');
   assert.equal(hide('/mnt/c/Users/kim/x'), '/mnt/c/Users/[h]/x');
   assert.equal(hide('.claude/projects/C--Users-kim-work-app/x.jsonl'), '.claude/projects/C--Users-[h]-work-app/x.jsonl');
+  assert.equal(hide('projects/-mnt-c-Users-kim-app, projects/-c-Users-kim-app'), 'projects/-mnt-c-Users-[h]-app, projects/-c-Users-[h]-app');
   assert.equal(hide('D--Users-kim-a, /d/Users/kim/a, /c/Users/kimberly, C--Users-kimberly-a'), 'D--Users-kim-a, /d/Users/kim/a, /c/Users/kimberly, C--Users-kimberly-a');
   // The name's own marks are "-" in the folder name too.
   assert.equal(hide('C--Users-kim-lee-app', 'C:\\Users\\kim.lee'), 'C--Users-[h]-app');
