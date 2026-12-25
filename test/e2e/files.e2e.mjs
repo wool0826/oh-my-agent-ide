@@ -237,6 +237,8 @@ flow('the viewer header opens its Outline and More menus by the mouse and Enter,
     fs.writeFileSync(f, `# Sales\n\n${'text\n\n'.repeat(80)}## By region\n\ntext\n\n## Next quarter\n\ntext\n`);
     return f;
   });
+  // No glide of the sidebar to the viewer's width: it stands still in a hidden window until a frame is drawn.
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await app.size(1320, 860);
   await app.say(['@fake task - Reports', '@@fake result Done.', ...files.map((f) => `@@fake file ${f}`)].join('\n'));
   await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
@@ -244,8 +246,6 @@ flow('the viewer header opens its Outline and More menus by the mouse and Enter,
   await app.until(`document.querySelectorAll('${ROWS}').length === 3`, 'the reports on their tiles');
   await app.click(`${ROWS}[data-path$="${names[0]}"]`);
   await app.until("!!document.querySelector('#chat-ins .fv .fv-md h2')", 'the report in the viewer');
-  // The sidebar's glide to the viewer's width stands still in a hidden window until a frame is drawn.
-  await app.capture();
   await app.until("document.querySelector('#chat-ins').getBoundingClientRect().right < innerWidth", 'the sidebar at its place');
 
   const shown = "!document.querySelector('#ctxmenu').hidden", closed = "document.querySelector('#ctxmenu').hidden";
@@ -289,8 +289,9 @@ flow('the viewer header opens its Outline and More menus by the mouse and Enter,
   const head = () => app.evaluate(`const h = document.querySelector('#chat-ins .fv-hd'), n = h.querySelector('.nm'); return { fv: h.clientWidth, name: n.clientWidth, whole: [...n.children].reduce((w, c) => w + c.scrollWidth, 0), over: h.scrollWidth - h.clientWidth, cut: n.scrollWidth - n.clientWidth };`);
   for (const [w, least] of [[1440, 1], [1320, 1], [1200, 0.9], [1100, 0.6]]) {
     await app.size(w, 900);
-    const o = await head();
-    assert.ok(o.name >= Math.floor(o.whole * least) && o.over <= 0 && o.cut <= 0, `the name at ${w}: ${JSON.stringify(o)}`);
+    let o = null;
+    await waitFor(async () => { o = await head(); return o.name >= Math.floor(o.whole * least) && o.over <= 0 && o.cut <= 0; }, `the name at ${w}`)
+      .catch(() => assert.fail(`the name at ${w}: ${JSON.stringify(o)}`));
   }
 
   // Wide, the outline is a column: its button opens no menu, and closes one that is open.

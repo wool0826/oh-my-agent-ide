@@ -105,9 +105,9 @@
 .fv-lock .sym { width: var(--icon-md); height: var(--icon-md); }
 .fv-zoom { flex: none; display: inline-flex; align-items: center; }
 .fv-hd .ubtn.fv-pct { width: auto; min-width: 5ch; padding-inline: var(--space-4); font-size: var(--fs-caption2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.fv-more { display: none; }
-/* Up to here the file buttons and the size and time would leave the file's name no room (T-0630). */
-@container (max-width: 680px) { .fv-hd .fv-x, .fv-meta { display: none; } .fv-hd .fv-more { display: inline-flex; } }
+/* Up to here the file buttons and the size and time would leave the file's name no room (T-0630); the More menu, shown
+   at every width, has what they do. */
+@container (max-width: 680px) { .fv-hd .fv-x, .fv-meta { display: none; } }
 @container (max-width: 360px) { .fv-at { display: none; } }
 .findbar.fv-find { position: static; flex: none; margin: var(--space-6) var(--space-8) 0; max-width: none; }
 .fv-find .find-q { flex: 1 1 auto; }
