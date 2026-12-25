@@ -285,8 +285,8 @@ function permissionQuote(say: Say, n: DecisionNews): string {
 }
 
 /**
- * The longest command a permission (T-0548) or a saved script (T-0605) shows on the phone. A permission's card keeps
- * up to 1200 characters, cut past that, so a longer one may not be whole: it is answered on the computer.
+ * The longest command a permission (T-0548) or a saved script (T-0605) shows on the phone. A longer one is answered on
+ * the computer, whose card shows all of it (T-0603).
  */
 export const PHONE_COMMAND_MAX = 1000;
 
