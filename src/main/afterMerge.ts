@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { flushNow, store } from './store';
-import { newRun, shell, shellCwd } from './shell';
+import { caseless, newRun, shell, shellCwd } from './shell';
 import { ghEnv } from './repos';
 import { needPress } from './userPress';
 import { log } from './log';
@@ -46,6 +46,41 @@ function hashFile(file: string): string | null {
 /** Where the merged state of a repository is read: its default branch on origin, or the local one when it has no remote. */
 const mergedRef = (r: Repo) => (r.local ? r.defaultBranch : `origin/${r.defaultBranch}`);
 
+/** Entries of `repo`'s merged branch by path: the ones named, or what a folder holds ("scripts/", '' for the top). */
+async function mergedEntries(repo: Repo, names: string[]): Promise<{ path: string; id: string }[]> {
+  const only = names.filter(Boolean);
+  const r = await run('git', ['ls-tree', '-z', mergedRef(repo), ...(only.length ? ['--', ...only] : [])], { cwd: repo.path, timeoutMs: 20_000 });
+  if (r.code !== 0) throw new Error(`The merged branch could not be read: ${r.stderr.trim().slice(0, 200)}`);
+  return r.stdout.split('\0').flatMap((line) => {
+    const hit = /^\S+ \S+ (\S+)\t(.*)$/s.exec(line);
+    return hit ? [{ path: hit[2]!, id: hit[1]! }] : [];
+  });
+}
+
+/**
+ * Finds a path in the merged branch whatever its case, a folder at a time: Windows and macOS open the file under any
+ * case, git knows only its own (T-0606). Null when no entry has that name.
+ */
+function anyCase(repo: Repo): (rel: string) => Promise<string | null> {
+  const folders = new Map<string, Promise<{ path: string; id: string }[]>>();
+  const inside = (dir: string) => {
+    let list = folders.get(dir);
+    if (!list) folders.set(dir, list = mergedEntries(repo, [dir]));
+    return list;
+  };
+  return async (rel) => {
+    let dir = '';
+    let id: string | null = null;
+    for (const part of rel.split('/')) {
+      const hit: { path: string; id: string } | undefined = (await inside(dir)).find((e) => e.path.toLowerCase() === `${dir}${part}`.toLowerCase());
+      if (!hit) return null;
+      id = hit.id;
+      dir = `${hit.path}/`;
+    }
+    return id;
+  };
+}
+
 /**
  * The files `cmd` names, as they are in `cwd` now and, for those inside `repo`, in its default branch as merged
  * (a folder there counts by its tree). `repo` is the repository whose merges run the script.
@@ -62,11 +97,13 @@ export async function readNamed(cmd: string, cwd: string, repo: Repo): Promise<A
   const ids = new Map<string, string>();
   const want = [...new Set(rels.values())];
   for (let i = 0; i < want.length; i += 100) {
-    const r = await run('git', ['ls-tree', '-z', mergedRef(repo), '--', ...want.slice(i, i + 100)], { cwd: repo.path, timeoutMs: 20_000 });
-    if (r.code !== 0) throw new Error(`The merged branch could not be read: ${r.stderr.trim().slice(0, 200)}`);
-    for (const line of r.stdout.split('\0')) {
-      const hit = /^\S+ \S+ (\S+)\t(.*)$/s.exec(line);
-      if (hit) ids.set(hit[2], hit[1]);
+    for (const e of await mergedEntries(repo, want.slice(i, i + 100))) ids.set(e.path, e.id);
+  }
+  if (caseless) {
+    const find = anyCase(repo);
+    for (const rel of want) {
+      const id = ids.has(rel) ? null : await find(rel);
+      if (id) ids.set(rel, id);
     }
   }
   const out: AfterMergeFile[] = [];
