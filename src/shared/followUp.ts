@@ -8,6 +8,7 @@
 
 import { withoutFakeScript } from './fakeScript';
 import { firstMarks } from './retro';
+import { shellOf } from './shellWords';
 import { canReopen } from './taskStatus';
 import type { Task } from './types';
 
@@ -29,9 +30,9 @@ export function lastWay(last: Last | null | undefined, now = Date.now()): LastWa
   return canReopen(last, now) ? 'reopen' : 'none';
 }
 
-/** A shell command that makes a commit, from a tool's summary (`$ git add -A && git commit -m "…"`). */
+/** A shell command, Monitor's too, that makes a commit, from a tool's summary (`$ git add -A && git commit -m "…"`). */
 export function isCommit(tool: string, summary: string): boolean {
-  if (tool !== 'Bash' && tool !== 'PowerShell') return false;
+  if (!shellOf(tool)) return false;
   // The summary is cut short: a long command's commit may only show in the push after it.
   return /(^|[\s;&|(])git(\s+-[cC]\s+("[^"]*"|'[^']*'|\S+))*\s+(commit|push)(?![\w-])/.test(summary.replace(/^\$\s*/, ''));
 }

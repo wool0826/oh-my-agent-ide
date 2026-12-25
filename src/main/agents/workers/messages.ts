@@ -18,6 +18,7 @@ import { lastTask } from '../../../shared/currentTask';
 import { directAfter } from '../../../shared/directTurn';
 import { baseRef, isLocalRepo, localTaskLines } from '../../../shared/localRepo';
 import { SHELL_RESULT_TAG } from '../../../shared/shellRelay';
+import { shellOf } from '../../../shared/shellWords';
 import { waitsForSlot } from '../../../shared/slots';
 import { isUsageHeld } from '../../../shared/usageHold';
 import { isPaused } from '../../../shared/pause';
@@ -378,7 +379,7 @@ export function overTask(m: WorkerManager, w: Worker): Task | null {
 export function toolSeen(m: WorkerManager, w: Worker, tool: string, summary: string) {
   const cur = m.currentTask(w);
   if (!cur) return commitSeen(m, w, tool, summary);
-  if (cur.kind === 'code' && (m.followUpBranch.has(cur.id) || tool === 'Bash' || tool === 'PowerShell')) readBranch(w, cur);
+  if (cur.kind === 'code' && (m.followUpBranch.has(cur.id) || shellOf(tool))) readBranch(w, cur);
 }
 
 /**

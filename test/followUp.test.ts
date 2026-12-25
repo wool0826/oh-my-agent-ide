@@ -43,6 +43,8 @@ test('followUp: a task that is no code change, or still open, is never over', ()
 test('followUp: a shell command that commits is told from one that does not', () => {
   assert.equal(isCommit('Bash', '$ git add -A && git commit -m "Fix chip"'), true);
   assert.equal(isCommit('PowerShell', '$ git -C C:\\w commit -m x'), true);
+  assert.equal(isCommit('Monitor', '$ npm test && git commit -am x && git push'), true);
+  assert.equal(isCommit('Monitor', 'Monitor wss://host/git'), false);
   assert.equal(isCommit('Bash', '$ git log --oneline -3'), false);
   assert.equal(isCommit('Bash', '$ echo "git committee"'), false);
   assert.equal(isCommit('Read', 'git commit'), false);
