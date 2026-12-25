@@ -1568,13 +1568,37 @@ flow('what is typed for a new bot stays through a click outside and Escape; Canc
   await app.key('Escape', 'Escape', 27);
   await dlgGone(app);
 
+  // Closed while it is being made, and it fails: a toast says why and the text is still there.
+  const createAndClose = () => app.evaluate("document.querySelector('#dlg [data-action=\"bot-save\"]').click(); document.querySelector('#dlg .bot-dlg [aria-label=\"Close\"]').click(); return 1;");
+  await newBot(app, 'custom');
+  await app.evaluate(set('#bd-name', 'weekly'));
+  await app.evaluate(set('#bd-job', 'Read the weekly log.'));
+  await app.evaluate("await window.ide.call('e2e:failNext', 'bot:add', 1); return 1;");
+  await createAndClose();
+  await app.until("[...document.querySelectorAll('#toasts .toast')].some((x) => x.textContent.includes('bot:add failed'))", 'the error');
+  await newBot(app, 'custom');
+  assert.deepEqual(await app.evaluate(typed), ['weekly', 'Read the weekly log.']);
+  await app.click('#dlg [data-action="bot-dlg-cancel"]');
+  await dlgGone(app);
+
   // Closed while it is being made: the bot is there, and the next one starts empty.
   await newBot(app, 'custom');
   await app.evaluate(set('#bd-name', 'nightly'));
   await app.evaluate(set('#bd-job', 'Read the nightly log.'));
-  await app.evaluate("document.querySelector('#dlg [data-action=\"bot-save\"]').click(); document.querySelector('#dlg .bot-dlg [aria-label=\"Close\"]').click(); return 1;");
+  await createAndClose();
   await app.until("window.ide.call('state').then((s) => s.bots.some((b) => b.name === 'nightly'))", 'the bot made');
   await app.until("!!document.querySelector('#side-sec-bots .bot-row')", 'its row');
   await newBot(app, 'custom');
   assert.deepEqual(await app.evaluate(typed), ['', '']);
+  await app.key('Escape', 'Escape', 27);
+  await dlgGone(app);
+
+  // The settings of a bot: a click outside does not drop a change either.
+  await app.click('#side-sec-bots .bot-row .row-main');
+  await app.until("!!document.querySelector('#bots-main [data-action=\"bot-edit\"]')", 'its home');
+  await app.click('#bots-main [data-action="bot-edit"]');
+  await app.until("!!document.querySelector('#dlg #bd-job')", 'its settings');
+  await app.evaluate(set('#bd-job', 'Read the nightly log twice.'));
+  await outside(app);
+  assert.deepEqual(await app.evaluate("return [document.getElementById('dlg').hidden, document.getElementById('bd-job').value];"), [false, 'Read the nightly log twice.']);
 });

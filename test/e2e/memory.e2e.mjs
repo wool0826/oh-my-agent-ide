@@ -256,8 +256,11 @@ flow('an edit not saved yet is there again after another memory file was opened,
   assert.equal(fs.readFileSync(file, 'utf8'), original);
   assert.equal(await app.evaluate(`return ${memToast('changed meanwhile')};`), false);
 
-  // Still an edit: picking the open file again does not read over it. Saved, it is one no longer: the file as it is on
-  // disk comes back, not the draft.
+  // Still an edit: picking the open file again does not read over it.
+  await app.click('#mem-list [data-id="repos/app.md"]');
+  await app.evaluate("await window.ide.call('memory:read', 'repos/app.md'); await window.ide.call('memory:read', 'repos/app.md'); return 1;");
+  assert.equal(await app.evaluate(`return ${editor}.value;`), '# app\n\n- original line\n- Half a thought');
+  // Saved, it is one no longer: the file as it is on disk comes back, not the draft.
   await app.click('#mem-ins [data-action="mem-save"]');
   await app.until(memToast('Memory saved.'), 'the saved toast');
   assert.match(fs.readFileSync(file, 'utf8'), /- original line\r?\n- Half a thought/);
@@ -289,6 +292,17 @@ flow('a kept edit of a memory file that changed meanwhile comes back with the ch
   await app.click('#mem-ins [data-action="mem-save"]');
   await app.until(memToast('Memory saved with the changes made meanwhile'), 'the save saying what came with it');
   for (const x of ['One more', 'learned later']) assert.ok(fs.readFileSync(file, 'utf8').includes(x), x);
+});
+
+flow('a kept edit of a memory file emptied meanwhile says that Save writes over the file (T-0631)', TWO_FILES, async (app) => {
+  await app.click('#views button[data-v="memory"]');
+  await openFile(app, 'repos/app.md', 'original line');
+  await typeAtEnd(app, '- My own line\n');
+  await openFile(app, 'repos/web.md', 'web line');
+  fs.writeFileSync(path.join(app.home, 'memory', 'repos', 'app.md'), '');
+  await openFile(app, 'repos/app.md', 'My own line');
+  await app.until(memToast("Save writes the editor's text over it"), 'the toast saying what Save does');
+  assert.equal(await app.evaluate(`return ${memToast('its changes are in the editor')};`), false);
 });
 
 flow('a kept edit is shown also when its file cannot be read, and one saved on the way out is not kept (T-0631)', TWO_FILES, async (app) => {

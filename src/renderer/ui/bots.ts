@@ -508,6 +508,8 @@ const keyOf = (d: Dlg) => (d.fix ? `fix:${d.fix}` : newKey(d.builder ? 'builder'
 /** The form kept for `key`, or a `fresh` one. The same object, so a save still running when it was closed ends in it. */
 function formFor(key: string, fresh: Omit<Dlg, 'fresh'>): Dlg {
   const d = drafts.take(key) ?? { ...fresh, fresh: formOf(fresh) };
+  // Fix with builder shows its bot as it is now.
+  if (d.fix) { d.repo = fresh.repo; d.name = fresh.name; return d; }
   // Its repository was removed meanwhile.
   if (!repoNames().includes(d.repo) && d.repo !== fresh.repo) {
     d.repo = fresh.repo;
@@ -516,11 +518,11 @@ function formFor(key: string, fresh: Omit<Dlg, 'fresh'>): Dlg {
   return d;
 }
 
-/** A save that ended after its form was closed: made, there is nothing left to keep; not made, the form is still kept. */
+/** A save that ended after its form was closed: made, there is nothing left to keep; not made, a toast says why. */
 function endedClosed(d: Dlg, error: string | null) {
   const kept = !d.id && drafts.peek(keyOf(d)) === d;
   d.busy = false;
-  if (error === null) { if (kept) drafts.drop(keyOf(d)); } else if (kept) { d.err = error; toast(error, true); }
+  if (error !== null) { d.err = error; toast(error, true); } else if (kept) drafts.drop(keyOf(d));
 }
 
 /** Read from the layer itself, as the other dialogs on #dlg are. */
@@ -881,6 +883,7 @@ export async function removeBot() {
   }
   settleSure('bot-remove');
   const r = await tryCall('bot:remove', d.id);
+  if (dlg !== d) { if (!r.ok) toast(r.error, true); return; }
   if (!r.ok) { readFields(); d.err = r.error; d.sure = false; renderBotDialog(); return; }
   closeBotDialog(false);
 }

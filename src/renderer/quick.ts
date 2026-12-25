@@ -22,6 +22,8 @@ let failTimer = 0;
 /** Closes the box after a sent message has been shown. */
 let doneTimer = 0;
 let files: string[] = [];
+/** Pasted pictures still being saved: a send waits for them, so they go with it. */
+let pasting: Promise<unknown> = Promise.resolve();
 /** Lines sent from this box, newest first, kept by the page; `at` is the place in them while going back (-1: typing). */
 const RECENT_KEY = 'oma.quick.recent';
 let recent: string[] = [];
@@ -120,9 +122,10 @@ input.addEventListener('paste', (e) => {
   const plan = planPaste(list.map((f) => { let path = ''; try { path = ide.pathForFile(f); } catch { /* clipboard data */ } return { path, type: f.type, size: f.size }; }), !!cd.getData('text/plain'));
   if (plan.kind === 'text') return;
   e.preventDefault();
+  if (busy) return;
   const take = (paths: string[]) => { for (const p of paths) if (p && !files.includes(p)) files.push(p); draw(); };
   if (plan.kind === 'paths') { take(plan.paths); return; }
-  void Promise.all(plan.files.map(async (i) => ide.call<string>('attach:pasteImage', list[i].type, new Uint8Array(await list[i].arrayBuffer())).catch(() => ''))).then(take);
+  pasting = Promise.all([pasting, Promise.all(plan.files.map(async (i) => ide.call<string>('attach:pasteImage', list[i].type, new Uint8Array(await list[i].arrayBuffer())).catch(() => ''))).then(take)]);
 });
 chip.addEventListener('click', () => { files = []; draw(); input.focus(); });
 
@@ -135,6 +138,7 @@ form.addEventListener('submit', (e) => void (async () => {
   input.readOnly = true;
   draw();
   try {
+    await pasting;
     await ide.call('quick:send', v, files);
     recent = addRecent(recent, v);
     try { localStorage.setItem(RECENT_KEY, JSON.stringify(recent)); } catch { /* not kept */ }

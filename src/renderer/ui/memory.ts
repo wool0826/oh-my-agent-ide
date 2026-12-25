@@ -72,7 +72,8 @@ export async function readMemFile(id: string) {
   if (d?.tidied && ui.memDirty) ui.memTidy = { path: id, before: now };
   ui.memLoaded = true;
   renderMemory();
-  if (d && now !== d.base) toast(t('mem.merged'));
+  // Nothing of the change fits into the edit (the file emptied, its lines in another order): Save would write over it.
+  if (d && now !== d.base) toast(t(ui.memDirty && ui.memText === d.text ? 'mem.changed' : 'mem.merged'));
 }
 
 /** Save: the editor's text goes into the open file, with what came into the file since it was read. */
@@ -179,7 +180,7 @@ function putText(edit: HTMLTextAreaElement, text: string) {
  */
 function tidyBtns(rel: string, tidy: typeof ui.memTidy) {
   if (!inDigest(rel)) return '';
-  const undo = tidy?.before !== undefined
+  const undo = tidy?.before !== undefined && !tidy.busy
     ? `<button class="btn btn-icon" data-action="mem-untidy" aria-label="${t('mem.untidy')}" data-tip="${t('mem.untidy')}">${sym('s-undo')}</button>`
     : '';
   const off = tidy?.busy ? ' aria-busy="true" disabled' : !ui.memLoaded || (ui.memDirty && !tidy) ? ' disabled' : '';
@@ -192,7 +193,7 @@ export async function tidyMemFile() {
   if (!rel || !inDigest(rel) || ui.memTidy?.busy || (ui.memDirty && ui.memTidy?.path !== rel)) return;
   // A second Tidy works on the file again, and its undo still goes back to the text before the first.
   const before = ui.memTidy?.path === rel && ui.memTidy.before !== undefined ? ui.memTidy.before : ui.memText;
-  ui.memTidy = { path: rel, busy: true };
+  ui.memTidy = { path: rel, busy: true, before };
   renderMemory();
   const r = await tryCall<{ before: string; text: string }>('memory:tidy', rel);
   if (ui.memSel !== rel || ui.memTidy?.path !== rel) return;
@@ -212,7 +213,7 @@ export async function tidyMemFile() {
 /** Undo a tidy not saved yet: the editor gets back the text it had before it. */
 export function undoTidy() {
   const x = ui.memTidy;
-  if (!x || x.before === undefined || x.path !== ui.memSel) return;
+  if (!x || x.busy || x.before === undefined || x.path !== ui.memSel) return;
   ui.memBase = ui.memText = x.before;
   ui.memDirty = false;
   ui.memTidy = null;
