@@ -310,7 +310,7 @@ async function boot() {
   });
   store.on('changed', autoSleep.sync);
   repoEvents.on('progress', pushState);
-  if (fakeMode()) registerE2eIpc(awake);
+  if (fakeMode()) registerE2eIpc(awake, () => win?.webContents.send('state', sender.full(snapshot())));
   accounts.on('changed', pushState);
   accounts.on('changed', scheduleLimitRetry);
   // A new figure can end (or move) the hold near the usage limit (T-0579).

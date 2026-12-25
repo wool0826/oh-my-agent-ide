@@ -32,3 +32,7 @@ Fixes bugs 21 to 25 of the T-0595 audit, and its note on the voice limit.
 6. **The voice limit is checked by an interval, once a second.**
    - Why: a hidden or minimized window draws no frames, and the check was in the frame.
    - Rejected: one timer of five minutes. It counts from its own start, not by the clock the row shows.
+
+7. **"While you were away" is worked out once, with the first state the window gets.**
+   - Found with the audit's own test (W6), outside its 44 bugs: the answer to `state:full` could come before the first pushed state, and then nothing asked for the card.
+   - Rejected: only the answer to `state:full`. A pushed state that comes first is already drawn.

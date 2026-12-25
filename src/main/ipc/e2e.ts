@@ -1,4 +1,4 @@
-import { failNext, handle } from './handle';
+import { beforeNext, failNext, handle } from './handle';
 import { workers } from '../agents/workers';
 import { store } from '../store';
 import { automations } from '../automations';
@@ -34,7 +34,7 @@ export const e2ePublish: { why: 'login' | 'failed' | null; delay: number } = { w
 export const e2eMascot: { pick: string | null } = { pick: null };
 
 /** Hooks for the end-to-end tests (test/e2e), which have no button for them; the window does not call them. */
-export function registerE2eIpc(awake: { readonly held: boolean }) {
+export function registerE2eIpc(awake: { readonly held: boolean }, pushWhole: () => void) {
   handle('diag:text', () => diagnostics());
   handle('e2e:mascotPick', (file: string) => { e2eMascot.pick = String(file); });
   // A turn's cost on a task, as its session reports it (T-0578): fake agents cost nothing.
@@ -56,6 +56,8 @@ export function registerE2eIpc(awake: { readonly held: boolean }) {
   handle('e2e:window', (op: Parameters<typeof e2eWindow>[0]) => e2eWindow(op ?? {}));
   // The next `times` calls of a channel fail, so a flow sees what the window does with an error (T-0323).
   handle('e2e:failNext', (channel: string, times = 1) => { failNext.set(String(channel), Math.max(1, Number(times) || 1)); });
+  // The window's next question for the whole state is answered after a pushed one, as at a start where that is first (T-0607).
+  handle('e2e:pushFirst', () => { beforeNext.set('state:full', pushWhole); });
   handle('pr:check', () => checkPrs({ full: true }));
   // The merge policy's CI waiver, as the Dispatcher's set_merge_policy sets it (T-0424).
   handle('e2e:waive', (scope: string, taskId?: string) => waiveCi(scope === 'task' ? 'task' : 'today', taskId ? String(taskId) : undefined, 'dispatcher'));

@@ -8,6 +8,9 @@ import type { StateSender } from '../../shared/stateSync';
 /** Channels whose next calls fail, and how many more (set only by the e2e hook `e2e:failNext`). */
 export const failNext = new Map<string, number>();
 
+/** What runs right before a channel's next answer (set only by the e2e hook `e2e:pushFirst`). */
+export const beforeNext = new Map<string, () => void>();
+
 /** One channel the window calls: its value as `{ ok, value }`, or the error's message as `{ ok: false, error }`. */
 export function handle(channel: string, fn: (...args: any[]) => any) {
   ipcMain.handle(channel, async (_e, ...args) => {
@@ -17,6 +20,8 @@ export function handle(channel: string, fn: (...args: any[]) => any) {
         if (n > 1) failNext.set(channel, n - 1); else failNext.delete(channel);
         throw new Error(`${channel} failed (e2e)`);
       }
+      const before = beforeNext.get(channel);
+      if (before) { beforeNext.delete(channel); before(); }
       return { ok: true, value: await fn(...args) };
     } catch (e) {
       log.error(`ipc ${channel}`, e);
