@@ -1513,3 +1513,92 @@ flow('a bot: a Korean syllable being composed stays whole when the bot changes, 
   await app.until("document.querySelector('#dlg [data-action=\"bot-remove\"]').textContent === 'Remove bot'", 'the question taken back', 20_000);
   assert.deepEqual(await app.evaluate("const e = document.querySelector('#bd-job'); return { typed: e.value, focus: document.activeElement === e };"), { typed: 'Write them in Korean.', focus: true });
 });
+
+/** Opens the new-bot dialog in one of its ways from the Bots view's New bot menu. */
+const newBot = async (app, way) => {
+  await app.click('#bots-main [data-action="bot-new"]');
+  await app.until(`!!document.querySelector('.menu.pop .menu-item[data-v="${way}"]')`, 'the New bot menu');
+  await app.click(`.menu.pop .menu-item[data-v="${way}"]`);
+  await app.until("!!document.querySelector('#dlg .bot-dlg')", 'the new-bot dialog');
+};
+const dlgGone = (app) => app.until("document.getElementById('dlg').hidden", 'the dialog closed');
+/** A click outside the dialog, at the window's corner. */
+const outside = (app) => app.evaluate("document.elementFromPoint(4, innerHeight - 4).click(); return 1;");
+
+flow('what is typed for a new bot stays through a click outside and Escape; Cancel and a bot made drop it (T-0631)', { repos: ['demo'] }, async (app) => {
+  await app.click('#views [data-v="bots"]');
+  const typed = "const v = (id) => document.getElementById(id)?.value; return [v('bd-name'), v('bd-job')];";
+  // Nothing typed: a click outside closes it, a template looked at included.
+  await newBot(app, 'template');
+  await app.click('#dlg .bd-tpl[data-v="release"]');
+  await app.until("document.getElementById('bd-name').value === 'release'", 'the Release template');
+  await outside(app);
+  await dlgGone(app);
+
+  await newBot(app, 'custom');
+  await app.evaluate(set('#bd-name', 'nightly'));
+  await app.evaluate(set('#bd-job', 'Read the nightly log and say what broke.'));
+  await outside(app);
+  assert.equal(await app.evaluate("return document.getElementById('dlg').hidden;"), false);
+  assert.deepEqual(await app.evaluate(typed), ['nightly', 'Read the nightly log and say what broke.']);
+  await app.key('Escape', 'Escape', 27);
+  await dlgGone(app);
+  // Each way in has its own.
+  await newBot(app, 'template');
+  assert.equal(await app.evaluate("return document.getElementById('bd-name').value;"), 'ci-watch');
+  await app.key('Escape', 'Escape', 27);
+  await dlgGone(app);
+  await newBot(app, 'custom');
+  assert.deepEqual(await app.evaluate(typed), ['nightly', 'Read the nightly log and say what broke.']);
+  // Cancel drops it.
+  await app.click('#dlg .dlg-btns [data-action^="bot-dlg-"]');
+  await dlgGone(app);
+  await newBot(app, 'custom');
+  assert.deepEqual(await app.evaluate(typed), ['', '']);
+
+  // The builder's request, with the X.
+  await app.key('Escape', 'Escape', 27);
+  await dlgGone(app);
+  await newBot(app, 'builder');
+  await app.evaluate(set('#bd-req', 'Watch the release page.'));
+  await app.click('#dlg .bot-dlg [aria-label="Close"]');
+  await dlgGone(app);
+  await newBot(app, 'builder');
+  assert.equal(await app.evaluate("return document.getElementById('bd-req').value;"), 'Watch the release page.');
+  await app.key('Escape', 'Escape', 27);
+  await dlgGone(app);
+
+  // Closed while it is being made, and it fails: a toast says why and the text is still there.
+  const createAndClose = () => app.evaluate("document.querySelector('#dlg [data-action=\"bot-save\"]').click(); document.querySelector('#dlg .bot-dlg [aria-label=\"Close\"]').click(); return 1;");
+  await newBot(app, 'custom');
+  await app.evaluate(set('#bd-name', 'weekly'));
+  await app.evaluate(set('#bd-job', 'Read the weekly log.'));
+  await app.evaluate("await window.ide.call('e2e:failNext', 'bot:add', 1); return 1;");
+  await createAndClose();
+  await app.until("[...document.querySelectorAll('#toasts .toast')].some((x) => x.textContent.includes('bot:add failed'))", 'the error');
+  await newBot(app, 'custom');
+  assert.deepEqual(await app.evaluate(typed), ['weekly', 'Read the weekly log.']);
+  await app.click('#dlg [data-action="bot-dlg-cancel"]');
+  await dlgGone(app);
+
+  // Closed while it is being made: the bot is there, and the next one starts empty.
+  await newBot(app, 'custom');
+  await app.evaluate(set('#bd-name', 'nightly'));
+  await app.evaluate(set('#bd-job', 'Read the nightly log.'));
+  await createAndClose();
+  await app.until("window.ide.call('state').then((s) => s.bots.some((b) => b.name === 'nightly'))", 'the bot made');
+  await app.until("!!document.querySelector('#side-sec-bots .bot-row')", 'its row');
+  await newBot(app, 'custom');
+  assert.deepEqual(await app.evaluate(typed), ['', '']);
+  await app.key('Escape', 'Escape', 27);
+  await dlgGone(app);
+
+  // The settings of a bot: a click outside does not drop a change either.
+  await app.click('#side-sec-bots .bot-row .row-main');
+  await app.until("!!document.querySelector('#bots-main [data-action=\"bot-edit\"]')", 'its home');
+  await app.click('#bots-main [data-action="bot-edit"]');
+  await app.until("!!document.querySelector('#dlg #bd-job')", 'its settings');
+  await app.evaluate(set('#bd-job', 'Read the nightly log twice.'));
+  await outside(app);
+  assert.deepEqual(await app.evaluate("return [document.getElementById('dlg').hidden, document.getElementById('bd-job').value];"), [false, 'Read the nightly log twice.']);
+});

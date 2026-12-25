@@ -442,6 +442,14 @@ flow('two Workers side by side: Ctrl+\\ opens one beside, F6 and a click switch,
   await app.until(`${selected(a)} && ${beside(b)} && !document.querySelector('#ws-diff').hidden`, `${a} selected on its changes`);
   await app.click('#wp-thread');
   await app.until(`${selected(b)} && ${beside(a)}`, `${b} selected again by a click`);
+  // The other pane's ⋯ opens its menu, as the selected one's does, and closes it again (T-0630).
+  for (const head of ['#wp-head', '#ws-more']) {
+    const more = head === '#ws-more' ? head : `${head} [data-action="export-menu"]`;
+    await app.press(more);
+    await app.until("!document.querySelector('#ctxmenu').hidden && document.querySelector('#ctxmenu').dataset.for === 'export'", `the menu of ${head}`);
+    await app.press(more);
+    await app.until("document.querySelector('#ctxmenu').hidden", `the menu of ${head} closed by its button`);
+  }
   // Below the width two panes need, one shows; wide again, both are back.
   await app.size(1000, 760);
   await app.until(`document.querySelector('#wk-pair').hidden && ${selected(b)}`, 'one pane in a narrow window');

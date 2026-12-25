@@ -5,6 +5,8 @@ import { PAGE } from '../../shared/paging';
 import { VIEW_ICON } from '../../shared/iconRoles';
 import { budgetLabel, inDigest } from '../../shared/memoryBudget';
 import { repoLessons } from '../../shared/skillPr';
+import { Kept } from '../../shared/drafts';
+import { keepAdded } from '../../shared/memoryEdit';
 import { $, ago, call, esc, hhmm, ic, moreBtn, patchInto, pillTone, S, scrollQuietly, sym, t, toast, tryCall, ui } from './core';
 
 /** What the last sync with the remote did: "Synced, 2m, 3 in · 1 out", or the failure and the commits that wait. */
@@ -32,6 +34,71 @@ export function renderMemSync() {
   const glyph = m.state === 'ok' ? sym('s-check', 'c-done') : m.state === 'error' ? sym('s-alert', 'c-wait') : ic('run');
   const busy = m.state === 'syncing';
   patchInto(row, `<div class="srow"><span class="msync${m.state === 'error' ? ' bad' : ''}">${glyph}<b>${t(`mem.sync.${m.state}` as Key)}</b><span>${esc(detail)}</span></span><button class="btn" data-action="mem-sync"${busy ? ' disabled' : ''}>${t(m.state === 'error' ? 'mem.sync.retry' : 'mem.sync.now')}</button></div>${m.error ? `<div class="msync-err">${esc(m.error)}</div>` : ''}`);
+}
+
+/**
+ * An edit not saved yet, kept while another memory file is open (T-0631): the text, the file's text it was typed on, and
+ * whether a tidy is part of it.
+ */
+interface MemDraft { text: string; base: string; tidied: boolean }
+const drafts = new Kept<MemDraft>((d) => d.text === d.base);
+
+/** As the editor holds it (a textarea keeps \n only), so the text read and the text typed compare. */
+const asTyped = (text: string) => text.replace(/\r\n?/g, '\n');
+
+/** Another file in the editor: the edit of the one it leaves is kept, and comes back once its file is read again. */
+export function swapMemFile(from: string | null, to: string | null) {
+  if (from && ui.memDirty) drafts.put(from, { text: ui.memText, base: ui.memBase, tidied: ui.memTidy?.before !== undefined });
+  ui.memText = '';
+  ui.memBase = '';
+  ui.memDirty = false;
+  ui.memLoaded = false;
+  ui.memTidy = null;
+  if (to) void readMemFile(to);
+}
+
+/** Reads the open file into the editor, with the edit kept for it: what came into the file meanwhile is in the text too. */
+export async function readMemFile(id: string) {
+  const read = await call<string>('memory:read', id);
+  if (ui.memSel !== id || ui.memDirty) return;
+  // Not read: the editor stays read-only, so an empty text is not saved over the file. A kept edit is shown all the
+  // same; its save goes by the text it was typed on.
+  if (read === undefined && !drafts.has(id)) return;
+  const d = drafts.take(id);
+  const now = read === undefined ? d!.base : asTyped(read);
+  ui.memBase = now;
+  ui.memText = d ? keepAdded(d.base, now, d.text) : now;
+  ui.memDirty = ui.memText !== now;
+  if (d?.tidied && ui.memDirty) ui.memTidy = { path: id, before: now };
+  ui.memLoaded = true;
+  renderMemory();
+  // Nothing of the change fits into the edit (the file emptied, its lines in another order): Save would write over it.
+  if (d && now !== d.base) toast(t(ui.memDirty && ui.memText === d.text ? 'mem.changed' : 'mem.merged'));
+}
+
+/** Save: the editor's text goes into the open file, with what came into the file since it was read. */
+export async function saveMemFile() {
+  const path = ui.memSel;
+  // Not before the file came: the empty editor is not its text.
+  if (!path || !ui.memLoaded) return;
+  const saved = ui.memText = $<HTMLTextAreaElement>('#mem-edit').value;
+  const r = await tryCall<string>('memory:write', path, saved, ui.memBase);
+  // Not saved: what was typed stays an edit, to save again.
+  if (!r.ok) { toast(r.error, true); return; }
+  if (ui.memSel === path && ui.memLoaded) {
+    // The editor shows what was written, with what came into the file meanwhile. What was typed while it was being
+    // written stays an edit, of the text it was typed on.
+    ui.memBase = ui.memText === saved ? r.v : saved;
+    if (ui.memText === saved) { ui.memText = r.v; ui.memDirty = false; ui.memTidy = null; }
+    // At once: a key pressed before the editor has the new text would make an edit of the old one.
+    renderMemory();
+  } else {
+    // Another file was opened meanwhile: the same for the edit kept for this one, which is blank once it is all saved.
+    const d = drafts.peek(path);
+    if (d) drafts.put(path, { ...d, base: saved });
+  }
+  toast(t(r.v === saved ? 'toast.memSaved' : 'mem.savedMerged'));
+  void loadMemory();
 }
 
 export async function loadMemory() {
@@ -113,7 +180,7 @@ function putText(edit: HTMLTextAreaElement, text: string) {
  */
 function tidyBtns(rel: string, tidy: typeof ui.memTidy) {
   if (!inDigest(rel)) return '';
-  const undo = tidy?.before !== undefined
+  const undo = tidy?.before !== undefined && !tidy.busy
     ? `<button class="btn btn-icon" data-action="mem-untidy" aria-label="${t('mem.untidy')}" data-tip="${t('mem.untidy')}">${sym('s-undo')}</button>`
     : '';
   const off = tidy?.busy ? ' aria-busy="true" disabled' : !ui.memLoaded || (ui.memDirty && !tidy) ? ' disabled' : '';
@@ -126,7 +193,7 @@ export async function tidyMemFile() {
   if (!rel || !inDigest(rel) || ui.memTidy?.busy || (ui.memDirty && ui.memTidy?.path !== rel)) return;
   // A second Tidy works on the file again, and its undo still goes back to the text before the first.
   const before = ui.memTidy?.path === rel && ui.memTidy.before !== undefined ? ui.memTidy.before : ui.memText;
-  ui.memTidy = { path: rel, busy: true };
+  ui.memTidy = { path: rel, busy: true, before };
   renderMemory();
   const r = await tryCall<{ before: string; text: string }>('memory:tidy', rel);
   if (ui.memSel !== rel || ui.memTidy?.path !== rel) return;
@@ -146,7 +213,7 @@ export async function tidyMemFile() {
 /** Undo a tidy not saved yet: the editor gets back the text it had before it. */
 export function undoTidy() {
   const x = ui.memTidy;
-  if (!x || x.before === undefined || x.path !== ui.memSel) return;
+  if (!x || x.busy || x.before === undefined || x.path !== ui.memSel) return;
   ui.memBase = ui.memText = x.before;
   ui.memDirty = false;
   ui.memTidy = null;

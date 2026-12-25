@@ -230,6 +230,80 @@ flow('the viewer keeps a width of its own, so a task opened after it has the pan
   await app.until(`!document.querySelector('main[data-view="worker"]').hidden && ${insW} === 344`, 'the task with the panel width');
 });
 
+flow('the viewer header opens its Outline and More menus by the mouse and Enter, and keeps the file name readable (T-0630)', {}, async (app) => {
+  const names = ['분기별-매출-보고서.md', 'plan.md', 'notes.md'];
+  const files = names.map((n) => {
+    const f = path.join(app.home, n);
+    fs.writeFileSync(f, `# Sales\n\n${'text\n\n'.repeat(80)}## By region\n\ntext\n\n## Next quarter\n\ntext\n`);
+    return f;
+  });
+  // No glide of the sidebar to the viewer's width: it stands still in a hidden window until a frame is drawn.
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await app.size(1320, 860);
+  await app.say(['@fake task - Reports', '@@fake result Done.', ...files.map((f) => `@@fake file ${f}`)].join('\n'));
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
+  await app.click('#ins-tab-files');
+  await app.until(`document.querySelectorAll('${ROWS}').length === 3`, 'the reports on their tiles');
+  await app.click(`${ROWS}[data-path$="${names[0]}"]`);
+  await app.until("!!document.querySelector('#chat-ins .fv .fv-md h2')", 'the report in the viewer');
+  await app.until("document.querySelector('#chat-ins').getBoundingClientRect().right < innerWidth", 'the sidebar at its place');
+
+  const shown = "!document.querySelector('#ctxmenu').hidden", closed = "document.querySelector('#ctxmenu').hidden";
+  const items = () => app.evaluate("return [...document.querySelectorAll('#ctxmenu .menu-item')].map((b) => b.textContent);");
+  const enter = async (sel) => {
+    await app.evaluate(`document.querySelector('${sel}').focus(); return 1;`);
+    await app.cdp('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+    await app.cdp('Input.dispatchKeyEvent', { type: 'keyUp', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13 });
+  };
+  const toc = '#chat-ins .fv-hd [data-fv="toc"]', more = '#chat-ins .fv-hd [data-action="fv-more"]';
+  for (const [sel, what, first, count] of [[toc, 'Outline', 'Sales', 3], [more, 'More', 'Zoom in', 6]]) {
+    await app.press(sel);
+    await app.until(shown, `the ${what} menu by the mouse`);
+    const rows = await items();
+    assert.deepEqual([rows[0], rows.length], [first, count], `the ${what} menu's rows`);
+    await app.press(sel);
+    await app.until(closed, `the ${what} menu closed by its button`);
+    await enter(sel);
+    await app.until(shown, `the ${what} menu by Enter`);
+    await app.key('Escape', 'Escape', 27);
+    await app.until(`${closed} && document.activeElement === document.querySelector('${sel}')`, `the ${what} menu closed by Escape, the focus on its button`);
+  }
+  // One menu gives way to the other, and a press elsewhere closes it.
+  await app.press(toc);
+  await app.until(`${shown} && document.querySelector('#ctxmenu').dataset.for === 'fv-toc'`, 'the Outline menu');
+  await app.press(more);
+  await app.until(`${shown} && document.querySelector('#ctxmenu').dataset.for === 'fv-more'`, 'the More menu in its place');
+  await app.press('#chat-ins .fv-t');
+  await app.until(closed, 'the menu closed by a press outside it');
+  // What the rows do: a heading is gone to, the zoom changes.
+  await app.press(toc);
+  await app.until(shown, 'the Outline menu again');
+  await app.press('#ctxmenu .menu-item:last-child');
+  await app.until(`${closed} && document.querySelector('#chat-ins .fv-main').scrollTop > 0`, 'the heading gone to');
+  await app.press(more);
+  await app.until(shown, 'the More menu again');
+  await app.press('#ctxmenu [data-fv="zoom"][data-d="1"]');
+  await app.until(`${closed} && document.querySelector('#chat-ins .fv-pct').textContent !== '100%'`, 'the file zoomed');
+
+  // The name keeps its room among three files' buttons, and the header its buttons on one line.
+  const head = () => app.evaluate(`const h = document.querySelector('#chat-ins .fv-hd'), n = h.querySelector('.nm'); return { fv: h.clientWidth, name: n.clientWidth, whole: [...n.children].reduce((w, c) => w + c.scrollWidth, 0), over: h.scrollWidth - h.clientWidth, cut: n.scrollWidth - n.clientWidth };`);
+  for (const [w, least] of [[1440, 1], [1320, 1], [1200, 0.9], [1100, 0.6]]) {
+    await app.size(w, 900);
+    let o = null;
+    await waitFor(async () => { o = await head(); return o.name >= Math.floor(o.whole * least) && o.over <= 0 && o.cut <= 0; }, `the name at ${w}`)
+      .catch(() => assert.fail(`the name at ${w}: ${JSON.stringify(o)}`));
+  }
+
+  // Wide, the outline is a column: its button opens no menu, and closes one that is open.
+  await app.size(1920, 900);
+  await app.drag('#rz-ins', -400, { ready: "document.querySelector('#chat-ins .fv').clientWidth >= 760" });
+  await app.press(more);
+  await app.until(shown, 'the More menu in a wide viewer');
+  const column = await app.evaluate("return document.querySelector('#chat-ins .fv-main').classList.contains('toc');");
+  await app.press(toc);
+  await app.until(`${closed} && document.querySelector('#chat-ins .fv-main').classList.contains('toc') !== ${column}`, 'the column switched and the menu closed');
+});
+
 flow('the mouse Back button closes the viewer to the list as its back button does, also over an HTML page (T-0517)', {}, async (app) => {
   const files = Array.from({ length: 24 }, (_, i) => {
     const f = path.join(app.home, `r${String(i).padStart(2, '0')}.${i === 0 ? 'html' : 'md'}`);

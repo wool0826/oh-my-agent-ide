@@ -19,7 +19,11 @@ let text: QuickText = { ph: '', sent: '', lang: 'en', theme: 'dark', repos: [], 
 let busy = false;
 /** Puts the typed text back after a failed send has been shown. */
 let failTimer = 0;
+/** Closes the box after a sent message has been shown. */
+let doneTimer = 0;
 let files: string[] = [];
+/** Pasted pictures still being saved: a send waits for them, so they go with it. */
+let pasting: Promise<unknown> = Promise.resolve();
 /** Lines sent from this box, newest first, kept by the page; `at` is the place in them while going back (-1: typing). */
 const RECENT_KEY = 'oma.quick.recent';
 let recent: string[] = [];
@@ -60,14 +64,16 @@ function reset() {
   at = -1;
   draft = '';
   clearTimeout(failTimer);
+  clearTimeout(doneTimer);
   form.classList.remove('sent', 'drop', 'failed');
   input.readOnly = false;
   input.value = '';
   draw();
 }
 
-// Shown again: a fresh, focused field in the current language.
-window.addEventListener('focus', () => { reset(); void load(); input.focus(); });
+// Shown again: a focused field in the current language, empty after a message that went; what was typed before the box
+// was hidden, and its files, are still there (T-0631).
+window.addEventListener('focus', () => { if (form.classList.contains('sent')) reset(); void load(); input.focus(); });
 input.addEventListener('input', () => { at = -1; draw(); });
 input.addEventListener('click', draw);
 input.addEventListener('keyup', (e) => { if (e.key.startsWith('Arrow')) draw(); });
@@ -100,6 +106,7 @@ window.addEventListener('dragleave', () => form.classList.remove('drop'));
 window.addEventListener('drop', (e) => {
   e.preventDefault();
   form.classList.remove('drop');
+  if (busy) return;
   for (const f of Array.from(e.dataTransfer?.files ?? [])) {
     const p = ide.pathForFile(f);
     if (p && !files.includes(p)) files.push(p);
@@ -115,9 +122,10 @@ input.addEventListener('paste', (e) => {
   const plan = planPaste(list.map((f) => { let path = ''; try { path = ide.pathForFile(f); } catch { /* clipboard data */ } return { path, type: f.type, size: f.size }; }), !!cd.getData('text/plain'));
   if (plan.kind === 'text') return;
   e.preventDefault();
+  if (busy) return;
   const take = (paths: string[]) => { for (const p of paths) if (p && !files.includes(p)) files.push(p); draw(); };
   if (plan.kind === 'paths') { take(plan.paths); return; }
-  void Promise.all(plan.files.map(async (i) => ide.call<string>('attach:pasteImage', list[i].type, new Uint8Array(await list[i].arrayBuffer())).catch(() => ''))).then(take);
+  pasting = Promise.all([pasting, Promise.all(plan.files.map(async (i) => ide.call<string>('attach:pasteImage', list[i].type, new Uint8Array(await list[i].arrayBuffer())).catch(() => ''))).then(take)]);
 });
 chip.addEventListener('click', () => { files = []; draw(); input.focus(); });
 
@@ -126,21 +134,22 @@ form.addEventListener('submit', (e) => void (async () => {
   const v = input.value.trim();
   if (!v || busy) return;
   busy = true;
+  // What is typed or dropped while it goes would be in neither message.
+  input.readOnly = true;
   draw();
   try {
+    await pasting;
     await ide.call('quick:send', v, files);
     recent = addRecent(recent, v);
     try { localStorage.setItem(RECENT_KEY, JSON.stringify(recent)); } catch { /* not kept */ }
     form.classList.add('sent');
-    input.readOnly = true;
     input.value = text.sent;
     hint.hidden = true;
     chip.hidden = true;
-    setTimeout(() => void ide.call('quick:close'), 700);
+    doneTimer = window.setTimeout(() => void ide.call('quick:close'), 700);
   } catch (err) {
     // Nothing else in this window can say it: the field shows what went wrong, then gives the text back.
     form.classList.add('failed');
-    input.readOnly = true;
     input.value = (err instanceof Error ? err.message : String(err)).trim() || '!';
     hint.hidden = true;
     chip.hidden = true;
