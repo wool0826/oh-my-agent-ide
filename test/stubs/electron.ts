@@ -27,3 +27,6 @@ export const nativeImage = {
 export const protocol = { handle() {}, registerSchemesAsPrivileged() {} };
 
 export const session = { fromPartition: () => ({ setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, on() {} }) };
+
+// Only imported by what a test bundles, never called in one.
+export const dialog = {}, ipcMain = {}, net = {}, screen = {}, shell = {}, systemPreferences = {};
