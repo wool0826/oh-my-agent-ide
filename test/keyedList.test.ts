@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { attrChanges, keptKeys, matchChildren, restingHtml, stayingIndexes } from '../src/shared/keyedList';
+import { attrChanges, keptKeys, matchChildren, nodeKey, restingHtml, stayingIndexes } from '../src/shared/keyedList';
 
 test('keyedList: an item with the same key and markup keeps its element', () => {
   const drawn = new Map([['a', '<b>A</b>'], ['b', '<b>B</b>']]);
@@ -39,6 +39,32 @@ test('keyedList: children match by key first, then by tag in order', () => {
 test('keyedList: a key given twice is a key only for its first element', () => {
   const shown = [{ tag: 'i', key: 'x' }, { tag: 'i', key: 'x' }];
   assert.deepEqual(matchChildren(shown, [{ tag: 'i', key: 'x' }, { tag: 'i', key: 'x' }]), [0, 1]);
+});
+
+/** The key of a field or element with these attributes. */
+const key = (tag: string, a: Record<string, string>) => nodeKey(tag, (n) => a[n] ?? null);
+
+test("keyedList: a repository's field is not the field of the next one, with the same id (T-0628)", () => {
+  const desc = (repo: string) => ({ tag: 'TEXTAREA', key: key('TEXTAREA', { id: 'repo-desc', 'data-keep': `repo-desc-${repo}` }) });
+  assert.deepEqual(matchChildren([desc('alpha')], [desc('beta')]), [-1], "beta's is a new field, with beta's text");
+  assert.deepEqual(matchChildren([desc('alpha')], [desc('alpha')]), [0], 'a redraw of the same one keeps it, and what is typed');
+});
+
+test('keyedList: a field with no id is told apart by its kept text and its item', () => {
+  const memo = (id: string) => key('TEXTAREA', { 'data-keep': `memo-${id}`, 'data-id': id });
+  assert.notEqual(memo('1'), memo('2'));
+  assert.notEqual(key('INPUT', { 'data-keep': 'repo-port-a' }), key('INPUT', { 'data-keep': 'repo-port-b' }));
+  assert.notEqual(key('INPUT', { id: 'bs-val', 'data-id': 'bot-a' }), key('INPUT', { id: 'bs-val', 'data-id': 'bot-b' }));
+});
+
+test('keyedList: an element is keyed by data-key, its message, its id, or its item and action', () => {
+  assert.equal(key('DIV', { 'data-key': 'k', id: 'i' }), 'k');
+  assert.equal(key('DIV', { 'data-msg': 'm', id: 'i' }), 'm');
+  assert.equal(key('DIV', { id: 'i', 'data-id': 'T-1' }), 'i');
+  assert.equal(key('BUTTON', { 'data-id': 'T-1', 'data-action': 'open' }), 'T-1|open');
+  assert.equal(key('DIV', { class: 'x' }), null);
+  assert.equal(key('INPUT', { id: 'q' }), 'q');
+  assert.equal(key('INPUT', { type: 'text' }), null);
 });
 
 test('keyedList: the longest run in order stays, the rest moves', () => {

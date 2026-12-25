@@ -682,7 +682,8 @@ export function renderWorkerInspector() {
     // A waiting task with no Worker yet, picked in the queue (T-0146).
     const q = ui.wSel ? null : task(ui.qSel);
     if (q && isQueued(q) && !q.workerId) { keepScroll(root, () => { root.innerHTML = waitingCardHtml(q, null); }); return; }
-    root.innerHTML = `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-cpu"/></svg><b>${t('wk.pickTitle')}</b></div>`;
+    // Asked only while there is one to pick (T-0628): a Worker, or a task that waits for one.
+    root.innerHTML = S!.workers.length || S!.tasks.some(isQueued) ? `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-cpu"/></svg><b>${t('wk.pickTitle')}</b></div>` : '';
     return;
   }
   const tasks = w.taskIds.map((id) => task(id)).filter(Boolean) as Task[];
@@ -754,7 +755,7 @@ export function askRepoRemove(name: string) {
   const open = tasks.filter((x) => ACTIVE.has(x.status));
   const prs = tasks.filter((x) => x.status === 'pr_open');
   const ws = S!.workers.filter((w) => w.repo === name && w.status !== 'archived');
-  const list = (xs: string[]) => `<ul class="dlg-list">${xs.slice(0, 5).map((x) => `<li>${esc(x)}</li>`).join('')}${xs.length > 5 ? `<li class="more">${t('cancel.more', { n: xs.length - 5 })}</li>` : ''}</ul>`;
+  const list = (xs: string[]) => `<ul class="dlg-list">${xs.slice(0, 5).map((x) => `<li>${refsHtml(esc(x))}</li>`).join('')}${xs.length > 5 ? `<li class="more">${t('cancel.more', { n: xs.length - 5 })}</li>` : ''}</ul>`;
   askConfirm(open.length
     ? { title: t('repoRm.busyTitle', { name }), body: `<p>${esc(t('repoRm.busy'))}</p>${list(open.map((x) => `${x.id} ${x.title}`))}`, ok: null, action: 'repo-remove', id: name }
     : {

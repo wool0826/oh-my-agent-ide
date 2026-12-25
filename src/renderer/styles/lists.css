@@ -108,17 +108,24 @@
 .mini + .mini { border-top: .5px solid var(--border-subtle); }
 .mini b { font-weight: 600; font-size: var(--fs-body); overflow-wrap: anywhere; }
 .mini span { color: var(--text-secondary); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+/* A repository's task: a press anywhere on the row opens it, but on its PR link, which lies over the title's button. */
+.repo-task { position: relative; }
+.repo-task > button { padding: 0; border: 0; background: none; color: inherit; font-weight: 600; font-size: var(--fs-body); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.repo-task > button::after { content: ""; position: absolute; inset: 0; }
+.repo-task:has(> button):hover { background: var(--surface-hover); }
+.repo-task > button:focus-visible { outline: none; }
+.repo-task > button:focus-visible::after { outline: var(--focus-outline); outline-offset: -2px; }
+.repo-task a { position: relative; z-index: 1; }
 .memtext { padding: var(--space-10) var(--space-12); font-size: var(--fs-body); line-height: var(--lh-body); user-select: text; overflow-wrap: anywhere; }
 .ins-act { display: flex; gap: var(--space-6); justify-content: flex-end; flex-wrap: wrap; }
 /* The repository's after-merge script (ui/afterMerge.ts): the script picker, all of its command, and the rows under it. */
-.am-pick { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; margin: 0 0 var(--space-8); }
-.am-kv { margin-top: var(--space-8); }
+.am-pick { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
 .am-l { display: flex; align-items: center; gap: var(--space-6); flex-wrap: wrap; }
 .am-l code { font-family: var(--font-mono); font-size: var(--fs-caption2); }
 .am-del, .am-add { display: block; }
 .am-del { background: var(--diff-del-bg); color: var(--diff-del-text); }
 .am-add { background: var(--diff-add-bg); color: var(--diff-add-text); }
-.am-acts { margin-top: var(--space-8); align-items: center; }
+.am-acts { align-items: center; }
 /* The first run before an account (A1): numbered steps, each with its one button; the open one carries the ring. */
 .empty-view.setup { gap: var(--space-12); }
 .setup-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-8); width: min(380px, 100%); }

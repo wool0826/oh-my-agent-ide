@@ -7,10 +7,9 @@ import { jiraMessage } from '../../shared/jira';
 import { $, call, S, t, toast, tryCall, ui } from '../ui/core';
 import { go } from '../ui/history';
 import { afterMergeAct, pickAfterMerge } from '../ui/afterMerge';
-import { addRepo, jira, loadJira, loadPreflight, refreshRepoSkills, renderRepos } from '../ui/repos';
+import { addRepo, jira, loadJira, loadPreflight, openRepoAdd, refreshRepoSkills, renderRepos } from '../ui/repos';
 import { copyStatus, toggleStatus } from '../ui/status';
 import { armSure, settleSure } from '../ui/sure';
-import { togglePanel } from '../ui/sidebar';
 import { askRepoRemove } from '../ui/workers';
 import { renderAll } from '../ui/draw';
 
@@ -93,13 +92,8 @@ export async function reposAct(a: string, el: HTMLElement, e: Event, pass: () =>
     case 'mq-again': if (id) await call('mq:add', [id]); break;
     case 'mq-unwaive': await call('mq:unwaive', el.dataset.v ?? 'today', id || undefined); break;
     case 'repo-select': if (!ui.repoAdding) ui.repoAdd = false; go({ repoSel: id }); renderRepos(); break;
-    case 'repo-add-open': ui.repoAdd = true; ui.repoAddError = ''; renderRepos(); $('#repo-add-url').focus(); break;
-    // The first-run step: the Repositories view with its add form open, in a right sidebar that shows.
-    case 'setup-repo':
-      ui.repoAdd = true; ui.repoAddError = '';
-      go({ view: 'repo' });
-      if (ui.insMin) togglePanel('ins');
-      renderRepos(); $('#repo-add-url').focus(); break;
+    // The view's own button, and the first-run step in the chat.
+    case 'repo-add-open': case 'setup-repo': openRepoAdd(); break;
     case 'repo-add-cancel':
       // During a clone, Cancel stops it; the form stays with what was typed.
       if (ui.repoAdding) { await call('repo:addCancel'); break; }

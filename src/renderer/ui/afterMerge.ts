@@ -41,7 +41,7 @@ export function afterMergeHtml(r: Repo): string {
   const pick = ddTrigger(name ? `${sym('s-term')}<span>${esc(name)}</span>` : `<span>${t('am.none')}</span>`, t('am.script'), { place: 'row', attrs: ` data-action="am-pick" data-id="${esc(r.name)}"` });
   const head = `<div class="ins-h"><b role="heading" aria-level="2">${t('am.title')}</b>${pill}</div><div class="am-pick">${pick}</div>`;
   shown = s ? { repo: r.name, scriptId: s.id, cmd: s.cmd, folder: s.repo } : null;
-  if (!st) return `<div id="repo-am">${head}</div>`;
+  if (!st) return `<div id="repo-am" class="sect">${head}</div>`;
 
   const change = a && !draft ? amChange(a, s) : null;
   // A changed command: the approved lines that went and the new ones. Otherwise what will run, or what was approved.
@@ -70,7 +70,7 @@ export function afterMergeHtml(r: Repo): string {
     : st === 'changed' ? `${off}${s ? `<button type="button" class="btn btn-primary" data-action="am-approve"${id}>${t('am.reapprove')}</button>` : ''}`
     : st === 'paused' ? `${off}<button type="button" class="btn btn-primary" data-action="am-resume"${id}>${t('am.resume')}</button>`
     : '';
-  return `<div id="repo-am" data-state="${st}">${head}<pre class="script-cmd" data-scroll="am-cmd-${esc(r.name)}">${cmd}</pre><div class="group kv am-kv">${rows.join('')}</div>${acts ? `<div class="ins-act am-acts">${acts}</div>` : ''}</div>`;
+  return `<div id="repo-am" class="sect" data-state="${st}">${head}<pre class="script-cmd" data-scroll="am-cmd-${esc(r.name)}">${cmd}</pre><div class="group kv">${rows.join('')}</div>${acts ? `<div class="ins-act am-acts">${acts}</div>` : ''}</div>`;
 }
 
 const fail = (x: { ok: boolean; error?: string }) => { if (!x.ok) toast(x.error ?? '', true); return x.ok; };
@@ -96,7 +96,9 @@ export async function afterMergeAct(action: string, repo: string, redraw: () => 
   else if (action === 'am-approve') {
     if (!shown || shown.repo !== repo) return;
     const limit = Number((document.getElementById('am-limit') as HTMLInputElement | null)?.value) || AM_LIMIT_DEFAULT;
-    if (fail(await tryCall('afterMerge:approve', repo, shown.scriptId, { cmd: shown.cmd, folder: shown.folder }, limit))) draft = null;
+    const done = fail(await tryCall('afterMerge:approve', repo, shown.scriptId, { cmd: shown.cmd, folder: shown.folder }, limit));
+    // Another repository may have been selected meanwhile: its own draft stays.
+    if (done && draft?.repo === repo) draft = null;
   } else if (action === 'am-resume') fail(await tryCall('afterMerge:resume', repo));
   else if (action === 'am-off') { draft = null; fail(await tryCall('afterMerge:off', repo)); }
   redraw();
