@@ -2,13 +2,14 @@
 // decision is allowed as it stands, which the Dispatcher judges and which waits for the user; what is locked; and
 // what the return digest shows. src/main/away.ts carries them out.
 
-import { cmdTags, written } from './brief';
+import { cmdTags } from './brief';
 import { BOT_DRY_RUN_TOOL } from './botBuild';
 import { ASK_RULES, type AskRule } from './grants';
 import { canMerge } from './prMerge';
 import { recommendedOf } from './recommend';
 import { recommendedAnswer } from './decisionParts';
-import { readShell, shellOf, type ShellCmd } from './shellWords';
+import { commandPaths, hidesOption, pathsOf, searchPatterns, searchRuns, sedReaches, steers } from './shellPaths';
+import { GIT_RUNS, readShell, shellOf, type Shell, type ShellCmd, type ShellPath } from './shellWords';
 import { protectedBranchWhy } from './taskBranch';
 import { ALLOW, type AwayEntry, type AwayRun, type Decision, type PrChecks } from './types';
 
@@ -202,7 +203,7 @@ const notUrl = (a: string) => !/^[a-z][\w+.-]*:\/\//i.test(a);
 
 /**
  * Words of a call that may name a file or folder, for main to look up on disk (realpath): a file tool's path, or a
- * shell line's words and the files it writes with `>`.
+ * shell line's words, the paths in its options and the files its redirects write and read.
  */
 export function awayPathWords(tool: string, input: unknown): string[] {
   const v = (input ?? {}) as Record<string, unknown>;
@@ -212,9 +213,10 @@ export function awayPathWords(tool: string, input: unknown): string[] {
   }
   const shell = shellOf(tool);
   if (!shell) return [];
-  const text = String(v.command ?? '');
-  const words = readShell(text, shell).cmds.flatMap((c) => c.args.filter((a) => a && !isFlag(a) && notUrl(a)));
-  return [...new Set([...words, ...written(text)])];
+  const line = readShell(String(v.command ?? ''), shell);
+  const words = line.cmds.flatMap((c) => c.args.filter((a) => a && !isFlag(a) && notUrl(a)));
+  const paths = [...line.cmds.flatMap((c) => [...(c.dirs ?? []), ...commandPaths(c, shell)]), ...line.writes, ...line.reads].flatMap((p) => pathsOf(p, shell));
+  return [...new Set([...words, ...paths.filter((p) => !p.live).map((p) => p.path)])];
 }
 
 function gitPushParts(c: ShellCmd): { flags: string[]; refs: string[] } | null {
@@ -494,31 +496,6 @@ function cmdLock(c: ShellCmd, cwd: string | null, own?: AwayOwn | null): AwayLoc
   return null;
 }
 
-const SEARCHERS = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack']);
-/** A search program's options that take the next word as their value. */
-const SEARCH_VALUED = /^-(?:[ABCmdDfgtTjM]|-(?:after-context|before-context|context|max-count|file|glob|iglob|type|type-not|threads|max-columns|include|exclude|exclude-dir|directories|devices|binary-files|label))$/;
-
-/**
- * Where a search's patterns are among its arguments: `grep -rn "PAT" src` → [1]; `rg -e A -e B f` → [1, 3]. Its files
- * are not among them, even one written the same as a pattern (`grep .env .env`).
- */
-export function searchPatterns(c: ShellCmd): number[] {
-  const git = c.prog === 'git';
-  if (git ? c.args[0] !== 'grep' : !SEARCHERS.has(c.prog)) return [];
-  const args = c.args;
-  const out: number[] = [];
-  let k = git ? 1 : 0;
-  for (; k < args.length; k++) {
-    const a = args[k];
-    if (a === '-e' || a === '--regexp') { if (++k < args.length) out.push(k); continue; }
-    if (a === '--') { if (!out.length && k + 1 < args.length) out.push(k + 1); break; }
-    if (a.startsWith('-')) { if (SEARCH_VALUED.test(a)) k++; continue; }
-    if (!out.length) out.push(k);
-    break;
-  }
-  return out.filter((i) => args[i]);
-}
-
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** The line without the search patterns as written in it, quoted or as a word of their own: the first of each only, as a file of the same name comes after it. */
@@ -588,8 +565,11 @@ function gitSetup(c: ShellCmd): boolean {
 
 const CD = new Set(['cd', 'set-location', 'sl', 'pushd', 'chdir']);
 
+/** A path leads out of the folder, or where it leads cannot be read. */
+const leavesDir = (cwd: string, p: ShellPath, shell: Shell) => pathsOf(p, shell).some((x) => x.live || !insideDir(cwd, x.path));
+
 /** Why one command of a line is not a change that can be put back inside the worktree, or null when it is one. */
-function cmdNotReversible(c: ShellCmd, cwd: string, own?: AwayOwn | null): AwayWait | null {
+function cmdNotReversible(c: ShellCmd, shell: Shell, cwd: string, own?: AwayOwn | null): AwayWait | null {
   if (runsCode(c)) return 'code';
   // Pushing the task's own branch is part of its work, as a merge of its own PR is (T-0518).
   if (pushesOwnBranch(c, own)) return null;
@@ -597,12 +577,19 @@ function cmdNotReversible(c: ShellCmd, cwd: string, own?: AwayOwn | null): AwayW
   // Words after the text are its $0, $1…: what they stand for in it is not read, so such a call is not passed.
   const text = c.args.findIndex((a) => SHELL_TEXT.test(a));
   if (SHELLS.has(c.prog) && text >= 0) return c.args.length <= text + 2 ? null : 'outside';
-  if (gitSetup(c)) return 'guarded';
+  if (gitSetup(c) || c.opts?.some((a) => GIT_RUNS.test(a))) return 'guarded';
   const words = c.args.filter((a) => a && !isFlag(a) && notUrl(a));
-  if (words.some((a) => guardedPath(cwd, a))) return 'guarded';
+  const paths = commandPaths(c, shell);
+  if (words.some((a) => guardedPath(cwd, a)) || paths.some((p) => guardedPath(cwd, p.path))) return 'guarded';
+  if (searchRuns(c)) return 'code';
   const tags = cmdTags(c);
   if (!tags || tags.some((x) => x !== 'read' && x !== 'write')) return 'outside';
-  if (CD.has(c.prog) && words.some((a) => !insideDir(cwd, a))) return 'outside';
+  // `cd` alone goes home, `cd -` to wherever the shell was before.
+  if (CD.has(c.prog) && (!words.length || words.some((a) => /^[-+]$/.test(a)))) return 'outside';
+  // What it writes comes from a pipe or a search, or from a script that names files of its own.
+  if ((c.fed && tags.includes('write')) || sedReaches(c)) return 'outside';
+  if (paths.some((p) => p.live || !insideDir(cwd, p.path))) return 'outside';
+  // `$PWD` is the folder itself.
   if (c.args.some((a) => pathWord(a) && !insideDir(cwd, a))) return 'outside';
   return null;
 }
@@ -632,17 +619,23 @@ function notReversible(tool: string, input: unknown, cwd: string | null, skip: R
   let code = false;
   for (let i = 0; i < line.cmds.length; i++) {
     const c = line.cmds[i];
+    // Where it works comes before what it does: `git --git-dir=../other/.git`, `env -C "$D" npm test`.
+    if (c.dirs?.some((d) => leavesDir(cwd, d, shell))) return 'outside';
     if (skip.has(i)) { if (runsCode(c)) code = true; continue; }
-    const why = cmdNotReversible(c, cwd, own);
+    const why = cmdNotReversible(c, shell, cwd, own);
     if (why === 'code') code = true;
     else if (why) return why;
   }
-  // Files written with `>` count as words of the line too.
-  for (const f of written(text)) {
-    if (!insideDir(cwd, f)) return 'outside';
-    if (guardedPath(cwd, f)) return 'guarded';
+  // Files its redirects read and write count as words of the line too.
+  for (const f of line.reads) if (leavesDir(cwd, f, shell)) return 'outside';
+  for (const f of line.writes) {
+    if (leavesDir(cwd, f, shell)) return 'outside';
+    if (pathsOf(f, shell).some((p) => guardedPath(cwd, p.path))) return 'guarded';
   }
-  return code ? 'code' : null;
+  // Code it runs may set what it likes; for the rest, the line's own variables decide what they do.
+  const steered = steers(line);
+  if (steered === 'repo' || hidesOption(line)) return 'outside';
+  return code ? 'code' : steered ? 'outside' : null;
 }
 
 /**

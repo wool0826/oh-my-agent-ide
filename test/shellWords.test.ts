@@ -81,6 +81,42 @@ test('shell words: a line is one command only when nothing else can run in it', 
   assert.equal(single('git -c alias.status=!sh status', 'bash'), null);
 });
 
+/** The files a line writes or reads with its redirects, one that the line does not say marked `?`. */
+const files = (at: 'writes' | 'reads', line: string, shell: Shell) => readShell(line, shell)[at].map((f) => `${f.path}${f.live ? '?' : ''}`);
+
+test('shell words: every form of redirect names its file (T-0603)', () => {
+  const rows: [string, string[]][] = [
+    ['echo a > f', ['f']], ['echo a >f', ['f']], ['echo a >> f', ['f']], ['echo a >| f', ['f']], ['echo a &> f', ['f']], ['echo a &>> f', ['f']], ['echo a >& f', ['f']],
+    ['echo a 2> f', ['f']], ['echo a 1>f 2>g', ['f', 'g']], ['> f', ['f']], ['> f echo a', ['f']], ['{ a; b; } > f', ['f']], ['(a; b) >f', ['f']], ['while read x; do a; done > f', ['f']],
+    ['echo a > "b c/f"', ['b c/f']], ["echo a > 'f'", ['f']], ['echo a > b\\ c', ['b c']], ['exec 3> f', ['f']], ['exec 3<> f', ['f']], ['echo a {fd}> f', ['f']],
+    ['bash -c "echo a > f"', ['f']], ['echo "$(echo a > f)"', ['f']], ['echo "x\ny" > f', ['f']], ['cat <<EOF > f\nx > y\nEOF', ['f']], ['cat <<EOF\n$(echo a > f)\nEOF', ['f']], ['eval "echo a > f"', ['f']],
+    ['echo a > "$F"', ['$F?']], ['echo a > $D/f', ['$D/f?']], ['echo a > ${F:-x}', ['${F:-x}?']],
+    // No file.
+    ['npm test 2>&1', []], ['echo a >&2', []], ['npm test > /dev/null 2>&1', []], ['echo a 2>/dev/null', []], ['echo a >&-', []], ['echo "a > f"', []], ['echo a \\> f', []],
+    ['[[ a > b ]]', []], ['echo $((1 > 2))', []], ['(( a > b ))', []], ['echo $((1 << 2))', []], ['# > f', []], ["grep 'a\n> f' x", []],
+  ];
+  for (const [line, want] of rows) assert.deepEqual(files('writes', line, 'bash'), want, line);
+  for (const [line, want] of [
+    ['npm test > f', ['f']], ['npm test *> f', ['f']], ['npm test 2>> f', ['f']], ['npm test 6> $f', ['$f?']], ['npm test > $null', []], ['npm test 2>&1', []], ['if (1 -gt 0) { a > f }', ['f']], ["'a > f'", []],
+  ] as [string, string[]][]) assert.deepEqual(files('writes', line, 'powershell'), want, line);
+  // What is read in: a file, not a stream, a here-document or a here-string.
+  for (const [line, want] of [
+    ['cat < f', ['f']], ['cat 0<f', ['f']], ['cat < "$F"', ['$F?']], ['while read x; do a; done < f', ['f']], ['xargs -a f rm', ['f']], ['xargs --arg-file=f rm', ['f']],
+    ['cat <<EOF\nx\nEOF', []], ['cat <<< "x"', []], ['cat < /dev/null', []], ['cat <&3', []], ['diff <(sort a) <(sort b)', []],
+  ] as [string, string[]][]) assert.deepEqual(files('reads', line, 'bash'), want, line);
+});
+
+test('shell words: which arguments the line does not say, and what it sets (T-0603)', () => {
+  const live = (line: string, shell: Shell = 'bash') => readShell(line, shell).cmds.map((c) => c.live ?? []);
+  assert.deepEqual(live('cp a "$D/b" c'), [[1]]);
+  assert.deepEqual(live("cp a '$D/b' c"), [[]]);
+  assert.deepEqual(live('cp $(pwd)/a b'), [[], [0]]);
+  assert.deepEqual(live('Copy-Item a "$d/b"', 'powershell'), [[1]]);
+  assert.deepEqual(live("Copy-Item a '$d/b'", 'powershell'), [[]]);
+  assert.deepEqual(readShell('A=1 B=$x npm test; export C=2; D=3', 'bash').vars.map((v) => v.split('=')[0]), ['A', 'B', 'C', 'D']);
+  assert.deepEqual(readShell('$env:GIT_DIR = "x"; git status', 'powershell').vars.map((v) => v.split('=')[0]), ['GIT_DIR']);
+});
+
 test('shell words: a line nested past what is read says so, and one within it does not', () => {
   const unread = (line: string, shell: Shell) => readShell(line, shell).unread;
   assert.equal(unread('echo "$(basename "$(dirname "$(pwd)")")"', 'bash'), false);

@@ -9,8 +9,8 @@
  * In all three, the always-ask rules (Settings), questions and plan reviews still reach the user, a report-only task
  * and a bot's tool gate still refuse first (PreToolUse hooks), and plan mode is not changed.
  */
-import { written } from './brief';
 import { readsOnly } from './readOnly';
+import { hidesOption, steers } from './shellPaths';
 import { readShell, shellOf, type ShellCmd } from './shellWords';
 
 export type OllamaPermit = 'ask' | 'safe' | 'all';
@@ -87,7 +87,7 @@ export function safeShell(command: string, tool: string): boolean {
   if (!shell) return false;
   const line = readShell(String(command ?? ''), shell);
   if (line.unread || line.opaque || !line.cmds.length) return false;
-  if (written(command).length) return false;
+  if (line.writes.length || steers(line) || hidesOption(line)) return false;
   return line.cmds.every((c) => readsOnly(c) || runsChecks(c));
 }
 
