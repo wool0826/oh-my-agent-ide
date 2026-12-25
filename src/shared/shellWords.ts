@@ -44,6 +44,8 @@ export interface ShellCmd {
   opts?: string[];
   /** It gets arguments the line does not show: from a pipe (`xargs`) or a search (`find -exec`). */
   fed?: true;
+  /** The word those arguments stand in the place of (`{}`); without one they come after the last argument. */
+  slot?: string;
 }
 
 export interface ShellLine {
@@ -64,13 +66,15 @@ export interface ShellLine {
   reads: ShellPath[];
   /** The environment variables it sets for its commands, as `NAME=value`. */
   vars: string[];
+  /** What it prints itself inside a substitution or into `xargs`: these become words of a variable or a command. */
+  said: string[];
 }
 
 /** A command as it stands in the line: its words, the here-documents fed to it, and the command piped into it. */
 interface Raw { words: string[]; docs: string[]; from: Raw | null }
 
-/** What the whole reading shares: `nest` groups deep now, whether anything was given up on, whether the line moves `$PWD`, and what it writes, reads and sets. */
-interface Notes { nest: number; unread: boolean; pwd: boolean; writes: ShellPath[]; reads: ShellPath[]; vars: string[] }
+/** What the whole reading shares: `nest` groups deep now, whether anything was given up on, whether the line moves `$PWD`, and what it writes, reads, sets and prints. */
+interface Notes { nest: number; unread: boolean; pwd: boolean; writes: ShellPath[]; reads: ShellPath[]; vars: string[]; said: string[] }
 
 /** A here-document announced on the line being read; its text begins on the next one. */
 interface Doc { delim: string; tabs: boolean; quoted: boolean; into: Raw }
@@ -130,7 +134,7 @@ function arithmeticEnd(src: string, i: number, loop = false): number {
       let text = src.slice(i, j);
       for (let was = ''; was !== text;) { was = text; text = text.replace(/\$\([^()]*\)|`[^`]*`/g, '0'); }
       if (loop) text = text.replaceAll(';', ',');
-      return /['";\n\\]/.test(text) || /[\w)}]\s+[\w$.~/]/.test(text) ? -1 : j;
+      return /['";\\]/.test(text) || /[\w)}]\s+[\w$.~/]/.test(text) ? -1 : j;
     }
   }
   return -1;
@@ -157,15 +161,17 @@ function scan(st: Scan, close: string, doc = false): void {
   // What the next word is, when it is not an argument: a file read, one written, a stream or a file written (`>&`),
   // a stream read (`<&`), or a here-string's text.
   let next: 'arg' | 'in' | 'out' | 'dup' | 'stream' | 'doc' = 'arg';
-  /** Inside bash's `[[ … ]]`, where `<` and `>` compare. */
+  /** Inside bash's `[[ … ]]`, where `<`, `>`, `&&`, `||`, brackets and line breaks belong to the test. */
   let comparing = false;
+  /** How many `case … in` are open here, and whether a pattern comes next, whose `)` closes no group. */
+  let cases = 0, pattern = false;
   const add = (s: string) => { word = (word ?? '') + s; };
   const endWord = () => {
     if (word === null) return;
     // `$PWD` is a folder of its own only up to a slash: `$PWD.bak` is another one.
     const w = word.replace(/(?<!\uE000)\$PWD(?![/\\]|$)/g, `${LIVE}$PWD`);
     if (next === 'arg') {
-      if (w === '[[') comparing ||= cur.words.every((x) => KEYWORDS.has(x)); else if (w === ']]') comparing = false;
+      if (w === '[[') comparing ||= !ps && cur.words.every((x) => KEYWORDS.has(x)); else if (w === ']]') comparing = false;
       cur.words.push(w);
     }
     else if (next === 'doc') cur.docs.push(w);
@@ -174,6 +180,14 @@ function scan(st: Scan, close: string, doc = false): void {
     else if (next === 'out' || (next === 'dup' && !/^(?:\d+-?|-)$/.test(w))) st.lim.writes.push(toPath(w));
     next = 'arg';
     word = null;
+    const n = cur.words.length;
+    if (cases && n === 1 && w === 'esac') { cases--; pattern = false; }
+    else if (!ps && !pattern && w === 'in' && cur.words[n - 3] === 'case' && cur.words.slice(0, n - 3).every((x) => KEYWORDS.has(x))) {
+      cases++;
+      pattern = true;
+      st.out.push(cur);
+      cur = { words: [], docs: [], from: null };
+    }
   };
   const endCmd = (piped = false) => {
     endWord();
@@ -207,6 +221,7 @@ function scan(st: Scan, close: string, doc = false): void {
   /** What a substitution adds to the word; its commands were read from `at` on. */
   const result = (at: number) => {
     const run = st.out.slice(at);
+    for (const r of run) st.lim.said.push(...prints(r));
     add(run.length === 1 && !run[0].docs.length && PRINTS_PWD.test(run[0].words.join(' ')) && atStart() ? '$PWD' : `${LIVE}$()`);
   };
   /** A backtick substitution, from the opening backtick at `st.i`. */
@@ -386,12 +401,26 @@ function scan(st: Scan, close: string, doc = false): void {
   if (doc) { expanded(''); return; }
   while (st.i < src.length) {
     const c = src[st.i], n = src[st.i + 1];
-    if (!ps && (c === '<' || c === '>') && comparing) { add(c); st.i++; continue; }
-    if (close && c === close && (ps || c !== '}' || word === null)) { endCmd(); st.i++; return; }
+    if (comparing && word === ']]') endWord();
+    if (comparing && '<>&|()'.includes(c)) { add(c); st.i++; continue; }
+    if (comparing && c === '\n') { endWord(); st.i++; readDocs(); continue; }
+    if (pattern && word === 'esac' && !cur.words.length && c === ')') endWord();
+    if (pattern && '|()'.includes(c)) {
+      endWord();
+      if (c === ')') { cur = { words: [], docs: [], from: null }; pattern = false; }
+      st.i++;
+      continue;
+    }
+    if (close && c === close && (ps || c !== '}' || word === null)) { endCmd(); if (cases) st.lim.unread = true; st.i++; return; }
     switch (c) {
       case ' ': case '\t': case '\r': endWord(); st.i++; break;
       case '\n': endCmd(); st.ops++; st.i++; readDocs(); break;
-      case ';': endCmd(); st.ops++; st.i += n === ';' ? 2 : 1; break;
+      case ';':
+        endCmd();
+        st.ops++;
+        // `;;`, `;&` and `;;&` end a branch of a `case`: a pattern or `esac` follows.
+        if (cases && (n === ';' || n === '&')) { pattern = true; st.i += n === ';' && src[st.i + 2] === '&' ? 3 : 2; } else st.i += n === ';' ? 2 : 1;
+        break;
       case '#':
         if (word === null) { const end = src.indexOf('\n', st.i); st.i = end < 0 ? src.length : end; } else { add(c); st.i++; }
         break;
@@ -470,9 +499,10 @@ function scan(st: Scan, close: string, doc = false): void {
       default: add(c); st.i++;
     }
   }
+  endWord();
+  // A group, a test or a `case` that never ends: as with a quote, the shell runs nothing of the line or the place in it is lost.
+  if (close || cases || comparing) st.lim.unread = true;
   endCmd();
-  // A group that never ends: as with a quote, the shell runs nothing of the line or the place in it is lost.
-  if (close) st.lim.unread = true;
 }
 
 function scanAll(text: string, shell: Shell, depth: number, lim: Notes): { raws: Raw[]; ops: number } {
@@ -621,18 +651,37 @@ function powershellScript(args: string[]): string | null {
 
 interface Found { cmds: ShellCmd[]; opaque: boolean; lim: Notes }
 
+/** The word `xargs` puts its input in the place of, by its own options (`-I N`, `-i`, `--replace=N`); '' when the input comes at the end. */
+function xargsSlot(own: string[]): string {
+  const named = optionValues(own, '-I', '--replace').at(-1)?.value;
+  if (named) return named;
+  const w = own.find((x) => x === '--replace' || x.startsWith('-i'));
+  return w === undefined ? '' : w.startsWith('--') ? '{}' : w.slice(2) || '{}';
+}
+
+/** What `echo`, `printf` or a here-document given to `cat` prints, as far as the line says it. */
+function prints(r: Raw): string[] {
+  const words = r.words.map(plain);
+  while (words.length && (KEYWORDS.has(words[0]) || /^\w+\+?=/.test(words[0]) || Object.hasOwn(PREFIX, words[0]))) words.shift();
+  const prog = base(words[0] ?? '').toLowerCase();
+  if (prog === 'cat' || prog === 'tee') return r.docs.map(plain);
+  if (prog !== 'echo' && prog !== 'printf' && prog !== 'write-output') return [];
+  const from = words.findIndex((w, i) => i > 0 && !/^-(?:[neE]+|-)$/.test(w));
+  return from < 0 ? [] : [words.slice(from).join(' ')];
+}
+
 /**
- * A command as it stood in the line, turned into the command or commands that run. `more`: it gets arguments the line
- * does not show.
+ * A command as it stood in the line, turned into the command or commands that run. `slot`: it gets arguments the line
+ * does not show, in the place of that word or, with '', after the last one.
  */
-function resolve(raw: Raw, shell: Shell, depth: number, out: Found, more = false): void {
+function resolve(raw: Raw, shell: Shell, depth: number, out: Found, slot: string | null = null): void {
   const ps = shell === 'powershell';
   const dirs: ShellPath[] = [];
   const cmd = (name: string, words: string[], opts: string[] = []): ShellCmd => {
     const live = words.flatMap((w, i) => (w.includes(LIVE) ? [i] : []));
     return {
       prog: name.toLowerCase(), name, args: words.map(plain), ...(live.length ? { live } : {}), ...(dirs.length ? { dirs } : {}),
-      ...(opts.length ? { opts: opts.map(plain) } : {}), ...(more ? { fed: true as const } : {}),
+      ...(opts.length ? { opts: opts.map(plain) } : {}), ...(slot !== null ? { fed: true as const } : {}), ...(slot ? { slot } : {}),
     };
   };
   /** A text that is itself a command line: read it and add what it runs. */
@@ -673,8 +722,10 @@ function resolve(raw: Raw, shell: Shell, depth: number, out: Found, more = false
     if (Object.hasOwn(PREFIX, prog) || Object.hasOwn(OPAQUE_PREFIX, prog)) {
       if (Object.hasOwn(OPAQUE_PREFIX, prog)) out.opaque = true;
       if (prog === 'xargs') {
-        more = true;
-        for (const f of optionValues(args.slice(0, args.length - afterOptions(words, OPAQUE_PREFIX.xargs).length), '-a', '--arg-file')) out.lim.reads.push(toPath(f.value));
+        const own = args.slice(0, args.length - afterOptions(words, OPAQUE_PREFIX.xargs).length);
+        slot = plain(xargsSlot(own));
+        out.lim.said.push(...raw.docs.map(plain), ...(raw.from ? prints(raw.from) : []));
+        for (const f of optionValues(own, '-a', '--arg-file')) out.lim.reads.push(toPath(f.value));
       }
       bareEnv = prog === 'env' ? cmd(name, args) : null;
       words = afterOptions(words, Object.hasOwn(PREFIX, prog) ? PREFIX[prog] : OPAQUE_PREFIX[prog]);
@@ -705,7 +756,7 @@ function resolve(raw: Raw, shell: Shell, depth: number, out: Found, more = false
     for (const [from, to] of runsForEach(prog, c.args)) {
       out.opaque = true;
       if (depth >= MAX_DEPTH) out.lim.unread = true;
-      else resolve({ words: args.slice(from, to), docs: [], from: null }, shell, depth + 1, out, true);
+      else resolve({ words: args.slice(from, to), docs: [], from: null }, shell, depth + 1, out, prog === 'find' || args.slice(from, to).some((a) => a.includes('{}')) ? '{}' : '');
     }
     if (prog === 'eval') reread(c.args.join(' '), 'bash');
     else if (prog === 'iex' || prog === 'invoke-expression') {
@@ -743,15 +794,15 @@ function resolve(raw: Raw, shell: Shell, depth: number, out: Found, more = false
 /** The commands a line runs, read as `shell` reads it. */
 export function readShell(command: string, shell: Shell): ShellLine {
   const text = plain(String(command ?? '')).trim();
-  const lim: Notes = { nest: 0, unread: false, pwd: SETS_PWD.test(text), writes: [], reads: [], vars: [] };
+  const lim: Notes = { nest: 0, unread: false, pwd: SETS_PWD.test(text), writes: [], reads: [], vars: [], said: [] };
   const found: Found = { cmds: [], opaque: false, lim };
   try {
     const { raws, ops } = scanAll(text, shell, 0, lim);
     for (const r of raws) resolve(r, shell, 0, found);
     const alone = ops === 0 && raws.length === 1 && !found.opaque && !lim.unread && found.cmds.length === 1;
-    return { cmds: found.cmds, single: alone ? found.cmds[0] : null, unread: lim.unread, opaque: found.opaque, writes: lim.writes, reads: lim.reads, vars: lim.vars };
+    return { cmds: found.cmds, single: alone ? found.cmds[0] : null, unread: lim.unread, opaque: found.opaque, writes: lim.writes, reads: lim.reads, vars: lim.vars, said: lim.said };
   } catch {
     // A line this reader fails on is one it cannot vouch for.
-    return { cmds: found.cmds, single: null, unread: true, opaque: true, writes: lim.writes, reads: lim.reads, vars: lim.vars };
+    return { cmds: found.cmds, single: null, unread: true, opaque: true, writes: lim.writes, reads: lim.reads, vars: lim.vars, said: lim.said };
   }
 }

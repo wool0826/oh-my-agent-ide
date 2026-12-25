@@ -115,6 +115,7 @@ test('shell reads: an option that a variable, a substitution or braces hide does
   const rows = [
     'git log $(echo --output=../x)', 'git log `echo --output=../x`', 'X=output=../x; git log --$X', 'X=put=../x; git log --out$X', "X='HEAD --output=../x'; git log $X", 'printf -v O %s --output=../x; git log $O',
     'git log --{output=../x,stat}', 'git log {--output=../x,HEAD}', 'git log ${O:---output=../x}', 'for o in --output=../x; do git log $o; done', 'read O <<< --output=../x; git log $O', 'read O <<EOF\n--output=../x\nEOF\ngit log $O',
+    'O=--output=../x; git diff -b $O', 'O=--output=../x; git log -m $O', 'git log $(cat <<E\n--output=../x\nE\n)', 'git log $(cat <<< --output=../x)', 'echo --output=../x | xargs git log', 'echo --output=../x | xargs -IN git log N',
   ];
   awayAll(rows, waits);
   assert.deepEqual(rows.filter((r) => reportOnly(r)), [], 'a report-only task');
@@ -169,6 +170,7 @@ const EVERY_DAY = [
   'git add -A', 'git add src/a.ts test/a.test.ts', 'git commit -m "Fix a"', 'git add -A && git commit -q -m "Fix a > b" -m "Body; with $(git rev-parse HEAD)"', "git commit -F - <<'EOF'\nFix a\n\nBody > text\nEOF", 'git commit -m "$(cat <<\'EOF\'\nFix a\n\nCo-Authored-By: X <x@y.z>\nEOF\n)"', 'GIT_PAGER=cat git log -3', 'git --no-pager log -3',
   'git -C . status', `git -C ${WT} status --short`, 'git -C "$PWD" log -3', 'git -C src diff --stat', 'git show $SHA --stat', 'B=$(git rev-parse HEAD); git diff $B...HEAD --stat', 'git log -$N --oneline', 'git log --format="$F"',
   'MSG="Fix a - with --flag"; git commit -m "$MSG"', "grep -rn 'x' --include=*.{ts,tsx} src", 'ls --color=auto src',
+  "rg -n foo -g'*.{ts,tsx}'", "rg foo -g'!{dist,out}/**'", "grep -nE '-{3,}' README.md", "grep -rnE -e '-{2,}x' src", "git log -G'a{1,3}' --oneline", 'echo "git log --stat"; git show $sha', 'n=$((\n  1 << 2\n))\ngit status',
 ];
 /** Lines that run the project's own code: the judge looks at them, as before; the user does not. */
 const RUNS_CODE = [
@@ -191,7 +193,7 @@ test('shell reads: tests, linters and builds go to the judge while away, not to 
 const READS = [
   "gh pr list --json number,additions --jq '\n.[] | select(.additions > 100)\n'", "gh pr view 12 --json files --jq '\n  .files[]\n  | select(.additions > 100 and .path != \"a\")\n  | \"\\(.path): \\(.additions)\"\n'",
   "gh api repos/o/r/pulls --jq '.[] | select(.number > 5) | .title'", "gh run list --limit 5 --json databaseId,conclusion --jq '.[] | \"\\(.databaseId) \\(.conclusion)\"'", 'gh pr checks 12 2>&1 | tail -5', 'gh pr diff 12 | head -100',
-  'git diff $(git merge-base HEAD origin/main) --stat', 'gh pr diff 12 | grep -n -- "--$X"',
+  'git diff $(git merge-base HEAD origin/main) --stat', 'gh pr diff 12 | grep -n -- "--$X"', "gh api repos/o/r/pulls -q'.[]|{number,title}'", 'BASE=$(git merge-base HEAD origin/main); echo "== git diff --stat =="; git diff --stat $BASE',
   'git log --format="%h > %s" -5', 'sort a.txt | uniq -c | sort -rn', 'diff <(sort a.txt) <(sort b.txt)', 'cut -d: -f1 < a.txt', "jq -r '.a[] | select(.b > 3) | .c' a.json", 'BASE=$(git merge-base HEAD origin/main); git log --oneline $BASE..HEAD', 'git log --grep="a > b"', 'grep -rn "a > b" src', 'grep -n "x\\"/></svg>" src/a.ts', 'echo "a\n> b"', 'git diff origin/main...HEAD --stat', 'echo $((1<<2)); git status', 'git log 2>/dev/null | head -3', "rg -n 'x\n>' src", 'cat a.txt | grep -v "^>"', "git show HEAD:a.ts | grep -n '<div class=\"a\">'",
 ];
 

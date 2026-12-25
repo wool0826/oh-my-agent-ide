@@ -109,6 +109,11 @@ const ASKS: Row[] = [
 
   // --- A protected branch ---
   [B, 'git push origin main', 'ask.pushMain'],
+  // The pattern of a `case` ends no substitution (T-0603).
+  [B, 'x="$(case $a in a) git push --force;; esac)"', 'ask.forcePush'],
+  [B, 'echo "$(case $a in (a) git push origin main;; esac)"', 'ask.pushMain'],
+  [B, 'case $a in a|b) gh pr merge 5;; esac', 'ask.merge'],
+  [B, 'ls | xargs -IN gh api -X PUT repos/o/r/pulls/N/merge', 'ask.merge'],
   [B, 'git push -u origin HEAD:main', 'ask.pushMain'],
   [B, 'git push origin feature:refs/heads/release/1.2', 'ask.pushMain'],
   [B, 'git -C repo push origin :main', 'ask.pushMain'],
@@ -239,6 +244,8 @@ const DOES_NOT_ASK: Row[] = [
   [B, 'git push --force-if-includes origin feature', null],
   [B, 'git push -o ci.skip origin feature', null],
   [B, 'git push origin main-fix', null],
+  [B, 'x="$(case $a in a) echo "it\'s";; esac)"', null],
+  [B, 'ls | xargs -I% gh api repos/o/r/pulls/%', null],
   [B, 'git push origin feature/main', null],
   [B, 'git push origin main:feature', null],
   [B, 'git fetch --force origin', null],

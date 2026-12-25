@@ -122,6 +122,13 @@ test('shell paths: an option kept in a variable', () => {
   // A text that only mentions one, and a message.
   assert.equal(at('echo "--- $f"; git show $f'), false);
   assert.equal(at('M="use --x"; git commit -m "$M"'), false);
+  assert.equal(at('B=$(git merge-base HEAD origin/main); echo "== git diff --stat =="; git diff --stat $B'), false);
+  // An option that takes a text in one command takes none in another: here it is `-b`, `-m` and then the variable.
+  for (const line of ['O=--output=../x; git diff -b $O', 'O=--output=../x; git log -m $O']) assert.equal(at(line), true, line);
+  // What a here-document prints, or a list handed to xargs.
+  for (const line of ['git log $(cat <<E\n--output=../x\nE\n)', 'git log $(cat <<< --output=../x)', 'echo --output=../x | xargs git log', 'xargs git log <<< --output=../x', 'for o in --output=../x; do git log $o; done'])
+    assert.equal(at(line), true, line);
+  for (const line of ['echo "a --b"; ls | xargs git log', 'echo a.txt | xargs git log', 'printf "%s\\n" "--- $f"; cat $f']) assert.equal(at(line), false, line);
 });
 
 test('shell paths: an option whose name the line does not say', () => {
@@ -139,4 +146,10 @@ test('shell paths: an option whose name the line does not say', () => {
   assert.equal(unsaidOption('-$N', true), false);
   assert.equal(unsaidOption('-$N', true, 'tb'), true);
   assert.equal(unsaidOption('-st$N', true, 'tb'), false);
+  assert.equal(unsaidOption('-i{X,Y}', false, 'tb'), true);
+  assert.equal(unsaidOption('-{o../x,p}', false), true);
+  // A pattern, a glob or a filter against its option.
+  for (const a of ['-g*.{ts,tsx}', '-{3,}', '-{2,}x', '-Ga{1,3}', '--{2,}', '!{dist,out}/**']) assert.equal(unsaidOption(a, false), false, a);
+  assert.equal(unsaidOption('-q.[]|{number,title}', false, 'Xq'), false);
+  assert.equal(unsaidOption('-t{a,b}', false, 'tb'), false);
 });

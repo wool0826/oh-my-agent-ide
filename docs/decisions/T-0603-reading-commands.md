@@ -18,7 +18,7 @@ by the same approval rules as Bash, and its card shows the command.
      it is still read as a path.
 3. **Redirects are found by the reader of the line, not by a pattern over its text.**
    - `shellWords.ts` lists what a line writes and reads. A `>` in quotes, a here-document, `[[ … ]]` or `$(( … ))` is
-     no redirect; one inside `bash -c`, `$(…)` or after a quoted line break is.
+     no redirect; one inside `bash -c`, `$(…)` or after a quoted line break is. The `)` of a `case` pattern ends no `$(…)`.
    - This also ends false alarms: 35 of the past lines that only read are now let through in a report-only task, and
      none is newly refused there.
    - A quote, a here-document or a `$(` that never ends counts as not read, so it asks (`ask.unread`): the shell would
@@ -27,15 +27,16 @@ by the same approval rules as Bash, and its card shows the command.
 4. **A variable that turns a command to another repository or program asks.**
    - `GIT_DIR=…`, `GH_REPO=…`, `PATH=…`, `PAGER=./x.sh` and an option kept in a variable (`O=--output=../x; git log $O`).
      Those that change only names, dates, prompts or a harmless pager (`GIT_PAGER=cat`) do not.
-   - An option whose name is not in the line counts the same: `--$X`, `--{output=x,stat}`, one printed inside `$(…)`. A
-     variable after one dash is taken for a number (`git log -$N`), but for `gh pr merge` and `gh api`.
+   - An option whose name is not in the line counts the same: `--$X`, `--{output=x,stat}`, one the line prints inside `$(…)`
+     or into `xargs`. What it prints for the reader (`echo "== git diff --stat =="`) does not count. A variable after one
+     dash is taken for a number (`git log -$N`), but for `gh pr merge` and `gh api`.
    - `git -C .` and `git -C "$PWD"` no longer wait: only git's `-c` can run a program.
 5. **A PR merge that does not name its PR is refused for a Worker whose task the merge queue can take.**
    - `gh pr merge "$PR"` may be its own PR. The refusal says to write the number in the command to merge another one.
      Follows T-0537, which refuses the merge of the own PR whatever the merge rule's switch says.
    - Rejected: a card. The user cannot tell from `$PR` which PR it is either.
    - `gh api` calls are read in one place, `src/shared/ghApi.ts`, as gh reads them (`-iX PUT` is a PUT). A method the
-     line does not say counts as any method. A GraphQL query kept elsewhere is looked for in the whole line.
+     line does not say counts as any method, also when `xargs -I` puts it there. A GraphQL query kept elsewhere is looked for in the whole line.
    - A `gh api` merge with only the repository in a variable still names its PR by number and goes by that number.
    - While away, such a merge waits also when the task's own PR is ready.
 6. **The card shows a command whole, however long.**

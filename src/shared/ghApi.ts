@@ -23,7 +23,7 @@ export interface ApiCall {
 const SHORT = 'XfFHqtp';
 const LONG = new Set(['--method', '--field', '--raw-field', '--header', '--jq', '--template', '--preview', '--hostname', '--cache', '--input']);
 /** `{-XPUT,repos/o/r}`: the shell makes words of it, an option among them. */
-const OPTION_LIST = /^\{(?=[^{}\s]*,)(?:[^{},\s]*,)*-[^{}\s]*\}$/;
+const OPTION_LIST = /^\{(?=[^{}\s]*\}$)(?=[^{}\s]*,)(?:[^{},\s]*,)*--?[A-Za-z][^{}\s]*\}$/;
 /** A word that is all variable or substitution, so it may be several words with options among them. */
 const ALL_LIVE = /^[$`%@][^/]*$/;
 
@@ -38,11 +38,11 @@ export function ghApi(c: ShellCmd, hidden = false): ApiCall | null {
   if (c.args[i]?.toLowerCase() !== 'api') return null;
   const args = c.args.flatMap((w, at) => {
     if (at <= i) return [];
-    const live = !!c.live?.includes(at);
+    const live = !!c.live?.includes(at) || (!!c.slot && w.includes(c.slot));
     return OPTION_LIST.test(w) ? w.slice(1, -1).split(',').map((x) => ({ w: x, live })) : [{ w, live }];
   });
   // `… | xargs gh api`: the words after the last one are not in the line.
-  const more = !!c.fed && !args.some(({ w }) => w.includes('{}'));
+  const more = !!c.fed && !c.slot;
   const words: { w: string; live: boolean }[] = [];
   const fields: string[] = [];
   let method = '', input = false, unsaid = false, open = more;

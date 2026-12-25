@@ -302,11 +302,13 @@ export function steers(line: Pick<ShellLine, 'vars'>): 'repo' | 'program' | null
  * after one dash counts as a number (`git log -$N`).
  */
 export function unsaidOption(a: string, live: boolean, valued?: string): boolean {
-  if (/^\{(?:[^{},\s]*,)*-[^{}\s]*\}/.test(a) && a.includes(',')) return true;
+  if (/^\{(?=[^{}\s]*\})(?=[^{}\s]*,)(?:[^{},\s]*,)*--?[A-Za-z][^{}\s]*\}/.test(a)) return true;
   if (!a.startsWith('-')) return false;
-  const name = a.split('=')[0];
-  if (name.includes('{') && /\{[^{},\s]*,[^{}\s]*\}/.test(a.split(/\s/, 1)[0])) return true;
+  // `-{…}`, `--ou{…}`, and `-i{X,…}` where no letter before the list takes a value; `-{2,}` and `-g*.{ts,tsx}` are texts.
+  const list = /^-(?:(-[\w-]*)|([A-Za-z]*))\{(?=[^{}\s]*[A-Za-z])[^{},\s]*,[^{}\s]*\}/.exec(a);
+  if (list && (!list[2] || (valued !== undefined && ![...list[2]].some((x) => valued.includes(x))))) return true;
   if (!live) return false;
+  const name = a.split('=')[0];
   if (a.startsWith('--')) return /[$`%]/.test(name);
   if (valued === undefined) return false;
   const at = [...a].findIndex((x, i) => i > 0 && (/[$`%]/.test(x) || valued.includes(x)));
@@ -315,23 +317,29 @@ export function unsaidOption(a: string, live: boolean, valued?: string): boolean
 
 /** An option stands in the text: `--output=x`, `HEAD --stat`. */
 const OPTION_IN = /(?:^|\s)--?[A-Za-z]/;
-/** What gives a text to a variable or to a substitution, and the options of its own. */
-const TELLERS = new Set(['echo', 'printf', 'for', 'write-output']);
-const TELLER_OWN = /^-(?:[neE]+|v)$/;
-/** Options whose value is a text, so a variable there is no option. */
-const TEXT_AFTER = /^(?:-[a-z]*m|--message|--body|-b|--title|--grep|--author|--date)$/;
+/** What only prints its words: a variable there is no option. */
+const TELLERS = new Set(['echo', 'printf', 'for', 'write-output', 'write-host']);
+
+/** The word before a variable is an option whose value is a text (`git commit -m "$msg"`), so what the variable holds is no option. */
+function textFollows(c: ShellCmd, before: string): boolean {
+  if (/^--(?:message|body|title|grep|author|date)$/.test(before)) return true;
+  if (c.prog === 'gh') return /^-[bt]$/.test(before);
+  return c.prog === 'git' && /^(?:commit|tag|merge|notes|stash)$/.test(c.args[0] ?? '') && /^-[a-z]*m$/.test(before);
+}
 
 /**
  * The line hands a command an option it does not show as one: its name is not said, or the option stands in a variable,
  * in what a substitution prints or in a loop, and a command gets a variable: `O=--output=../x; git log $O`. One that
  * comes from a file (`git log $(cat f)`) is not seen.
  */
-export function hidesOption(line: Pick<ShellLine, 'vars' | 'cmds'>): boolean {
-  const live = line.cmds.flatMap((c) => (TELLERS.has(c.prog) ? [] : (c.live ?? []).filter((i) => !TEXT_AFTER.test(c.args[i - 1] ?? '')).map((i) => c.args[i])));
+export function hidesOption(line: Pick<ShellLine, 'vars' | 'cmds' | 'said'>): boolean {
+  const live = line.cmds.flatMap((c) => (TELLERS.has(c.prog) ? [] : (c.live ?? []).filter((i) => !textFollows(c, c.args[i - 1] ?? '')).map((i) => c.args[i])));
   // After `--` a word is no option, whatever it starts with.
   const upTo = (c: ShellCmd) => (c.args.includes('--') ? c.args.indexOf('--') : c.args.length);
   if (line.cmds.some((c) => !TELLERS.has(c.prog) && c.args.slice(0, upTo(c)).some((a, i) => unsaidOption(a, !!c.live?.includes(i))))) return true;
-  if (!live.length) return false;
+  if (!live.length && !line.cmds.some((c) => c.fed && !TELLERS.has(c.prog))) return false;
   return live.some((a) => OPTION_IN.test(/^\$\{\w+:?[-=+](.*)$/s.exec(a)?.[1] ?? '')) || line.vars.some((v) => OPTION_IN.test(v.slice(v.indexOf('=') + 1)))
-    || line.cmds.some((c) => TELLERS.has(c.prog) && c.args.some((a) => !TELLER_OWN.test(a) && OPTION_IN.test(a)));
+    || line.said.some((s) => OPTION_IN.test(s))
+    // `for O in --output=x`, `printf -v O -- --output=x`.
+    || line.cmds.some((c) => (c.prog === 'for' || (c.prog === 'printf' && c.args[0] === '-v')) && c.args.slice(c.prog === 'for' ? 0 : 1).some((a) => OPTION_IN.test(a)));
 }

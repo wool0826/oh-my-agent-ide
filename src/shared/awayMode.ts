@@ -352,12 +352,12 @@ function prMergeOf(c: ShellCmd): { repos: string[]; target: string; unread: bool
     const a = c.args[i];
     // `-t x`, or a group ending in an option that takes a value (`-dR o/r`): the next word is its value.
     if (PR_MERGE_VALUE.test(a) || shortTakesNext(a)) { i++; continue; }
-    if (unsaidOption(a, !!c.live?.includes(i), PR_MERGE_LETTERS)) unread = true;
+    if (unsaidOption(a, !!c.live?.includes(i), PR_MERGE_LETTERS) || (c.slot && a.includes(c.slot))) unread = true;
     if (a.startsWith('-')) continue;
     if (c.live?.includes(i) || UNREAD_NAME.test(a)) unread = true;
     target ||= a;
   }
-  return { repos, target, unread: unread || (!!c.fed && !target) };
+  return { repos, target, unread: unread || (!!c.fed && !c.slot && !target) };
 }
 
 /** A word the shell or xargs puts something else in the place of: a variable, a substitution, `{7,8}`, `{}`, a wildcard. */

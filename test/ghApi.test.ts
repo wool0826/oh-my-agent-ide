@@ -22,7 +22,7 @@ test('gh api: the method and the endpoint, wherever the options stand', () => {
     ['gh api -if a=b x', 'POST x'], ['gh api -fa=b x', 'POST x'], ['gh api --input body.json x', 'POST x'],
     // A value that looks like an option or an endpoint is neither.
     ['gh api -H "X-Y: -X PUT" x', 'GET x'], ['gh api -q .a x', 'GET x'], ['gh api -iq -XPUT x', 'GET x'],
-    ['gh api {-XPUT,x}', 'PUT x'],
+    ['gh api {-XPUT,x}', 'PUT x'], ["gh api x -q'.[]|{number,title}'", 'GET x'], ["gh api x -q '{-1,a}'", 'GET x'],
   ]) assert.equal(call(line), want, line);
   assert.equal(api('gh pr view 7'), null);
   assert.equal(api('git api x'), null);
@@ -31,6 +31,10 @@ test('gh api: the method and the endpoint, wherever the options stand', () => {
 test('gh api: a method the line does not say is not taken for a read', () => {
   for (const line of ['gh api -X "$M" x', 'gh api --$O x', 'gh api -$O x', 'gh api $O x', 'gh api x $O', 'gh api x $(cat args)', 'gh api --{method=PUT,silent} x', 'echo -XPUT | xargs gh api x']) assert.equal(call(line), '? x', line);
   assert.equal(call('A="-X PUT x"; gh api $A'), '? $A');
+  // xargs puts its input in the place of any word it is told, and only there.
+  for (const line of ['ls | xargs -I% gh api % x', 'ls | xargs -IN gh api N x', 'ls | xargs --replace=N gh api x N', 'ls | xargs -i gh api {} x', 'ls | xargs -I% gh api -X % x']) assert.equal(call(line), '? x', line);
+  assert.equal(call('ls | xargs -I% gh api repos/o/r/pulls/%'), 'GET repos/o/r/pulls/%');
+  assert.equal(call('ls | xargs -IN gh api repos/o/r/pulls/N/files'), 'GET repos/o/r/pulls/N/files');
   // An endpoint in a variable, a filter or a header says nothing about the method.
   for (const line of ['gh api "$URL"', 'gh api "repos/$R/pulls" --jq "$Q"', 'gh api x -H "$H"', 'T="a --b"; gh api "repos/$R/pulls"', 'ls | xargs -I{} gh api repos/o/r/{}']) assert.match(call(line) ?? '', /^GET /, line);
 });
