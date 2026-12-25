@@ -51,16 +51,16 @@ export function gotoResult(taskId: string) {
   if (w) openWorker(w);
 }
 
-/** A task id's chip was pressed (T-0487): its Worker or its own waiting card, with the task's card flashed once. */
-export function jumpToTask(id: string) {
+/** A task id's chip was pressed (T-0487): its Worker or its own waiting card, with the task's card flashed once. False: nowhere to go. */
+export function jumpToTask(id: string): boolean {
   const x = S?.tasks.find((y) => y.id === id);
   const j = x ? refJump(x) : null;
-  if (!j) return;
+  if (!j) return false;
   if (j.to === 'queued') { ui.qSel = id; go({ view: 'worker', wSel: null, wOpen: false }); } else openWorker(j.id);
   renderWorkerInspector();
   // A closed right sidebar sits just past the window's edge: scrolling to its card would slide the window (T-0560).
-  if (!revealInPanel(ui)) return;
-  flashCard(document.querySelector<HTMLElement>(`#wk-ins .qcard[data-task="${CSS.escape(id)}"]`) ?? document.querySelector<HTMLElement>('#wk-ins .group.kv'));
+  if (revealInPanel(ui)) flashCard(document.querySelector<HTMLElement>(`#wk-ins .qcard[data-task="${CSS.escape(id)}"]`) ?? document.querySelector<HTMLElement>('#wk-ins .group.kv'));
+  return true;
 }
 
 /** Away mode on or off by the user (T-0316). Turned off, the digest of what happened leads the inbox, which is shown. */

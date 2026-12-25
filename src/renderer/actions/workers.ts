@@ -27,8 +27,8 @@ export async function workersAct(a: string, el: HTMLElement, e: Event, pass: () 
     case 'open-worker': openWorker(id); break;
     case 'task-ref':
       // Pressed in the dialog that says why a repository cannot be removed: it goes, so the task shows.
-      if (ui.confirmAsk) { ui.confirmAsk = null; renderConfirmDialog(); }
-      jumpToTask(id); break;
+      if (jumpToTask(id) && ui.confirmAsk) { ui.confirmAsk = null; renderConfirmDialog(); }
+      break;
     // Two Workers side by side (item 15A).
     case 'open-beside': closeCtxMenu(); openBesideOf(id); break;
     case 'pane-close': closePaneOf(el.dataset.v === 'pair' ? 'pair' : 'sel'); break;

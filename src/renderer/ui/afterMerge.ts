@@ -96,7 +96,9 @@ export async function afterMergeAct(action: string, repo: string, redraw: () => 
   else if (action === 'am-approve') {
     if (!shown || shown.repo !== repo) return;
     const limit = Number((document.getElementById('am-limit') as HTMLInputElement | null)?.value) || AM_LIMIT_DEFAULT;
-    if (fail(await tryCall('afterMerge:approve', repo, shown.scriptId, { cmd: shown.cmd, folder: shown.folder }, limit))) draft = null;
+    const done = fail(await tryCall('afterMerge:approve', repo, shown.scriptId, { cmd: shown.cmd, folder: shown.folder }, limit));
+    // Another repository may have been selected meanwhile: its own draft stays.
+    if (done && draft?.repo === repo) draft = null;
   } else if (action === 'am-resume') fail(await tryCall('afterMerge:resume', repo));
   else if (action === 'am-off') { draft = null; fail(await tryCall('afterMerge:off', repo)); }
   redraw();
