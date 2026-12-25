@@ -336,19 +336,49 @@ function repoOf(v: string): string | null {
   return p.length === 2 && p.every((x) => /^[\w.-]+$/.test(x)) ? p.join('/').toLowerCase() : null;
 }
 
-/** A `gh pr merge`'s repository options ([] for none) and the PR it names: a number, a URL, a branch, or '' for none. */
-function prMergeOf(c: ShellCmd): { repos: string[]; target: string } | null {
+/**
+ * A `gh pr merge`'s repository options ([] for none) and the PR it names: a number, a URL, a branch, or '' for none.
+ * `unread`: the line does not say which PR, or which options, as a variable, a substitution or the input of xargs does.
+ */
+function prMergeOf(c: ShellCmd): { repos: string[]; target: string; unread: boolean } | null {
   const w = ghWords(c);
   if (c.prog !== 'gh' || w[0] !== 'pr' || w[1] !== 'merge') return null;
   const repos = ghRepoOptions(c.args);
   let target = '';
-  const after = c.args.slice(c.args.findIndex((a) => a.toLowerCase() === 'merge') + 1);
-  for (let i = 0; i < after.length; i++) {
+  let unread = false;
+  for (let i = c.args.findIndex((a) => a.toLowerCase() === 'merge') + 1; i < c.args.length; i++) {
+    const a = c.args[i];
     // `-t x`, or a group ending in an option that takes a value (`-dR o/r`): the next word is its value.
-    if (PR_MERGE_VALUE.test(after[i]) || shortTakesNext(after[i])) { i++; continue; }
-    if (!after[i].startsWith('-')) { target = after[i]; break; }
+    if (PR_MERGE_VALUE.test(a) || shortTakesNext(a)) { i++; continue; }
+    if (a.startsWith('-')) continue;
+    if (c.live?.includes(i) || UNREAD_NAME.test(a)) unread = true;
+    target ||= a;
   }
-  return { repos, target };
+  return { repos, target, unread: unread || (!!c.fed && !target) };
+}
+
+/** A word the shell or xargs puts something else in the place of: a variable, a substitution, `{7,8}`, `{}`, a wildcard. */
+const UNREAD_NAME = /[$`%{}*?[\]\s]/;
+
+/** A PR as `gh pr merge` reads its name: `#7` and `007` are 7, a URL may go on (`…/pull/7/files`), `owner:branch` is that branch. */
+function prName(target: string): string {
+  const url = prRef(target);
+  if (url) return `https://github.com/${url.repo}/pull/${url.n}`;
+  const n = /^#?(\d+)$/.exec(target)?.[1];
+  return n ? String(Number(n)) : target.replace(/^[^/:]+:/, '');
+}
+
+/**
+ * The PR a merge through the API names: its URL, or its number alone when the call leaves the repository to gh
+ * (`{owner}/{repo}`) or to a variable. Null when its number cannot be read, undefined when it merges no PR.
+ */
+function apiMergeOf(c: ShellCmd): { ref: string | null; method: string } | undefined {
+  const api = ghApi(c);
+  const m = api ? /(?:^|\/)pulls\/([^/]+)\/merge$/i.exec(api.path) : null;
+  if (!api || !m) return undefined;
+  if (!/^\d+$/.test(m[1])) return { ref: null, method: api.method };
+  const repo = /^repos\/([\w.-]+\/[\w.-]+)\/pulls\//i.exec(api.path)?.[1];
+  return { ref: prName(repo ? `https://github.com/${repo}/pull/${m[1]}` : m[1]), method: api.method };
 }
 
 /**
@@ -367,31 +397,32 @@ export function awayMergeRef(act: Pick<AwayAct, 'tool' | 'input'>, own: AwayOwn 
     if (c.prog !== 'gh') continue;
     const m = prMergeOf(c);
     // Naming none merges the branch checked out: looked up only when that is the own one.
-    if (m && !m.target && mine.current !== mine.branch) return null;
-    if (m) { refs.add(m.target.replace(/^#/, '') || mine.branch); continue; }
-    const api = ghApi(c);
-    const p = api?.method === 'PUT' ? /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/merge$/i.exec(api.path) : null;
-    if (p) refs.add(`https://github.com/${p[1]}/pull/${p[2]}`);
+    if (m && (m.unread || (!m.target && mine.current !== mine.branch))) return null;
+    if (m) { refs.add(prName(m.target) || mine.branch); continue; }
+    const api = apiMergeOf(c);
+    if (api?.method !== 'PUT') continue;
+    if (!api.ref) return null;
+    refs.add(api.ref);
   }
   return refs.size === 1 ? [...refs][0] : null;
 }
 
 /**
- * What each PR merge of a line names (T-0537): a number, a URL, a branch, or '' for the branch checked out. A GraphQL
- * merge names a PR only by its node id: left out.
+ * What each PR merge of a line names (T-0537): a number, a URL, a branch, or '' for the branch checked out. Null when
+ * the line does not say which PR it is (`gh pr merge "$PR"`, T-0603). A GraphQL merge names a PR only by its node id:
+ * left out, as a merge of branches is, so there may be fewer names than merges.
  */
-export function prMergeTargets(tool: string, input: unknown): string[] {
+export function prMergeTargets(tool: string, input: unknown): (string | null)[] {
   const shell = shellOf(tool);
   if (!shell) return [];
   const text = String(((input ?? {}) as Record<string, unknown>).command ?? '');
-  const out: string[] = [];
+  const out: (string | null)[] = [];
   for (const c of readShell(text, shell).cmds) {
     if (c.prog !== 'gh') continue;
     const m = prMergeOf(c);
-    if (m) { out.push(m.target.replace(/^#/, '')); continue; }
-    const api = ghApi(c);
-    const p = api && api.method !== 'GET' ? /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/merge$/i.exec(api.path) : null;
-    if (p) out.push(`https://github.com/${p[1]}/pull/${p[2]}`);
+    if (m) { out.push(m.unread ? null : prName(m.target)); continue; }
+    const api = apiMergeOf(c);
+    if (api && api.method !== 'GET') out.push(api.ref);
   }
   return out;
 }
@@ -694,7 +725,8 @@ export function mergesTaskPr(c: ShellCmd, prUrl: string | null | undefined, ownB
   if (c.args.some((a) => /^--(admin|bypass|force|hostname)/i.test(a))) return false;
   const merge = prMergeOf(c);
   if (merge) {
-    const { repos, target } = merge;
+    const { repos, target, unread } = merge;
+    if (unread) return false;
     // Every repository option must be the task's own (T-0539): one that cannot be read is not.
     if (repos.some((r) => repoOf(r) !== own.repo)) return false;
     const url = prRef(target);

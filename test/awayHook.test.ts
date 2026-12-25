@@ -63,3 +63,45 @@ test('awayHook: a Worker\'s own PR merge is refused for request_merge, whatever 
   assert.equal((await selfMergeGate('PowerShell', { command: 'gh pr merge 12' }, () => own))?.deny, why);
   assert.equal(await selfMergeGate('Read', { file_path: 'gh pr merge' }, () => own), null);
 });
+
+const refusal = async (command: string, tool = 'Bash') => (await selfMergeGate(tool, { command }, () => ({
+  why: 'Refused.', branch: 'agent/t-1', prUrl: async () => 'https://github.com/o/r/pull/7',
+})))?.deny ?? null;
+
+test('awayHook: a merge whose PR the line does not say may be its own, so it is refused (T-0603)', async () => {
+  for (const line of [
+    'gh pr merge "$PR" --squash', 'PR=7; gh pr merge $PR --squash', 'gh pr merge ${PR} --squash --admin',
+    'gh pr merge "$(git branch --show-current)" --squash', 'gh pr merge $(gh pr view --json number --jq .number) --squash', 'gh pr merge `cat pr.txt`',
+    'echo 7 | xargs gh pr merge --squash', 'gh pr list --json number --jq ".[].number" | xargs -I{} gh pr merge {} --squash',
+    'for n in 7 8; do gh pr merge $n --squash; done', 'gh pr merge {7,8} --squash',
+    'gh api -X PUT "repos/o/r/pulls/$PR/merge"', 'gh api -X PUT "repos/o/r/pulls/$(cat pr.txt)/merge" -f merge_method=squash',
+  ]) assert.match(await refusal(line) ?? 'let through', /^Refused\. To merge another PR, write its number/, line);
+  assert.match(await refusal('gh api -X PUT "$URL"') ?? 'let through', /^Refused\./);
+  assert.match(await refusal('$pr = 7; gh pr merge $pr --squash', 'PowerShell') ?? 'let through', /^Refused\./);
+  assert.match(await refusal('gh pr merge $(git branch --show-current)', 'PowerShell') ?? 'let through', /^Refused\./);
+});
+
+test('awayHook: every way to write a PR of the task is read as that PR (T-0603)', async () => {
+  for (const line of [
+    'gh pr merge 7', 'gh pr merge "#7" --squash', 'gh pr merge 007 --squash', 'gh pr merge https://github.com/o/r/pull/7/files --squash', 'gh pr merge o:agent/t-1 --squash',
+    'gh pr merge --squash --body "done" 7', 'gh pr merge -R o/r 7', 'bash -c "gh pr merge 7 --squash"', 'true && (gh pr merge 7)',
+    'gh api -X PUT "repos/{owner}/{repo}/pulls/7/merge"', 'gh api -X PUT repos/$REPO/pulls/7/merge', 'gh api -X PUT "repos/$(gh repo view --json nameWithOwner -q .nameWithOwner)/pulls/7/merge"',
+    'gh pr merge 99 --squash; gh pr merge 7 --squash',
+    // The second merge names a node id, which says no PR.
+    `gh pr merge 99; gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: "X"}) { clientMutationId } }'`,
+  ]) assert.match(await refusal(line) ?? 'let through', /^Refused\./, line);
+});
+
+test('awayHook: another PR written out, and a line that merges nothing, are not refused (T-0603)', async () => {
+  for (const line of [
+    'gh pr merge 99 --squash', 'gh pr merge 99 --squash --body "$BODY"', 'cd "$DIR" && gh pr merge 99', 'gh api -X PUT repos/$REPO/pulls/99/merge',
+    'gh pr view "$PR" --json state', 'gh api "repos/o/r/pulls/$PR" --jq .merged', 'gh api -X PATCH "repos/o/r/pulls/$PR" -f title=x',
+    'git merge "$BRANCH"', 'echo "gh pr merge $PR"', 'git commit -m "gh pr merge 7"',
+  ]) assert.equal(await refusal(line), null, line);
+});
+
+test('awayHook: while away a merge whose PR the line does not say waits, though the PR of the task is green (T-0603)', () => {
+  const x = { limited: false, rules: {}, prUrl: PR, pr: green };
+  for (const line of ['gh pr merge "$PR" --squash', 'gh pr merge $(cat pr.txt) --squash', 'gh api -X PUT "repos/o/r/pulls/$PR/merge"', 'gh pr merge 12 --squash; gh pr merge $N'])
+    assert.equal(awayVerdict({ source: 'permission' }, { ...x, act: awayAct('Bash', { command: line }, WT) }).kind, 'wait', line);
+});

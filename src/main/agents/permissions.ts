@@ -62,13 +62,13 @@ function ghWords(c: ShellCmd): string[] {
   return out;
 }
 
-interface ApiCall { method: string; path: string; fields: string[]; input: boolean }
+interface ApiCall { method: string; path: string; fields: string[]; input: boolean; /** Part of the endpoint is a variable or a substitution. */ live: boolean }
 
 /** A `gh api` call: its method (as gh works it out), its endpoint without host and query, and the fields it sends. */
 function ghApi(c: ShellCmd): ApiCall | null {
   if (ghWords(c)[0] !== 'api') return null;
   const a = c.args;
-  let method = '', path = '', input = false;
+  let method = '', path = '', input = false, live = false;
   const fields: string[] = [];
   for (let i = a.indexOf('api') + 1; i < a.length; i++) {
     const w = a[i];
@@ -81,17 +81,27 @@ function ghApi(c: ShellCmd): ApiCall | null {
     else if (glued) { if (glued[1] === 'X') method = glued[2]; else fields.push(glued[2]); }
     else if (name === '--input') { input = true; value(); }
     else if (['-H', '--header', '-q', '--jq', '-t', '--template', '--hostname', '--cache', '-p', '--preview'].includes(name)) value();
-    else if (!w.startsWith('-') && !path) path = w;
+    else if (!w.startsWith('-') && !path) { path = w; live = !!c.live?.includes(i); }
   }
   return {
     method: (method || (fields.length || input ? 'POST' : 'GET')).toUpperCase(),
     path: path.replace(/^https?:\/\/[^/]+\//i, '').replace(/^\/+/, '').replace(/[?#].*$/, '').replace(/\/+$/, ''),
-    fields, input,
+    fields, input, live,
   };
 }
 
 /** What a GraphQL call sends, as one text. */
 const graphql = (a: ApiCall) => (a.path === 'graphql' ? a.fields.join('\n') : '');
+
+const MERGE_PATH = ['repos', null, null, 'pulls', null, 'merge'];
+/** An endpoint partly in variables may be a PR's merge (`"$URL"`, `repos/o/r/pulls/$N/$WHAT`): the parts written out fit one. */
+function mayMerge(path: string): boolean {
+  const parts = path.split('/');
+  const open = (p: string) => /[$`%]/.test(p);
+  const at = parts.findIndex(open);
+  return at >= 0 && at < MERGE_PATH.length
+    && parts.every((p, i) => open(p) || (i < at ? MERGE_PATH[i] === null || p === MERGE_PATH[i] : /^(pulls|merge|\d+)$/.test(p)));
+}
 
 function merges(c: ShellCmd): boolean {
   const w = ghWords(c);
@@ -100,6 +110,7 @@ function merges(c: ShellCmd): boolean {
   if (!a) return false;
   // PUT …/pulls/1/merge merges a PR; POST …/merges merges one branch into another. A GET of the first only asks whether it is merged.
   if (a.method !== 'GET' && /(^|\/)(pulls\/[^/]+\/merge|merges)$/.test(a.path)) return true;
+  if (a.live && /^PUT$|[$`%]/.test(a.method) && mayMerge(a.path)) return true;
   return /\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|enqueuePullRequest)\b/.test(graphql(a));
 }
 
@@ -290,18 +301,21 @@ export interface SelfMerge {
  * A merge of its own PR from a Worker whose task the merge queue can take (T-0537, shared/mergeQueue.ts
  * selfMergeRefusal): refused with the reason, so the merge goes through request_merge and the queue's tests and screen
  * check, whatever the merge rule's switch, grants or Away say. Another PR, named by a number or URL that is not the
- * task's, goes by the merge rule as before.
+ * task's, goes by the merge rule as before. One the gate cannot place may be its own, so it is refused too: a PR in a
+ * variable or a substitution (T-0603), a GraphQL node id, a merge of branches.
  */
 export async function selfMergeGate(tool: string, input: any, self: () => SelfMerge | null): Promise<{ deny: string } | null> {
-  if (!alwaysAskMatches(tool, input).some((m) => m.rule === 'ask.merge')) return null;
+  const asked = alwaysAskMatches(tool, input).find((m) => m.rule === 'ask.merge');
+  if (!asked) return null;
   const s = self();
   if (!s) return null;
   const targets = prMergeTargets(tool, input);
-  if (targets.some((x) => ownMergeTarget(x, s.branch, null))) return { deny: s.why };
-  // A merge that names no PR the gate can place (GraphQL node ids, a branch merge): refused too.
-  if (!targets.length) return { deny: s.why };
+  const named = targets.filter((x) => x !== null);
+  if (named.some((x) => ownMergeTarget(x, s.branch, null))) return { deny: s.why };
+  if (named.length < targets.length) return { deny: `${s.why} To merge another PR, write its number in the command itself, not as a variable or a substitution.` };
+  if (!named.length || asked.cmds.length > named.length) return { deny: s.why };
   const url = await s.prUrl();
-  return targets.some((x) => ownMergeTarget(x, s.branch, url)) ? { deny: s.why } : null;
+  return named.some((x) => ownMergeTarget(x, s.branch, url)) ? { deny: s.why } : null;
 }
 
 /** selfMergeGate before the permission mode is applied, so no mode lets the merge through. */
