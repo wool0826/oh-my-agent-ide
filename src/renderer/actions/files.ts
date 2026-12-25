@@ -13,7 +13,7 @@ import { fileOpens } from '../../shared/fileView';
 import { togglePanel } from '../ui/sidebar';
 import { copyText } from '../ui/copy';
 import { openWorker } from '../ui/goto';
-import { openCtxMenu } from '../ui/ctxmenu';
+import { closeCtxMenu, openCtxMenu } from '../ui/ctxmenu';
 
 /** A report file in the right sidebar's viewer (T-0502): its Files tab, opened, at the viewer's own width (T-0504). */
 function openInViewer(p: string, from?: HTMLElement) {
@@ -63,6 +63,8 @@ export async function filesAct(a: string, el: HTMLElement, e: Event, pass: () =>
         openCtxMenu((w) => r.right - w, r.bottom + POP_GAP, el);
         break;
       }
+      // As a column it opens no menu: the press closes another one, as any press outside it does.
+      if (el.dataset.fv === 'toc') closeCtxMenu();
       viewerAct(el); break;
     case 'fv-more': {
       const menu = $('#ctxmenu');

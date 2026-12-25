@@ -92,6 +92,9 @@
 .fv-t { display: flex; align-items: center; gap: var(--space-6); min-width: 0; flex: 0 1 auto; padding-left: var(--space-2); }
 .fv-t .sym { width: var(--icon-md); height: var(--icon-md); flex: none; color: var(--text-tertiary); }
 .fv-t .nm { font-weight: var(--fw-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* With no room for the name's end either, both parts are cut with an ellipsis, not the end at the box's edge (T-0630). */
+.fv-t .nm > .nh { flex-shrink: 999; min-width: 2em; }
+.fv-t .nm > .nt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fv-meta { flex: none; color: var(--text-tertiary); font-size: var(--fs-caption2); white-space: nowrap; margin-left: var(--space-4); font-variant-numeric: tabular-nums; }
 .fv-hd .ubtn { flex: none; }
 .fv-hd .ubtn.on { color: var(--accent-text); }
@@ -103,7 +106,8 @@
 .fv-zoom { flex: none; display: inline-flex; align-items: center; }
 .fv-hd .ubtn.fv-pct { width: auto; min-width: 5ch; padding-inline: var(--space-4); font-size: var(--fs-caption2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .fv-more { display: none; }
-@container (max-width: 520px) { .fv-hd .fv-x, .fv-meta { display: none; } .fv-hd .fv-more { display: inline-flex; } }
+/* Up to here the file buttons and the size and time would leave the file's name no room (T-0630). */
+@container (max-width: 680px) { .fv-hd .fv-x, .fv-meta { display: none; } .fv-hd .fv-more { display: inline-flex; } }
 @container (max-width: 360px) { .fv-at { display: none; } }
 .findbar.fv-find { position: static; flex: none; margin: var(--space-6) var(--space-8) 0; max-width: none; }
 .fv-find .find-q { flex: 1 1 auto; }
