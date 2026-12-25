@@ -861,7 +861,7 @@ function loadPane(id: Pane) {
 }
 
 /** What is open or asks inside Settings, the top one first. */
-const settingsAsk = () => (ui.accRemove || ui.accMenu || ui.accRename ? 'account' : telegramAsking() ? 'telegram' : ui.restartAsk ? 'restart' : te.del ? 'theme' : null);
+const settingsAsk = () => (ui.accRemove || ui.accMenu || ui.accRename ? 'account' : telegramAsking() ? 'telegram' : ui.restartAsk ? 'restart' : te.del && ui.pane === 'display' ? 'theme' : null);
 
 /** Closes what asks inside Settings (an account's, the Telegram warning, the restart, a theme's delete), one at a time; Settings stays. */
 function closeSettingsAsk() {
@@ -890,6 +890,7 @@ export function closeSettings() {
   accWatch?.();
   accWatch = null;
   ui.restartAsk = false;
+  te.del = '';
   telegramClosed();
   ui.setQ = '';
   const sheet = $('#sheet');

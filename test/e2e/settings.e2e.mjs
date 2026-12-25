@@ -254,6 +254,17 @@ flow('a VS Code theme file is imported, checked, fixed, saved, applied, renamed,
   // Settings drawn again on its own (as when its rule files arrive late): the delete button keeps the focus.
   await app.evaluate("document.activeElement.dataset.was = '1'; const b = document.createElement('span'); b.dataset.action = 'acc-dismiss'; document.getElementById('sheet').append(b); b.dispatchEvent(new MouseEvent('click', { bubbles: true })); return 1;");
   await app.until(`!document.querySelector('[data-te="del"][data-was]') && !!document.activeElement?.matches('[data-te="del"][data-id="${id}"]')`, 'the delete button focused after Settings is drawn again');
+  // Settings closed while it asks: the question does not wait there for the next time, and Escape closes Settings at once (T-0636).
+  await app.click(`#tc-group [data-te="del"][data-id="${id}"]`);
+  await app.until("!!document.querySelector('#tc-group [data-te=\"del-yes\"]')", 'the delete asked again');
+  await app.evaluate("document.querySelector('#sheet [data-action=\"close-settings\"]').click(); return 1;");
+  await app.until("document.getElementById('sheet').hidden", 'Settings closed with the question open');
+  await app.click('[data-action="open-settings"]');
+  await app.until("!!document.getElementById('set-q')?.offsetParent && !document.querySelector('#tc-group [data-te=\"del-yes\"]')", 'Settings again, asking nothing');
+  await app.key('Escape', 'Escape', 27);
+  await app.until("document.getElementById('sheet').hidden", 'one Escape closed Settings');
+  await app.click('[data-action="open-settings"]');
+  await app.click('[data-action="pane"][data-id="display"]');
   // Deleted after asking once: the page goes back to Dark.
   await app.click(`#tc-group [data-te="del"][data-id="${id}"]`);
   await app.click(`#tc-group [data-te="del-yes"][data-id="${id}"]`);
