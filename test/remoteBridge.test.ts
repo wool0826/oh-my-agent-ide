@@ -11,6 +11,7 @@ import { TelegramLink, type LinkCrypt, type LinkStore } from '../src/main/remote
 import { cleanTelegram, type TelegramStored } from '../src/shared/remote';
 import { decisionNews, type RemoteNews } from '../src/shared/remoteNotice';
 import { decisionButtons } from '../src/shared/remoteDecision';
+import { makeParts } from '../src/shared/decisionParts';
 import { startTelegramStub, type TelegramStub } from './e2e/telegram-stub.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-bridge-'));
@@ -335,6 +336,23 @@ test('remoteBridge: only the latest decisions with buttons are kept track of', a
   await box.idle();
   assert.deepEqual(edits, [ASKED_MAX + 1]);
 });
+
+test('remoteBridge: a card with several questions changed by the Dispatcher keeps its step buttons (T-0605)', () => withOutbox(async (s, box) => {
+  const { parts } = makeParts([{ key: 'A', question: 'Which database?', options: ['Postgres', 'SQLite'] }, { key: 'B', question: 'Which port?', options: ['80', '8080'] }]);
+  const card = (detail: string, step = 0): RemoteNews => decisionNews({ id: 'abc', source: 'dispatcher', workerId: null, title: 'Two choices', detail, options: [], code: null, parts, step });
+  box.tell(card('old'));
+  await box.idle();
+  const before = keys(s.state.sent[0], true);
+  assert.deepEqual(before.slice(0, 2), ['q:abc:0:0', 'q:abc:0:1']);
+  box.revise(card('new background'));
+  await box.idle();
+  assert.match(s.state.edits[0].text ?? '', /new background/);
+  assert.deepEqual(keys(s.state.edits[0], true), before);
+  // At the step it is on.
+  box.revise(card('newer', 1));
+  await box.idle();
+  assert.deepEqual(keys(s.state.edits[1], true).slice(0, 2), ['q:abc:1:0', 'q:abc:1:1']);
+}));
 
 test('remoteBridge: a withdrawn decision says so in place of its buttons', () => withOutbox(async (s, box) => {
   box.tell(asked());
