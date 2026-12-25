@@ -39,6 +39,8 @@ export function runLine(line: string, cwd: string, ms: number, o: LineOpts = {})
     p.stdout?.on('data', keep);
     p.stderr?.on('data', keep);
     const stop = () => {
+      // Once the shell is over, its id may be another program's.
+      if (win && exited) return;
       const tree = ['/pid', String(p.pid), '/T', '/F'];
       if (win && o.atQuit && o.signal?.aborted) spawnSync('taskkill', tree, { windowsHide: true, stdio: 'ignore', timeout: 5000 });
       else if (win) spawn('taskkill', tree, { windowsHide: true }).on('error', () => {});

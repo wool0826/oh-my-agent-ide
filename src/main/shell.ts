@@ -63,7 +63,8 @@ export function branchAt(cwd: string): string | null {
 }
 
 /** A line on its way: Stop ends it and what it started. */
-export interface Running { stop(): void }
+/** `quit`: the app is quitting. */
+export interface Running { stop(quit?: boolean): void }
 
 /**
  * Runs `run.cmd` in `cwd` and keeps the end of its output on `run` as it comes (`output`), then its exit code and
@@ -150,16 +151,17 @@ export function startLine(run: ShellRun, cwd: string, output: () => void, ended:
   });
   log.info(`shell run in ${cwd} (${how.file}${profile ? ', profile' : ''})`, run.cmd);
   return {
-    stop() {
+    stop(quit = false) {
       if (done) return;
-      // It ended by itself and only its output is waited for: it keeps its exit code.
-      if (ending.exited()) { ending.finish(); return; }
+      // It ended by itself and only its output is waited for: it keeps its exit code. At quit nothing can take its
+      // result any more, so it is left as it is, for settle() at the next start.
+      if (ending.exited()) { if (!quit) ending.finish(); return; }
       run.stopped = true;
       kill(proc);
-      // A command that ignores the stop signal is ended for good a little later.
+      // What ignores the stop signal is ended for good a little later, also when the shell itself is over by then.
       if (!win) {
         setTimeout(() => {
-          if (!done && proc.pid) try { process.kill(-proc.pid, 'SIGKILL'); } catch { /* gone */ }
+          if (proc.pid) try { process.kill(-proc.pid, 'SIGKILL'); } catch { /* gone */ }
         }, 3000).unref();
       }
     },
@@ -246,8 +248,11 @@ class Shell {
     store.changed();
   }
 
+  /** The app is quitting. */
   stopAll() {
-    for (const [id] of this.procs) this.stop(id);
+    if (!this.procs.size) return;
+    for (const e of this.procs.values()) e.stop(true);
+    store.changed();
   }
 
   /** Runs that were going when the app last quit (or crashed) are over: shown as stopped, not sent. */

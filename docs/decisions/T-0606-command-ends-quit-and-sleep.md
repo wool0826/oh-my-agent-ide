@@ -9,6 +9,8 @@
      and the queue behind it wait too.
 2. **Stop during those 2 seconds ends the wait and keeps the command's own exit code.**
    - The command did end by itself, so "stopped" would be wrong.
+   - A quit in those 2 seconds leaves it as it is: shown as stopped after the start, as a run cut off by a quit is.
+     Handing over its result then would lose it with the Dispatcher that is closing.
 3. **Stop and the setup's 20-minute limit end the process tree from the command's own process.**
    - `taskkill /T` follows parents that still run. A program whose parent has already ended is out of its reach; the
      command is over then anyway (1).

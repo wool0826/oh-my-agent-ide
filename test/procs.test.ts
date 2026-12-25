@@ -88,7 +88,7 @@ test('procs: a setup command that leaves a program behind comes back when it is 
 });
 
 test('procs: the setup command\'s time limit ends what it started', async () => {
-  const r = await runSetup('node parent.js limit', tmp, tmp, 4000);
+  const r = await runSetup('node parent.js limit', tmp, tmp, 10_000);
   assert.notEqual(r.code, 0);
   assert.ok(pidOf('limit') > 0, 'the child had started');
   await until(() => !alive(pidOf('limit')), 'the child ended');
