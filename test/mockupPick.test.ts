@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { partsAnswer } from '../src/shared/decisionParts';
 import { type BuildAsk, buildFrom, builtFrom, mockupNote, mockupTaskOf, pickOf } from '../src/shared/mockupPick';
 import type { Decision, Task } from '../src/shared/types';
 
@@ -75,6 +76,23 @@ test('mockupPick: create_task from a mock-up carries the pick and fills the fiel
   assert.equal(own.repo, 'web');
   assert.equal(own.topic, 'Usage');
   assert.deepEqual(own.scope, { target: 'x' });
+});
+
+test('mockupPick: a question answered in words picks no option, and the words go into the task with the picks (T-0629)', () => {
+  const parts = [
+    { key: 'L1', question: 'Layout', options: [{ label: 'Bars' }, { label: 'Table' }], answer: 'Bars', refs: [{ url: A, option: 'Bars' }] },
+    { key: 'L2', question: 'Period', options: [{ label: 'A' }, { label: 'B' }], answer: 'Neither, make it a list' },
+  ];
+  const d = card({ options: [], refs: [], parts, answer: partsAnswer(parts) });
+  assert.deepEqual(pickOf(d).map((p) => p.option), ['Bars']);
+  const built = buildFrom({ prompt: 'Build it.' } as BuildAsk, mock, [d]);
+  assert.ok(!('error' in built));
+  assert.equal(built.prompt, `Build it.\n\nMock-up: T-1 "Usage view mock-up"\nChosen option: Bars\nThe user's answer: L1 Layout: Bars L2 Period: Neither, make it a list\nBuild from: ${A}`);
+  assert.equal(built.scope?.change, 'L1 Layout: Bars L2 Period: Neither, make it a list');
+  // The note on the summary goes along the same way.
+  const picked = [parts[0], { ...parts[1], answer: 'B' }];
+  const noted = buildFrom({ prompt: 'Build it.' } as BuildAsk, mock, [card({ options: [], refs: [], parts: picked, answer: partsAnswer(picked, 'Dark only') })]);
+  assert.match((noted as BuildAsk).prompt, /Chosen option: Bars, B\nThe user's answer: .* Note: Dark only\n/);
 });
 
 test('mockupPick: with no card the mock-up\'s links go along; an open card refuses; the newest answer counts', () => {

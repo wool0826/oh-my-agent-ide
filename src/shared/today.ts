@@ -4,6 +4,7 @@
 // whose tasks changed is written again. Until one exists, the tasks' own results stand in for it.
 // T-0514 (option A of T-0508): the same pass writes each task's change (a short area tag and a "what" noun phrase),
 // and the view draws topic cards of task rows, by topic or by area, with counts by repository.
+import { partsNote } from './decisionParts';
 import { inProgress, taskPhase } from './taskPhase';
 import { ALLOW, ALLOW_TASK, DENY, type Decision, type Task, type TaskChange, type TextEdit } from './types';
 
@@ -597,7 +598,8 @@ export function rowAnswer(x: Task, decisions: readonly Decision[], day: string):
   if (!last || dayOfIso(last.answeredAt) !== day || (ended && last.taskId === x.id)) return null;
   const key = ANSWER_KEYS[last.source]?.[last.answer!] ?? null;
   const picked = last.parts?.length && last.parts.every((q) => q.answer) ? last.parts.map((q) => q.answer).join(' · ') : last.answer!;
-  const full = picked.replace(/\s+/g, ' ').trim();
+  const note = partsNote(last.parts, last.answer!);
+  const full = (note ? `${picked} · ${note}` : picked).replace(/\s+/g, ' ').trim();
   if (!key && !full) return null;
   return { id: last.id, key, text: full.length > ANSWER_MAX ? `${full.slice(0, ANSWER_MAX - 1).trimEnd()}…` : full, full };
 }
