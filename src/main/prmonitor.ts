@@ -26,7 +26,7 @@ import { evAbout, prNumber } from '../shared/chatEvents';
 import { busyPrs, canMerge, conflictBody, mergeMethod, planConflictFix } from '../shared/prMerge';
 import { PR_POLL, eachLimited, isFullRound, isRateLimited, nextPollDelay, parsePrUrl, prStateQueries, readPrStates, type PrState } from '../shared/prPoll';
 import { extraPrs, extrasToAsk, keepPrStates, nextMisses, type PrSt } from '../shared/taskPrs';
-import { eventWatches, freshEvents, needsLogin, parseEvents, watchArgs, watchKey } from '../shared/automations';
+import { appsPr, eventWatches, freshEvents, needsLogin, parseEvents, watchArgs, watchKey } from '../shared/automations';
 import { ghRepoRef } from '../shared/issues';
 import { applyWaivers, checkMainRed, withMainCompare } from './ciGate';
 import { startVisual, visualError, visualFacts, visualForget, visualFresh, visualOutside } from './visualCheck';
@@ -947,19 +947,21 @@ export function pollAutomationEvents(): Promise<void> {
     const repos = store.data.repos.filter((r) => !r.local && ghRepoRef(r.url));
     const watches = eventWatches(automations.list(), repos.map((r) => r.name));
     const seen = (store.data.autoSeen ??= {});
+    const floors = (store.data.autoFloor ??= {});
     const keys = new Set(watches.map(watchKey));
-    for (const k of Object.keys(seen)) if (!keys.has(k)) delete seen[k];
-    const own = new Set(store.data.tasks.map((x) => x.prUrl).filter((u): u is string => !!u));
+    for (const kept of [seen, floors]) for (const k of Object.keys(kept)) if (!keys.has(k)) delete kept[k];
     for (const w of watches) {
-      const ref = ghRepoRef(store.repo(w.repo)!.url)!;
+      const repo = store.repo(w.repo)!;
+      const ref = ghRepoRef(repo.url)!;
       const r = await run('gh', watchArgs(w, ref.host, ref.slug), { env: { ...ghEnv(), GH_HOST: ref.host }, timeoutMs: 60_000 });
       if (r.code !== 0) { log.warn('automation events', watchKey(w), r.stderr.trim().slice(0, 200)); continue; }
       const key = watchKey(w);
       const me = needsLogin(w) ? await loginOn(ref.host) : '';
       // Not known, the user's own comments (and their Workers', posted as them) would set the bot off: read again next time.
       if (needsLogin(w) && !me) { log.warn('automation events', watchKey(w), 'no gh login'); continue; }
-      const { fresh, seen: next } = freshEvents(seen[key], parseEvents(w, r.stdout, own, me));
-      seen[key] = next;
+      const { fresh, seen: next } = freshEvents(seen[key] && { ids: seen[key], floor: floors[key] }, parseEvents(w, r.stdout, appsPr(store.data.tasks, repo), me));
+      seen[key] = next.ids;
+      floors[key] = next.floor;
       store.changed();
       for (const ev of fresh.reverse()) automations.onEvent(ev);
     }
