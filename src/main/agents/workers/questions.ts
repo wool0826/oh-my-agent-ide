@@ -23,7 +23,7 @@ export async function answerQuestions(m: WorkerManager, w: Worker, input: Record
   for (const q of questions) {
     const opts: string[] = (q.options ?? []).map((o: any) => String(o.label));
     store.log(w.id, 'worker', `${t('log.question')}: ${q.question}${opts.length ? `\n${t('log.options')}: ${opts.join(' / ')}` : ''}`);
-    const verdict = await adviseOnQuestion({ workerId: w.id, taskTitle: task?.title ?? w.title, question: q.question, options: opts });
+    const verdict = await adviseOnQuestion({ workerId: w.id, taskTitle: task?.title ?? w.title, question: q.question, options: opts }, signal);
     if (verdict?.canAnswer) {
       answers[q.question] = verdict.answer;
       const aa = { id: uid(), workerId: w.id, question: q.question, answer: verdict.answer, basis: verdict.basis, createdAt: nowIso(), corrected: null, cleared: false };
