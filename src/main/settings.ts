@@ -10,28 +10,11 @@ import type { AccountPlan, Provider, SettingsView, UsageWindow } from '../shared
 import type { ModelLimits } from '../shared/modelLimit';
 import { cleanOllama, type OllamaServer } from '../shared/ollama';
 import { cleanPermit, type OllamaPermit } from '../shared/ollamaPermit';
-import { cleanAskOff } from '../shared/grants';
 import { HOME_DIR } from '../shared/testHome';
-import { AWAY_HOURS_DEFAULT, cleanAwayHours, cleanAwayRules } from '../shared/awayMode';
-import { cleanSlot, cleanTheme } from '../shared/theme';
-import { cleanSource } from '../shared/update';
-import { cleanCustomThemes } from '../shared/customThemes';
-import { cleanTime, notifyDoneFrom } from '../shared/notifyRules';
-import { DONE_SOUND_DEFAULT, cleanDoneSound } from '../shared/sounds';
-import { QUICK_KEY_DEFAULT, normalizeQuickKey } from '../shared/quickKey';
-import { RELAY_WHEN_DEFAULT, cleanRelayWhen } from '../shared/shellRelay';
-import { VOICE_MODE_DEFAULT, cleanVoiceBy, cleanVoiceLang, cleanVoiceMode } from '../shared/voice';
-import { cleanTerms } from '../shared/voiceTerms';
-import { FONT_SIZE_DEFAULT, clampFontSize, normalizeFontFamily } from '../shared/font';
-import { MAX_WORKERS_DEFAULT, WAIT_SLOT_DEFAULT, clampMaxWorkers, clampWaitSlot } from '../shared/slots';
-import { USAGE_INTERVAL_DEFAULT, clampUsageMins } from '../shared/usage';
-import { WARN_DEFAULT, clampWarnAt } from '../shared/usageForecast';
-import { HOLD_DEFAULT, clampHoldAt } from '../shared/usageHold';
-import { clampBudget } from '../shared/budget';
+import { notifyDoneFrom } from '../shared/notifyRules';
 import { cleanPause } from '../shared/accountPause';
 import { cleanPace, type PaceSamples } from '../shared/usagePace';
-import { EDITOR_DEFAULT, cleanEditor, cleanEditorCmd, cleanTerminal, terminalsFor } from '../shared/openWith';
-import { BUILTIN_PACK, cleanMascotSettings } from '../shared/mascot';
+import { cleanSettings, defaultSettings } from '../shared/settingsTable';
 
 export interface StoredAccount {
   id: string;
@@ -82,82 +65,13 @@ export interface Settings extends SettingsView {
 export const dataDir = () => (process.env.OMA_DATA_DIR ? path.resolve(process.env.OMA_DATA_DIR) : app.getPath('userData'));
 const file = () => path.join(dataDir(), 'settings.json');
 
-export const DEFAULTS: SettingsView = {
-  language: 'en',
+const PC = {
+  platform: process.platform,
   // OMA_HOME stands in for the default home; the unit test runner points it at a temp folder (T-0415).
   home: process.env.OMA_HOME ? path.resolve(process.env.OMA_HOME) : path.join(os.homedir(), HOME_DIR),
-  githubHost: '',
-  notifications: true,
-  notifyDone: true,
-  quietFrom: '',
-  quietTo: '',
-  sound: 'chime',
-  doneSound: DONE_SOUND_DEFAULT,
-  soundVolume: 70,
-  customSound: '',
-  archiveDays: 7,
-  memoryRemote: '',
-  dispatcherModel: 'claude-sonnet-5-5',
-  workerModel: 'claude-opus-5-5',
-  designModel: 'claude-fable-5-2',
-  dispatcherEffort: 'medium',
-  workerEffort: 'high',
-  effortPerTask: true,
-  selfReview: true,
-  maxWorkers: MAX_WORKERS_DEFAULT,
-  waitSlotMinutes: WAIT_SLOT_DEFAULT,
-  pauseFreesSlot: true,
-  usageRefreshMins: USAGE_INTERVAL_DEFAULT,
-  usageWarnAt: WARN_DEFAULT,
-  usageForecast: true,
-  usageNotify: true,
-  usageSwitch: false,
-  usageHold: false,
-  usageHoldAt: HOLD_DEFAULT,
-  taskBudgetUsd: 0,
-  dayBudgetUsd: 0,
-  askOff: [],
-  awayRules: {},
-  awayHours: AWAY_HOURS_DEFAULT,
-  updateCheck: true,
-  updateSource: 'release',
-  quickKey: QUICK_KEY_DEFAULT,
-  // Off until the local engine is there to hear (T-0202).
-  voiceOn: false,
-  voiceMode: VOICE_MODE_DEFAULT,
-  voiceBy: 'whisper',
-  voiceLang: 'ko',
-  voiceTerms: [],
-  voiceCorrect: true,
-  jiraUrl: '',
-  jiraEmail: '',
-  jiraTokenSet: false,
-  fontFamily: '',
-  fontSize: FONT_SIZE_DEFAULT,
-  theme: 'dark',
-  themeLight: 'light',
-  themeDark: 'dark',
-  customThemes: [],
-  mascot: false,
-  mascotPack: BUILTIN_PACK,
-  mascotWander: true,
-  mascotSize: 'm',
-  mascotMotion: 'full',
-  claudeRules: true,
-  claudeMemory: true,
-  claudeConnectors: true,
-  artifactAutoReply: true,
-  memorySuggest: true,
-  shellAsk: true,
-  shellRelay: RELAY_WHEN_DEFAULT,
-  shellProfile: true,
-  background: true,
-  openAtLogin: false,
-  keepAwake: true,
-  editor: EDITOR_DEFAULT,
-  editorCmd: '',
-  terminal: terminalsFor(process.platform)[0].id,
 };
+/** A new install's settings; they and their clean-up come from the table in shared/settingsTable.ts. */
+export const DEFAULTS: SettingsView = defaultSettings(PC);
 
 /**
  * A Claude model from the settings, for work that must run on Claude Code (a bot's task that plans first, has MCP
@@ -228,40 +142,7 @@ export function loadSettings(): Settings {
 
 /** Clean values so a hand-edited settings.json or bad input never breaks the UI or the Worker limit. */
 function fix(s: SettingsView) {
-  s.fontFamily = normalizeFontFamily(s.fontFamily);
-  s.fontSize = clampFontSize(s.fontSize);
-  s.maxWorkers = clampMaxWorkers(s.maxWorkers);
-  s.waitSlotMinutes = clampWaitSlot(s.waitSlotMinutes);
-  s.pauseFreesSlot = s.pauseFreesSlot !== false;
-  s.usageRefreshMins = clampUsageMins(s.usageRefreshMins);
-  s.usageWarnAt = clampWarnAt(s.usageWarnAt);
-  s.usageHold = s.usageHold === true;
-  s.usageHoldAt = clampHoldAt(s.usageHoldAt);
-  s.taskBudgetUsd = clampBudget(s.taskBudgetUsd);
-  s.dayBudgetUsd = clampBudget(s.dayBudgetUsd);
-  s.askOff = cleanAskOff(s.askOff);
-  s.awayRules = cleanAwayRules(s.awayRules);
-  s.updateSource = cleanSource(s.updateSource);
-  s.awayHours = cleanAwayHours(s.awayHours);
-  s.customThemes = cleanCustomThemes(s.customThemes);
-  Object.assign(s, cleanMascotSettings(s));
-  s.theme = cleanTheme(s.theme, s.customThemes.map((c) => c.id));
-  s.themeLight = cleanSlot(s.themeLight, s.customThemes, 'light');
-  s.themeDark = cleanSlot(s.themeDark, s.customThemes, 'dark');
-  s.quietFrom = cleanTime(s.quietFrom);
-  s.quietTo = cleanTime(s.quietTo);
-  s.doneSound = cleanDoneSound(s.doneSound);
-  s.quickKey = normalizeQuickKey(String(s.quickKey ?? '')) ?? QUICK_KEY_DEFAULT;
-  s.voiceOn = s.voiceOn === true;
-  s.voiceMode = cleanVoiceMode(s.voiceMode);
-  s.shellRelay = cleanRelayWhen(s.shellRelay);
-  s.voiceBy = cleanVoiceBy(s.voiceBy);
-  s.voiceLang = cleanVoiceLang(s.voiceLang);
-  s.voiceTerms = cleanTerms(s.voiceTerms);
-  s.voiceCorrect = s.voiceCorrect !== false;
-  s.editor = cleanEditor(s.editor);
-  s.editorCmd = cleanEditorCmd(s.editorCmd);
-  s.terminal = cleanTerminal(s.terminal, process.platform);
+  Object.assign(s, cleanSettings(s, PC));
 }
 
 function fixAccount(a: Partial<StoredAccount>): StoredAccount {

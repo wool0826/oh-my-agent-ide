@@ -4,17 +4,15 @@ import type { SessionSpend, Spend } from './spend';
 import type { UsageClock } from './usage';
 import type { PaceSamples } from './usagePace';
 import type { TryView } from './tryBranch';
-import type { UpdateSource, UpdateView } from './update';
+import type { UpdateView } from './update';
 import type { UpdateAsk } from './updateApp';
-import type { VoiceBy, VoiceLang, VoiceMode } from './voice';
-import type { CustomTheme } from './customThemes';
+import type { SettingsView } from './settingsTable';
 import type { ChatEv } from './chatEvents';
 import type { SleepView } from './autoSleep';
 import type { TelegramView } from './remote';
-import type { EditorId, TerminalId } from './openWith';
 import type { BotMemoryState } from './memoryTidy';
 import type { McpSeen } from './botMcp';
-import type { RelayState, RelayWhen } from './shellRelay';
+import type { RelayState } from './shellRelay';
 
 export type Lang = 'en' | 'ko';
 
@@ -839,132 +837,7 @@ export interface LogPage { items: WorkerLogItem[]; start: number; total: number 
 
 export type SoundName = 'chime' | 'bell' | 'ping' | 'soft' | 'none' | 'custom';
 
-export interface SettingsView {
-  language: Lang;
-  home: string;
-  githubHost: string;
-  /** OS notification when a decision is needed */
-  notifications: boolean;
-  /** OS notification when a task ends, a PR is merged or closed, or a release is out; separate from `notifications`. */
-  notifyDone: boolean;
-  /** Do-not-disturb hours as "HH:MM"; both empty = off. No sound and no OS notification inside them. */
-  quietFrom: string;
-  quietTo: string;
-  sound: SoundName;
-  /** The sound when a task ends (shared/sounds.ts, DONE_SOUNDS); 'none' is silent. Same volume as `sound`. */
-  doneSound: SoundName;
-  soundVolume: number;
-  customSound: string;
-  archiveDays: number;
-  memoryRemote: string;
-  dispatcherModel: string;
-  workerModel: string;
-  designModel: string;
-  dispatcherEffort: Effort;
-  workerEffort: Effort;
-  /** Let the Dispatcher pick a different effort per task. */
-  effortPerTask: boolean;
-  /** Code tasks have a reviewer subagent check the diff before the PR opens (small changes skip it). */
-  selfReview: boolean;
-  /** Workers running at once (1–8). More tasks wait in the queue for a free slot. */
-  maxWorkers: number;
-  /** Minutes a Worker waiting for an answer keeps its slot; 0 = for as long as it waits. */
-  waitSlotMinutes: number;
-  /** A paused task gives its Worker slot back (T-0494); off, it keeps the slot until resumed. */
-  pauseFreesSlot: boolean;
-  /** Minutes between rounds of reading usage (shared/usage USAGE_INTERVALS); 0 = only by hand. */
-  usageRefreshMins: number;
-  /** Usage past this share (80, 90 or 95%) shows the warning chip on the strip (shared/usageForecast.ts). */
-  usageWarnAt: number;
-  /** The warning says when the window runs out at the pace so far. */
-  usageForecast: boolean;
-  /** An OS notification when an account crosses the threshold, once per window period. */
-  usageNotify: boolean;
-  /** An account past the threshold takes no new work while another is under it. */
-  usageSwitch: boolean;
-  /** New tasks wait while every account runs out before its reset (shared/usageHold.ts); off at first. */
-  usageHold: boolean;
-  /** …from this many minutes before the forecast run-out (30, 60 or 120). */
-  usageHoldAt: number;
-  /** Default budget of a task in USD (API-equivalent; shared/budget.ts); 0 = none. */
-  taskBudgetUsd: number;
-  /** Budget of a day's tasks in USD; 0 = none. */
-  dayBudgetUsd: number;
-  /** Always-ask rules the user switched off (keys of shared/grants.ts ASK_RULES). */
-  askOff: string[];
-  /** What each always-ask rule does while Away is on (shared/awayMode.ts); a rule left out waits. */
-  awayRules: Partial<Record<string, 'wait' | 'judge' | 'allow'>>;
-  /** How long Away lasts once turned on, in hours; 0 until it is turned off. */
-  awayHours: number;
-  /** Look for a newer release on GitHub. */
-  updateCheck: boolean;
-  /** Where updates come from: releases, or main built on this computer (T-0491; installed Windows builds). */
-  updateSource: UpdateSource;
-  /** The user picked updateSource in Settings (T-0519); until then the source follows shared/update.ts sourceOf. */
-  updateSourcePicked?: boolean;
-  /** System-wide shortcut for the quick message box, in Electron's spelling; empty = off. */
-  quickKey: string;
-  /** Voice input: the mic by the send button and its key (Ctrl/Cmd+Shift+M), and how a press of them works. */
-  voiceOn: boolean;
-  voiceMode: VoiceMode;
-  /** The app's whisper.cpp, or the system's dictation (shared/voice.ts VoiceBy). */
-  voiceBy: VoiceBy;
-  voiceLang: VoiceLang;
-  /** Words voice input should write as the user does (repository and code names), added in Settings › Voice. */
-  voiceTerms: string[];
-  /** A quick Claude pass fixes the names in what was heard (voice/correct.ts). */
-  voiceCorrect: boolean;
-  /** Jira site address, and the account's email (Jira Cloud; empty for a Data Center personal access token). */
-  jiraUrl: string;
-  jiraEmail: string;
-  /** A Jira token is stored. The token itself never leaves the main process. */
-  jiraTokenSet: boolean;
-  /** UI font. Empty = system font. Several can be listed, separated by commas. */
-  fontFamily: string;
-  /** Base text size (px). Other sizes scale with it. */
-  fontSize: number;
-  /** Appearance: a theme id (shared/themes.ts), or `system` for the OS's look with themeLight / themeDark (shared/theme.ts). */
-  theme: string;
-  /** The theme under `system` while the OS is light. */
-  themeLight: string;
-  /** The theme under `system` while the OS is dark. */
-  themeDark: string;
-  /** Themes imported from VS Code theme files or started from a built-in (shared/customThemes.ts). */
-  customThemes: CustomTheme[];
-  /** The mascot (shared/mascot.ts): shown, its pack's id, roaming the window (else it keeps to its home), its size and how much it moves. */
-  mascot: boolean;
-  mascotPack: string;
-  mascotWander: boolean;
-  mascotSize: 's' | 'm' | 'l';
-  mascotMotion: 'full' | 'calm' | 'still';
-  /** Give agents the user's Claude Code rules (~/.claude/CLAUDE.md, rules/*.md). */
-  claudeRules: boolean;
-  /** Workers read and write the Claude Code memory of their repository's checkout. */
-  claudeMemory: boolean;
-  /** claude.ai connectors (Claude Docs) and the Artifact tool in the Dispatcher's and Workers' Claude sessions. */
-  claudeConnectors: boolean;
-  /** With the connectors on: sessions may reply to comments on their artifacts without asking (ArtifactComments). */
-  artifactAutoReply: boolean;
-  /** Offer to remember reusable facts from decision answers and corrections. */
-  memorySuggest: boolean;
-  /** A "!" run or a saved script the user ran hands its result to the Dispatcher, which takes a turn for it. */
-  shellAsk: boolean;
-  /** When a "!" run's result goes on to a Worker by itself (shared/shellRelay.ts RelayWhen). */
-  shellRelay: RelayWhen;
-  /** "!" lines, saved scripts and the side terminal run in an interactive shell with the user's rc files or PowerShell profile (shared/shell.ts shellArgs). */
-  shellProfile: boolean;
-  /** Closing the window leaves the app working, with an icon in the tray. */
-  background: boolean;
-  /** Start with the window hidden when the user signs in to the OS. */
-  openAtLogin: boolean;
-  /** The computer does not sleep while a Worker works or the Dispatcher is in a turn (shared/awake.ts). */
-  keepAwake: boolean;
-  /** The editor a Worker's folder opens in (shared/openWith.ts), and the command when it is 'custom'. */
-  editor: EditorId;
-  editorCmd: string;
-  /** The terminal "Open in terminal" starts. */
-  terminal: TerminalId;
-}
+export type { SettingsView };
 
 /** What Settings shows about the user's Claude Code setup. */
 export interface ClaudeInfo { home: string; rules: string[]; memoryHome: string }
