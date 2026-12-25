@@ -967,6 +967,32 @@ test('start_task on a task waiting for a local-only branch starts it without the
   }
 });
 
+test('schedule_task and reorder_queue name what a waiting task waits for: a branch in a local-only repository, else a PR (T-0611)', async () => {
+  const at = new Date().toISOString();
+  const later = localStamp(new Date(Date.now() + 2 * 3_600_000).toISOString());
+  store.data.repos.push({ name: 'solo', url: tmp, path: tmp, description: '', defaultBranch: 'main', addedAt: at, local: true });
+  store.data.repos.push({ name: 'hub', url: 'https://github.com/o/hub', path: tmp, description: '', defaultBranch: 'main', addedAt: at });
+  const added: string[] = [];
+  try {
+    for (const [repo, what] of [['solo', 'branch'], ['hub', 'PR']] as const) {
+      const dep: Task = { id: `T-611-${repo}`, title: 'Before', prompt: '', kind: 'code', repo, workerId: null, status: 'running', branch: null, prUrl: null, prState: null, summary: null, files: [], createdAt: at, updatedAt: at, finishedAt: null, reviewSyncedAt: null, seenCommentIds: [] };
+      const x: Task = { ...dep, id: `T-612-${repo}`, title: 'After', status: 'blocked', afterTaskId: dep.id };
+      store.data.tasks.push(dep, x);
+      added.push(dep.id, x.id);
+      const waits = `waits for ${dep.id}'s ${what} to merge`;
+      const moved = await callTool('reorder_queue', { task_id: x.id, position: 1 });
+      assert.ok(moved.text.includes(waits), moved.text);
+      const urgent = await callTool('reorder_queue', { task_id: x.id, priority: 'urgent' });
+      assert.ok(urgent.text.includes(waits), urgent.text);
+      const timed = await callTool('schedule_task', { task_id: x.id, start_at: later });
+      assert.ok(timed.text.includes(`It also ${waits}, whichever comes later.`), timed.text);
+    }
+  } finally {
+    store.data.tasks = store.data.tasks.filter((t) => !added.includes(t.id));
+    store.data.repos = store.data.repos.filter((r) => r.name !== 'solo' && r.name !== 'hub');
+  }
+});
+
 test('read_result gives the whole report from the Worker log, which read_worker cuts (T-0483)', async () => {
   const at = new Date().toISOString();
   store.data.tasks.push({ id: 'T-483', title: 'Report', prompt: '', kind: 'other', repo: null, workerId: 'W-483', status: 'done', branch: null, prUrl: null, prState: null, summary: 'Done', files: [], createdAt: at, updatedAt: at, finishedAt: at, reviewSyncedAt: null, seenCommentIds: [] });

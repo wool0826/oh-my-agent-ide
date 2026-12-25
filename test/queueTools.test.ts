@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chainRefusal, chainStepArgs, chainText, lineText, reorderMove } from '../src/shared/queueTools';
+import { chainRefusal, chainStepArgs, chainText, lineText, reorderMove as reorder } from '../src/shared/queueTools';
 import { moveQueued } from '../src/shared/queue';
 import type { Task } from '../src/shared/types';
 
 const q = (id: string, over: Partial<Task> = {}) => ({ id, title: id, status: 'queued' as const, queueReason: 'slot' as const, afterTaskId: null, account: null, updatedAt: `2026-12-19T10:0${id.slice(-1)}:00Z`, queuedSince: null, ...over });
+const reorderMove = (line: Parameters<typeof reorder>[0], x: Parameters<typeof reorder>[1], a: Parameters<typeof reorder>[2], merge = "T-4's PR") => reorder(line, x, a, merge);
 
 test('reorder_queue: position, before_task_id and urgent become the moves the user makes in the queue', () => {
   const line = [q('T-1'), q('T-2'), q('T-3')];
@@ -26,6 +27,7 @@ test('reorder_queue: a task out of the line (chained, held, account) only takes 
   const blocked = q('T-5', { status: 'blocked', afterTaskId: 'T-4' });
   assert.deepEqual(reorderMove(line, blocked, { priority: 'urgent' }), { move: 'pin' });
   assert.match((reorderMove(line, blocked, { position: 1 }) as { error: string }).error, /waits for T-4's PR to merge/);
+  assert.match((reorderMove(line, blocked, { position: 1 }, "T-4's branch") as { error: string }).error, /waits for T-4's branch to merge/);
   assert.match((reorderMove(line, q('T-6', { queueReason: 'limit', account: 'a1' }), { before_task_id: 'T-1' }) as { error: string }).error, /waits for its account/);
   assert.match((reorderMove(line, line[0]!, { before_task_id: 'T-5' }) as { error: string }).error, /T-5 is not in the line/);
   assert.match((reorderMove(line, line[0]!, {}) as { error: string }).error, /exactly one/);

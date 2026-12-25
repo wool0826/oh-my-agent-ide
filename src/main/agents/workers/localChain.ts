@@ -16,6 +16,12 @@ import { followUp, settleBlocked } from './queue';
 
 const repoOf = (x: Task) => (x.repo ? store.repo(x.repo) ?? null : null);
 
+/** What a task waiting on another waits to see merged: that one's PR, or its branch in a local-only repository. */
+export function mergeOf(task: Task): string {
+  const dep = store.task(task.afterTaskId ?? '');
+  return `${task.afterTaskId ?? 'another task'}'s ${isLocalRepo(dep ? repoOf(dep) : null) ? 'branch' : 'PR'}`;
+}
+
 /** The tasks waiting for this one with after_task_id. */
 export const waitersOf = (id: string) => store.data.tasks.filter((x) => x.status === 'blocked' && x.afterTaskId === id);
 
