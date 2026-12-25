@@ -3,7 +3,7 @@
 import type { Key } from '../../shared/i18n';
 import { codeLeft, showPairCode, type TelegramView } from '../../shared/remote';
 import { REMOTE_EVENTS, type RemoteEvent } from '../../shared/remoteNotice';
-import { call, esc, iconButton, S, sym, t, toast, tryCall, switchHtml } from './core';
+import { call, esc, iconButton, keepFocus, keepInputs, patchInto, S, sym, t, toast, tryCall, switchHtml } from './core';
 import { dlgHead, tile } from './popup';
 import { segc } from './settings';
 
@@ -21,7 +21,7 @@ function rows(v: TelegramView): string {
   const row = (label: string, control: string, forId = '') => `<div class="srow">${forId ? `<label class="lbl" for="${forId}">${label}</label>` : `<span class="lbl">${label}</span>`}${control}</div>`;
   const out = [row(t('tg.on'), switchHtml(v.enabled, ' id="tg-on"'), 'tg-on')];
   if (!v.enabled) return out.join('');
-  out.push(row(t('tg.token'), `<input class="inp w" id="tg-tok" type="password" placeholder="${v.tokenSet ? esc(`${t('tg.tokenSet')}${v.bot ? ` · @${v.bot}` : ''}`) : '123456:ABC…'}" autocomplete="off" spellcheck="false">${v.tokenSet ? iconBtn('tg-clear', 's-trash', t('tg.tokenClear')) : ''}`, 'tg-tok'));
+  out.push(row(t('tg.token'), `<input class="inp w" id="tg-tok" data-keep="tg-tok" type="password" placeholder="${v.tokenSet ? esc(`${t('tg.tokenSet')}${v.bot ? ` · @${v.bot}` : ''}`) : '123456:ABC…'}" autocomplete="off" spellcheck="false">${v.tokenSet ? iconBtn('tg-clear', 's-trash', t('tg.tokenClear')) : ''}`, 'tg-tok'));
   if (v.owner) {
     out.push(row(t('tg.owner'), `<span class="sval" id="tg-owner">${esc(`${v.owner.name} · ${v.owner.id}`)}</span><button class="btn btn-lg" data-action="tg-disconnect">${t('tg.disconnect')}</button>`));
     out.push(row(t('tg.test'), iconBtn('tg-test', 's-up', t('tg.testSend'))));
@@ -58,17 +58,15 @@ export function telegramGroup(): string {
   return `<div class="sgrp-wrap" id="tg-grp">${groupInner(v)}</div>`;
 }
 
-/** The status, code or account changed while Settings is open: the group is drawn again in place. */
+/**
+ * Any state update while Settings is open: what changed in the group (the status, the code, the account) is patched in,
+ * and a token being typed stays in its field, with the focus and the caret (T-0607).
+ */
 export function drawTelegram() {
   const el = document.getElementById('tg-grp');
   const v = view();
   if (!el || !v) return;
-  const html = groupInner(v);
-  if (el.innerHTML === html) return;
-  const focus = document.activeElement instanceof HTMLElement && el.contains(document.activeElement) ? document.activeElement : null;
-  const sel = focus?.id ? `#${focus.id}` : focus?.dataset.action ? `[data-action="${focus.dataset.action}"]` : '';
-  el.innerHTML = html;
-  if (sel) el.querySelector<HTMLElement>(sel)?.focus();
+  keepFocus(el, () => keepInputs(el, () => patchInto(el, groupInner(v))));
   syncTick();
 }
 
@@ -93,22 +91,35 @@ export function telegramDialog(): string {
   </div>`;
 }
 
+/** Saves a choice of what goes to the phone. Not saved: the group shows the one in use again. */
+async function prefer(change: object) {
+  const r = await tryCall('telegram:prefs', change);
+  if (r.ok) return;
+  toast(r.error, true);
+  const el = document.getElementById('tg-grp');
+  const v = view();
+  if (el && v) keepInputs(el, () => { el.innerHTML = groupInner(v); });
+}
+
 /** A change in the group; true when it was one of its fields. `redraw` draws Settings again (for the dialog). */
 export async function telegramChange(el: HTMLInputElement, redraw: () => void): Promise<boolean> {
   if (el.id === 'tg-on') {
     if (el.checked) { el.checked = false; asking = true; redraw(); } else await call('telegram:enable', false);
     return true;
   }
-  if (el.id.startsWith('tg-ev-')) { await call('telegram:prefs', { event: el.id.slice(6), on: el.checked }); return true; }
-  if (el.id === 'tg-level') { await call('telegram:prefs', { level: el.value }); return true; }
-  if (el.id === 'tg-req') { await call('telegram:prefs', { requests: el.checked }); return true; }
-  if (el.id === 'tg-btn') { await call('telegram:prefs', { buttons: el.checked }); return true; }
-  if (el.id === 'tg-files') { await call('telegram:prefs', { files: el.checked }); return true; }
+  if (el.id.startsWith('tg-ev-')) { await prefer({ event: el.id.slice(6), on: el.checked }); return true; }
+  if (el.id === 'tg-level') { await prefer({ level: el.value }); return true; }
+  if (el.id === 'tg-req') { await prefer({ requests: el.checked }); return true; }
+  if (el.id === 'tg-btn') { await prefer({ buttons: el.checked }); return true; }
+  if (el.id === 'tg-files') { await prefer({ files: el.checked }); return true; }
   if (el.id === 'tg-tok') {
     const tok = el.value.trim();
     el.value = '';
     if (!tok) return true;
     const r = await tryCall('telegram:token', tok);
+    // Not saved: the token goes back into its field, unless another is being typed there.
+    const now = document.getElementById('tg-tok') as HTMLInputElement | null;
+    if (!r.ok && now && !now.value) now.value = tok;
     toast(r.ok ? t('tg.saved') : r.error, !r.ok);
     return true;
   }

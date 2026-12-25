@@ -32,6 +32,33 @@ flow('the palette finds a finished task, and coming back shows what happened', {
   assert.deepEqual(await app.evaluate(still), [false, 0]);
 });
 
+// Loads the window again as after an hour away, and counts how often it notes that the user looked (once, at its start).
+const HOUR_AWAY = `(() => {
+  if (window.top !== window) return;
+  localStorage.setItem('oma.lastSeen', new Date(Date.now() - 3600e3).toISOString());
+  window.__looked = 0;
+  const set = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (k, v) { if (k === 'oma.lastSeen') window.__looked++; return set.call(this, k, v); };
+})();`;
+
+for (const pushed of [false, true]) {
+  flow(`"While you were away" comes once when the window loads, with ${pushed ? 'a pushed state' : 'the state it asked for'} first`, { repos: [] }, async (app) => {
+    await app.say('@fake task - Overnight job\n@@fake result Finished overnight.');
+    await app.until("!!document.querySelector('#chat-ins .res')", 'the result card');
+    if (pushed) await app.evaluate("await window.ide.call('e2e:pushFirst'); return 1;");
+    await app.cdp('Page.enable');
+    await app.cdp('Page.addScriptToEvaluateOnNewDocument', { source: HOUR_AWAY });
+    await app.cdp('Page.reload');
+    await app.until("window.__looked !== undefined && !!document.querySelector('#ins-tab-inbox') && document.querySelector('#chat-thread').innerText.includes('Overnight job')", 'the window loaded again', 30_000);
+    await app.until("!!document.querySelector('#sec-away')", '"While you were away"');
+    assert.match(await app.evaluate("document.querySelector('#sec-away').innerText"), /1 finished[\s\S]*Overnight job/);
+    // States that come later are not a start.
+    await app.say('@fake say Something else happened.');
+    await app.until("document.querySelector('#chat-thread').innerText.includes('Something else happened')", 'the new message');
+    assert.equal(await app.evaluate('return window.__looked;'), 1);
+  });
+}
+
 flow('the palette goes to Today, and switches the theme and Away mode', {}, async (app) => {
   const pick = async (words) => {
     await app.click('#cmdk-btn');

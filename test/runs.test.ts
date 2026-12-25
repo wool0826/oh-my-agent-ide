@@ -8,7 +8,7 @@ import type { ChildProcess } from 'node:child_process';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-runs-'));
 process.env.OMA_DATA_DIR = tmp;
 fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({ home: path.join(tmp, 'home'), language: 'en', accounts: [] }));
-const { kill } = await import('../src/main/runs');
+const { kill } = await import('../src/main/procs');
 
 test('runs: a taskkill that cannot start stops the process another way, not the app (T-0322)', { skip: process.platform !== 'win32' }, async () => {
   let killed = 0;

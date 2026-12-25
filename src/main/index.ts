@@ -39,6 +39,7 @@ import { notifyText } from '../shared/askWhy';
 import { HIDDEN_ARG, closeAction, trayCounts } from '../shared/tray';
 import { hasTray, showWindow, updateTray } from './tray';
 import { startUpdateCheck, holdInstallOnQuit, installIfArmed, stopUpdateBuild, followSourceMove } from './update';
+import { stopMergeChecks } from './mergeTests';
 import { scheduleSpendFix } from './spendFix';
 import { quitRequested } from '../shared/update';
 import { awakeHolder, shouldStayAwake } from '../shared/awake';
@@ -310,7 +311,7 @@ async function boot() {
   });
   store.on('changed', autoSleep.sync);
   repoEvents.on('progress', pushState);
-  if (fakeMode()) registerE2eIpc(awake);
+  if (fakeMode()) registerE2eIpc(awake, () => win?.webContents.send('state', sender.full(snapshot())));
   accounts.on('changed', pushState);
   accounts.on('changed', scheduleLimitRetry);
   // A new figure can end (or move) the hold near the usage limit (T-0579).
@@ -461,6 +462,7 @@ else {
     side.reset();
     automations.stop();
     stopUpdateBuild();
+    stopMergeChecks();
     botWatch.stop();
     void telegram.halt();
     workers.closeAll();

@@ -1,24 +1,25 @@
 // New work for a Worker whose code task is over (T-0426). Instructions to a Worker with no open task used to reopen
 // its last task, or, once its PR was merged, ran with no task at all: the board showed the Worker idle and the work
-// had no row, steps, PR or result card of its own. Now a code task that is over (its PR merged or closed, or done
-// with no PR longer ago than a follow-up reopens it) is not reopened: the Worker's first new commit opens a follow-up
-// task linked to it. A message that makes no commit (an answer, a look at something) opens nothing. A PR still open
-// is fixed in place, and a task done with no PR a short while ago goes on, as before (its PR may be the next step).
+// had no row, steps, PR or result card of its own. Now a code task that is over (its PR merged or closed, its branch
+// merged in a local-only repository (T-0601), or done with no PR longer ago than a follow-up reopens it) is not
+// reopened: the Worker's first new commit opens a follow-up task linked to it. A message that makes no commit (an
+// answer, a look at something) opens nothing. A PR still open is fixed in place, and a task done with no PR a short
+// while ago goes on, as before (its PR may be the next step).
 
 import { withoutFakeScript } from './fakeScript';
 import { firstMarks } from './retro';
 import { canReopen } from './taskStatus';
 import type { Task } from './types';
 
-type Last = Pick<Task, 'kind' | 'status' | 'prUrl' | 'prState' | 'finishedAt' | 'updatedAt'>;
+type Last = Pick<Task, 'kind' | 'status' | 'prUrl' | 'prState' | 'mergeCommit' | 'finishedAt' | 'updatedAt'>;
 
 /** How new instructions land on a Worker's last task when it has no open one. */
 export type LastWay = 'followUp' | 'reopen' | 'none';
 
-/** A code task whose work is over: its PR merged or closed, or done with no PR too long ago to reopen. */
+/** A code task whose work is over: its PR merged or closed, its branch merged locally, or done with no PR too long ago to reopen. */
 export function isOver(last: Last | null | undefined, now = Date.now()): boolean {
   if (!last || last.kind !== 'code' || (last.status !== 'done' && last.status !== 'pr_open')) return false;
-  if (last.prState === 'MERGED' || last.prState === 'CLOSED') return true;
+  if (last.prState === 'MERGED' || last.prState === 'CLOSED' || last.mergeCommit) return true;
   return last.status === 'done' && !last.prUrl && !canReopen(last, now);
 }
 
@@ -59,9 +60,15 @@ export function followUpTask(parent: Task, x: { id: string; title: string; promp
   };
 }
 
-/** Added to instructions for a Worker whose last code task is over, so its commits go where a follow-up can track them. */
-export function followUpLine(parent: Pick<Task, 'id' | 'prState' | 'branch'>, defaultBranch: string): string {
-  const merged = parent.prState === 'MERGED' || parent.prState === 'CLOSED';
-  const where = merged ? ` Make them on a new branch from origin/${defaultBranch}, not on ${parent.branch ?? 'its branch'}.` : '';
-  return `${parent.id} is finished${merged ? ` (its PR is ${parent.prState === 'MERGED' ? 'merged' : 'closed'})` : ''}. If this needs new commits, the app opens a follow-up task for them at your first commit: declare its steps with set_steps then, and end with the RESULT lines.${where}`;
+/**
+ * Added to instructions for a Worker whose last code task is over, so its commits go where a follow-up can track them:
+ * always a new branch, for the parent's belongs to the parent. `base`: what a new branch starts from (localRepo.ts
+ * baseRef). Work of the parent not merged yet (done with no PR long ago) is not on it.
+ */
+export function followUpLine(parent: Pick<Task, 'id' | 'prState' | 'mergeCommit' | 'branch'>, base: string): string {
+  const pr = parent.prState === 'MERGED' ? 'its PR is merged' : parent.prState === 'CLOSED' ? 'its PR is closed' : null;
+  const over = pr ?? (parent.mergeCommit ? `its branch is merged into ${base}` : null);
+  const own = parent.branch ?? 'its branch';
+  const where = ` Make them on a new branch from ${base}${over ? '' : ` (from ${own} when they build on its work, which may not be merged)`}, not on ${own}${over ? '' : ' itself'}.`;
+  return `${parent.id} is finished${over ? ` (${over})` : ''}. If this needs new commits, the app opens a follow-up task for them at your first commit: declare its steps with set_steps then, and end with the RESULT lines.${where}`;
 }

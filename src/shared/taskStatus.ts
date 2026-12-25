@@ -34,13 +34,24 @@ export function answerResumes(task: Pick<Task, 'status' | 'waitingOn'> | null | 
 
 /**
  * A Worker's last task that a follow-up would reopen: done, in review or failed less than 3 days ago, with its PR
- * neither merged nor closed. A failed task never got finishedAt; it failed when it was last updated.
+ * neither merged nor closed, nor its branch merged in a local-only repository (T-0601: new commits on a merged task
+ * never reached the default branch). A failed task never got finishedAt; it failed when it was last updated.
  */
-export function canReopen(last: Pick<Task, 'status' | 'finishedAt' | 'updatedAt' | 'prState'> | null | undefined, now = Date.now()): boolean {
+export function canReopen(last: Pick<Task, 'status' | 'finishedAt' | 'updatedAt' | 'prState' | 'mergeCommit'> | null | undefined, now = Date.now()): boolean {
   if (!last || (last.status !== 'done' && last.status !== 'pr_open' && last.status !== 'failed')) return false;
   const at = last.finishedAt ?? (last.status === 'failed' ? last.updatedAt : null);
   if (!at || now - Date.parse(at) > REOPEN_MS) return false;
-  return last.prState !== 'MERGED' && last.prState !== 'CLOSED';
+  return last.prState !== 'MERGED' && last.prState !== 'CLOSED' && !last.mergeCommit;
+}
+
+/**
+ * Whether feedback on a task's work (review comments, failed checks, a merge the queue handed back) that waited while
+ * its Worker was on another task still has something to fix: its PR is open, or (`local`, a local-only repository,
+ * whose finished tasks are done and have no PR) its branch is not merged yet (T-0601).
+ */
+export function takesFeedback(task: Pick<Task, 'status' | 'branch' | 'prUrl' | 'mergeCommit'> | null | undefined, local: boolean): boolean {
+  if (task?.status === 'pr_open') return true;
+  return local && task?.status === 'done' && !!task.branch && !task.prUrl && !task.mergeCommit;
 }
 
 /** A task whose status changed since it was last seen: what the app log says about it. */

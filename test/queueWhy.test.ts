@@ -151,6 +151,23 @@ test('queueWhy: a blocked task follows the state of the task it waits for', () =
   assert.equal(gone.why, 'Builds on D · not merged');
 });
 
+test('queueWhy: a task waiting on a local-only one names its merge, not a PR (T-0601)', () => {
+  const b = T('B', { status: 'blocked', afterTaskId: 'D' });
+  const repos = [{ name: 'demo', local: true }];
+  const starts = (dep: Task, say = en) => queueWhy(say, b, ctx([dep, b], { repos }))!.starts;
+  const line = (dep: Task, say = en) => queueLine(say, b, ctx([dep, b], { repos }))!.text;
+  const running = T('D', { status: 'running' });
+  const left = T('D', { status: 'done', toMerge: true });
+  const merged = T('D', { status: 'done', toMerge: true, mergeCommit: 'fcea9bcf' });
+  const nothing = T('D', { status: 'done', toMerge: false });
+  assert.deepEqual([running, left, merged, nothing].map((d) => starts(d)), ['After D merge · or nothing to merge', 'After D merge', 'D merged · starting soon', 'D done, nothing to merge · starting soon']);
+  assert.deepEqual([running, left].map((d) => starts(d, ko)), ['D 머지 후 · 머지할 것이 없어도 시작', 'D 머지 후']);
+  assert.deepEqual([running, left, merged].map((d) => line(d)), ['starts after D', 'starts when D merges', 'starts shortly']);
+  assert.equal(line(left, ko), 'D 머지되면 시작');
+  // Work without a branch ends without a PR anywhere.
+  assert.equal(starts(T('D', { kind: 'other', status: 'running' })), 'After D PR merge · or D done without PR');
+});
+
 test('queueWhy: a task queued again says what cancelling keeps', () => {
   const tasks = [T('R1'), T('R2')];
   const pr = slot('Q', 4);

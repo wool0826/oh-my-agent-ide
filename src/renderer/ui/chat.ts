@@ -16,7 +16,7 @@ import { type Key } from '../../shared/i18n';
 import { formatUsd, hasSpend, spendUnsure, spendVars, type Spend } from '../../shared/spend';
 import { isOver, taskBudget } from '../../shared/budget';
 import { cardLinks, linkify, type ReportLink } from '../../shared/linkify';
-import { taskPrs, type PrSt, type TaskPr } from '../../shared/taskPrs';
+import { notChips, taskPrs, type PrSt, type TaskPr } from '../../shared/taskPrs';
 import { cardDiff, diffKey, linkSource, resultZones, type ResultZone } from '../../shared/resultCard';
 import { mdInline } from '../../shared/markdown';
 import { busyPrs, gateCi, mergeWait, newFailures, type MergeWait } from '../../shared/prMerge';
@@ -162,9 +162,10 @@ export function prChip(p: TaskPr<Task>) {
 function resultParts(x: Task | null, own: readonly string[] | null | undefined, key: string) {
   const { html: shots, rest } = shotsOf(x?.files ?? [], key);
   const urls = cardLinks(own, x?.links, x?.prUrl);
-  // Every PR of the task is a chip in its own zone, the links zone keeps the rest (item 2A of T-0261).
-  const prs = x ? taskPrs(x, S?.tasks ?? [], own) : [];
-  const rest2 = x ? urls.filter((l) => l.kind !== 'pr') : urls;
+  // Every PR of the task is a chip in its own zone, the links zone keeps the rest (item 2A of T-0261), with the PRs of
+  // other repositories it cites (T-0601).
+  const prs = x ? taskPrs(x, S?.tasks ?? [], S?.repos ?? [], own) : [];
+  const rest2 = notChips(urls, prs);
   const rows = rest2.map((l) => { const at = linkSource(l); return `<span class="lrow">${reportLinkHtml(l)}${at ? `<small>${esc(at)}</small>` : ''}</span>`; }).join('');
   return { files: shots + fileChips(rest, key), nFiles: x?.files.length ?? 0, prs: prs.length ? `<div class="prs">${prs.map(prChip).join('')}</div>` : '', nPrs: prs.length, links: rows, nLinks: rest2.length, spend: spendHtml(x?.spend, true, x ?? undefined) };
 }
@@ -1326,8 +1327,11 @@ export async function saveSug(id: string, replace = false) {
   const v = inp?.value.trim();
   if (inp && !v) { inp.focus(); return; }
   document.getElementById(`sug-${id}`)?.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true));
-  ui.sugEdit = null;
-  await call('suggest:save', id, v, replace);
+  const r = await tryCall('suggest:save', id, v, replace);
+  if (r.ok) { if (ui.sugEdit === id) { ui.sugEdit = null; renderChatInspector(); } return; }
+  // Not saved: the card stays as it was, with what was typed.
+  toast(r.error, true);
+  document.getElementById(`sug-${id}`)?.querySelectorAll('button').forEach((b) => (b.disabled = false));
 }
 
 /* ---------- while you were away (decision 122) ---------- */
@@ -1549,13 +1553,12 @@ export async function removeMemo(id: string) {
   settleSure('memo');
   const row = document.querySelector<HTMLElement>(`.memo[data-memo="${CSS.escape(id)}"]`);
   if (row) await fold(row);
-  try {
-    await call('memo:remove', id);
-  } catch (e) {
-    // The remove failed: the row opens up again.
-    if (row?.isConnected) { row.getAnimations().forEach((a) => a.cancel()); row.style.overflow = ''; }
-    throw e;
-  }
+  const r = await tryCall('memo:remove', id);
+  if (r.ok) return;
+  // The remove failed: the row opens up again, no longer asking.
+  askMemoDel(null);
+  if (row?.isConnected) { row.getAnimations().forEach((a) => a.cancel()); row.style.overflow = ''; }
+  toast(r.error, true);
 }
 
 export async function addMemo() {

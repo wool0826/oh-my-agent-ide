@@ -5,9 +5,9 @@ import { store } from './store';
 import { paths } from './paths';
 import { ghEnv } from './repos';
 import { dataDir, loadSettings } from './settings';
-import { kill } from './runs';
 import { t } from './i18n';
 import { log } from './log';
+import { kill, whenEnded } from './procs';
 import { run, runOk } from './util';
 import { isAppRepo, overlaps, previewEnv, previewSettings, tryRef, type TryRef, type TryView } from '../shared/tryBranch';
 import type { Repo } from '../shared/types';
@@ -53,9 +53,11 @@ function runTree(cmd: string, args: string[], o: { cwd: string; env?: NodeJS.Pro
     const end = () => kill(proc);
     const timer = setTimeout(end, o.timeoutMs);
     o.signal.addEventListener('abort', end, { once: true });
-    const finish = (code: number) => { clearTimeout(timer); o.signal.removeEventListener('abort', end); resolve({ code, out }); };
-    proc.on('error', (e) => { out += String(e.message); finish(1); });
-    proc.on('close', (code) => finish(code ?? 1));
+    whenEnded(proc, (code, error) => {
+      clearTimeout(timer);
+      o.signal.removeEventListener('abort', end);
+      resolve({ code: code ?? 1, out: out + (error ?? '') });
+    });
   });
 }
 

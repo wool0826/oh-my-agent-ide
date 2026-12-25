@@ -63,6 +63,7 @@ export function show(to: Screen, from: Screen) {
   if (to.wTab === 'changes' && to.wSel && (from.wTab !== 'changes' || from.wSel !== to.wSel) && !shown) ui.diffs.delete(to.wSel);
   if (to.memSel !== from.memSel) {
     ui.memText = '';
+    ui.memBase = '';
     ui.memDirty = false;
     ui.memLoaded = false;
     ui.memTidy = null;
@@ -76,8 +77,10 @@ export function show(to: Screen, from: Screen) {
 
 export async function readMemFile(id: string) {
   const text = await call<string>('memory:read', id);
+  // Not read: the editor stays read-only, so an empty text is not saved over the file.
+  if (text === undefined) return;
   // As the editor holds it (a textarea keeps \n only), so the text read and the text typed compare.
-  if (ui.memSel === id && !ui.memDirty) { ui.memText = (text ?? '').replace(/\r\n?/g, '\n'); ui.memLoaded = true; renderMemory(); }
+  if (ui.memSel === id && !ui.memDirty) { ui.memBase = ui.memText = text.replace(/\r\n?/g, '\n'); ui.memLoaded = true; renderMemory(); }
 }
 
 /** What a saved screen looks like now: a removed repository is deselected; a Worker that is gone too, and its conversation dropped. */

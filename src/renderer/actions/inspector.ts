@@ -9,7 +9,7 @@ import { addMemo, askMemoDel, removeMemo, renderChatInspector, saveSug, visibleA
 import { copyRequest, rerun, rerunInComposer } from '../ui/rerun';
 import { startTry, stopTry } from '../ui/tryBranch';
 import { askRevert } from '../ui/revert';
-import { $, call, S, shownOf, swapIn, t, toast, ui } from '../ui/core';
+import { $, call, S, shownOf, swapIn, t, toast, tryCall, ui } from '../ui/core';
 import { go } from '../ui/history';
 import { recheckFiles } from '../ui/files';
 import { openMark, removeMark, toggleMark } from '../ui/marks';
@@ -26,8 +26,11 @@ export function undoClear(u?: (typeof ui.undo)[number]) {
   const i = u ? ui.undo.indexOf(u) : ui.undo.length - 1;
   if (i < 0) return false;
   const [x] = ui.undo.splice(i, 1);
-  void call('chat:unclear', x.kind, x.ids);
-  toast(t('toast.undone'));
+  void tryCall('chat:unclear', x.kind, x.ids).then((r) => {
+    // Not put back: it can be undone again.
+    if (!r.ok) ui.undo.push(x);
+    toast(r.ok ? t('toast.undone') : r.error, !r.ok);
+  });
   return true;
 }
 
@@ -72,7 +75,8 @@ export async function clearOne(kind: 'result' | 'auto', id: string) {
     if (next) focusNav(next); else document.querySelector<HTMLElement>('#ins-rail [role="tab"][aria-selected="true"]')?.focus();
   }
   const u = { kind, ids: [id] };
-  await call('chat:clear', kind, [id]);
+  const r = await tryCall('chat:clear', kind, [id]);
+  if (!r.ok) { toast(r.error, true); return; }
   ui.undo.push(u);
   toast(t(kind === 'auto' ? 'toast.clearedOneAuto' : 'toast.clearedOneResult'), false, { label: t('toast.undo'), run: () => undoClear(u) });
 }
@@ -112,8 +116,10 @@ export async function inspectorAct(a: string, el: HTMLElement, e: Event, pass: (
       const text = field?.value ?? '';
       // An emptied memo is not saved: the field stays open for the text, and Delete is the way to remove it.
       if (!text.trim()) { field?.focus(); break; }
-      ui.memoEdit = null;
-      await call('memo:update', id, { text });
+      const r = await tryCall('memo:update', id, { text });
+      // Not saved: the memo stays open with what was typed.
+      if (!r.ok) { toast(r.error, true); break; }
+      if (ui.memoEdit === id) ui.memoEdit = null;
       renderChatInspector();
       break;
     }
@@ -129,8 +135,9 @@ export async function inspectorAct(a: string, el: HTMLElement, e: Event, pass: (
       const kind = el.dataset.kind as 'result' | 'auto';
       const ids = kind === 'auto' ? S!.autoAnswers.filter((x) => !x.cleared).map((x) => x.id) : S!.results.map((c) => c.id);
       const u = { kind, ids };
+      const r = await tryCall('chat:clear', kind);
+      if (!r.ok) { toast(r.error, true); break; }
       ui.undo.push(u);
-      await call('chat:clear', kind);
       toast(t(kind === 'auto' ? 'toast.clearedAuto' : 'toast.clearedResults'), false, { label: t('toast.undo'), run: () => undoClear(u) });
       break;
     }
@@ -156,8 +163,12 @@ export async function inspectorAct(a: string, el: HTMLElement, e: Event, pass: (
       const v = inp?.value.trim();
       if (!v) { inp?.focus(); return; }
       const scope = ((document.getElementById(`scope-${id}`) as HTMLInputElement | null)?.value ?? 'once') as 'once' | 'preference';
-      ui.aaEdit = null;
-      await call('auto:correct', id, v, scope);
+      (el as HTMLButtonElement).disabled = true;
+      const r = await tryCall('auto:correct', id, v, scope);
+      // Not sent: the correction stays open with what was typed.
+      if (!r.ok) { (el as HTMLButtonElement).disabled = false; toast(r.error, true); break; }
+      if (ui.aaEdit === id) ui.aaEdit = null;
+      renderChatInspector();
       break;
     }
     // A result's run actions (4B): its ⋯ opens the menu below the button, its right edge on the button's.

@@ -10,13 +10,13 @@ import { leftKey, phaseKey, queueRows, type QueueRow } from '../../shared/mergeQ
 import { policyChip } from '../../shared/mergePolicy';
 import { patchLines } from '../../shared/diffComment';
 import { seenCount } from '../../shared/diffView';
-import { fileCardHtml, fileListHtml, isOpen, layoutNow, seenSet } from './diffView';
+import { fileCardHtml, fileListHtml, followLine, isOpen, layoutNow, seenSet } from './diffView';
 import { lastLines } from '../../shared/runOutput';
 import { shellTook } from '../../shared/shell';
 import { workerPort } from '../../shared/runEnv';
 import type { Checkpoint } from '../../shared/checkpoints';
 import { groupTasks, taskGlyph, type TaskGroup } from '../../shared/taskList';
-import { taskPrs } from '../../shared/taskPrs';
+import { notChips, taskPrs } from '../../shared/taskPrs';
 import { openSplitHtml } from './openWith';
 import { composerAnswers, workerDecisions } from '../../shared/inbox';
 import { canStop } from '../../shared/canStop';
@@ -31,7 +31,7 @@ import { openPop } from './controls';
 import { layerClose, layerOpen } from './layer';
 import { sentFiles, shotsOf } from './shotview';
 import { refLine, refsHtml } from './taskRef';
-import { $, closeBtn, spinner, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, hhmm, holdTop, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask, pauseButton } from './core';
+import { $, closeBtn, spinner, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, hhmm, holdTop, holdWhileComposing, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask, pauseButton } from './core';
 import { closeTab } from './xterm';
 import { go } from './history';
 import { dlgHead, tile } from './popup';
@@ -357,7 +357,9 @@ export function ckptAskHtml(w: Worker) {
 
 /** The Worker's checkpoints as a list under the button: picking one asks before anything changes. */
 export async function openCheckpoints(owner: HTMLElement, wid: string) {
-  const list = (await call<Checkpoint[]>('worker:checkpoints', wid)) ?? [];
+  const list = await call<Checkpoint[]>('worker:checkpoints', wid);
+  // Not read (call() said why): that is not "no checkpoints".
+  if (!list) return;
   if (!list.length) { toast(t('ckpt.none')); return; }
   openPop(owner, list.map((c) => ({ value: c.ref, label: c.label || t('ckpt.title'), sub: hhmm(c.at) })), '', (ref) => {
     const c = list.find((x) => x.ref === ref);
@@ -370,14 +372,16 @@ export async function openCheckpoints(owner: HTMLElement, wid: string) {
 
 /** Keep the comment being written as one of the Worker's review comments. */
 export function addDiffNote() {
-  const d = ui.diffDraft;
-  const text = $<HTMLTextAreaElement>('#dnote-in')?.value.trim();
   const w = worker(ui.wSel);
+  const d = w && ui.diffDraft.get(w.id);
   if (!d || !w) return;
-  const v = ui.diffs.get(d.wid);
+  const text = ($<HTMLTextAreaElement>(`#dnote-in[data-wid="${w.id}"]`)?.value ?? d.text).trim();
+  const v = ui.diffs.get(w.id);
   const line = v && v !== 'loading' ? patchLines(v.files.find((f) => f.path === d.path)?.patch ?? '')[d.at] : undefined;
-  ui.diffDraft = null;
-  if (text && line) ui.diffNotes.set(d.wid, [...(ui.diffNotes.get(d.wid) ?? []), { path: d.path, at: d.at, no: line.no, code: line.text, text }]);
+  // The changes are being read again, or the line is gone: what was typed waits.
+  if (text && !line) { d.text = text; return; }
+  ui.diffDraft.delete(w.id);
+  if (text && line) ui.diffNotes.set(w.id, [...(ui.diffNotes.get(w.id) ?? []), { path: d.path, at: d.at, no: line.no, code: line.text, text }]);
   renderDiff(w);
 }
 
@@ -386,6 +390,8 @@ export function addDiffNote() {
  * list of files and a card per file (ui/diffView.ts). Side by side needs a pane 900 wide; below that the switch is off.
  */
 export function renderDiff(w: Worker, root = $('#ws-diff')) {
+  // Also the lines below that write the root whole (reading, an error): they would cut a comment's syllable short.
+  if (holdWhileComposing(root, () => renderDiff(w, root))) return;
   const v = ui.diffs.get(w.id);
   if (v === undefined) { void loadDiff(w.id); }
   if (v === undefined || v === 'loading') { root.innerHTML = `<div class="diff-state" role="status">${spinner()}<span>${t('diff.loading')}</span></div>`; return; }
@@ -409,6 +415,7 @@ export async function loadDiff(id: string) {
   ui.diffs.set(id, 'loading');
   try {
     ui.diffs.set(id, (await ide.call<DiffView | null>('worker:diff', id)) ?? null);
+    followLine(id);
   } catch (e) {
     // Kept as an error, not as "no repository" (L17).
     ui.diffs.set(id, { base: '', branch: '', files: [], truncated: false, error: errText(e) || 'error' });
@@ -488,7 +495,7 @@ export async function showLogLine(id: string, at: number, n = newJump()): Promis
 
 /** What the "why it waits" rules (shared/queueWhy.ts) read from the state. */
 export function queueCtx(): QueueCtx {
-  return { tasks: S!.tasks, accounts: S!.accounts, maxWorkers: S!.settings.maxWorkers, time: (ms) => hhmm(new Date(ms).toISOString()) };
+  return { tasks: S!.tasks, accounts: S!.accounts, repos: S!.repos, maxWorkers: S!.settings.maxWorkers, time: (ms) => hhmm(new Date(ms).toISOString()) };
 }
 
 /** One card per queued or blocked task of the Worker: why it waits, what starts it, its request and the tasks waiting on it. */
@@ -643,14 +650,15 @@ function insTasksHtml(w: Worker, tasks: Task[]) {
   if (!tasks.length) return `<div class="mini"><span>${t('none')}</span></div>`;
   const acc = S?.accounts.find((a) => a.id === w.accountId);
   return groupTasks(tasks).map((g) => `<div class="lst-h"><span>${t(TASK_GROUP_KEY[g.group])}</span><span>${g.tasks.length}</span></div>${g.tasks.map((x) => {
+    const prs = taskPrs(x, S?.tasks ?? [], S?.repos ?? []);
     const bits = [
       esc(x.id),
       agoHtml(x.finishedAt ?? x.startedAt ?? x.createdAt),
       x.planFirst && !x.planApproved ? t('plan.badge') : '',
       x.readOnly ? t('report.badge') : '',
       permitBadge(x, acc),
-      ...taskPrs(x, S?.tasks ?? []).map((p) => `<a tabindex="0" role="link" data-action="open-url" data-href="${esc(p.url)}" data-tip="${esc(p.url)}">#${p.num}</a>`),
-      ...reportLinks((x.links ?? []).join('\n'), [x.prUrl]).filter((l) => l.kind !== 'pr').map(reportLinkHtml),
+      ...prs.map((p) => `<a tabindex="0" role="link" data-action="open-url" data-href="${esc(p.url)}" data-tip="${esc(p.url)}">#${p.num}</a>`),
+      ...notChips(reportLinks((x.links ?? []).join('\n'), [x.prUrl]), prs).map(reportLinkHtml),
     ].filter(Boolean).join(' · ');
     const cancel = isQueued(x) ? `<button type="button" class="btn btn-icon btn-sm" data-action="task-cancel" data-id="${esc(x.id)}" aria-label="${esc(t('cancel.task'))}" data-tip="${esc(t('cancel.task'))}">${sym('e-cancel')}</button>` : '';
     return `<div class="tli" data-id="${esc(x.id)}">${taskIcon(x)}<b>${esc(x.title)}</b>${cancel}<small>${bits}</small></div>${grantsHtml(x) ? `<div class="mini">${grantsHtml(x)}</div>` : ''}`;

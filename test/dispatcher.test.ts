@@ -938,6 +938,35 @@ test('held with after_task_id: the merge leaves it held; the release then starts
   assert.deepEqual([a.status, b.status], ['running', 'running']);
 });
 
+test('start_task on a task waiting for a local-only branch starts it without the merge, only on the user\'s word (T-0601)', async () => {
+  loadSettings().maxWorkers = 3;
+  const at = new Date().toISOString();
+  store.data.repos.push({ name: 'solo', url: tmp, path: tmp, description: '', defaultBranch: 'main', addedAt: at, local: true });
+  const dep: Task = { id: 'T-95', title: 'Before', prompt: '', kind: 'code', repo: 'solo', workerId: null, status: 'done', branch: 'agent/t-95', prUrl: null, prState: null, summary: null, files: [], createdAt: at, updatedAt: at, finishedAt: at, reviewSyncedAt: null, seenCommentIds: [], toMerge: true };
+  const x: Task = { ...dep, id: 'T-96', title: 'After', kind: 'other', repo: null, status: 'blocked', branch: null, finishedAt: null, afterTaskId: 'T-95', toMerge: undefined };
+  store.data.tasks.push(dep, x);
+  try {
+    store.data.mergeQueue = [{ taskId: 'T-95', prUrl: '', repo: 'solo', branch: 'agent/t-95', phase: 'waiting', since: at }];
+    assert.match((await callTool('start_task', { task_id: 'T-96' })).text, /T-95 is in the merge queue: T-96 starts by itself once it is merged/);
+    store.data.mergeQueue = [];
+    (dispatcher as unknown as { auto: boolean }).auto = true;
+    assert.match((await callTool('start_task', { task_id: 'T-96' })).text, /^Not started/);
+    (dispatcher as unknown as { auto: boolean }).auto = false;
+    assert.equal(x.status, 'blocked');
+    // all: true is about held tasks, never this.
+    assert.equal((await callTool('start_task', { all: true })).error, true);
+    const go = await callTool('start_task', { task_id: 'T-96' });
+    assert.equal(go.error, false);
+    assert.match(go.text, /T-96 "After" .*It no longer waits for T-95: it starts from the default branch, without the work on agent\/t-95, which is not merged\./);
+    await settled();
+    assert.equal(x.status, 'running');
+  } finally {
+    (dispatcher as unknown as { auto: boolean }).auto = false;
+    store.data.mergeQueue = [];
+    store.data.repos = store.data.repos.filter((r) => r.name !== 'solo');
+  }
+});
+
 test('read_result gives the whole report from the Worker log, which read_worker cuts (T-0483)', async () => {
   const at = new Date().toISOString();
   store.data.tasks.push({ id: 'T-483', title: 'Report', prompt: '', kind: 'other', repo: null, workerId: 'W-483', status: 'done', branch: null, prUrl: null, prState: null, summary: 'Done', files: [], createdAt: at, updatedAt: at, finishedAt: at, reviewSyncedAt: null, seenCommentIds: [] });

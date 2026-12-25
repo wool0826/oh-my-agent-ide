@@ -1,8 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { patchLines, reviewMessage, type DiffNote } from '../src/shared/diffComment';
+import { patchLines, placeAgain, reviewMessage, type DiffNote } from '../src/shared/diffComment';
 
 const patch = ['@@ -10,4 +10,5 @@ function a() {', ' const x = 1;', '-const y = 2;', '+const y = 3;', '+const z = 4;', ' return x;', '\\ No newline at end of file', ''].join('\n');
+
+test('diffComment: a comment being written follows its line when the changes are read again', () => {
+  const lines = (...code: string[]) => patchLines(['@@ -1,9 +1,9 @@', ...code].join('\n'));
+  assert.equal(placeAgain(lines('+a', '+b', '+c'), 2, '+b'), 2);
+  assert.equal(placeAgain(lines('+new', '+a', '+b', '+c'), 2, '+b'), 3);
+  // The same text twice: the nearest one.
+  assert.equal(placeAgain(lines('+}', '+a', '+b', '+}'), 3, '+}'), 4);
+});
+
+test('diffComment: a comment whose line is gone goes to the line nearest to its place, never to a header', () => {
+  const lines = (...code: string[]) => patchLines(['@@ -1,9 +1,9 @@', ...code].join('\n'));
+  assert.equal(placeAgain(lines('+a', '+B', '+c'), 2, '+b'), 2);
+  assert.equal(placeAgain(lines('+a'), 7, '+b'), 1);
+  assert.equal(placeAgain(lines('+a'), 0, '+b'), 1);
+  assert.equal(placeAgain([], 3, '+b'), null);
+});
 
 test('lines carry the number they have in the file', () => {
   const ls = patchLines(patch);

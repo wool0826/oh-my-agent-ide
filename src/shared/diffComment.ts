@@ -22,6 +22,16 @@ export function patchLines(patch: string): PatchLine[] {
   });
 }
 
+/**
+ * Where a comment being written goes after the changes were read again: its line, found by its text nearest to where
+ * it was; when that text is gone, the line of code nearest to that place, so the box stays in sight. Null without a line.
+ */
+export function placeAgain(lines: readonly PatchLine[], at: number, code: string): number | null {
+  const nearest = (fits: (l: PatchLine) => boolean) => lines.reduce<number | null>(
+    (best, l, i) => (l.kind !== 'h' && fits(l) && (best === null || Math.abs(i - at) < Math.abs(best - at)) ? i : best), null);
+  return nearest((l) => l.text === code) ?? nearest(() => true);
+}
+
 export interface DiffNote {
   path: string;
   /** Index of the line in patchLines(patch), which places the note in the Changes tab. */

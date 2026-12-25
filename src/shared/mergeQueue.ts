@@ -296,9 +296,12 @@ export interface LocalFacts {
   merged: boolean;
   /** Another task of the branch is in a turn, so the branch is about to change. */
   busy: boolean;
-  /** The branch squashed onto the default branch's tip, then its tests and build there. */
-  tests: { state: TestState };
+  /** The branch squashed onto the default branch's tip, then its tests and build there; an error says what went wrong. */
+  tests: { state: TestState; detail?: string };
 }
+
+/** How the squash says that it changes nothing: every change of the branch is on the default branch already. */
+export const NOTHING_TO_MERGE = 'nothing to merge';
 
 /**
  * The next step for a local-only branch at the front: squashed onto the default branch in a scratch worktree, tested
@@ -306,6 +309,8 @@ export interface LocalFacts {
  */
 export function localStep(f: LocalFacts): QueueStep {
   if (f.merged) return { do: 'done' };
+  // Commits of its own, but no change left in them: a merge made by hand, not tests that could not run (T-0601).
+  if (!f.busy && f.tests.state === 'error' && f.tests.detail?.startsWith(NOTHING_TO_MERGE)) return { do: 'done' };
   if (f.busy) return { do: 'leave', why: 'worker' };
   return testStep(f.tests.state) ?? { do: 'merge' };
 }
@@ -417,9 +422,10 @@ const LEFT_NOTE: Record<MergeQueueLeft, string> = {
   e2eError: 'the e2e files of what it changes could not be run on what would merge, and a card asks the user whether to merge it anyway; it stays held until they answer',
 };
 
-/** What the Dispatcher hears when a PR leaves the queue. */
+/** What the Dispatcher hears when a PR leaves the queue, or a local-only repository's branch: no GitHub in that one. */
 export function leftNote(task: Pick<Task, 'id' | 'title' | 'prUrl'> & { branch?: string | null }, why: MergeQueueLeft, detail?: string | null): string {
-  return `${task.id} "${task.title}" left the merge queue without being merged: ${LEFT_NOTE[why]}${detail ? ` (${detail})` : ''}. ${task.prUrl ?? task.branch ?? ''}`.trim();
+  const note = why === 'mergeFailed' && !task.prUrl ? 'the app could not merge its branch' : LEFT_NOTE[why];
+  return `${task.id} "${task.title}" left the merge queue without being merged: ${note}${detail ? ` (${detail})` : ''}. ${task.prUrl ?? task.branch ?? ''}`.trim();
 }
 
 /** The npm scripts the queue runs, in this order, when the repository has them: its checks and its build. */
@@ -507,12 +513,19 @@ export function localConflictBody(base: string): string {
   ].join('\n');
 }
 
-/** Why request_merge cannot queue the task, or null: only a code task on a branch of its own in a registered repository. */
-export function mergeRefusal(task: Pick<Task, 'kind' | 'branch'> | null, repo: Pick<Repo, 'defaultBranch'> | null): string | null {
+/**
+ * Why request_merge cannot queue the task, or null: only a code task on a branch of its own in a registered repository.
+ * One whose local-only branch was merged already is not merged twice (T-0601): the queue drops it, and commits made
+ * after the merge would stay on the branch with nobody told.
+ */
+export function mergeRefusal(task: Pick<Task, 'kind' | 'branch'> & Partial<Pick<Task, 'id' | 'mergeCommit'>> | null, repo: Pick<Repo, 'defaultBranch'> | null): string | null {
   if (!task) return 'Refused: you have no task in progress.';
   if (task.kind !== 'code' || !task.branch) return 'Refused: only a code task with a branch of its own is merged.';
   if (!repo) return 'Refused: the task\'s repository is not registered.';
   if (task.branch === repo.defaultBranch) return `Refused: the task works on ${repo.defaultBranch} itself; there is nothing to merge into it.`;
+  if (task.mergeCommit) {
+    return `Refused: ${task.id ?? 'this task'} was merged into ${repo.defaultBranch} already (${task.mergeCommit.slice(0, 8)}), so its branch is not merged again. New commits need a task of their own: ask the Dispatcher for a follow-up task (tell_dispatcher, kind "request") and make them on its branch, from ${repo.defaultBranch}.`;
+  }
   const why = protectedBranchWhy(task.branch, repo.defaultBranch);
   return why ? `Refused: expected a task branch of its own, found ${why}.` : null;
 }
@@ -523,7 +536,7 @@ export function mergeRefusal(task: Pick<Task, 'kind' | 'branch'> | null, repo: P
  * the command goes by the always-ask merge rule as before.
  */
 export function selfMergeRefusal(task: Pick<Task, 'kind' | 'branch'> | null, repo: Pick<Repo, 'defaultBranch'> | null): string | null {
-  if (mergeRefusal(task, repo)) return null;
+  if (mergeRefusal(task && { kind: task.kind, branch: task.branch }, repo)) return null;
   return 'Refused: merges go through the app\'s merge queue, which runs the tests, the build and the screen check before it squash-merges. Do not run gh pr merge or the merge API: once the PR is open and the tests and build pass, call request_merge, then finish your report.';
 }
 

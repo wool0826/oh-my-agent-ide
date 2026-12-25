@@ -11,7 +11,7 @@ import { alreadySaved, cleanDecisionFile } from '../shared/decisionMemory';
 import { TASK_HITS_MAX, botDigest, dispatcherDigest, memoryBudget, rankHits, workerDigest } from '../shared/memoryBudget';
 import { archivedBotMemoryFile, botMemoryFile } from '../shared/bots';
 import { memoryPathOk } from '../shared/memoryPath';
-import { nearEntry, removeEntry, replaceEntry, sameEntry, withdrawnLines, type Miss } from '../shared/memoryEdit';
+import { keepAdded, nearEntry, removeEntry, replaceEntry, sameEntry, withdrawnLines, type Miss } from '../shared/memoryEdit';
 import type { MemoryFile, MemoryHit, MemoryHits, MemorySync } from '../shared/types';
 
 /**
@@ -312,9 +312,16 @@ export function archiveBotMemory(name: string): string | null {
   return rel;
 }
 
-export function writeMemory(rel: string, content: string) {
-  fs.writeFileSync(inside(rel), content, 'utf8');
+/**
+ * Writes a memory file and gives the text written. `base`: the file as the editor took it; what was saved to the file
+ * since (an entry the user agreed to, a Worker's lesson, a sync) is kept (memoryEdit.ts keepAdded).
+ */
+export function writeMemory(rel: string, content: string, base?: string): string {
+  const f = inside(rel);
+  const text = base !== undefined && fs.existsSync(f) ? keepAdded(base, fs.readFileSync(f, 'utf8'), content) : content;
+  fs.writeFileSync(f, text, 'utf8');
   commitSoon(`edited: ${rel}`);
+  return text;
 }
 
 function terms(q: string) {

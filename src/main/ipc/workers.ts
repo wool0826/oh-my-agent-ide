@@ -10,7 +10,8 @@ import { runs } from '../runs';
 import { attachmentBlock, registerAttachments } from '../attachments';
 import { checkPrsNow, queueMerge, unqueueMerge, runMergeQueue } from '../prmonitor';
 import { t } from '../i18n';
-import { PICK_MESSAGE, canPick } from '../../shared/compare';
+import { canPick, pickMessage } from '../../shared/compare';
+import { isLocalRepo } from '../../shared/localRepo';
 import { answerTarget } from '../../shared/inbox';
 import { cleanPreset } from '../../shared/preset';
 import { skillsTaskLine } from '../../shared/skills';
@@ -105,14 +106,16 @@ export function registerWorkerIpc(ctx: IpcContext) {
   handle('mq:unwaive', (scope: string, taskId?: string) => { unwaiveCi(scope === 'task' ? 'task' : 'today', taskId ? String(taskId) : undefined); void runMergeQueue(); });
   handle('pr:refresh', () => checkPrsNow());
   handle('task:revoke', (taskId: string, key: string) => workers.revokeGrant(taskId, key));
-  // The user picked one of two attempts: it is told to open its PR, and the comparison is closed for both.
+  // The user picked one of two attempts: it is told to open its PR (in a local-only repository: to ask for the merge),
+  // and the comparison is closed for both.
   handle('compare:pick', (taskId: string) => {
     const picked = store.task(taskId);
     if (!picked?.compare || picked.compare.picked || !canPick(picked) || !picked.workerId) return;
+    const local = isLocalRepo(picked.repo ? store.repo(picked.repo) : null);
     for (const x of store.data.tasks) if (x.compare?.group === picked.compare.group) x.compare.picked = picked.id;
-    store.event(t('ev.comparePicked', { id: picked.workerId, title: picked.title }), { k: 'picked', task: picked.id, worker: picked.workerId ?? undefined, title: picked.title });
+    store.event(t(local ? 'ev.comparePickedLocal' : 'ev.comparePicked', { id: picked.workerId, title: picked.title }), { k: 'picked', task: picked.id, worker: picked.workerId ?? undefined, title: picked.title });
     store.changed();
-    return workers.send(picked.workerId, 'user', PICK_MESSAGE);
+    return workers.send(picked.workerId, 'user', pickMessage(local));
   });
   // Refused while the Worker works; its dev server stops only once it may go.
   handle('worker:archive', (id: string) => { workers.checkArchive(id); runs.stop(id); return workers.archive(id); });

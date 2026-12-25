@@ -35,6 +35,8 @@ interface Rec {
   setup: Promise<void>;
   gone: boolean;
   raf: number;
+  /** Ends the recording at its limit (VOICE_MAX_MS). */
+  limit: number;
 }
 
 let rec: Rec | null = null;
@@ -245,7 +247,7 @@ function start(box: Box) {
     box, worker: box === 'ws' ? ui.wSel : null, phase: 'rec', id: null, t0: now, pressing: true, pressAt: now,
     base: input.value, s: input.selectionStart ?? input.value.length, e: input.selectionEnd ?? input.value.length,
     partial: { done: '', pending: '' }, levels: [], stream: null, ctx: null, node: null, flushed: null,
-    setup: Promise.resolve(), gone: false, raf: 0,
+    setup: Promise.resolve(), gone: false, raf: 0, limit: 0,
   };
   rec = r;
   r.setup = open(r);
@@ -255,11 +257,12 @@ function start(box: Box) {
     if (rec !== r) return;
     // Gone from the screen (another view, another Worker, Settings): the recording goes with it.
     if (away(r)) { cancel(); return; }
-    if (r.phase === 'rec' && performance.now() - r.t0 >= VOICE_MAX_MS) void stop();
     drawLive();
     r.raf = requestAnimationFrame(tick);
   };
   r.raf = requestAnimationFrame(tick);
+  // Not in the frame: a hidden or minimized window gets none, and the microphone would stay on (T-0607).
+  r.limit = window.setInterval(() => { if (r.phase === 'rec' && performance.now() - r.t0 >= VOICE_MAX_MS) void stop(); }, 1000);
 }
 
 /** The microphone, the tap on it and the engine's session. A failure ends the recording with its row. */
@@ -354,6 +357,7 @@ function cancel(restore = false) {
 function finish(r: Rec, out: { text: string } | { error: VoiceError } | null, restore = false) {
   r.gone = true;
   cancelAnimationFrame(r.raf);
+  clearInterval(r.limit);
   closeAudio(r);
   rec = null;
   const { input } = els(r.box);

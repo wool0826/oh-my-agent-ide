@@ -15,6 +15,7 @@ import { nowIso, oneLine } from '../../util';
 import { needsPlan, parseResult } from '../workerPrompt';
 import { plansFirst } from '../../../shared/models';
 import { pickTaskPr } from '../../../shared/prOwner';
+import { mergedPr } from '../../../shared/prs';
 import { GO_ON_MSG, clip, noResultMsg } from '../workerText';
 import type { WorkerManager } from '../workers';
 import { evAbout } from '../../../shared/chatEvents';
@@ -33,6 +34,7 @@ import { awaitPlan } from './plans';
 import { checkUiOverlap } from './uiOverlap';
 import { isCss, uiParts } from '../../../shared/uiOverlap';
 import { awaitDispatcher, unanswered } from './questions';
+import { merging } from './localChain';
 import { followUp } from './queue';
 
 /**
@@ -100,10 +102,11 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
     if (!pr && urls.length) log.info(`[${w.id}] ${task.id}: report names PRs that are not this task's, kept as links: ${urls.join(' ')}`);
     return pr;
   }, withoutFakeScript(task.prompt));
-  // A local-only repository has no PR: the result is the branch the work is on, which the user merges.
+  // A local-only repository has no PR: the result is the branch the work is on. The merge queue merges it when the
+  // Worker asked for that (T-0601), otherwise the user does.
   const local = task.kind === 'code' && isLocalRepo(repo) && !!task.branch;
   const prUrl = local ? null : parsed.prUrl;
-  const summary = local ? `${parsed.summary} ${t('res.localBranch', { branch: task.branch!, base: repo!.defaultBranch })}` : parsed.summary;
+  const summary = local ? `${parsed.summary} ${t(merging(task.id) ? 'res.localQueued' : 'res.localBranch', { branch: task.branch!, base: repo!.defaultBranch })}` : parsed.summary;
   const { files } = parsed;
   task.updatedAt = nowIso();
   // Review comments handed to it: the number sent this round (0 for a merge conflict).
@@ -121,14 +124,21 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
   m.requestWakes.delete(task.id);
   task.summary = summary;
   delete task.summaryEdits;
-  task.prUrl = prUrl ?? task.prUrl;
+  // Read before the task takes a new PR: the state it holds is of the one it had.
+  const reported = prUrl ?? task.prUrl;
+  const merged = reported ? mergedPr(store.data.tasks, reported) : null;
+  task.prUrl = reported;
   task.files = files.length ? files : task.files;
   // Links add up over the task's turns, once each and without its own PR ("[title](url)" is matched by its URL).
-  const own = prUrl ?? task.prUrl;
+  const own = task.prUrl;
   if (parsed.links.length) task.links = mergeLinks(task.links, parsed.links, own);
-  setStatus(task, task.prUrl ? 'pr_open' : 'done');
+  // Merged while the task waited or worked on it: that PR has no review left to wait for (T-0601). A closed one is
+  // watched again, as it may be open again.
+  setStatus(task, own && !merged ? 'pr_open' : 'done');
   task.stopped = false;
-  task.prState = task.prUrl ? (task.prState ?? 'OPEN') : null;
+  task.prState = own ? (merged ? 'MERGED' : 'OPEN') : null;
+  // A PR in review is not merged yet, whatever became of the one before it.
+  if (own) task.mergedAt = merged ? task.mergedAt ?? merged.mergedAt : null;
   task.finishedAt = nowIso();
   if (task.prUrl && !task.reviewSyncedAt) task.reviewSyncedAt = nowIso();
   const label = wasReview ? t('res.reviewLabel') : wasCi ? t('res.ciFixLabel') : wasFollowup ? t('res.followupLabel') : t('res.doneLabel');

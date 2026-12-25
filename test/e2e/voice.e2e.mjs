@@ -66,6 +66,16 @@ flow('held, the mic is push to talk: letting go puts the text after what was typ
   assert.equal(await app.evaluate("document.activeElement?.id"), 'chat-input');
 });
 
+flow('a recording ends at its limit in a window that draws no frames, with the text put in', ON, async (app) => {
+  await app.evaluate("document.querySelector('#chat-input').focus(); return 1;");
+  await keyDown(app);
+  await keyUp(app);
+  await app.until("document.querySelector('#chat-input').value.startsWith('오마이')", 'words heard');
+  // A hidden window gets no frames; then six minutes pass on the page's clock.
+  await app.evaluate('window.requestAnimationFrame = () => 0; const was = performance.now.bind(performance); performance.now = () => was() + 6 * 60000; return 1;');
+  await app.until(`document.querySelector('#chat-vrow').hidden && !document.querySelector('#chat-input').readOnly && document.querySelector('#chat-input').value.startsWith('오마이')`, 'the recording over and its text in the input', 20_000);
+});
+
 flow('Esc throws a recording away and the text is as it was; ✗ does too', ON, async (app) => {
   await app.evaluate("const i = document.querySelector('#chat-input'); i.focus(); i.value = 'draft'; return 1;");
   await keyDown(app);

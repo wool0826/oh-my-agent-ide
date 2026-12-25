@@ -15,7 +15,7 @@ import { syncMascot } from './mascot';
 import { typedTime } from '../../shared/notifyRules';
 import { focusSelector } from '../../shared/focusKey';
 import { midPath } from '../../shared/pathText';
-import { checkFailed, cleanSource, mayApply, type ApplyBlockers } from '../../shared/update';
+import { NO_BLOCKERS, checkFailed, cleanSource, mayApply, type ApplyBlockers } from '../../shared/update';
 import { updateStatus } from './updateChip';
 import { closeColorPick } from './colorPick';
 import { layerClose, layerFocus, layerOpen } from './layer';
@@ -351,7 +351,7 @@ function updateLink(cls: string): string {
 
 /** What a restart into the update waits for, as "Workers running 2 · Tasks queued 1". */
 function waitingText(b: ApplyBlockers): string {
-  return [b.workers ? t('upd.waitWorkers', { n: b.workers }) : '', b.queued ? t('upd.waitQueued', { n: b.queued }) : '', b.dispatcher ? t('upd.waitDispatcher') : '']
+  return [b.workers ? t('upd.waitWorkers', { n: b.workers }) : '', b.queued ? t('upd.waitQueued', { n: b.queued }) : '', b.dispatcher ? t('upd.waitDispatcher') : '', b.commands ? t('upd.waitCommands', { n: b.commands }) : '']
     .filter(Boolean).join(' · ');
 }
 
@@ -371,7 +371,7 @@ function updateRows(): string {
   else if (u.state === 'link' || (u.state === 'failed' && u.version)) ctl = updateLink('upd-get');
   else if (checkFailed(u)) ctl = iconButton('update-check', 's-refresh', t('upd.recheck'), { place: 'set', attrs: ' id="upd-check"' });
   else if (u.state === 'ready') {
-    const b = u.blockers ?? { workers: 0, queued: 0, dispatcher: false };
+    const b = u.blockers ?? NO_BLOCKERS;
     const wait = waitingText(b);
     ctl = `${wait ? `<span class="sval muted" id="upd-wait">${esc(wait)}</span>` : ''}<button class="btn btn-lg btn-primary" id="upd-apply" data-action="update-apply"${mayApply(u.state, b) ? '' : ' disabled'}>${t('upd.apply')}</button>`;
   }
@@ -583,6 +583,8 @@ export function openSettings(pane?: Pane) {
   const root = $('#sheet');
   const keep = new Map<string, string | boolean>();
   if (ui.settingsShown) root.querySelectorAll<HTMLInputElement>('.spanes input').forEach((el) => { if (el.id && el.id !== 'acc-rename') keep.set(el.id, el.type === 'checkbox' ? el.checked : el.value); });
+  // An account's name being typed stays through a redraw the user did not ask for.
+  const naming = document.getElementById('acc-rename') as HTMLInputElement | null;
   layerOpen('settings');
   syncMascot();
   const had = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
@@ -607,7 +609,12 @@ export function openSettings(pane?: Pane) {
   const vol = document.getElementById('set-vol') as HTMLInputElement | null;
   if (vol) syncSlider(vol);
   const ren = document.getElementById('acc-rename') as HTMLInputElement | null;
-  if (ren) { ren.focus(); ren.select(); } else if (focusId) document.getElementById(focusId)?.focus(); else if (focusSel) root.querySelector<HTMLElement>(focusSel)?.focus();
+  if (ren && naming && ren.dataset.id === naming.dataset.id) {
+    const sel = [naming.selectionStart, naming.selectionEnd] as const;
+    ren.value = naming.value;
+    ren.focus();
+    ren.setSelectionRange(...sel);
+  } else if (ren) { ren.focus(); ren.select(); } else if (focusId) document.getElementById(focusId)?.focus(); else if (focusSel) root.querySelector<HTMLElement>(focusSel)?.focus();
   if (!pane) scrollQuietly(root.querySelector<HTMLElement>('.spanes')!, scroll);
   syncSoundRows();
   markQuiet();

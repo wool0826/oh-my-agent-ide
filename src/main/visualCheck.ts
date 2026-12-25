@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { log } from './log';
 import { run } from './util';
-import { alive } from './mergeTests';
+import { alive, quitSignal } from './mergeTests';
 import { VISUAL_MAX_FILES, VISUAL_MAX_MS, VISUAL_OUT, VISUAL_SCRIPT, VISUAL_TRIES, baselineNames, errorDetail, intentScreens, staleCheckDirs, visualRelevant, visualScript, visualVerdict, type VisualVerdict } from '../shared/visualGate';
 import type { Repo } from '../shared/types';
 
@@ -103,7 +103,7 @@ async function sweep(repo: Repo) {
  */
 export function startVisual(repo: Repo, a: { url: string; head: string; base: string; num: number; files: readonly string[] }, done: () => void) {
   const key = keyOf(a.url, a.head);
-  if (running || results.has(key)) return;
+  if (quitSignal.aborted || running || results.has(key)) return;
   running = key;
   results.set(key, { state: 'running' });
   const once = async (): Promise<Result> => {
@@ -137,17 +137,18 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
       const tracked = await git(['ls-files', '--', '*.png'], dir);
       if (tracked.code !== 0) return { state: 'error', detail: 'baseline pictures not listed' };
       const baselines = baselineNames(tracked.stdout.split(/\r?\n/));
-      const r = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS);
+      if (quitSignal.aborted) return { state: 'error', detail: 'the app quit' };
+      const r = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS, { signal: quitSignal, atQuit: true });
       // A run stopped at the limit left only some pictures: not a verdict on the PR (on Windows its code is 1, T-0541).
       if (r.timedOut) return { state: 'error', screens: [], outside: [], detail: 'did not finish' };
       const actual = shots();
       let v = visualVerdict(r.code, actual, intentScreens(a.files), [], baselines);
-      if (v.state === 'diff') {
+      if (v.state === 'diff' && !quitSignal.aborted) {
         // Run once more on the base alone: a screen that differs there too is not this PR's doing.
         fs.rmSync(outDir, { recursive: true, force: true });
         if ((await git(['reset', '-q', '--hard', `origin/${a.base}`], dir)).code === 0) {
           if (hasScript(dir) === 'yes') {
-            const b = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS);
+            const b = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS, { signal: quitSignal, atQuit: true });
             if (b.timedOut) return { state: 'error', screens: [], outside: [], detail: 'did not finish' };
             v = visualVerdict(r.code, actual, intentScreens(a.files), b.code === 0 ? [] : shots(), baselines);
           }
@@ -167,12 +168,14 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
   void (async (): Promise<Result> => {
     let r = await once();
     // It could not compare: once more, in a new worktree, before the PR is held for it (T-0569).
-    for (let n = 1; n < VISUAL_TRIES && r.state === 'error' && !r.final; n++) {
+    for (let n = 1; n < VISUAL_TRIES && r.state === 'error' && !r.final && !quitSignal.aborted; n++) {
       log.info('visual check: could not compare, running it once more', a.url, r.detail ?? '');
       r = await once();
     }
     return r;
   })().then((r) => {
+    // Cut off by the quit: no result, so the head is compared again after the start (mergeTests.ts stopMergeChecks).
+    if (quitSignal.aborted) { results.delete(key); running = null; return; }
     results.set(key, r);
     while (results.size > MAX_KEPT) results.delete(results.keys().next().value!);
     running = null;

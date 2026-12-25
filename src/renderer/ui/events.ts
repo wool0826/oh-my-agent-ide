@@ -6,7 +6,7 @@ import { renderChatInspector } from './chat';
 import { setNightly as setMemNightly, setMcpTool } from './botTabs';
 import { botNameTyped } from './bots';
 import { closePop, markFont, openFontPicker, pop, stepValue, syncStep } from './controls';
-import { $, call, markBad, S, t, toast, ui, worker } from './core';
+import { $, call, markBad, S, t, toast, tryCall, ui, worker } from './core';
 import { renderPalette } from './palette';
 import { afterMergeLimit } from './afterMerge';
 import { setJira, setRepoSkill, syncPorts } from './repos';
@@ -67,7 +67,14 @@ export async function windowChange(e: Event) {
     const tok = (el as unknown as HTMLInputElement).value.trim();
     if (!tok) return;
     (el as unknown as HTMLInputElement).value = '';
-    await call('jira:token', tok);
+    const r = await tryCall('jira:token', tok);
+    if (!r.ok) {
+      // Not saved: the token goes back into its field, unless another is being typed there.
+      const now = document.getElementById('set-jtok') as HTMLInputElement | null;
+      if (now && !now.value) now.value = tok;
+      toast(r.error, true);
+      return;
+    }
     setJira(undefined);
     S!.settings.jiraTokenSet = true;
     openSettings();
@@ -96,6 +103,7 @@ export function windowInput(e: Event) {
   if (el.id === 'set-vol') syncSlider(el);
   if (el.classList.contains('step-v')) syncStep(el, false);
   if (el.id === 'set-fsize') previewFont();
+  if (el.id === 'dnote-in') { const d = ui.diffDraft.get(el.dataset.wid ?? ''); if (d) d.text = el.value; }
   if (el.id === 'bh-ask') autosize(el as unknown as HTMLTextAreaElement);
   if (el.id === 'bd-name') botNameTyped(el.value);
   if (el.id === 'set-font') { markFont(el); previewFont(); void openFontPicker(el, false); }

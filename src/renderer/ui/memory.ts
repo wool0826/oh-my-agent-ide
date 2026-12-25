@@ -87,13 +87,24 @@ export function renderMemory() {
   // The editor of the open file stays as it is (its text, caret and scroll); only its buttons follow the text.
   const edit = ins.querySelector<HTMLTextAreaElement>('#mem-edit');
   const act = ins.querySelector<HTMLElement>('.ins-act');
-  if (edit && act && edit.dataset.id === ui.memSel && edit.value === ui.memText && edit.readOnly === !editable) {
+  if (edit && act && edit.dataset.id === ui.memSel && edit.readOnly === !editable) {
+    if (edit.value !== ui.memText) putText(edit, ui.memText);
     if (act.innerHTML !== acts) act.innerHTML = acts;
     return;
   }
   ins.innerHTML = `<div class="ins-h"><b role="heading" aria-level="2">${esc(ui.memSel)}</b></div>
     <textarea class="inp memedit" id="mem-edit" data-id="${esc(ui.memSel)}" aria-label="${esc(ui.memSel)}" spellcheck="false"${editable ? '' : ' readonly'}>${esc(ui.memText)}</textarea>
     <div class="ins-act">${acts}</div>`;
+}
+
+/** Another text for the open file (read again, or saved with what came into the file): the caret and the scroll stay. */
+function putText(edit: HTMLTextAreaElement, text: string) {
+  const { selectionStart, selectionEnd, scrollTop, value } = edit;
+  // The caret stays before the same text: text put in above it moves it along.
+  const moved = (at: number) => (text.startsWith(value.slice(0, at)) ? at : text.endsWith(value.slice(at)) ? text.length - (value.length - at) : Math.min(at, text.length));
+  edit.value = text;
+  edit.setSelectionRange(moved(selectionStart), moved(selectionEnd));
+  edit.scrollTop = scrollTop;
 }
 
 /**
@@ -126,6 +137,7 @@ export async function tidyMemFile() {
     return;
   }
   ui.memTidy = { path: rel, before };
+  ui.memBase = r.v.before.replace(/\r\n?/g, '\n');
   ui.memText = r.v.text.replace(/\r\n?/g, '\n');
   ui.memDirty = true;
   renderMemory();
@@ -135,7 +147,7 @@ export async function tidyMemFile() {
 export function undoTidy() {
   const x = ui.memTidy;
   if (!x || x.before === undefined || x.path !== ui.memSel) return;
-  ui.memText = x.before;
+  ui.memBase = ui.memText = x.before;
   ui.memDirty = false;
   ui.memTidy = null;
   renderMemory();

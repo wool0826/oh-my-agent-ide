@@ -9,6 +9,7 @@ import { renderBots, syncBotSel } from './bots';
 import { syncVoice } from './voice';
 import { applyStaticText, lang, revealView, S, ui } from './core';
 import { loadMemory, renderMemory, renderMemSync } from './memory';
+import { readMemFile } from './history';
 import { renderRepos } from './repos';
 import { syncMascot } from './mascot';
 import { applyFont, applyTheme } from './settings';
@@ -38,7 +39,11 @@ export function setView(v: View) {
   const tabbed = !!document.querySelector(`#views button[data-v="${v}"]`);
   document.querySelectorAll<HTMLButtonElement>('#views button').forEach((b, i) => { b.setAttribute('aria-selected', String(b.dataset.v === v)); b.tabIndex = b.dataset.v === v || (!tabbed && i === 0) ? 0 : -1; });
   document.querySelectorAll<HTMLElement>('.view').forEach((el) => revealView(el, el.dataset.view === v));
-  if (v === 'memory') void loadMemory();
+  if (v === 'memory') {
+    void loadMemory();
+    // The open file too: an entry may have come into it while another view was shown.
+    if (ui.memSel && ui.memLoaded && !ui.memDirty) void readMemFile(ui.memSel);
+  }
   syncResWant();
   renderAll(true);
   // Over the chat or not: the mascot's band is only there.

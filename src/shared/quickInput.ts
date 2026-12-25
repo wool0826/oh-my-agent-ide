@@ -83,6 +83,17 @@ export function historyStep(count: number, at: number, dir: 'up' | 'down'): numb
   return at < 0 || at + 1 >= count ? -1 : at + 1;
 }
 
+/**
+ * The row chosen once an open list's rows are read again (T-0607): the same one, wherever it is now. One that left the
+ * list gives way to the row in its place. Rows by their ids; -1 with no rows.
+ */
+export function keptRow(before: readonly string[], at: number, now: readonly string[]): number {
+  const id = before[at];
+  if (id !== undefined && now[at] === id) return at;
+  const i = id === undefined ? -1 : now.indexOf(id);
+  return i >= 0 ? i : Math.min(at, now.length - 1);
+}
+
 /** Up opens the history only from an empty composer, so it never takes the caret's move up a line of text. */
 export function opensHistory(value: string): boolean {
   return value.trim() === '';

@@ -5,7 +5,7 @@ import { cleanVoiceBy, osDictation, voiceBy, voiceKeyLabel, type VoiceBy } from 
 import { faultText, type EngineView } from '../../shared/voiceEngine';
 import { downloadText, sizeText, voiceModel, type VoiceModelView } from '../../shared/voiceModel';
 import { cleanTerms, type VoiceTermsView } from '../../shared/voiceTerms';
-import { call, esc, ide, isMac, S, sym, t, tryCall, ui, switchHtml } from './core';
+import { esc, ide, isMac, S, sym, t, toast, tryCall, ui, switchHtml } from './core';
 import { onVoiceModel } from './voice';
 
 type Row = (label: string, forId: string, control: string, cls?: string) => string;
@@ -135,11 +135,11 @@ async function saveTerms(list: string[]): Promise<boolean> {
   if (JSON.stringify(next) === JSON.stringify(before)) return false;
   S!.settings.voiceTerms = next;
   drawVoicePane();
-  try {
-    await call('settings:save', { voiceTerms: next });
-  } catch {
+  const r = await tryCall('settings:save', { voiceTerms: next });
+  if (!r.ok) {
     S!.settings.voiceTerms = before;
     drawVoicePane();
+    toast(r.error, true);
     return false;
   }
   await loadVoicePane();
