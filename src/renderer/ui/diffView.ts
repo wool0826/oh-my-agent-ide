@@ -43,7 +43,7 @@ function notesHtml(wid: string, path: string, i: number) {
   const said = (ui.diffNotes.get(wid) ?? []).filter((n) => n.path === path && n.at === i).map((n) => `<div class="dnote"><p>${esc(n.text)}</p><button class="btn btn-icon btn-sm clear-x" data-action="diff-note-del" data-id="${key}" data-i="${i}" data-tip="${t('diff.noteDel')}" aria-label="${t('diff.noteDel')}"><svg><use href="#s-x"/></svg></button></div>`).join('');
   const d = ui.diffDraft;
   const draft = d && d.wid === wid && d.path === path && d.at === i
-    ? `<div class="dnote edit"><textarea class="inp" id="dnote-in" data-keep="dnote-${key}-${i}" data-enter="diff-note-add" aria-label="${t('diff.note')}"></textarea><div class="btns"><button class="btn" data-action="diff-note-cancel">${t('cancel')}</button><button class="btn btn-primary" data-action="diff-note-add">${t('diff.noteAdd')}</button></div></div>`
+    ? `<div class="dnote edit"><textarea class="inp" id="dnote-in" data-keep="dnote-${key}-${i}" data-enter="diff-note-add" aria-label="${t('diff.note')}">${esc(d.text)}</textarea><div class="btns"><button class="btn" data-action="diff-note-cancel">${t('cancel')}</button><button class="btn btn-primary" data-action="diff-note-add">${t('diff.noteAdd')}</button></div></div>`
     : '';
   return said || draft ? `<div class="dnotes">${said}${draft}</div>` : '';
 }
@@ -126,8 +126,8 @@ export function setSeen(w: Worker, key: string, on: boolean) {
   const s = seenSet(w.id);
   if (on) s.add(seenKey(f)); else s.delete(seenKey(f));
   ui.diffFold.delete(key);
-  // A comment being written on a file that folds away would wait unseen: it is dropped.
-  if (on && ui.diffDraft?.wid === w.id && ui.diffDraft.path === f.path) ui.diffDraft = null;
+  // An empty comment box on a file that folds away would wait unseen: it is dropped. One with text is there when it opens.
+  if (on && ui.diffDraft?.wid === w.id && ui.diffDraft.path === f.path && !ui.diffDraft.text.trim()) ui.diffDraft = null;
 }
 
 export function toggleFold(w: Worker, key: string) {
@@ -143,6 +143,12 @@ export function foldAll(w: Worker) {
   for (const f of v.files) ui.diffFold.set(keyOf(w.id, f.path), !anyOpen);
 }
 
+/** Starts a comment on a line. What was typed for another line of the same Worker's changes and not added goes along. */
+export function startComment(wid: string, path: string, at: number) {
+  const was = ui.diffDraft;
+  ui.diffDraft = { wid, path, at, text: was?.wid === wid ? was.text : '' };
+}
+
 /** The comment button: the file opens (a big one is drawn) and a comment starts on its first changed line. */
 export function startFileComment(w: Worker, key: string) {
   const f = fileOf(w, key);
@@ -150,7 +156,7 @@ export function startFileComment(w: Worker, key: string) {
   ui.diffFold.set(key, true);
   ui.diffBig.add(key);
   const first = numberedLines(f.patch).find((l) => l.kind === 'add' || l.kind === 'del') ?? numberedLines(f.patch).find((l) => l.kind === 'ctx');
-  if (first) ui.diffDraft = { wid: w.id, path: f.path, at: first.i };
+  if (first) startComment(w.id, f.path, first.i);
 }
 
 export function setLayout(v: 'unified' | 'split') {

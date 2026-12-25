@@ -10,7 +10,7 @@ import { go } from '../ui/history';
 import { openSettings } from '../ui/settings';
 import { copyValue, folderThere, loadEditors, openFolder, openMenuHtml } from '../ui/openWith';
 import { closePaneOf, openBesideOf } from '../ui/split';
-import { foldAll, goTo, setLayout, showFocused, startFileComment, toggleFold } from '../ui/diffView';
+import { foldAll, goTo, setLayout, showFocused, startComment, startFileComment, toggleFold } from '../ui/diffView';
 import { closePublish, copyExport, exportMenuHtml, openPublish, publishGo, saveExport } from '../ui/exportMd';
 import { renderSidebar } from '../ui/sidebar';
 import { addDiffNote, archiveWorker, confirmCancel, openCheckpoints, renderCancelDialog, renderDiff, renderSession, renderWorkerInspector } from '../ui/workers';
@@ -82,7 +82,7 @@ export async function workersAct(a: string, el: HTMLElement, e: Event, pass: () 
       if (String(getSelection() ?? '')) break;
       const w = worker(ui.wSel);
       if (!w || !id) break;
-      ui.diffDraft = { wid: w.id, path: id.slice(w.id.length + 1), at: Number(el.dataset.i) };
+      startComment(w.id, id.slice(w.id.length + 1), Number(el.dataset.i));
       renderDiff(w);
       $<HTMLTextAreaElement>('#dnote-in')?.focus();
       break;
@@ -119,7 +119,8 @@ export async function workersAct(a: string, el: HTMLElement, e: Event, pass: () 
       const r = await tryCall('worker:send', w.id, msg, []);
       if (!r.ok) { (el as HTMLButtonElement).disabled = false; toast(r.error, true); break; }
       ui.diffNotes.delete(w.id);
-      ui.diffDraft = null;
+      // A comment typed but not added was not in the message.
+      if (!ui.diffDraft?.text.trim()) ui.diffDraft = null;
       go({ wTab: 'chat' });
       break;
     }

@@ -128,3 +128,36 @@ flow('going back to a checkpoint that fails says why, not that the files are bac
   await app.click('#ws-diff [data-action="ckpt-restore"]');
   await failedOnly(app, 'worker:restore', 'The files are back');
 });
+
+flow('Changes: a comment being typed is there after another tab, Refresh and another line, until it is added', { repos: ['demo'] }, async (app) => {
+  await app.say('@fake task demo Add a list\n@@fake write list.txt alpha\\nbeta\\ngamma\n@@fake commit Add a list\n@@fake result Added the list.');
+  const wid = (await settled(app, 'Add a list')).workerId;
+  await openChanges(app, wid);
+  const line = (code) => app.evaluate(`[...document.querySelectorAll('#ws-diff [data-action="diff-note"]')].find((x) => x.querySelector('.dc').textContent === '${code}').click(); return 1;`);
+  const box = () => app.evaluate("return document.querySelector('#dnote-in')?.value ?? null;");
+  await app.until("[...document.querySelectorAll('#ws-diff [data-action=\"diff-note\"] .dc')].some((x) => x.textContent === 'alpha')", 'the changed lines');
+  const words = 'Read this from the settings, see <docs> & co';
+  await line('alpha');
+  await type(app, '#dnote-in', words);
+
+  await app.click('#ws-tab-chat');
+  await app.until("document.querySelector('#ws-tab-chat').getAttribute('aria-selected') === 'true' && !document.querySelector('#dnote-in')?.offsetParent", 'the chat tab');
+  // Escape there is not for the comment, which is not on screen.
+  await app.key('Escape', 'Escape', 27);
+  await app.click('#ws-tab-changes');
+  await app.until("!!document.querySelector('#dnote-in')?.offsetParent", 'the comment box again');
+  assert.equal(await box(), words, 'after another tab');
+
+  await app.evaluate("document.querySelector('#dnote-in').was = true; return 1;");
+  await app.click('#ws-diff [data-action="diff-refresh"]');
+  await app.until("!!document.querySelector('#dnote-in') && !document.querySelector('#dnote-in').was", 'the changes read again');
+  assert.equal(await box(), words, 'after Refresh');
+
+  await line('beta');
+  assert.equal(await box(), words, 'on another line');
+  await app.click('#ws-diff [data-action="diff-note-add"]');
+  await app.until("!document.querySelector('#dnote-in') && !!document.querySelector('#ws-diff .dnote p')", 'the comment added');
+  assert.equal(await app.evaluate("return document.querySelector('#ws-diff .dnote p').textContent;"), words);
+  await line('gamma');
+  assert.equal(await box(), '', 'a new comment starts empty');
+});
