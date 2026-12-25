@@ -19,3 +19,6 @@ Prompts, models and the length of each time limit are as before.
    - The permission guess, the Today summary, the voice correction and publishing waited for the process to answer the abort.
    - Every call that ends late or with an error is now a warning in the log; some said nothing before. A stopped one is not.
    - Publishing removes its temporary folder with retries: the stopped process can hold it for a moment.
+6. **Two e2e tests that failed in the merge queue are fixed here, though this change does not reach them.**
+   - The Today flows read the clock at each launch, not once for the file: a run that passed midnight gave them yesterday's tasks.
+   - The scroll flow of T-0323 checks where the message in view shows, not `scrollTop`. The browser changes `scrollTop` itself when text above the reader gets a line more, to keep the message in its place.
