@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyStep, makeParts, onSummary, partKey, partsAnswer, partsShown, recommendedAnswer, stepOf } from '../src/shared/decisionParts';
-import { readPress, stepButtons } from '../src/shared/remoteDecision';
+import { applyStep, makeParts, onSummary, partKey, partsAnswer, partsNote, partsShown, recommendedAnswer, stepOf } from '../src/shared/decisionParts';
+import { readPress, shownAnswer, stepButtons } from '../src/shared/remoteDecision';
 import { awayVerdict } from '../src/shared/awayMode';
 import { editedCard } from '../src/shared/boardAsks';
 import { rankOptions } from '../src/shared/recommend';
@@ -42,6 +42,28 @@ test('decisionParts: a pick goes on to the next unanswered question, then to the
   assert.equal(d.step, 3);
   assert.equal(applyStep(d, { act: 'pick', q: 0, label: 'nope' }), null);
   assert.equal(applyStep(d, { act: 'pick', q: 9, label: 'A' }), null);
+});
+
+test('decisionParts: an answer in words is that question\'s only, keeps the picks and goes on like a pick (T-0629)', () => {
+  let d = applyStep(card(), { act: 'pick', q: 0, label: 'A 4px' })!;
+  d = applyStep(d, { act: 'say', q: 1, text: '  An icon,\n  then a word ' })!;
+  assert.deepEqual(d.parts.map((p) => p.answer), ['A 4px', 'An icon,\n  then a word', null]);
+  assert.equal(d.step, 2);
+  d = applyStep(d, { act: 'pick', q: 2, label: 'B' })!;
+  assert.equal(onSummary(d), true);
+  assert.equal(partsAnswer(d.parts), 'L3 Chip gap: A 4px (recommended: B 6px)\nL4 Button text: An icon,\n  then a word (recommended: A icon)\nL6 Contrast: B');
+  assert.equal(partsShown(d.parts), 'L3 A 4px · L4 An icon, then a word · L6 B');
+  assert.equal(applyStep(d, { act: 'say', q: 1, text: '  ' }), null);
+  assert.equal(applyStep(d, { act: 'say', q: 9, text: 'x' }), null);
+});
+
+test('decisionParts: a note on the summary goes with every answer and is read back (T-0629)', () => {
+  const d = applyStep(applyStep(card(), { act: 'rec' })!, { act: 'pick', q: 2, label: 'B' })!;
+  const list = partsAnswer(d.parts);
+  const ans = partsAnswer(d.parts, ' Ship it\nafter lunch ');
+  assert.equal(ans, `${list}\nNote: Ship it\n  after lunch`);
+  assert.deepEqual([partsNote(d.parts, list), partsNote(d.parts, ans), partsNote(d.parts, 'Neither'), partsNote([], '')], ['', 'Ship it\n  after lunch', null, null]);
+  assert.equal(shownAnswer(say, { source: 'dispatcher', parts: d.parts }, ans), 'L3 B 6px · L4 A icon · L6 B · Ship it after lunch');
 });
 
 test('decisionParts: back, skip and the step stay inside the card', () => {

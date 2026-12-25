@@ -48,7 +48,9 @@ const INNER = 'button, a[tabindex], input, textarea, select, [tabindex]';
  * first. The controls of the other items leave the Tab order too (they still take a click).
  */
 export function rove(root: HTMLElement = $('#chat-ins')) {
-  const shown = navItems(root);
+  // A folded tray shows none of its items: its stop is set all the same, so Tab reaches a card once it unfolds (T-0629).
+  const visible = navItems(root);
+  const shown = visible.length ? visible : [...root.querySelectorAll<HTMLElement>('.ins-list [data-nav]')];
   const a = document.activeElement;
   const stop = shown.find((x) => x === a || x.contains(a)) ?? shown.find(isSel) ?? shown.find((x) => x.dataset.nav === lastNav) ?? shown[0] ?? null;
   root.querySelectorAll<HTMLElement>('.ins-list [data-nav]').forEach((x) => {

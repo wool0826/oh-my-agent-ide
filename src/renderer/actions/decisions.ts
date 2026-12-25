@@ -6,21 +6,49 @@ import { $, call, S, toast, tryCall, ui } from '../ui/core';
 import { go } from '../ui/history';
 import { forgetWsTray, renderComposerDecision } from '../ui/workers';
 import { flashCard, goWaiting } from '../ui/goto';
+import { answerDropped, cardReached } from '../ui/decisionLock';
 
-/** A decision's own answer from its text field; false when there is none to send. */
-export function answerCustom(field: HTMLTextAreaElement) {
+/** What answers a decision, wholly or one of its questions; `rec` takes every recommendation left. */
+const answers = (a: string, el: HTMLElement) => ['answer', 'answer-custom', 'dec-pick', 'dec-send'].includes(a) || (a === 'dec-part' && el.dataset.v === 'rec');
+
+/**
+ * What is written in a decision's text field: its answer, or that of the question it belongs to (data-q). False when
+ * there is none to send.
+ */
+function answerCustom(field: HTMLTextAreaElement) {
   const v = field.value.trim();
   if (!v) return false;
   // A second Enter or click before the card goes sends nothing more.
   if (field.readOnly) return true;
   field.readOnly = true;
-  if (field.closest('[data-dec]')) ui.decAnswered = { id: field.dataset.id!, at: Date.now() };
-  void call('decision:answer', field.dataset.id, v).finally(() => { field.readOnly = false; });
+  const { id, q } = field.dataset;
+  // The card stays for its next question.
+  if (q === undefined && field.closest('[data-dec]')) ui.decAnswered = { id: id!, at: Date.now() };
+  void (q === undefined ? call('decision:answer', id, v) : call('decision:step', id, { act: 'say', q: Number(q), text: v })).finally(() => { field.readOnly = false; });
   return true;
+}
+
+/** Sends every answer of a card with several questions, with the note in its summary's text field when that is open. */
+async function sendParts(el: HTMLElement, id: string) {
+  const card = el.closest('.dec');
+  const note = card?.querySelector<HTMLTextAreaElement>('.reply:not([hidden]) textarea[data-note]')?.value.trim();
+  // The inbox moves its focus to the next card; a card under a Today row gives it back to its row.
+  const inRow = el.closest<HTMLElement>('.tdy-card-in');
+  if (!inRow) ui.decAnswered = { id, at: Date.now() };
+  card?.querySelectorAll('button').forEach((b) => (b.disabled = true));
+  const r = await tryCall('decision:send', id, note);
+  if (r.ok) return;
+  inRow?.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+  toast(r.error, true);
+  ui.decAnswered = null;
+  forgetChatTray();
+  renderChatTray();
 }
 
 export async function decisionsAct(a: string, el: HTMLElement, e: Event, pass: () => void) {
   const id = el.dataset.id ?? '';
+  // Every answer by mouse or keyboard comes through here: a card just shown takes none yet (T-0629).
+  if (answers(a, el) && answerDropped(el, e)) return;
   switch (a) {
     case 'dec-as-message': if (id) { ui.decAsMessage.add(id); renderComposerDecision(); $('#ws-input').focus(); } break;
     case 'dec-answer-it': if (id) { ui.decAsMessage.delete(id); renderComposerDecision(); $('#ws-input').focus(); } break;
@@ -40,7 +68,9 @@ export async function decisionsAct(a: string, el: HTMLElement, e: Event, pass: (
         card?.focus({ preventScroll: true });
         card?.scrollIntoView({ block: 'nearest' });
       }
-      flashCard(document.getElementById(`${here ? 'wdec' : 'dec'}-${id}`));
+      const at = document.getElementById(`${here ? 'wdec' : 'dec'}-${id}`);
+      cardReached(at);
+      flashCard(at);
       break;
     }
     case 'answer': {
@@ -75,24 +105,11 @@ export async function decisionsAct(a: string, el: HTMLElement, e: Event, pass: (
       if (!r.ok) toast(r.error, true);
       break;
     }
-    case 'dec-send': {
-      // The inbox moves its focus to the next card; a card under a Today row gives it back to its row.
-      const inRow = el.closest<HTMLElement>('.tdy-card-in');
-      if (!inRow) ui.decAnswered = { id, at: Date.now() };
-      el.closest('.dec')?.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true));
-      const r = await tryCall('decision:send', id);
-      if (!r.ok) {
-        inRow?.querySelectorAll('button').forEach((b) => { b.disabled = false; });
-        toast(r.error, true);
-        ui.decAnswered = null;
-        forgetChatTray();
-        renderChatTray();
-      }
-      break;
-    }
+    case 'dec-send': await sendParts(el, id); break;
     case 'answer-custom': {
       const field = el.closest('.reply')?.querySelector<HTMLTextAreaElement>('textarea');
-      if (field && !answerCustom(field)) field.focus();
+      if (field?.dataset.note !== undefined && field.value.trim()) await sendParts(el, id);
+      else if (field && !answerCustom(field)) field.focus();
       break;
     }
     case 'plan-toggle': {
@@ -111,7 +128,9 @@ export async function decisionsAct(a: string, el: HTMLElement, e: Event, pass: (
     case 'dec-fold': {
       // In place, without a redraw: the card's details, its whole command, or its text field (then focused).
       const fold = el.dataset.fold ?? '';
-      const key = `${fold}:${id}`;
+      // The text field of a card with several questions is one a question (data-part).
+      const part = el.dataset.part;
+      const key = `${fold}:${id}${part ? `:${part}` : ''}`;
       const kept = !ui.decOpen.delete(key);
       if (kept) ui.decOpen.add(key);
       // A plan's risk list starts open, so its key is kept while it is folded away.
@@ -139,7 +158,7 @@ export async function decisionsAct(a: string, el: HTMLElement, e: Event, pass: (
         hid[0]?.focus();
       }
       if (fold === 'reply') {
-        const reply = card?.querySelector<HTMLElement>(':scope > .reply');
+        const reply = card?.querySelector<HTMLElement>(`:scope > .reply${part ? `[data-part="${part}"]` : ''}`);
         if (reply) { reply.hidden = !open; if (open) reply.querySelector('textarea')?.focus(); }
       }
       break;

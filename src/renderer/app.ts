@@ -31,6 +31,7 @@ import { bindRove } from './ui/rove';
 import { applyPanels, bindSideRail, closeDrawer, pingDecisions, hideUsagePop, renderSidebar, renderUsage, toggleUsagePin, usagePop } from './ui/sidebar';
 import { initResize } from './ui/resize';
 import { initTraySize } from './ui/tray';
+import { initDecisionLock } from './ui/decisionLock';
 import { initSwipe } from './ui/swipe';
 import { installStrips } from './ui/strip';
 import { initTip } from './ui/tip';
@@ -83,6 +84,7 @@ function init() {
   applyPanels();
   initResize();
   initTraySize();
+  initDecisionLock();
   installStrips();
   initSwipe($('#chat-ins'), (nav) => clearOne(nav.startsWith('aa:') ? 'auto' : 'result', nav.slice(nav.indexOf(':') + 1)));
   initTip();

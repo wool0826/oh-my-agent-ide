@@ -53,12 +53,15 @@ export function stepOf(d: Steps): number {
 /** Whether the card shows its summary, the step that sends. */
 export const onSummary = (d: Steps) => !!d.parts?.length && stepOf(d) === d.parts.length;
 
-/** What the user does on a step: pick an option of question q, go back, skip on, jump to a step, or take every recommendation left. */
-export type StepAct = { act: 'pick'; q: number; label: string } | { act: 'back' } | { act: 'next' } | { act: 'go'; step: number } | { act: 'rec' };
+/**
+ * What the user does on a step: pick an option of question q, answer it in words (T-0629), go back, skip on, jump to a
+ * step, or take every recommendation left.
+ */
+export type StepAct = { act: 'pick'; q: number; label: string } | { act: 'say'; q: number; text: string } | { act: 'back' } | { act: 'next' } | { act: 'go'; step: number } | { act: 'rec' };
 
 /**
  * The card after the act, or null when it means nothing on it (no parts, an unknown question or option).
- * A pick goes on to the next question not answered after it, else to the summary. A question with no
+ * A pick, and an answer in words, goes on to the next question not answered after it, else to the summary. A question with no
  * recommendation stays unanswered by `rec`: only a pick answers it.
  */
 export function applyStep(d: Steps, a: StepAct): { parts: DecisionPart[]; step: number } | null {
@@ -66,14 +69,15 @@ export function applyStep(d: Steps, a: StepAct): { parts: DecisionPart[]; step: 
   if (!parts?.length) return null;
   const n = parts.length;
   const at = stepOf(d);
+  const put = (q: number, answer: string) => {
+    if (!parts[q] || !answer) return null;
+    const next = parts.map((x, i) => (i === q ? { ...x, answer } : x));
+    const after = next.findIndex((x, i) => i > q && !x.answer);
+    return { parts: next, step: after < 0 ? n : after };
+  };
   switch (a.act) {
-    case 'pick': {
-      const p = parts[a.q];
-      if (!p || !p.options.some((o) => o.label === a.label)) return null;
-      const next = parts.map((x, i) => (i === a.q ? { ...x, answer: a.label } : x));
-      const after = next.findIndex((x, i) => i > a.q && !x.answer);
-      return { parts: next, step: after < 0 ? n : after };
-    }
+    case 'pick': return parts[a.q]?.options.some((o) => o.label === a.label) ? put(a.q, a.label) : null;
+    case 'say': return put(a.q, String(a.text ?? '').trim());
     case 'back': return { parts, step: Math.max(0, at - 1) };
     case 'next': return { parts, step: Math.min(n, at + 1) };
     case 'go': return Number.isInteger(a.step) ? { parts, step: Math.min(n, Math.max(0, a.step)) } : null;
@@ -81,13 +85,29 @@ export function applyStep(d: Steps, a: StepAct): { parts: DecisionPart[]; step: 
   }
 }
 
-/** One line per question: its key, its text and the answer, with the recommendation when the user picked another. */
-export function partsAnswer(parts: readonly DecisionPart[]): string {
+/** What a note written on the summary is headed with, after the questions' lines. */
+const NOTE = '\nNote: ';
+/** Words of several lines stay under their own question: the lines after the first are indented. */
+const under = (s: string) => s.replace(/\s*\n\s*/g, '\n  ');
+
+/**
+ * One line per question: its key, its text and the answer, with the recommendation when the user picked another; then
+ * the note written on the summary, if any.
+ */
+export function partsAnswer(parts: readonly DecisionPart[], note = ''): string {
   return parts.map((p) => {
     const rec = recommendedOf(p.options)?.label;
     const other = p.answer && rec && rec !== p.answer ? ` (recommended: ${rec})` : '';
-    return `${p.key} ${p.question}: ${p.answer ?? NO_ANSWER}${other}`;
-  }).join('\n');
+    return `${p.key} ${p.question}: ${p.answer ? under(p.answer) : NO_ANSWER}${other}`;
+  }).join('\n') + (note.trim() ? `${NOTE}${under(note.trim())}` : '');
+}
+
+/** The note in an answer that lists every question ('' with none), or null for an answer that is not such a list. */
+export function partsNote(parts: readonly DecisionPart[] | null | undefined, ans: string): string | null {
+  if (!parts?.length) return null;
+  const list = partsAnswer(parts);
+  if (ans === list) return '';
+  return ans.startsWith(list + NOTE) ? ans.slice(list.length + NOTE.length) : null;
 }
 
 /**
@@ -101,7 +121,7 @@ export function recommendedAnswer(parts: readonly DecisionPart[]): string | null
 
 /** The answers in one line, as the chat log and the phone show them: "L3 B · L4 —". */
 export function partsShown(parts: readonly DecisionPart[]): string {
-  return parts.map((p) => `${p.key} ${p.answer ?? '—'}`).join(' · ');
+  return parts.map((p) => `${p.key} ${p.answer?.replace(/\s+/g, ' ') ?? '—'}`).join(' · ');
 }
 
 /** What a key does on a card with parts: a number picks on the question shown, Enter sends from the summary. */

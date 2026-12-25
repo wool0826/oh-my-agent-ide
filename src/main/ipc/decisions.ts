@@ -2,7 +2,7 @@ import { handle } from './handle';
 import { store } from '../store';
 import { remember, revisePreference } from '../memory';
 import { answer as answerDecision, onChatAnswer, stepDecision } from '../decisions';
-import { partsAnswer, type StepAct } from '../../shared/decisionParts';
+import { partsAnswer, partsNote, type StepAct } from '../../shared/decisionParts';
 import { dispatcher } from '../agents/dispatcher';
 import { workers } from '../agents/workers';
 import { dismissSuggestion, saveSuggestion, suggestFromCorrection, suggestFromDecision } from '../agents/memorySuggest';
@@ -36,7 +36,7 @@ export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = f
   const hold = d.mergeHold ? answerHoldCard(d, ans) : null;
   const heard = update ? update.heard : hold ? hold.heard : run === 'changed' ? `${ans} (it did not run: the saved script was changed or removed after the card was posted; call run_script again to ask with the command as it is now)` : ans;
   // A mock-up's card (T-0520) tells the Dispatcher the mock-up task and the chosen option's link too.
-  if (d.source === 'dispatcher' && !inChat && run !== 'run') dispatcher.decisionAnswered(d.title, heard, via === 'telegram', !!d.parts?.length && ans === partsAnswer(d.parts), mockupNote(d, ans, store.data.tasks));
+  if (d.source === 'dispatcher' && !inChat && run !== 'run') dispatcher.decisionAnswered(d.title, heard, via === 'telegram', partsNote(d.parts, ans) !== null, mockupNote(d, ans, store.data.tasks));
   update?.start();
   // Permissions, plans approved as they were and other bare yes-or-no answers stay out of memory (decisionMemory.ts).
   if (worthRemembering(d)) remember('decision', `${d.workerId ?? 'Dispatcher'}: ${oneLine(d.title, 160)} → ${shown}`);
@@ -46,12 +46,13 @@ export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = f
 /** Decisions, the Dispatcher's answers the user corrects, and memory suggestions. */
 export function registerDecisionIpc() {
   handle('decision:answer', (id: string, ans: string) => { away.userHere(); return userAnswer(id, ans); });
-  // A card with several questions (T-0500): each step is kept, and send answers with every question's line.
+  // A card with several questions (T-0500): each step is kept, and send answers with every question's line,
+  // and the note written on the summary.
   handle('decision:step', (id: string, act: StepAct) => { away.userHere(); stepDecision(id, act); });
-  handle('decision:send', (id: string) => {
+  handle('decision:send', (id: string, note?: string) => {
     away.userHere();
     const d = store.data.decisions.find((x) => x.id === id);
-    if (d?.parts?.length) userAnswer(id, partsAnswer(d.parts));
+    if (d?.parts?.length) userAnswer(id, partsAnswer(d.parts, note));
   });
   onChatAnswer((id, ans) => userAnswer(id, ans, undefined, true));
   handle('auto:correct', (id: string, newAnswer: string, scope: 'once' | 'preference') => {

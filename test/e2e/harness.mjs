@@ -393,20 +393,27 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
     } finally { fs.rmdirSync(lock); }
   }
 
+  /** Before a press that answers: waits until the element's card is no longer one just shown (ui/decisionLock.ts data-fresh). */
+  const cardReady = (el) => until(`!${el}?.closest('[data-fresh]')`, 'the decision card taking answers');
+  const ANSWERS = ':is([data-action^="answer"], [data-action="dec-pick"], [data-action="dec-send"], [data-action="dec-part"])';
+  const pressReady = (selector) => cardReady(`document.querySelector(${JSON.stringify(selector)})?.closest('${ANSWERS}')`);
+
   const app = {
     dir, home, evaluate, until,
     /** The DevTools calls not answered yet (the message of a flow out of time). */
     waitingFor: () => [...asked.values()],
     /** Says something to the Dispatcher, as typing in the chat does. */
     say: (text) => evaluate(`await window.ide.call('chat:send', ${JSON.stringify(text)}, []); return 1;`),
-    click: (selector) => evaluate(`const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('No element: ' + ${JSON.stringify(selector)}); el.click(); return 1;`),
+    /** A click; one that answers a decision once its card takes answers (its first half second takes none, T-0629). */
+    click: async (selector) => { await pressReady(selector); return evaluate(`const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('No element: ' + ${JSON.stringify(selector)}); el.click(); return 1;`); },
     state: () => evaluate("return await window.ide.call('state');"),
     capture,
     /** A raw DevTools protocol call (IME composition, for one). */
     cdp: send,
     nextEvent,
-    /** Presses a key as the keyboard does (trusted events to the focused element). modifiers: 2 Ctrl, 4 Meta. */
+    /** Presses a key as the keyboard does (trusted events to the focused element; on a decision card as `click`). modifiers: 2 Ctrl, 4 Meta. */
     async key(code, key, vk, modifiers = 0) {
+      if (!modifiers && /^(Enter|Digit|Key)/.test(code)) await cardReady('document.activeElement');
       await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', code, key, windowsVirtualKeyCode: vk, modifiers });
       await send('Input.dispatchKeyEvent', { type: 'keyUp', code, key, windowsVirtualKeyCode: vk, modifiers });
     },
@@ -506,6 +513,7 @@ export async function launch({ settings = {}, repos = [], gh = {}, files = {}, e
      * for the element's menu.
      */
     async press(selector, { button = 'left' } = {}) {
+      await pressReady(selector);
       const p = await evaluate(`const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('No element: ' + ${JSON.stringify(selector)}); el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); return { x, y, hit: !!document.elementFromPoint(x, y)?.closest(${JSON.stringify(selector)}) };`);
       if (!p.hit) throw new Error(`The press for ${selector} would land on another element`);
       const at = { x: p.x, y: p.y, button, clickCount: 1 };
