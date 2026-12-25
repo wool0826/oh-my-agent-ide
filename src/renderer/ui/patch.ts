@@ -4,7 +4,7 @@
 // (a spinner, a halo, a pulse) go on; one whose attributes or text changed keeps its element and gets the change;
 // only a new or removed one is added or taken out. The rules are in shared/keyedList.ts.
 
-import { attrChanges, isOneShot, matchChildren, restingHtml, stayingIndexes, type NodeSig } from '../../shared/keyedList';
+import { attrChanges, isOneShot, matchChildren, nodeKey, restingHtml, stayingIndexes, type NodeSig } from '../../shared/keyedList';
 
 /** The resting markup each patched element was last drawn from: the same again means nothing to do. */
 const drawnHtml = new WeakMap<Element, string>();
@@ -17,15 +17,7 @@ const attrsOf = (el: Element) => {
   return r;
 };
 
-/** The key a drawn element gives itself among its siblings: data-key, a thread message's data-msg, its id, or the item and action it is for. */
-function keyOf(el: Element): string | null {
-  const k = el.getAttribute('data-key') ?? el.getAttribute('data-msg') ?? el.id;
-  if (k) return k;
-  const id = el.getAttribute('data-id');
-  return id === null ? null : `${id}|${el.getAttribute('data-action') ?? ''}`;
-}
-
-const sig = (n: ChildNode): NodeSig => (n instanceof Element ? { tag: n.tagName, key: keyOf(n) } : { tag: n.nodeName, key: null });
+const sig = (n: ChildNode): NodeSig => (n instanceof Element ? { tag: n.tagName, key: nodeKey(n.tagName, (a) => n.getAttribute(a)) } : { tag: n.nodeName, key: null });
 
 /** Remembers the markup new elements were drawn from, so the next patch can leave them alone. */
 export function noteDrawn(nodes: Iterable<Node>) {
@@ -120,7 +112,8 @@ function patchNode(live: ChildNode, want: ChildNode, acted: boolean) {
   formState(live, ch.set, ch.remove);
   drawnHtml.set(live, html);
   drawnAttrs.set(live, next);
-  // What is typed into a kept field stays (keepInputs puts it back); one the draw fills gets the new text.
+  // What is typed into a kept field stays (another item's field is another element, nodeKey); one the draw fills gets
+  // the new text.
   if (live instanceof HTMLTextAreaElement) {
     if (!live.hasAttribute('data-keep') && live.value !== (want as HTMLTextAreaElement).value) live.value = (want as HTMLTextAreaElement).value;
     return;
