@@ -1,4 +1,7 @@
-/** What is written in the Worker composer and not sent yet. One field serves every Worker, so each keeps its own. */
+/**
+ * What is typed and not sent, saved or made yet, kept while its field is off the screen: `Kept` for any field or form
+ * (T-0631), `Drafts` for the composers. In memory; only the composers' are also written to disk (5A).
+ */
 
 import type { Mention } from './types';
 
@@ -8,20 +11,56 @@ export interface Draft<R> { text: string; files: string[]; reply: R | null; ment
 const blank = (d: Draft<unknown>) => !d.text.trim() && !d.files.length && !d.reply && !d.mentions?.length;
 const copy = <R>(d: Draft<R>): Draft<R> => ({ text: d.text, files: [...d.files], reply: d.reply, ...(d.mentions?.length ? { mentions: [...d.mentions] } : {}) });
 
-export class Drafts<R> {
-  private map = new Map<string, Draft<R>>();
+/**
+ * One draft for each key (a file, a bot, a way into a dialog). The screen that is left puts what it holds, and the one
+ * that is opened takes it. `blank` says when there is nothing worth keeping.
+ */
+export class Kept<T> {
+  protected map = new Map<string, T>();
 
-  /** Keep what the composer holds for `id`. An empty composer leaves nothing. */
-  put(id: string, d: Draft<R>): void {
-    if (blank(d)) this.map.delete(id);
-    else this.map.set(id, copy(d));
+  constructor(private blank: (d: T) => boolean, private copy: (d: T) => T = (d) => d) {}
+
+  /** Keep `d` for `id`. A blank one leaves nothing. */
+  put(id: string, d: T): void {
+    if (this.blank(d)) this.map.delete(id);
+    else this.map.set(id, this.copy(d));
   }
 
-  /** The draft for `id`, handed to the composer: it is no longer kept here. */
-  take(id: string): Draft<R> {
-    const d = this.map.get(id);
+  /** The draft for `id`, handed to the screen: it is no longer kept here. */
+  take(id: string): T | null {
+    const d = this.peek(id);
+    this.drop(id);
+    return d;
+  }
+
+  /** The draft for `id`, still kept here. */
+  peek(id: string): T | null {
+    return this.map.get(id) ?? null;
+  }
+
+  has(id: string): boolean {
+    return this.map.has(id);
+  }
+
+  drop(id: string): void {
     this.map.delete(id);
-    return d ?? { text: '', files: [], reply: null };
+  }
+
+  /** Drop the drafts of what is gone (a Worker, a bot). */
+  keep(there: (id: string) => boolean): void {
+    for (const id of [...this.map.keys()]) if (!there(id)) this.map.delete(id);
+  }
+}
+
+/** The composers' drafts: one field serves every Worker, so each keeps its own. An empty composer leaves nothing. */
+export class Drafts<R> extends Kept<Draft<R>> {
+  constructor() {
+    super(blank, copy);
+  }
+
+  /** The draft for `id`, handed to the composer; an empty one when there is none. */
+  override take(id: string): Draft<R> {
+    return super.take(id) ?? { text: '', files: [], reply: null };
   }
 
   /**
@@ -36,20 +75,6 @@ export class Drafts<R> {
       text: d.text === text ? '' : d.text, files: d.files.filter((f) => !files.includes(f)), reply: d.reply === reply ? null : d.reply,
       mentions: (d.mentions ?? []).filter((m) => !went(m)),
     });
-  }
-
-  /** Drop the drafts of Workers that are gone. */
-  keep(there: (id: string) => boolean): void {
-    for (const id of [...this.map.keys()]) if (!there(id)) this.map.delete(id);
-  }
-
-  has(id: string): boolean {
-    return this.map.has(id);
-  }
-
-  /** The draft for `id`, still kept here: what the other pane's composer shows while its Worker is not selected (15A). */
-  peek(id: string): Draft<R> | null {
-    return this.map.get(id) ?? null;
   }
 
   /**
