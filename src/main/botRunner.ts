@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
-import { kill } from './runs';
+import { kill } from './procs';
 import { cliCandidates, envValue, scrubPart, secretMargin } from '../shared/botWatch';
 
 /** How one run of a bot's script went (T-0312). `spawnError`: it could not start (the runtime is not installed). */

@@ -8,19 +8,22 @@ import type { PrChecks, TaskStatus } from './types';
 /** Seconds between the last work ending and the sleep, with the countdown shown and cancelable. */
 export const SLEEP_SECONDS = 60;
 
-/** Task states that are still going: in a turn, waiting for an answer, in the queue (a slot or a usage limit) or behind another PR. */
+/**
+ * Task states that are still going: in a turn, waiting for an answer, in the queue (a slot or a usage limit) or behind
+ * another PR. A queued task that is held or scheduled is not (T-0606): it may wait for days, and nothing runs for it.
+ */
 const OPEN_TASK = new Set<TaskStatus>(['running', 'waiting', 'queued', 'blocked']);
 
 export interface SleepInput {
-  tasks: { id: string; status: TaskStatus; prState?: 'OPEN' | 'MERGED' | 'CLOSED' | null; prChecks?: PrChecks | null; waitingOn?: 'dispatcher' | null }[];
+  tasks: { id: string; status: TaskStatus; held?: boolean; prState?: 'OPEN' | 'MERGED' | 'CLOSED' | null; prChecks?: PrChecks | null; waitingOn?: 'dispatcher' | null }[];
   workers: { id: string; status: string }[];
   decisions: { id: string; status: string }[];
   mergeQueue: { taskId: string }[];
   dispatcherBusy: boolean;
   /** Worker news waits for a Dispatcher turn of its own (a report not yet handled, or held by a usage limit). */
   dispatcherDue?: boolean;
-  /** The user's shell runs still going whose result goes to the Dispatcher. */
-  shellAsking: number;
+  /** Commands still going: the user's "!" lines and the after-merge scripts (T-0606). */
+  commands: number;
 }
 
 /**
@@ -34,6 +37,7 @@ export function busyReason(s: SleepInput): string | null {
   const d = s.decisions.find((x) => x.status === 'pending');
   if (d) return `decision ${d.id} pending`;
   for (const t of s.tasks) {
+    if (t.status === 'queued' && t.held) continue;
     if (OPEN_TASK.has(t.status)) return `${t.id} ${t.status}`;
     if (t.status !== 'pr_open' || t.prState === 'MERGED' || t.prState === 'CLOSED') continue;
     if (t.waitingOn === 'dispatcher') return `${t.id} waits on the Dispatcher`;
@@ -43,7 +47,7 @@ export function busyReason(s: SleepInput): string | null {
   if (q) return `${q.taskId} in the merge queue`;
   const w = s.workers.find((x) => WORKING.has(x.status));
   if (w) return `${w.id} ${w.status}`;
-  if (s.shellAsking > 0) return 'shell run';
+  if (s.commands > 0) return 'command running';
   return null;
 }
 

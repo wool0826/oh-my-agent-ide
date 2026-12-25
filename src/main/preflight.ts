@@ -15,6 +15,17 @@ let last: Check[] | null = null;
 /** The result of the last run, for the state every window gets. Null until the first run ends. */
 export const lastPreflight = () => last;
 
+/**
+ * `codex --version`, started as the session starts Codex (main/codex/client.ts): npm installs it on Windows as a .cmd
+ * file, which only a shell can start. cmd.exe answers for a program that is not there with an exit code of its own, so
+ * where.exe says whether it is.
+ */
+export async function codexVersion() {
+  if (process.platform !== 'win32') return run('codex', ['--version'], { timeoutMs: 15_000 });
+  const r = await run('cmd.exe', ['/d', '/s', '/c', 'codex --version'], { timeoutMs: 15_000 });
+  return r.code !== 0 && (await run('where.exe', ['codex'], { timeoutMs: 15_000 })).code === 1 ? { ...r, missing: true } : r;
+}
+
 export async function runPreflight(): Promise<Check[]> {
   const s = loadSettings();
   const plan = preflightPlan({ githubHost: s.githubHost, models: [s.dispatcherModel, s.workerModel, s.designModel], providers: accounts.list().map((a) => a.provider), fake: fakeMode() });
@@ -29,7 +40,7 @@ export async function runPreflight(): Promise<Check[]> {
   if (plan.account) out.push({ id: 'account', ok: accounts.list().length > 0, detail: String(accounts.list().length) });
 
   if (plan.codex) {
-    out.push(toolCheck('codex', await run('codex', ['--version'], { timeoutMs: 15_000 }), searched));
+    out.push(toolCheck('codex', await codexVersion(), searched));
   }
 
   const home = paths().home;

@@ -5,6 +5,7 @@ import { botMemoryChars, memorySync } from './memory';
 import { addingRepo } from './repos';
 import { dispatcher } from './agents/dispatcher';
 import { runs } from './runs';
+import { afterMerge } from './afterMerge';
 import { automations } from './automations';
 import { bots } from './bots';
 import { updateView } from './update';
@@ -24,7 +25,7 @@ import { PREVIEW_ENV } from '../shared/tryBranch';
 import type { AppState } from '../shared/types';
 
 /** What a restart into a downloaded update would wait for. */
-export const updateBlockers = () => applyBlockers({ workers: store.data.workers, tasks: store.data.tasks, dispatcherBusy: dispatcher.busy, dispatcherDue: dispatcher.wakeSoon });
+export const updateBlockers = () => applyBlockers({ workers: store.data.workers, tasks: store.data.tasks, dispatcherBusy: dispatcher.busy, dispatcherDue: dispatcher.wakeSoon, commands: afterMerge.commands });
 
 /** The state the window shows. */
 export function snapshot(): AppState {

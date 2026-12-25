@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  QUIT_ARG, applyBlockers, cleanSource, feedOverride, installedCommit, isNewer, mainVersion, mayApply, parseVersion, quitRequested,
+  NO_BLOCKERS, QUIT_ARG, applyBlockers, cleanSource, feedOverride, installedCommit, isNewer, mainVersion, mayApply, parseVersion, quitRequested,
   releaseUrl, updateFrom, type UpdateState,
 } from '../src/shared/update';
 import * as main from '../src/main/update';
@@ -31,23 +31,26 @@ test('an update is offered only for a newer, published release on GitHub', () =>
 
 test('a restart into the update waits for every Worker turn, every queued task and the Dispatcher', () => {
   const w = (status: string) => ({ status });
-  const none = { workers: 0, queued: 0, dispatcher: false };
+  const none = NO_BLOCKERS;
   assert.deepEqual(applyBlockers({ workers: [], tasks: [], dispatcherBusy: false }), none);
   assert.deepEqual(
     applyBlockers({ workers: ['starting', 'running', 'waiting', 'idle', 'error', 'archived'].map(w), tasks: ['queued', 'queued', 'blocked', 'running', 'pr_open', 'done'].map(w), dispatcherBusy: true }),
-    { workers: 3, queued: 2, dispatcher: true },
+    { workers: 3, queued: 2, dispatcher: true, commands: 0 },
   );
   // A held or scheduled task does not hold the restart: it may wait for days, and its start time survives it.
   assert.deepEqual(applyBlockers({ workers: [], tasks: [{ status: 'queued', held: true }, { status: 'queued', held: false }], dispatcherBusy: false }), { ...none, queued: 1 });
   // The Dispatcher about to wake for Worker news holds the restart too, so it handles the last result first.
   assert.deepEqual(applyBlockers({ workers: [], tasks: [], dispatcherBusy: false, dispatcherDue: true }), { ...none, dispatcher: true });
   assert.deepEqual(applyBlockers({ workers: [], tasks: [], dispatcherBusy: false, dispatcherDue: false }), none);
+  // A "!" line or an after-merge script running would be cut off (T-0606).
+  assert.deepEqual(applyBlockers({ workers: [], tasks: [], dispatcherBusy: false, commands: 1 }), { ...none, commands: 1 });
   // [state, blockers, may apply]
   const rows: [UpdateState, typeof none, boolean][] = [
     ['ready', none, true],
     ['ready', { ...none, workers: 1 }, false],
     ['ready', { ...none, queued: 1 }, false],
     ['ready', { ...none, dispatcher: true }, false],
+    ['ready', { ...none, commands: 1 }, false],
     ['downloading', none, false],
     ['checking', none, false],
     ['failed', none, false],
@@ -95,7 +98,7 @@ test('fake mode never reaches the network, and a fake ready update restarts only
     delete process.env.OMA_FAKE_UPDATE;
     main.startUpdateCheck({ changed: () => {}, found: () => {} });
     assert.equal(main.readyVersion(), null);
-    const none = { workers: 0, queued: 0, dispatcher: false };
+    const none = NO_BLOCKERS;
     assert.equal(main.applyUpdate(none), false);
     process.env.OMA_FAKE_UPDATE = '9.9.9';
     const found: string[] = [];

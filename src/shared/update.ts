@@ -87,7 +87,11 @@ export interface ApplyBlockers {
   queued: number;
   /** The Dispatcher is in the middle of a turn, or about to start one for Worker news (its short settle wait). */
   dispatcher: boolean;
+  /** Commands the user's "!" lines and the after-merge scripts have going: the restart would cut them off (T-0606). */
+  commands: number;
 }
+
+export const NO_BLOCKERS: ApplyBlockers = { workers: 0, queued: 0, dispatcher: false, commands: 0 };
 
 /** The update as the window shows it. */
 export interface UpdateView {
@@ -121,18 +125,19 @@ const BUSY_WORKER = new Set(['starting', 'running', 'waiting']);
  * `dispatcherDue`: the Dispatcher waits the few seconds before its turn for Worker news (T-0538), so a restart then
  * would come before it handles the last result. News held by a usage limit does not count: it stays for later.
  */
-export function applyBlockers(s: { workers: { status: string }[]; tasks: { status: string; held?: boolean }[]; dispatcherBusy: boolean; dispatcherDue?: boolean }): ApplyBlockers {
+export function applyBlockers(s: { workers: { status: string }[]; tasks: { status: string; held?: boolean }[]; dispatcherBusy: boolean; dispatcherDue?: boolean; commands?: number }): ApplyBlockers {
   return {
     workers: s.workers.filter((w) => BUSY_WORKER.has(w.status)).length,
     // A held or scheduled task may wait for days, and its time is kept across a restart.
     queued: s.tasks.filter((t) => t.status === 'queued' && !t.held).length,
     dispatcher: s.dispatcherBusy || s.dispatcherDue === true,
+    commands: s.commands ?? 0,
   };
 }
 
 /** May the app restart into the downloaded update now? Only when one is ready and nothing is working or about to start. */
 export function mayApply(state: UpdateState, b: ApplyBlockers): boolean {
-  return state === 'ready' && b.workers === 0 && b.queued === 0 && !b.dispatcher;
+  return state === 'ready' && b.workers === 0 && b.queued === 0 && !b.dispatcher && b.commands === 0;
 }
 
 /**
