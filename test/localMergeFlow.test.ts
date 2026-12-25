@@ -11,6 +11,7 @@ import { requestMerge } from '../src/main/mergeRequest';
 import { checkLocalMerges } from '../src/main/localMerges';
 import { runMergeQueue, unqueueMerge } from '../src/main/prmonitor';
 import { store } from '../src/main/store';
+import { pickMessage } from '../src/shared/compare';
 import type { Repo, Task, Worker } from '../src/shared/types';
 
 // The merge flow of a local-only repository from the Worker's turn to the default branch (T-0601, audit T-0595): real
@@ -233,6 +234,25 @@ test('localMergeFlow: the result of a task in the merge queue does not say to me
   g.commit('c.txt', 'second\n');
   report(w);
   assert.match(y.summary!, new RegExp(`merge it with \`git merge ${y.branch}\` on main\\.$`));
+});
+
+test('localMergeFlow: the picked one of two attempts asks for the merge and reaches main', async () => {
+  const g = fixture();
+  const w = addWorker(g.wt);
+  const x = addTask(w, { compare: { group: 'c1', picked: null } });
+  g.branch(x.branch!);
+  g.commit('b.txt', 'first\n');
+  report(w);
+  assert.equal(x.status, 'done');
+  // What compare:pick sends (src/main/ipc/workers.ts).
+  await workers.send(w.id, 'user', pickMessage(true));
+  assert.equal(workers.currentTask(w), x, 'the same task goes on');
+  assert.match(last(w), /call request_merge/);
+  assert.match(await requestMerge(w, x), /^Queued for merge: 1 of 1/);
+  report(w);
+  await drain();
+  assert.ok(x.mergeCommit);
+  assert.equal(g.show('b.txt'), 'first');
 });
 
 // Bug 2: a chain in a local-only repository waits for the merge, as one on a PR does.
