@@ -222,6 +222,11 @@ export interface Task {
   mergedAt?: string | null;
   /** A local-only repository's task: the commit on the default branch its branch was merged as (T-0514, shared/localMerge.ts). */
   mergeCommit?: string | null;
+  /**
+   * A local-only repository's finished task: whether its branch has work the default branch does not (T-0601,
+   * shared/localChain.ts). Read from git while other tasks wait on it; unset when nobody asked.
+   */
+  toMerge?: boolean;
   /** The Worker plans in read-only mode first; the user approves the plan in the decision inbox. */
   planFirst?: boolean;
   planApproved?: boolean;

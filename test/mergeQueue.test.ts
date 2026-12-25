@@ -409,6 +409,19 @@ test('mergeQueue: a local branch is squashed and tested, then merged; a conflict
   assert.deepEqual(f('todo', { busy: true }), { do: 'leave', why: 'worker' });
 });
 
+test('mergeQueue: a local branch that changes nothing on the default branch is done, not a failed test run (T-0601)', () => {
+  const f = (detail: string, busy = false) => localStep({ merged: false, busy, tests: { state: 'error', detail } });
+  assert.deepEqual(f('nothing to merge: its changes are on main already'), { do: 'done' });
+  assert.deepEqual(f('nothing to merge: its changes are on main already', true), { do: 'leave', why: 'worker' });
+  assert.deepEqual(f('the worktree could not be made'), { do: 'leave', why: 'testsError' });
+});
+
+test('mergeQueue: GitHub is not named when a local-only branch could not be merged (T-0601)', () => {
+  const x = task(1, { prUrl: null, prState: null, status: 'done' });
+  assert.match(leftNote({ ...x, branch: 'agent/t-1' }, 'mergeFailed', 'main not found'), /without being merged: the app could not merge its branch \(main not found\)\. agent\/t-1$/);
+  assert.match(leftNote(task(1), 'mergeFailed'), /GitHub refused the merge/);
+});
+
 test('mergeQueue: a conflict or failing test goes back to the Worker with what to do next', () => {
   const tests = testsBody({ cmd: 'npm test', tail: 'not ok 3 - x', base: 'main', local: false });
   assert.match(tests, /`npm test` failed on your branch with main taken in/);
@@ -449,6 +462,8 @@ test('mergeQueue: request_merge takes only a code task on a branch of its own', 
   assert.equal(mergeRefusal({ kind: 'code', branch: 'feature/login' }, repo), null);
   assert.match(mergeRefusal({ kind: 'code', branch: 'master' }, repo)!, /expected a task branch of its own, found master is a protected branch name/);
   assert.match(mergeRefusal({ kind: 'code', branch: 'a..b' }, repo)!, /not a valid branch name/);
+  // Merged already in a local-only repository (T-0601): the queue would drop it without a word.
+  assert.match(mergeRefusal({ id: 'T-1', kind: 'code', branch: 'agent/t-1', mergeCommit: 'fcea9bcf1e128d96' }, repo)!, /^Refused: T-1 was merged into main already \(fcea9bcf\).*follow-up task/);
   assert.match(requestedText({ pos: 2, of: 3, local: true, base: 'master' }), /^Queued for merge: 2 of 3 in line\..*squashes your branch onto master/);
 });
 

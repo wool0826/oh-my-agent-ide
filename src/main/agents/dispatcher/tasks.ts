@@ -7,6 +7,7 @@ import { plansFirst, providerOf } from '../../../shared/models';
 import { cleanArea, cleanTopic } from '../../../shared/today';
 import { cleanScope, type TaskScope } from '../../../shared/requestScope';
 import { workers, modelLabel } from '../workers';
+import { branchLeft } from '../workers/localChain';
 import { accounts } from '../../accounts';
 import { store } from '../../store';
 import { bots } from '../../bots';
@@ -23,6 +24,8 @@ import { type Effort, type Task, type Worker } from '../../../shared/types';
 import { taskEffort } from '../../../shared/taskEffort';
 import { clampBudget } from '../../../shared/budget';
 import { isQueued } from '../../../shared/queue';
+import { needsLook } from '../../../shared/localChain';
+import { isLocalRepo } from '../../../shared/localRepo';
 import { firstMarks } from '../../../shared/retro';
 import { slotsUsed, waitsForSlot } from '../../../shared/slots';
 import { isUsageHeld } from '../../../shared/usageHold';
@@ -61,10 +64,14 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   if (a.after_task_id) {
     const dep = store.task(a.after_task_id);
     if (!dep) throw new Error(`No such task: ${a.after_task_id}`);
-    if (!dep.prUrl && dep.status !== 'running' && dep.status !== 'waiting' && dep.status !== 'paused' && dep.status !== 'queued' && dep.status !== 'blocked') {
+    // Finished in a local-only repository (T-0601): it is waited for while its branch is not merged, as an open PR is.
+    const depRepo = dep.repo ? store.repo(dep.repo) : null;
+    if (depRepo && needsLook(dep, isLocalRepo(depRepo))) dep.toMerge = (await branchLeft(depRepo, dep.branch!)) ?? true;
+    const unmerged = !!dep.toMerge && needsLook(dep, isLocalRepo(depRepo));
+    if (!dep.prUrl && !dep.mergeCommit && !unmerged && dep.status !== 'running' && dep.status !== 'waiting' && dep.status !== 'paused' && dep.status !== 'queued' && dep.status !== 'blocked') {
       throw new Error(`${dep.id} has no PR and is not in progress, so there is nothing to wait for.`);
     }
-    if (dep.prState !== 'MERGED') after = dep.id;
+    if (dep.prState !== 'MERGED' && !(dep.mergeCommit && dep.status === 'done')) after = dep.id;
   }
   // A Worker still on a task takes a new one only after it: started now, the new task would take over its steps and result.
   const named = a.worker_id ? store.worker(a.worker_id) : null;
@@ -75,7 +82,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   const busy = named ? busyWith(named, (id) => store.task(id), after) : null;
   if (named && busy && a.after_task_id && !after) {
     // Its PR is merged, so after_task_id waits for nothing and the same call would be refused again.
-    throw new Error(`${named.id} is still on ${busy.id} (${busy.status}), and the PR of ${a.after_task_id} is already merged, so there is nothing to wait for. Send more instructions for the current work with send_to_worker, or leave out worker_id to use another Worker.`);
+    throw new Error(`${named.id} is still on ${busy.id} (${busy.status}), and ${store.task(a.after_task_id)?.prUrl ? `the PR of ${a.after_task_id}` : a.after_task_id} is already merged, so there is nothing to wait for. Send more instructions for the current work with send_to_worker, or leave out worker_id to use another Worker.`);
   }
   if (named && busy) {
     throw new Error(`${named.id} is still on ${busy.id} (${busy.status}). Give it the new task with after_task_id: ${busy.id} (or a task already chained after it) so it starts once that one is done, send more instructions for the current work with send_to_worker, or leave out worker_id to use another Worker.`);

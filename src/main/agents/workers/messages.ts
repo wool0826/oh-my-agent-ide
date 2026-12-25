@@ -16,13 +16,13 @@ import { recoverOne } from './recover';
 import type { FeedbackKind, WorkerManager, WorkerSession } from '../workers';
 import { lastTask } from '../../../shared/currentTask';
 import { directAfter } from '../../../shared/directTurn';
-import { isLocalRepo, localTaskLines } from '../../../shared/localRepo';
+import { baseRef, isLocalRepo, localTaskLines } from '../../../shared/localRepo';
 import { SHELL_RESULT_TAG } from '../../../shared/shellRelay';
 import { waitsForSlot } from '../../../shared/slots';
 import { isUsageHeld } from '../../../shared/usageHold';
 import { isPaused } from '../../../shared/pause';
 import { reopenNote, reopenSteps, stepView } from '../../../shared/steps';
-import { answerResumes, setStatus } from '../../../shared/taskStatus';
+import { answerResumes, setStatus, takesFeedback } from '../../../shared/taskStatus';
 import { followUpLine, followUpTask, followUpTitle, isCommit, isOver, lastWay } from '../../../shared/followUp';
 import { adoptBranch, branchNow, branchRead } from '../../taskBranch';
 import { defaultTaskBranch } from '../../../shared/taskBranch';
@@ -62,9 +62,9 @@ export function taskMessage(m: WorkerManager, w: Worker, task: Task) {
   if (task.afterTaskId) {
     const dep = store.task(task.afterTaskId);
     if (dep?.prUrl && dep.prState === 'MERGED') head.push(`This task builds on ${dep.prUrl}, which has been merged into the default branch.`);
-    else if (dep?.status === 'done') head.push(`This task waited for ${dep.id} "${dep.title}", which finished without a PR: ${dep.summary ?? ''}${dep.files.length ? ` Files: ${dep.files.join(', ')}` : ''}`);
-    // A local-only repository's finished work is on its branch until the user merges it: build on that branch.
-    if (dep?.status === 'done' && dep.branch && isLocalRepo(repo) && task.branch) head.push(`Its work is on branch ${dep.branch}, which may not be merged into ${repo!.defaultBranch} yet: unless it is, start your branch from it (\`git switch -c ${task.branch} ${dep.branch}\`) instead of ${repo!.defaultBranch}.`);
+    // It waited for the merge in a local-only repository too (T-0601), so the default branch has that work.
+    else if (dep?.mergeCommit) head.push(`This task builds on ${dep.id} "${dep.title}", which has been merged into ${store.repo(dep.repo ?? '')?.defaultBranch ?? 'the default branch'}${dep.repo === task.repo ? '' : ` of ${dep.repo}`} (${dep.mergeCommit.slice(0, 8)}).`);
+    else if (dep?.status === 'done') head.push(`This task waited for ${dep.id} "${dep.title}", which finished ${dep.toMerge === false ? 'with nothing to merge' : 'without a PR'}: ${dep.summary ?? ''}${dep.files.length ? ` Files: ${dep.files.join(', ')}` : ''}`);
   }
   // The skills the user picked, the repository's defaults and the Dispatcher's (shared/skills.ts).
   if (task.skills?.length) head.push(skillsTaskLine(skillsWhere(task.skills, task.repo)));
@@ -152,7 +152,7 @@ export async function send(m: WorkerManager, workerId: string, from: 'user' | 'd
   // so, for the steps, the RESULT lines and the branch; also under the user's own words, which it does not change.
   const over = !text.startsWith(QUESTION_TAG) ? overTask(m, w) : null;
   if (over) m.followUpAsk.set(w.id, { parentId: over.id, title, text });
-  const base = over?.repo ? store.repo(over.repo)?.defaultBranch ?? 'main' : 'main';
+  const base = baseRef((over?.repo ? store.repo(over.repo) : null) ?? { defaultBranch: 'main' });
   const tail = reopens ? `\n\n${followUpStepsLine(reopens)}` : over ? `\n\n${followUpLine(over, base)}` : '';
   const how = post(m, w, `${from === 'user' ? '[User message]' : '[Dispatcher]'} ${text}${tail}`);
   if (how === 'sent') makeWay(m, w);
@@ -261,7 +261,7 @@ export function sendReview(m: WorkerManager, task: Task, body: string, kind: Fee
   if (w.status === 'archived') {
     void restoreWorker(m, w).then((err) => {
       if (err === null) m.sendReview(task, body, kind, n);
-      else store.pushUpdate(`${w.id} could not get its worktree back, so the ${kind === 'ci' ? 'CI failure' : kind === 'conflict' ? 'merge conflict' : kind === 'queue' ? 'merge queue hand-back' : 'review comments'} on ${task.id} "${task.title}" (${task.prUrl}) did not reach it.`, true);
+      else store.pushUpdate(`${w.id} could not get its worktree back, so the ${kind === 'ci' ? 'CI failure' : kind === 'conflict' ? 'merge conflict' : kind === 'queue' ? 'merge queue hand-back' : 'review comments'} on ${task.id} "${task.title}" (${task.prUrl ?? task.branch}) did not reach it.`, true);
     });
     return;
   }
@@ -320,7 +320,7 @@ export function sendFeedback(m: WorkerManager) {
     else m.feedback.delete(id);
     const task = store.task(first);
     // Merged, closed or cancelled meanwhile: nothing is left to fix.
-    if (task?.status !== 'pr_open') continue;
+    if (!task || !takesFeedback(task, isLocalRepo(task.repo ? store.repo(task.repo) : null))) continue;
     for (const f of list) if (f.taskId === first) m.sendReview(task, f.body, f.kind, f.n);
   }
 }

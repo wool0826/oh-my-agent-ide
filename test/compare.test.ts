@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canPick, compareModels, openComparisons } from '../src/shared/compare';
+import { canPick, compareModels, openComparisons, pickMessage } from '../src/shared/compare';
 import type { Task } from '../src/shared/types';
 
 const models = [
@@ -33,6 +33,12 @@ test('a comparison stays open until one attempt is picked', () => {
   assert.deepEqual(open.map((g) => [g.group, g.tasks.map((x) => x.id), g.settled]), [['g1', ['T-1', 'T-2'], false]]);
   tasks[1].status = 'failed';
   assert.equal(openComparisons(tasks)[0].settled, true);
+});
+
+test('the picked attempt is told to open its PR, and in a local-only repository to ask for the merge (T-0601)', () => {
+  assert.match(pickMessage(false), /Push the branch and open the PR/);
+  assert.match(pickMessage(true), /no PR.*call request_merge/);
+  assert.doesNotMatch(pickMessage(true), /open the PR|Push the branch/);
 });
 
 test('only a finished attempt can be picked', () => {

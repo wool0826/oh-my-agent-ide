@@ -29,6 +29,7 @@ import type { Task, Worker } from '../../../shared/types';
 import { restoreWorker } from './archive';
 import { restoreCarries, resumeText } from './carry';
 import { cancelNow, tidyCancelled } from './cancel';
+import { byGit, restoreLocalWaits } from './localChain';
 import { deliver, sendFeedback, taskMessage, withNotes } from './messages';
 import { unanswered } from './questions';
 import { checkpoint, fail } from './results';
@@ -70,12 +71,12 @@ function take(m: WorkerManager, w: Worker, task: Task, late: boolean) {
   task.updatedAt = nowIso();
   store.log(w.id, 'dispatcher', `[Task ${task.id}] ${task.title}\n\n${task.prompt}`);
   if (task.afterTaskId && !late) {
-    // Wait until that PR is merged; the PR monitor starts it.
+    // Wait until that PR (or local-only branch) is merged; the PR monitor starts it.
     task.status = 'blocked';
-    store.log(w.id, 'event', t('log.blocked', { id: task.afterTaskId }));
+    const dep = store.task(task.afterTaskId);
+    store.log(w.id, 'event', t(isLocalRepo(dep?.repo ? store.repo(dep.repo) : null) ? 'log.blockedLocal' : 'log.blocked', { id: task.afterTaskId }));
     store.changed();
     // It may have ended while this Worker was being set up.
-    const dep = store.task(task.afterTaskId);
     if (afterDependency(dep) !== 'wait') settleAllBlocked(m);
     return;
   }
@@ -138,15 +139,23 @@ export function startLate(m: WorkerManager, task: Task, dep: Task | null = null)
   });
 }
 
+/** How a task others waited for ended: merged (its PR or its local-only branch), with nothing to merge, or without a PR. */
+function endedAs(dep: Task): 'merged' | 'nothing' | 'noPr' {
+  return dep.prState === 'MERGED' || dep.mergeCommit ? 'merged' : dep.toMerge === false ? 'nothing' : 'noPr';
+}
+const ENDED_AS = { merged: 'was merged', nothing: 'finished with nothing to merge', noPr: 'finished without a PR' };
+const START_LOG = { merged: 'log.blockedStarted', nothing: 'log.blockedStartedNothing', noPr: 'log.blockedStartedDone' } as const;
+const WAIT_LOG = { merged: 'log.blockedMerged', nothing: 'log.blockedNothing', noPr: 'log.blockedDone' } as const;
+
 /** It has its Worker: it starts there, and the chat and the Dispatcher hear on which one. */
 function begin(m: WorkerManager, w: Worker, task: Task, dep: Task | null, how: string) {
   take(m, w, task, true);
   const started = task.status === 'running';
   if (started) {
-    const merged = dep?.prState === 'MERGED';
+    const merged = !!dep && endedAs(dep) === 'merged';
     const text = dep ? t(merged ? 'ev.blockedStarted' : 'ev.blockedStartedDone', { id: w.id, title: task.title, dep: dep.title }) : t('ev.assigned', { id: w.id, title: task.title });
     store.event(text, { k: 'started', task: task.id, worker: w.id, title: task.title, ...(dep ? { dep: dep.id } : {}) }, { ref: task.id });
-    if (dep) store.log(w.id, 'event', t(merged ? 'log.blockedStarted' : 'log.blockedStartedDone', { id: dep.id }));
+    if (dep) store.log(w.id, 'event', t(START_LOG[endedAs(dep)], { id: dep.id }));
   }
   store.pushUpdate(`${task.id} "${task.title}" went to ${w.id} (${how})${started ? ' and started' : `; it waits there (${task.status})`}.`);
 }
@@ -187,10 +196,11 @@ export function onPrSettled(m: WorkerManager, doneTask: Task, merged: boolean) {
 /**
  * A task ended (or the app started): tasks waiting on it with after_task_id start or are cancelled, as
  * afterDependency says. Without this, a dependency that finished without a PR, or failed, would hold them forever.
+ * In a local-only repository git says first whether its branch still has something to merge (localChain.ts, T-0601).
  */
 export function followUp(m: WorkerManager, dep: Task) {
   // GitHub is being asked for its branch's PR: that answer settles what waits on it (adoptBranchPr).
-  if (lookingUp.has(dep.id)) return;
+  if (lookingUp.has(dep.id) || byGit(m, dep)) return;
   const waits = store.data.tasks.some((x) => x.status === 'blocked' && x.afterTaskId === dep.id);
   const repo = dep.repo ? store.repo(dep.repo) : null;
   if (waits && branchPrDue(dep, isLocalRepo(repo), m.branchChecked.has(dep.id))) return void adoptBranchPr(m, dep);
@@ -254,18 +264,19 @@ export function settleBlocked(m: WorkerManager, dep: Task, how: 'start' | 'cance
   const waiting = store.data.tasks.filter((x) => x.status === 'blocked' && x.afterTaskId === dep.id && (!x.workerId || store.worker(x.workerId)));
   if (!waiting.length) return;
   if (how === 'cancel') return cancelBlocked(m, dep, waiting);
-  const merged = dep.prState === 'MERGED';
+  const ended = endedAs(dep);
+  const merged = ended === 'merged';
   for (const task of waiting) {
     // Held as well (T-0400): the merge is one of its two conditions; it waits on, held, for the user's go.
     if (task.held) {
       task.status = 'queued';
       task.queueReason = null;
       task.updatedAt = nowIso();
-      store.pushUpdate(`${task.id} "${task.title}" waited for ${dep.id}, which ${merged ? 'was merged' : 'finished without a PR'}; it stays held until the user starts it.`);
+      store.pushUpdate(`${task.id} "${task.title}" waited for ${dep.id}, which ${ENDED_AS[ended]}; it stays held until the user starts it.`);
       continue;
     }
     if (!task.workerId) {
-      if (!merged && !slotFree(m)) store.pushUpdate(`${task.id} "${task.title}" waited for ${dep.id}, which finished without a PR; it now waits for a free Worker slot.`);
+      if (!merged && !slotFree(m)) store.pushUpdate(`${task.id} "${task.title}" waited for ${dep.id}, which ${ENDED_AS[ended]}; it now waits for a free Worker slot.`);
       startLate(m, task, dep);
       continue;
     }
@@ -274,14 +285,14 @@ export function settleBlocked(m: WorkerManager, dep: Task, how: 'start' | 'cance
     const slot = hasSlot(m, w) && !busyElsewhere(store.data.tasks, w.id, task.id);
     // New work held near the usage limit waits on for that (T-0579).
     const near = slot ? usageHoldFor(task, w.model, taskStarted(w, task)) : null;
-    if (!merged) store.pushUpdate(`${task.id} "${task.title}" (${w.id}) waited for ${dep.id}, which finished without a PR; it ${!slot ? 'now waits for a free Worker slot' : near !== null ? 'is now held near the usage limit' : 'started'}.`);
+    if (!merged) store.pushUpdate(`${task.id} "${task.title}" (${w.id}) waited for ${dep.id}, which ${ENDED_AS[ended]}; it ${!slot ? 'now waits for a free Worker slot' : near !== null ? 'is now held near the usage limit' : 'started'}.`);
     if (near !== null) {
-      store.log(w.id, 'event', t(merged ? 'log.blockedMerged' : 'log.blockedDone', { id: dep.id }));
+      store.log(w.id, 'event', t(WAIT_LOG[ended], { id: dep.id }));
       waitNear(task, near, w);
       continue;
     }
     if (!slot) {
-      store.log(w.id, 'event', t(merged ? 'log.blockedMerged' : 'log.blockedDone', { id: dep.id }));
+      store.log(w.id, 'event', t(WAIT_LOG[ended], { id: dep.id }));
       waitForSlot(m, w, task);
       continue;
     }
@@ -289,7 +300,7 @@ export function settleBlocked(m: WorkerManager, dep: Task, how: 'start' | 'cance
     task.updatedAt = nowIso();
     w.title = task.title;
     store.event(t(merged ? 'ev.blockedStarted' : 'ev.blockedStartedDone', { id: w.id, title: task.title, dep: dep.title }), { k: 'started', task: task.id, worker: w.id, title: task.title, dep: dep.id });
-    store.log(w.id, 'event', t(merged ? 'log.blockedStarted' : 'log.blockedStartedDone', { id: dep.id }));
+    store.log(w.id, 'event', t(START_LOG[ended], { id: dep.id }));
     dispatch(m, w, task);
   }
   store.changed();
@@ -702,6 +713,7 @@ export function resumeAfterRestart(m: WorkerManager) {
   const idle: string[] = [];
   // Steps the saved state missed (the app stopped between a step_done and the next save) come back from the records.
   restoreCarries(store.data.workers, (id) => store.task(id) ?? null);
+  restoreLocalWaits();
   for (const w of store.data.workers) {
     // The compaction went with its session.
     w.compactingSince = null;

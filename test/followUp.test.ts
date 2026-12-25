@@ -17,6 +17,12 @@ test('followUp: a merged or closed PR makes new commits a follow-up, whatever it
   assert.equal(lastWay(task({ status: 'pr_open', prUrl: 'https://github.com/o/r/pull/1', prState: 'CLOSED', finishedAt: ago(200) }), now), 'followUp');
 });
 
+test('followUp: a branch merged in a local-only repository makes new commits a follow-up, like a merged PR', () => {
+  assert.equal(isOver(task({ mergeCommit: 'fcea9bcf' }), now), true);
+  assert.equal(lastWay(task({ mergeCommit: 'fcea9bcf' }), now), 'followUp');
+  assert.equal(isOver(task({ status: 'running', mergeCommit: 'fcea9bcf' }), now), false);
+});
+
 test('followUp: a PR still open and a task that just failed go on in place', () => {
   assert.equal(lastWay(task({ status: 'pr_open', prUrl: 'https://github.com/o/r/pull/1', prState: 'OPEN' }), now), 'reopen');
   assert.equal(lastWay(task({ status: 'failed', finishedAt: null, updatedAt: ago(1) }), now), 'reopen');
@@ -65,6 +71,11 @@ test('followUp: the follow-up runs on the parent Worker, linked to it, with no P
 });
 
 test('followUp: the Worker is told where its commits go', () => {
-  assert.match(followUpLine(task({ prState: 'MERGED' }), 'main'), /^T-0412 is finished \(its PR is merged\)\. .*follow-up task.* new branch from origin\/main, not on agent\/t-0412\.$/);
-  assert.doesNotMatch(followUpLine(task({}), 'main'), /new branch/);
+  assert.match(followUpLine(task({ prState: 'MERGED' }), 'origin/main'), /^T-0412 is finished \(its PR is merged\)\. .*follow-up task.* new branch from origin\/main, not on agent\/t-0412\.$/);
+  // A local-only repository has no origin.
+  assert.match(followUpLine(task({ mergeCommit: 'fcea9bcf' }), 'main'), /^T-0412 is finished \(its branch is merged into main\)\. .* new branch from main, not on agent\/t-0412\.$/);
+});
+
+test('followUp: after a task done long ago and not merged, the commits go on a new branch too', () => {
+  assert.match(followUpLine(task({ finishedAt: ago(80) }), 'main'), /^T-0412 is finished\. .* new branch from main \(from agent\/t-0412 when they build on its work, which may not be merged\), not on agent\/t-0412 itself\.$/);
 });

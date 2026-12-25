@@ -101,6 +101,16 @@ test('queue: a blocked task waits while its dependency runs or has an open PR, s
   assert.equal(afterDependency(undefined), 'cancel');
 });
 
+test('queue: a task waiting on a local-only one starts at its merge, or when it left nothing to merge (T-0601)', () => {
+  assert.equal(afterDependency(task('T-1', { status: 'done', toMerge: true })), 'wait');
+  assert.equal(afterDependency(task('T-1', { status: 'done', toMerge: false })), 'start');
+  assert.equal(afterDependency(task('T-1', { status: 'done', toMerge: true, mergeCommit: 'fcea9bcf' })), 'start');
+  // Handed back by the merge queue: the fix runs, or failed, and the branch is still to merge.
+  assert.equal(afterDependency(task('T-1', { status: 'running', toMerge: true })), 'wait');
+  assert.equal(afterDependency(task('T-1', { status: 'failed', toMerge: true })), 'wait');
+  assert.equal(afterDependency(task('T-1', { status: 'cancelled', toMerge: true })), 'cancel');
+});
+
 test('queue: blocked tasks are cancelled because the task they wait for had its PR closed, is gone, or failed', () => {
   assert.equal(cancelWhy(task('T-1', { prState: 'CLOSED' }), true), 'closed');
   assert.equal(cancelWhy(task('T-1', { prState: 'CLOSED' }), false), 'closed');
