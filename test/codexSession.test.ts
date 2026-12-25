@@ -197,6 +197,55 @@ test('when the Codex process dies the session goes idle and the next message res
   assert.equal(codex.of('thread/resume')[0].params.threadId, 'th-new');
 });
 
+test('a message sent while a turn starts goes out on the next process when the Codex process dies then (T-0604)', async () => {
+  const { s, codex, log } = session();
+  s.send('one');
+  await tick();
+  codex.say('th-new', 'turn/completed', { turn: { status: 'completed' } });
+  const request = codex.request.bind(codex);
+  let die = (_e: Error) => {};
+  codex.request = (method: string, params: any) => (method === 'turn/start' ? new Promise((_r, no) => { die = no; }) : request(method, params)) as never;
+  s.send('two');
+  await tick();
+  s.send('three');
+  codex.request = request;
+  // As the client does it (codex/client.ts): the open requests fail first, then the sessions hear of it.
+  die(new Error('turn/start: Codex exited (1)'));
+  codex.sinks.get('th-new')!.lost();
+  await tick();
+  await tick();
+  assert.ok(log.includes('status error turn/start: Codex exited (1)'));
+  assert.deepEqual(codex.of('turn/start').at(-1)!.params.input.map((i: any) => i.text), ['three']);
+  assert.equal(s.busy, true);
+});
+
+test('a turn stopped because its account went off waits for it when the Codex process dies first (T-0604)', async () => {
+  const { s, codex, log } = session();
+  s.send('one');
+  await tick();
+  s.send('two');
+  s.relocate();
+  codex.sinks.get('th-new')!.lost();
+  await tick();
+  assert.equal(codex.of('turn/start').length, 1);
+  assert.equal(s.busy, false);
+  assert.equal(log.at(-1), 'limited');
+});
+
+test('a message that waited for the turn goes out on the next process when the Codex process dies (T-0604)', async () => {
+  const { s, codex } = session();
+  s.send('go');
+  await tick();
+  s.send('and this');
+  codex.sinks.get('th-new')!.lost();
+  await tick();
+  assert.equal(codex.of('thread/resume')[0].params.threadId, 'th-new');
+  assert.deepEqual(codex.of('turn/start')[1].params.input.map((i: any) => i.text), ['and this']);
+  assert.equal(s.busy, true);
+  codex.say('th-new', 'turn/completed', { turn: { status: 'completed' } });
+  assert.equal(s.busy, false);
+});
+
 test('a compaction reports its start and the size after it', async () => {
   const { s, codex, log } = session();
   s.send('go');

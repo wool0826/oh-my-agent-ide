@@ -357,17 +357,25 @@ export function cleanNote(v: unknown): string | null {
 }
 
 /**
- * The model's answer put into a day's notes: only the topics asked for, each with the signature it was written from.
- * A summary the Dispatcher edited stays while its tasks do, unless `force` (the user asked to summarize again).
+ * The topics as they are now, to ask the model about: their tasks change while it writes, and its answer is signed with
+ * what it was asked (T-0608), so a topic that changed since is stale again.
  */
-export function applyNotes(day: DayNotes | undefined, asked: readonly Topic[], answer: unknown, at: string, force = false): DayNotes {
+export const askedTopics = (topics: readonly Topic[]): Topic[] => topics.map((t) => ({ ...t, tasks: t.tasks.map((x) => ({ ...x })) }));
+
+/**
+ * The model's answer put into a day's notes: only the topics asked for, each with the signature it was written from.
+ * A summary the Dispatcher edited stays while its tasks do, and so does one edited since the notes `before` the pass,
+ * unless `force` (the user asked to summarize again).
+ */
+export function applyNotes(day: DayNotes | undefined, asked: readonly Topic[], answer: unknown, at: string, force = false, before: DayNotes | undefined = day): DayNotes {
   const out: DayNotes = { ...(day ?? {}) };
   const list = (answer as { topics?: unknown } | null)?.topics;
   if (!Array.isArray(list)) return out;
   for (const t of asked) {
     const hit = list.find((x) => (x as { key?: unknown })?.key === t.key) as { text?: unknown } | undefined;
     const text = cleanNote(hit?.text);
-    if (!force && out[t.key]?.edits && out[t.key].sig === topicSig(t)) continue;
+    const cur = out[t.key];
+    if (!force && cur?.edits && (cur.sig === topicSig(t) || cur.at !== before?.[t.key]?.at)) continue;
     if (text) out[t.key] = { sig: topicSig(t), text, at };
   }
   return out;

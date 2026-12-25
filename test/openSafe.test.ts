@@ -12,7 +12,7 @@ test('only folders and documents open with their program; programs, scripts and 
 });
 
 test('recapChat: what the user and the Dispatcher said, oldest first, clipped and within the limit (M6)', () => {
-  const at = (m: number) => `2026-11-21T10:${String(m).padStart(2, '0')}:00.000Z`;
+  const at = (m: number) => new Date(2026, 10, 21, 10, m).toISOString();
   const chat = [
     { kind: 'user' as const, text: 'First   request\nwith lines', ts: at(1) },
     { kind: 'event' as const, text: 'Gave it to W-1', ts: at(2) },
@@ -29,4 +29,14 @@ test('recapChat: what the user and the Dispatcher said, oldest first, clipped an
   assert.ok(r.split('\n')[1].endsWith('…'));
   assert.equal(recapChat(chat, 60), '- User (2026-11-21 10:04): Second');
   assert.equal(recapChat([]), '');
+});
+
+test('recapChat: the times are the user\'s local ones, not UTC (T-0608)', () => {
+  const was = process.env.TZ;
+  process.env.TZ = 'Asia/Seoul';
+  try {
+    assert.equal(recapChat([{ kind: 'user', text: 'Merge it tonight', ts: '2026-12-24T23:30:00.000Z' }]), '- User (2026-12-25 08:30): Merge it tonight');
+  } finally {
+    if (was === undefined) delete process.env.TZ; else process.env.TZ = was;
+  }
 });

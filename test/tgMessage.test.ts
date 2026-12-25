@@ -133,6 +133,13 @@ test('tgMessage: up to three links are buttons, numbered when named alike; more 
   assert.deepEqual(linkParts(say, []), { buttons: [], rows: [] });
 });
 
+test('tgMessage: a link kept with a title is a button too, named after its address, and once when it comes bare as well (T-0605)', () => {
+  assert.deepEqual(linkParts(say, ['[UI audit](https://claude.ai/artifact/abc)', 'https://claude.ai/artifact/abc', '[claude.ai](https://e.example/docs)', '[x](javascript:alert)']), {
+    buttons: [[{ text: 'tg.l.artifact', url: 'https://claude.ai/artifact/abc' }, { text: 'e.example', url: 'https://e.example/docs' }]],
+    rows: [],
+  });
+});
+
 test('tgMessage: Dispatcher Markdown keeps bold, code, headings and bullets, and shows every address', () => {
   assert.equal(mdHtml('# Title\n- **a** <b>\n* `x<y`\n[site](https://e.example/a)'), '<b>Title</b>\n• <b>a</b> &lt;b&gt;\n• <code>x&lt;y</code>\nsite (https://e.example/a)');
   assert.equal(mdHtml('**not closed'), '**not closed');

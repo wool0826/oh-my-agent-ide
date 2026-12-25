@@ -485,6 +485,7 @@ export class WorkerManager {
     // Its turn ended to wait for background subagents or shells: they go with their process, or one would start a turn
     // on the stopped task when it ends. The next message resumes the same conversation in a new process.
     if (s && s.background + s.shells > 0) {
+      if ('stopCommands' in s) s.stopCommands();
       s.close();
       this.sessions.delete(w.id);
       this.said.delete(w.id);
@@ -542,6 +543,7 @@ export class WorkerManager {
   recoverCrashed() { return recover.recoverCrashed(this); }
   effortFor(task: Task | null) { return queue.effortFor(this, task); }
   send(workerId: string, from: 'user' | 'dispatcher', text: string, forward = false, title: string | null = null) { return messages.send(this, workerId, from, text, forward, title); }
+  commandsInWay(workerId: string) { return messages.commandsInWay(this, workerId); }
   sendReview(task: Task, body: string, kind?: FeedbackKind, n?: number) { return messages.sendReview(this, task, body, kind, n); }
   relayShell(workerId: string, text: string, shell: ShellRelayLog) { return messages.relayShell(this, workerId, text, shell); }
   cancelTask(id: string, by: 'user' | 'dispatcher') { return cancel.cancelTask(this, id, by); }

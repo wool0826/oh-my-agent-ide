@@ -35,6 +35,7 @@ import { checkpoint } from './results';
 import { WORKER_MARK, noteCommentUse, type GhCommentUse } from '../../../shared/prComments';
 import { scopePrompt } from '../../../shared/requestScope';
 import { localRevertMergeLine } from '../../../shared/revert';
+import type { CommandInWay } from '../../../shared/longCommand';
 
 /** A question from the Dispatcher, or a "!" result passed on: a note, not a follow-up, so it reopens no task. */
 const isNote = (msg: string) => msg.startsWith(QUESTION_TAG) || msg.startsWith(SHELL_RESULT_TAG);
@@ -154,6 +155,7 @@ export async function send(m: WorkerManager, workerId: string, from: 'user' | 'd
   const base = over?.repo ? store.repo(over.repo)?.defaultBranch ?? 'main' : 'main';
   const tail = reopens ? `\n\n${followUpStepsLine(reopens)}` : over ? `\n\n${followUpLine(over, base)}` : '';
   const how = post(m, w, `${from === 'user' ? '[User message]' : '[Dispatcher]'} ${text}${tail}`);
+  if (how === 'sent') makeWay(m, w);
   // With no task to report on, what the turn says goes back to the Dispatcher as an update.
   if (from === 'dispatcher' && how === 'sent' && !m.currentTask(w)) m.replyOwed.add(w.id);
   return how;
@@ -228,6 +230,18 @@ export function post(m: WorkerManager, w: Worker, msg: string): 'sent' | 'slot' 
   }
   deliver(m, w, s, [msg], cur);
   return 'sent';
+}
+
+/** What the user or the Dispatcher just sent is to be read now, not when a long command ends (T-0604); a Codex turn takes it as it always did. */
+export function makeWay(m: WorkerManager, w: Worker) {
+  const s = m.sessions.get(w.id);
+  if (s && 'makeWay' in s) void s.makeWay();
+}
+
+/** The commands the last message sent to the Worker found running, and whether they moved out of its way. */
+export async function commandsInWay(m: WorkerManager, workerId: string): Promise<CommandInWay[]> {
+  const s = m.sessions.get(workerId);
+  return s && 'commandsInWay' in s ? s.commandsInWay() : [];
 }
 
 /** New review comments on a PR (`n` of them), its failed CI checks, or a conflict with its base. */

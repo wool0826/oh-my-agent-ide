@@ -90,3 +90,21 @@ test('account switch: switching an account off tells the app once, so the work o
     accounts.setAssign('a1', 'on');
   }
 });
+
+test('account switch: removing an account that is on tells the app once, like switching it off, and keeps its name for the log (T-0604)', () => {
+  const off: string[] = [];
+  const listen = (id: string) => off.push(id);
+  accounts.on('switchedOff', listen);
+  try {
+    accounts.setAssign('a2', 'off');
+    accounts.remove('a2');
+    assert.deepEqual(off, ['a2'], 'work on an account already off has moved');
+    accounts.remove('a3');
+    accounts.remove('a3');
+    assert.deepEqual(off, ['a2', 'a3']);
+    assert.equal(accounts.isPausedId('a3'), true);
+    assert.equal(accounts.labelOf('a3'), 'Three');
+  } finally {
+    accounts.off('switchedOff', listen);
+  }
+});
