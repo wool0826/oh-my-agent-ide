@@ -19,6 +19,8 @@ let text: QuickText = { ph: '', sent: '', lang: 'en', theme: 'dark', repos: [], 
 let busy = false;
 /** Puts the typed text back after a failed send has been shown. */
 let failTimer = 0;
+/** Closes the box after a sent message has been shown. */
+let doneTimer = 0;
 let files: string[] = [];
 /** Lines sent from this box, newest first, kept by the page; `at` is the place in them while going back (-1: typing). */
 const RECENT_KEY = 'oma.quick.recent';
@@ -60,14 +62,16 @@ function reset() {
   at = -1;
   draft = '';
   clearTimeout(failTimer);
+  clearTimeout(doneTimer);
   form.classList.remove('sent', 'drop', 'failed');
   input.readOnly = false;
   input.value = '';
   draw();
 }
 
-// Shown again: a fresh, focused field in the current language.
-window.addEventListener('focus', () => { reset(); void load(); input.focus(); });
+// Shown again: a focused field in the current language, empty after a message that went; what was typed before the box
+// was hidden, and its files, are still there (T-0631).
+window.addEventListener('focus', () => { if (form.classList.contains('sent')) reset(); void load(); input.focus(); });
 input.addEventListener('input', () => { at = -1; draw(); });
 input.addEventListener('click', draw);
 input.addEventListener('keyup', (e) => { if (e.key.startsWith('Arrow')) draw(); });
@@ -100,6 +104,7 @@ window.addEventListener('dragleave', () => form.classList.remove('drop'));
 window.addEventListener('drop', (e) => {
   e.preventDefault();
   form.classList.remove('drop');
+  if (busy) return;
   for (const f of Array.from(e.dataTransfer?.files ?? [])) {
     const p = ide.pathForFile(f);
     if (p && !files.includes(p)) files.push(p);
@@ -126,21 +131,21 @@ form.addEventListener('submit', (e) => void (async () => {
   const v = input.value.trim();
   if (!v || busy) return;
   busy = true;
+  // What is typed or dropped while it goes would be in neither message.
+  input.readOnly = true;
   draw();
   try {
     await ide.call('quick:send', v, files);
     recent = addRecent(recent, v);
     try { localStorage.setItem(RECENT_KEY, JSON.stringify(recent)); } catch { /* not kept */ }
     form.classList.add('sent');
-    input.readOnly = true;
     input.value = text.sent;
     hint.hidden = true;
     chip.hidden = true;
-    setTimeout(() => void ide.call('quick:close'), 700);
+    doneTimer = window.setTimeout(() => void ide.call('quick:close'), 700);
   } catch (err) {
     // Nothing else in this window can say it: the field shows what went wrong, then gives the text back.
     form.classList.add('failed');
-    input.readOnly = true;
     input.value = (err instanceof Error ? err.message : String(err)).trim() || '!';
     hint.hidden = true;
     chip.hidden = true;

@@ -26,6 +26,7 @@ import { dayWord } from '../../shared/insPanes';
 import { addTipCards, retip } from './tip';
 import { copyBtnHtml, copyText } from './copy';
 import { botRunCommand } from '../../shared/botCli';
+import { Kept } from '../../shared/drafts';
 import { renderSidebar } from './sidebar';
 
 const STATE_KIND: Record<BotState, string> = { paused: 'idle', approval: 'ask', setup: 'wait', error: 'err', needs: 'ask', limit: 'wait', working: 'run', waiting: 'wait', idle: 'idle' };
@@ -490,8 +491,37 @@ interface Dlg {
   sure: boolean;
   err: string;
   busy: boolean;
+  /** The form as it was opened, or as a template filled it in (formOf): anything else in it is the user's. */
+  fresh: string;
 }
 let dlg: Dlg | null = null;
+
+/** What the user can change in the form. */
+const formOf = (d: Omit<Dlg, 'fresh'>) => JSON.stringify([d.template, d.request, d.name, d.repo, d.job, d.permission, d.model, d.precheck, d.telegram, d.triggers]);
+const untouched = (d: Dlg) => formOf(d) === d.fresh;
+
+/** Forms closed and not made yet (T-0631): one for each way to a new bot and for each bot's Fix with builder. */
+const drafts = new Kept<Dlg>(untouched);
+const newKey = (way: NewBotWay) => `new:${way}`;
+const keyOf = (d: Dlg) => (d.fix ? `fix:${d.fix}` : newKey(d.builder ? 'builder' : d.template === 'custom' ? 'custom' : 'template'));
+
+/** The form kept for `key`, or a `fresh` one. The same object, so a save still running when it was closed ends in it. */
+function formFor(key: string, fresh: Omit<Dlg, 'fresh'>): Dlg {
+  const d = drafts.take(key) ?? { ...fresh, fresh: formOf(fresh) };
+  // Its repository was removed meanwhile.
+  if (!repoNames().includes(d.repo) && d.repo !== fresh.repo) {
+    d.repo = fresh.repo;
+    d.triggers = d.triggers.map((x) => ({ ...x, trigger: withRepo(x.trigger, fresh.repo) }));
+  }
+  return d;
+}
+
+/** A save that ended after its form was closed: made, there is nothing left to keep; not made, the form is still kept. */
+function endedClosed(d: Dlg, error: string | null) {
+  const kept = !d.id && drafts.peek(keyOf(d)) === d;
+  d.busy = false;
+  if (error === null) { if (kept) drafts.drop(keyOf(d)); } else if (kept) { d.err = error; toast(error, true); }
+}
 
 /** Read from the layer itself, as the other dialogs on #dlg are. */
 export function botDlgOpen() {
@@ -544,17 +574,18 @@ export function openBotDialog(id: string | null, way: NewBotWay = 'template') {
   if (!root.hidden) return;
   const b = id ? S!.bots.find((x) => x.id === id) : null;
   if (b) {
-    dlg = {
+    const form = {
       id: b.id, template: b.template, builder: false, request: '', fix: null, name: b.name, repo: b.repo, job: b.job, permission: b.permission, model: b.model ?? '', precheck: b.precheck ?? '', telegram: b.telegram, sure: false, err: '', busy: false,
       triggers: botAutos(b, S!.automations).map((a) => ({ id: a.id, trigger: a.trigger, prompt: a.prompt, maxPerDay: a.maxPerDay ?? null })),
     };
+    dlg = { ...form, fresh: formOf(form) };
   } else {
     const repo = (ui.repoSel && repoNames().includes(ui.repoSel) ? ui.repoSel : repoNames()[0]) ?? '';
     const tpl = way === 'template' ? BOT_TEMPLATES.ciWatch : null;
-    dlg = {
+    dlg = formFor(newKey(way), {
       id: null, template: tpl ? 'ciWatch' : 'custom', builder: way === 'builder', request: '', fix: null, name: tpl ? freeBotName(tpl.name, S!.bots) : '', repo, job: tpl?.job ?? '',
       permission: tpl?.permission ?? 'auto', model: '', precheck: '', telegram: true, triggers: tpl ? templateTriggers('ciWatch', repo) : [], sure: false, err: '', busy: false,
-    };
+    });
   }
   showDialog(b ? '#bd-job' : way === 'builder' ? '#bd-req' : '#bd-name');
 }
@@ -564,7 +595,7 @@ export function openBuilderFor(id: string) {
   if (!$('#dlg').hidden) return;
   const b = S!.bots.find((x) => x.id === id);
   if (!b) return;
-  dlg = { id: null, template: b.template, builder: true, request: '', fix: b.id, name: b.name, repo: b.repo, job: b.job, permission: b.permission, model: b.model ?? '', precheck: b.precheck ?? '', telegram: b.telegram, triggers: [], sure: false, err: '', busy: false };
+  dlg = formFor(`fix:${b.id}`, { id: null, template: b.template, builder: true, request: '', fix: b.id, name: b.name, repo: b.repo, job: b.job, permission: b.permission, model: b.model ?? '', precheck: b.precheck ?? '', telegram: b.telegram, triggers: [], sure: false, err: '', busy: false });
   showDialog('#bd-req');
 }
 
@@ -586,15 +617,24 @@ function showDialog(focus: string) {
   });
 }
 
-export function closeBotDialog() {
+/** Closes it. What was typed for a new bot is kept for the next time, but for Cancel and a bot made (`keep` false). */
+export function closeBotDialog(keep = true) {
   if (!botDlgOpen()) return;
   closePop();
+  readFields();
+  if (keep && dlg && !dlg.id) drafts.put(keyOf(dlg), dlg);
   dlg = null;
   const root = $('#dlg');
   root.hidden = true;
   root.innerHTML = '';
   root.dataset.key = '';
   layerClose('bot');
+}
+
+/** A click outside closes the dialog only while nothing is typed in it: it is easily made by accident. */
+export function botDlgOutside() {
+  readFields();
+  if (!dlg || untouched(dlg)) closeBotDialog();
 }
 
 /** What is typed in the dialog goes into its state before it is drawn again. */
@@ -642,11 +682,11 @@ export function renderBotDialog() {
   const drawn = root.querySelector('.bot-dlg .pp-bd');
   const top = drawn?.scrollTop ?? 0;
   if (drawn) root.classList.remove('opening');
-  root.innerHTML = `<div class="dlg-back" data-action="bot-dlg-close"></div>
+  root.innerHTML = `<div class="dlg-back" data-action="bot-dlg-out"></div>
   <div class="dlg bot-dlg" role="dialog" aria-modal="true" aria-labelledby="bdlg-t">
     ${dlgHead({ id: 'bdlg-t', title: d.fix ? `${d.name} · ${t('bot.fix')}` : isNew ? t('bot.new') : d.name, lead: tile(d.fix ? 's-sparkle' : 's-bot', 'acc'), close: 'bot-dlg-close' })}
     <div class="pp-bd"><div class="bd-form">${tpls}${d.builder ? `${repo}${request}` : `${name}${repo}${job}${trigs}${pre}${perm}${model}${tg}`}</div>${err}</div>
-    <footer class="pp-ft dlg-btns">${remove}<span class="gap"></span><button type="button" class="btn" data-action="bot-dlg-close">${t('cancel')}</button><button type="button" class="btn btn-primary" data-action="bot-save"${d.busy ? ' disabled' : ''}>${t(d.fix ? 'send' : isNew ? 'bot.create' : 'save')}</button></footer>
+    <footer class="pp-ft dlg-btns">${remove}<span class="gap"></span><button type="button" class="btn" data-action="bot-dlg-cancel">${t('cancel')}</button><button type="button" class="btn btn-primary" data-action="bot-save"${d.busy ? ' disabled' : ''}>${t(d.fix ? 'send' : isNew ? 'bot.create' : 'save')}</button></footer>
   </div>`;
   syncSegs(root);
   if (top) root.querySelector('.bot-dlg .pp-bd')!.scrollTop = top;
@@ -704,11 +744,13 @@ export function pickBotTemplate(id: string | undefined) {
   const prev = dlg.template === 'custom' ? null : BOT_TEMPLATES[dlg.template];
   const next = id === 'custom' ? null : BOT_TEMPLATES[id as Exclude<BotTemplateId, 'custom'>];
   const others = S!.bots;
+  const clean = untouched(dlg);
   if (!dlg.job.trim() || dlg.job === prev?.job) dlg.job = next?.job ?? '';
   if (!dlg.name.trim() || (prev && dlg.name === freeBotName(prev.name, others))) dlg.name = next ? freeBotName(next.name, others) : '';
   dlg.permission = next?.permission ?? 'auto';
   dlg.triggers = templateTriggers(id as BotTemplateId, dlg.repo);
   dlg.template = id as BotTemplateId;
+  if (clean) dlg.fresh = formOf(dlg);
   dlg.err = '';
   renderBotDialog();
   $('#dlg').querySelector<HTMLElement>(`.bd-tpl[data-v="${id}"]`)?.focus();
@@ -780,7 +822,7 @@ export async function saveBot() {
   d.busy = true;
   const input = { name: d.name, repo: d.repo, job: d.job, permission: d.permission, model: d.model || null, precheck: d.precheck, telegram: d.telegram, template: d.template, triggers: d.triggers };
   const r = d.id ? await tryCall<Bot>('bot:update', d.id, input) : await tryCall<Bot>('bot:add', input);
-  if (dlg !== d) return;
+  if (dlg !== d) { endedClosed(d, r.ok ? null : r.error); return; }
   d.busy = false;
   if (!r.ok || !r.v) {
     // Also what was typed while it was being saved.
@@ -791,7 +833,7 @@ export async function saveBot() {
     return;
   }
   const made = r.v;
-  closeBotDialog();
+  closeBotDialog(false);
   openBot(made.id);
 }
 
@@ -806,7 +848,7 @@ async function buildFromDialog(d: Dlg) {
   d.busy = true;
   renderBotDialog();
   const r = await tryCall<{ id: string; worker: string | null }>('bot:build', d.request, d.repo, d.fix);
-  if (dlg !== d) return;
+  if (dlg !== d) { endedClosed(d, r.ok ? null : r.error); return; }
   d.busy = false;
   if (!r.ok || !r.v) {
     readFields();
@@ -815,7 +857,7 @@ async function buildFromDialog(d: Dlg) {
     return;
   }
   const w = r.v.worker;
-  closeBotDialog();
+  closeBotDialog(false);
   if (w) go({ view: 'worker', wSel: w, wOpen: true });
   else go({ view: 'chat' });
 }
@@ -840,7 +882,7 @@ export async function removeBot() {
   settleSure('bot-remove');
   const r = await tryCall('bot:remove', d.id);
   if (!r.ok) { readFields(); d.err = r.error; d.sure = false; renderBotDialog(); return; }
-  closeBotDialog();
+  closeBotDialog(false);
 }
 
 export async function runBot(id: string) {

@@ -1,7 +1,9 @@
 // End-to-end flows: The palette and the quick message box: finding a task or something said, and sending from anywhere.
 // Each flow starts the built app on its own empty profile with fake agents and a stand-in for gh. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { flow } from './harness.mjs';
 
 flow('the palette finds a finished task, and coming back shows what happened', {}, async (app) => {
@@ -187,6 +189,39 @@ flow('the quick message box completes a repository name, sends to the Dispatcher
   await again.evaluate("window.dispatchEvent(new Event('focus')); return 1;");
   assert.equal(await again.evaluate("document.getElementById('q').value"), '');
   assert.equal(await again.evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true })); return document.getElementById('q').value;"), 'update the guide in @docs');
+});
+
+flow('what is typed in the quick message box, and a dropped file, are there when it is opened again, also after a send that failed (T-0631)', {}, async (app) => {
+  const file = path.join(app.dir, 'notes.txt');
+  fs.writeFileSync(file, 'notes');
+  let box = await app.openQuick();
+  const at = await box.evaluate("const r = document.getElementById('q').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };");
+  for (const type of ['dragEnter', 'dragOver', 'drop']) await box.cdp('Input.dispatchDragEvent', { type, ...at, data: { items: [], files: [file], dragOperationsMask: 1 } });
+  await box.until("!document.getElementById('files').hidden", 'the dropped file');
+  await box.evaluate("const q = document.getElementById('q'); q.value = 'Half a message'; q.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  const held = "return [document.getElementById('q').value, document.getElementById('files').hidden ? '' : document.getElementById('files').textContent];";
+  // Another window comes to the front, which hides the box; then it is opened again.
+  const again = async () => {
+    await box.evaluate("await window.ide.call('quick:close'); return 1;");
+    box = await app.openQuick();
+    await box.evaluate("window.dispatchEvent(new Event('focus')); return 1;");
+  };
+  await again();
+  assert.deepEqual(await box.evaluate(held), ['Half a message', '1 files']);
+
+  // The send fails and the box is opened again while it still says so: the text comes back.
+  await app.evaluate("await window.ide.call('e2e:failNext', 'quick:send', 1); return 1;");
+  await box.evaluate("document.getElementById('f').requestSubmit(); return 1;");
+  await box.until("document.getElementById('f').classList.contains('failed')", 'the box saying it failed');
+  await box.evaluate("window.dispatchEvent(new Event('focus')); return 1;");
+  await box.until("!document.getElementById('f').classList.contains('failed')", 'the error gone');
+  assert.deepEqual(await box.evaluate(held), ['Half a message', '1 files']);
+
+  // Sent: the next message starts empty.
+  await box.evaluate("document.getElementById('f').requestSubmit(); return 1;");
+  await box.until("document.getElementById('f').classList.contains('sent')", 'the box saying it was sent');
+  await again();
+  assert.deepEqual(await box.evaluate(held), ['', '']);
 });
 
 const TWO_WORKERS = JSON.stringify({ ...JSON.parse(ONE_WORKER), counters: { worker: 2, task: 0 }, workers: [...JSON.parse(ONE_WORKER).workers, { ...JSON.parse(ONE_WORKER).workers[0], id: 'W-02', title: 'Tidy the docs' }] });
