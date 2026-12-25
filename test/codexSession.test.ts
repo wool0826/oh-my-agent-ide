@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CodexSession, type CodexSessionConfig } from '../src/main/agents/codexSession';
+import { alwaysAskRule } from '../src/main/agents/permissions';
 import type { CodexLink, ThreadSink } from '../src/main/codex/client';
 import { commandShell, isUsageLimit, itemTool, limitWindows, plainCommand, usageSpend } from '../src/shared/codexEvents';
 
@@ -301,6 +302,34 @@ test('a command is shown without the shell Codex wraps it in', () => {
   assert.equal(commandShell('git status'), 'bash');
   assert.equal(commandShell('echo "run powershell -Command x"'), 'bash');
   assert.deepEqual(itemTool({ type: 'commandExecution', command: String.raw`"C:\x\powershell.exe" -Command 'git status'` }), { name: 'Bash', summary: '$ git status' });
+});
+
+test('the quoting of the shell line Codex reports is undone, so the rules read the command as it runs (T-0603)', () => {
+  const rule = (line: string) => alwaysAskRule(commandShell(line) === 'powershell' ? 'PowerShell' : 'Bash', { command: plainCommand(line) });
+  // An escaped quote and an apostrophe before the push: read raw, the apostrophe opened a string that hid the rest.
+  const bash = String.raw`/bin/zsh -lc "git commit -m \"Don't reset\" && git push --force origin HEAD"`;
+  assert.equal(plainCommand(bash), `git commit -m "Don't reset" && git push --force origin HEAD`);
+  assert.equal(rule(bash), 'ask.forcePush');
+  const single = String.raw`bash -lc 'git commit -m "it'\''s \"done\"" && git push --force'`;
+  assert.equal(plainCommand(single), String.raw`git commit -m "it's \"done\"" && git push --force`);
+  assert.equal(rule(single), 'ask.forcePush');
+  const joined = String.raw`/bin/bash -lc "echo 'a' && gh pr merge 5 --body \"it's \$HOME\""`;
+  assert.equal(plainCommand(joined), `echo 'a' && gh pr merge 5 --body "it's $HOME"`);
+  assert.equal(rule(joined), 'ask.merge');
+  // PowerShell doubles a quote inside quotes.
+  const ps = String.raw`"C:\Program Files\PowerShell\7\pwsh.exe" -NoProfile -Command 'git commit -m ''Don"t'' ; git push --force origin HEAD'`;
+  assert.equal(plainCommand(ps), `git commit -m 'Don"t' ; git push --force origin HEAD`);
+  assert.equal(rule(ps), 'ask.forcePush');
+  assert.equal(plainCommand(String.raw`bash -lc 'grep -n "a\\b" C:\\x'`), String.raw`grep -n "a\\b" C:\\x`);
+  assert.equal(plainCommand('bash -lc "echo a\nnpm test"'), 'echo a\nnpm test');
+  assert.equal(plainCommand('bash -lc ls'), 'ls');
+});
+
+test('a line that does more than start one shell is given back whole, so nothing beside it is hidden (T-0603)', () => {
+  for (const line of [
+    'bash -c "npm test" && git push --force', 'bash -c "npm test"; git push --force "x"', 'X=1 bash -c "npm test"', 'bash -c "npm test" > out.txt',
+    'bash "$(cat x)" -c "npm test"', 'bash -x ./run.sh -c "npm test"', 'bash script.sh "npm test"', 'bash -c "npm test', 'git commit -c "x"', '',
+  ]) assert.equal(plainCommand(line), line);
 });
 
 test('an approval card still open when the turn ends or the Codex process dies is withdrawn (T-0322)', async () => {
