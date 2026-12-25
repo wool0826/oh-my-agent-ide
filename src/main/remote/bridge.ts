@@ -113,16 +113,16 @@ export class Outbox {
     if (!this.ch.ready) return false;
     const p = this.ch.prefs();
     if (!o.again && !p.events[newsEvent(n)]) return false;
+    // Asked for again while its card is still to come (two presses on an old button): that one card is enough.
+    if (o.again && n.type === 'decision' && (this.sending?.id === n.id || this.queue.waits(`d:${n.id}`))) return true;
     const group = newsGroup(n);
     const at = this.now();
     // A decision carries its answers as buttons while they are on; a plan only with its text, at the summary level.
     let news = n;
     let answers: TgButton[][] = [];
     if (n.type === 'decision') {
-      // A card with several questions has its step's buttons (T-0500).
-      if (n.parts?.length) answers = p.buttons ? stepButtons(this.say, n.id, n) : [];
-      else if (offersAnswers(n, p)) answers = decisionButtons(n.id, n.choices!);
-      else news = { ...n, plan: undefined };
+      answers = this.answersOf(n, p);
+      if (!answers.length) news = { ...n, plan: undefined };
     }
     const m = newsMessage(this.say, news, p.level, answers, { waiting: n.type === 'reply' ? this.waiting() : 0 });
     const silent = o.again ? this.quiet() : !this.bursts.allow(group, at) || this.quiet() || m.quiet;
@@ -151,6 +151,12 @@ export class Outbox {
     return added;
   }
 
+  /** A decision's answers as buttons, when it offers them; a card with several questions has its step's (T-0500). */
+  private answersOf(n: Extract<RemoteNews, { type: 'decision' }>, p: RemotePrefs): TgButton[][] {
+    if (n.parts?.length) return p.buttons ? stepButtons(this.say, n.id, n) : [];
+    return offersAnswers(n, p) ? decisionButtons(n.id, n.choices!, n.title) : [];
+  }
+
   /**
    * A decision was answered (`shown`, as the user reads it) or withdrawn (null): a message about it that has not gone
    * yet is dropped, and one that went loses its buttons and says how it ended.
@@ -176,11 +182,13 @@ export class Outbox {
    */
   revise(n: RemoteNews) {
     if (n.type !== 'decision') return;
-    if (this.queue.drop(`d:${n.id}`)) { this.told.delete(n.id); this.tell(n, { revised: true }); return; }
+    // One asked for again goes again as such: the first card counts as told, so it would be dropped as a repeat.
+    const again = this.queue.waits(`d:${n.id}`)?.key.includes(':again:');
+    if (this.queue.drop(`d:${n.id}`)) { this.told.delete(n.id); this.tell(n, { revised: true, again }); return; }
     if (this.sending?.id === n.id) { this.sending.revised = n; return; }
     const a = this.asked.get(n.id);
     if (!a || !this.ch.ready) return;
-    const answers = offersAnswers(n, this.ch.prefs()) ? decisionButtons(n.id, n.choices!) : [];
+    const answers = this.answersOf(n, this.ch.prefs());
     const news = answers.length ? n : { ...n, plan: undefined };
     const m = newsMessage(this.say, news, a.level, answers);
     this.asked.set(n.id, { id: a.id, news, level: a.level });

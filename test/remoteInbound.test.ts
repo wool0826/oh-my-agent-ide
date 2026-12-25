@@ -4,13 +4,14 @@ import { Inbound, type HeldMessage, type InboundDeps } from '../src/main/remote/
 import type { TgMessage, TgUpdate } from '../src/shared/remote';
 import { TG_FILE_MAX } from '../src/shared/remoteFile';
 import type { Decision } from '../src/shared/types';
+import { decisionButtons, remoteChoices } from '../src/shared/remoteDecision';
 import { applyStep, makeParts } from '../src/shared/decisionParts';
 
-type Dec = Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title' | 'parts' | 'step'>;
+type Dec = Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title' | 'parts' | 'step'> & Partial<Pick<Decision, 'script'>>;
 
 const NOW = 1_800_000_000_000;
 
-function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: boolean; held?: boolean; busy?: boolean; refs?: Record<number, string>; waiting?: HeldMessage[]; fail?: boolean; decisions?: Dec[]; files?: boolean; fetchFail?: boolean; fetchWait?: Promise<void>; say?: (k: string) => string; retry?: string | null } = {}) {
+function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: boolean; held?: boolean; busy?: boolean; refs?: Record<number, string>; waiting?: HeldMessage[]; fail?: boolean; decisions?: Dec[]; files?: boolean; fetchFail?: boolean; fetchWait?: Promise<void>; fetchFile?: (id: string) => Promise<void>; say?: (k: string) => string; retry?: string | null } = {}) {
   const seen = new Set<number>();
   const kept = { list: o.waiting ?? [] };
   const log = {
@@ -33,6 +34,7 @@ function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: b
     files: () => o.files ?? true,
     fetchFile: async (file) => {
       if (o.fetchFail) throw new Error('network');
+      await o.fetchFile?.(file.fileId);
       await o.fetchWait;
       log.fetched.push(file.fileId);
       return `/saved/${file.fileId}/${file.name}`;
@@ -96,6 +98,8 @@ const fileMsg = (fileId: string, o: { name?: string; caption?: string; group?: s
   };
 };
 const question: Dec = { id: 'q1', source: 'question', status: 'pending', title: 'Which database?', options: [{ label: 'Postgres' }, { label: 'SQLite' }] };
+/** The data on the button that gives this answer on the card as it is. */
+const answer = (d: Dec, ans: string) => decisionButtons(d.id, remoteChoices((k) => k, d), d.title).flat()[remoteChoices((k) => k, d).findIndex((c) => c.answer === ans)].data!;
 const msg = (text: string | undefined, o: { date?: number; reply?: number; forwarded?: boolean } = {}): TgUpdate => ({
   update_id: next++,
   message: {
@@ -220,7 +224,7 @@ test('remoteInbound: a voice note or a sticker gets "not supported"; unknown com
 
 test('remoteInbound: a press on a decision button answers it as the user and ends the spinner with its label', async () => {
   const { inbound, log } = setup({ decisions: [question] });
-  const u = press('d:q1:1');
+  const u = press(answer(question, 'SQLite'));
   await inbound.handle(u);
   await inbound.handle(u);
   assert.deepEqual(log.decided, [['q1', 'SQLite']]);
@@ -230,17 +234,32 @@ test('remoteInbound: a press on a decision button answers it as the user and end
 
 test('remoteInbound: a press on a decision settled or gone says so and takes the buttons off', async () => {
   const { inbound, log } = setup({ decisions: [{ ...question, status: 'answered' }] });
-  await inbound.handle(press('d:q1:0', 501));
+  await inbound.handle(press(answer(question, 'Postgres'), 501));
   await inbound.handle(press('d:zz:0', 502));
-  await inbound.handle(press('d:q1:9', 503));
   assert.deepEqual(log.decided, []);
-  assert.deepEqual(log.acks.map((a) => a[1]), ['tg.r.handled', 'tg.r.handled', 'tg.r.handled']);
-  assert.deepEqual(log.cleared, [501, 502, 503]);
+  assert.deepEqual(log.acks.map((a) => a[1]), ['tg.r.handled', 'tg.r.handled']);
+  assert.deepEqual(log.cleared, [501, 502]);
+});
+
+test('remoteInbound: a button whose option the card no longer has answers nothing: it says so and the card goes again (T-0605)', async () => {
+  const { inbound, log } = setup({ decisions: [{ ...question, options: [{ label: 'SQLite' }, { label: 'MySQL' }] }] });
+  await inbound.handle(press(answer(question, 'Postgres'), 501));
+  assert.deepEqual([log.decided, log.acks.map((a) => a[1]), log.cleared, log.shown], [[], ['tg.r.changed'], [501], ['q1']]);
+  // An option that only moved is still the one the button says.
+  await inbound.handle(press(answer(question, 'SQLite'), 502));
+  assert.deepEqual(log.decided, [['q1', 'SQLite']]);
+});
+
+test('remoteInbound: a button sent by the version before is refused on a waiting card, never read as an option (T-0605)', async () => {
+  const { inbound, log } = setup({ decisions: [question] });
+  await inbound.handle(press('d:q1:0', 501));
+  await inbound.handle(press('d:q1:1', 501));
+  assert.deepEqual([log.decided, log.acks.map((a) => a[1]), log.shown], [[], ['tg.r.changed', 'tg.r.changed'], ['q1', 'q1']]);
 });
 
 test('remoteInbound: with answers off a press answers nothing; a button the app did not send only ends the spinner', async () => {
   const { inbound, log } = setup({ decisions: [question], buttons: false });
-  await inbound.handle(press('d:q1:0'));
+  await inbound.handle(press(answer(question, 'Postgres')));
   await inbound.handle(press('rm -rf'));
   assert.deepEqual(log.decided, []);
   assert.deepEqual(log.acks.map((a) => a[1]), ['tg.r.answersOff', undefined]);
@@ -254,6 +273,15 @@ test('remoteInbound: a reply to a waiting question answers it, even with request
   assert.deepEqual(log.decided, [['q1', 'MySQL, please']]);
   assert.deepEqual(log.answers.map((a) => a.text), ['tg.r.desktopOnly']);
   assert.deepEqual(log.sent, []);
+});
+
+test('remoteInbound: "Run" in reply to a script card sends the card again instead of running it; other words answer it (T-0605)', async () => {
+  const card: Dec = { id: 's1', source: 'dispatcher', status: 'pending', title: 'Run "build"?', options: [{ label: 'Run' }, { label: 'Not now' }], script: { id: 'x', name: 'build', repo: '', cmd: 'npm run build' } };
+  const { inbound, log } = setup({ decisions: [card], refs: { 7: 'd:s1' } });
+  await inbound.handle(msg('Run', { reply: 7 }));
+  assert.deepEqual([log.decided, log.shown], [[], ['s1']]);
+  await inbound.handle(msg('not today', { reply: 7 }));
+  assert.deepEqual(log.decided, [['s1', 'not today']]);
 });
 
 test('remoteInbound: a reply to a decision at the title level, or an old one, is sent to the computer', async () => {
@@ -294,7 +322,7 @@ test('remoteInbound: /start answers with the hello card, and the bot words go es
 test('remoteInbound: /lock turns answers off as well', async () => {
   const { inbound, log } = setup({ decisions: [question], requests: false });
   await inbound.handle(msg('/lock'));
-  await inbound.handle(press('d:q1:0'));
+  await inbound.handle(press(answer(question, 'Postgres')));
   assert.equal(log.locked, 1);
   assert.deepEqual(log.decided, []);
 });
@@ -348,6 +376,52 @@ test('remoteInbound: the photos of one album go together once no more come, coun
   assert.equal(log.sent[19].text, 'these three');
   assert.equal(log.sent[19].files!.length, 3);
   assert.deepEqual(log.answers, []);
+});
+
+test('remoteInbound: an album waits for a photo that downloads slowly, or fails after a while (T-0605)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { inbound, log } = setup({ fetchFile: async (id) => {
+    if (id === 'a1') return;
+    await new Promise<void>((r) => { setTimeout(r, 5_000); });
+    if (id === 'a3') throw new Error('network');
+  } });
+  await inbound.handle(fileMsg('a1', { group: 'g1', caption: 'these' }));
+  for (const id of ['a2', 'a3']) {
+    const coming = inbound.handle(fileMsg(id, { group: 'g1' }));
+    t.mock.timers.tick(4_900);
+    assert.equal(log.sent.length, 0);
+    t.mock.timers.tick(200);
+    await coming;
+  }
+  assert.equal(log.sent.length, 0);
+  t.mock.timers.tick(2_000);
+  assert.deepEqual(log.sent.map((x) => [x.text, x.files!.length]), [['these', 2]]);
+  assert.deepEqual(log.answers.map((a) => a.text), ['tg.r.fileFailed']);
+});
+
+test('remoteInbound: an album goes nowhere when files are switched off while one of its photos downloads (T-0605)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const o = { files: true, fetchFile: async (id: string) => { if (id === 'a2') o.files = false; } };
+  const { inbound, log } = setup(o);
+  await inbound.handle(fileMsg('a1', { group: 'g1' }));
+  await inbound.handle(fileMsg('a2', { group: 'g1' }));
+  t.mock.timers.tick(2_000);
+  assert.deepEqual(log.sent, []);
+  assert.equal(log.dropped.length, 2);
+});
+
+test('remoteInbound: another bot while an album photo downloads leaves nothing to send later (T-0605)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let land = () => {};
+  const { inbound, log } = setup({ fetchFile: (id) => (id === 'a1' ? Promise.resolve() : new Promise<void>((r) => { land = r; })) });
+  await inbound.handle(fileMsg('a1', { group: 'g1' }));
+  const coming = inbound.handle(fileMsg('a2', { group: 'g1' }));
+  inbound.forget();
+  land();
+  await coming;
+  t.mock.timers.tick(5_000);
+  assert.deepEqual(log.sent, []);
+  assert.equal(log.dropped.length, 2);
 });
 
 test('remoteInbound: an album ends when another message comes', async () => {

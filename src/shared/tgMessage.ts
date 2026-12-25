@@ -6,6 +6,7 @@
 // build their messages with it.
 import type { Say } from './askWhy';
 import type { TgButton } from './remoteDecision';
+import { linkUrl } from './linkify';
 
 /** Telegram's limits: a message's text, and a caption under a file. */
 export const TG_TEXT_MAX = 4096;
@@ -246,10 +247,11 @@ export function linkLabel(say: Say, u: string): string {
 
 /**
  * Links under a message: up to LINK_BUTTONS as one row of buttons, more as a list of links in the text. Each one is
- * named after its own address, never after words from a Worker. Unsafe or repeated links are left out.
+ * named after its own address, never after words from a Worker, also when it is kept as "[title](address)". Unsafe or
+ * repeated links are left out.
  */
 export function linkParts(say: Say, urls: readonly (string | null | undefined)[]): { buttons: TgButton[][]; rows: string[] } {
-  const list = [...new Set(urls.map(safeUrl).filter((u): u is string => !!u))];
+  const list = [...new Set(urls.map((u) => safeUrl(u && linkUrl(u))).filter((u): u is string => !!u))];
   if (!list.length) return { buttons: [], rows: [] };
   const seen = new Map<string, number>();
   const named = list.map((u) => {
