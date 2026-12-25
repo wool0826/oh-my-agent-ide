@@ -13,7 +13,7 @@ import { awayAnswerText } from '../../../shared/awayMode';
 import { askedLabel, rankOptions } from '../../../shared/recommend';
 import { decisionRefs } from '../../../shared/decisionRefs';
 import { trimAutoAnswers } from '../../../shared/memorySuggest';
-import { post } from './messages';
+import { makeWay, post } from './messages';
 import { awaitDecision, decided } from './permissions';
 
 export async function answerQuestions(m: WorkerManager, w: Worker, input: Record<string, unknown>, signal: AbortSignal) {
@@ -23,7 +23,7 @@ export async function answerQuestions(m: WorkerManager, w: Worker, input: Record
   for (const q of questions) {
     const opts: string[] = (q.options ?? []).map((o: any) => String(o.label));
     store.log(w.id, 'worker', `${t('log.question')}: ${q.question}${opts.length ? `\n${t('log.options')}: ${opts.join(' / ')}` : ''}`);
-    const verdict = await adviseOnQuestion({ workerId: w.id, taskTitle: task?.title ?? w.title, question: q.question, options: opts });
+    const verdict = await adviseOnQuestion({ workerId: w.id, taskTitle: task?.title ?? w.title, question: q.question, options: opts }, signal);
     if (verdict?.canAnswer) {
       answers[q.question] = verdict.answer;
       const aa = { id: uid(), workerId: w.id, question: q.question, answer: verdict.answer, basis: verdict.basis, createdAt: nowIso(), corrected: null, cleared: false };
@@ -141,5 +141,7 @@ export async function askWorker(m: WorkerManager, workerId: string, text: string
   // Questions asked before an answer came are answered together.
   w.ask = { text: w.ask ? `${w.ask.text}\n${text}` : text, at: w.ask?.at ?? nowIso() };
   m.questioned.add(w.id);
-  return post(m, w, question(text));
+  const how = post(m, w, question(text));
+  if (how === 'sent') makeWay(m, w);
+  return how;
 }

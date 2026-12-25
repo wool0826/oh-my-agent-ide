@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PAUSE_HOUR_MS, activeOf, allPaused, assignMode, cleanPause, isPaused, nextPauseEnd, pauseEnd, pauseFields, runningOn, sessionAccountStep,
+  PAUSE_HOUR_MS, activeOf, allPaused, assignMode, cleanPause, isOffId, isPaused, nextPauseEnd, pauseEnd, pauseFields, runningOn, sessionAccountStep,
 } from '../src/shared/accountPause';
 
 const now = Date.parse('2026-11-27T09:00:00Z');
@@ -103,4 +103,9 @@ test('accountPause: what still runs on an account', () => {
   ];
   assert.equal(runningOn(ws, 'a'), 2);
   assert.equal(runningOn(ws, 'c'), 0);
+});
+
+test('accountPause: a removed account counts as off for the work on it, a session with no account does not (T-0604)', () => {
+  const list = [{ id: 'on' }, { id: 'off', paused: true, pausedUntil: null }];
+  assert.deepEqual(['on', 'off', 'gone', null].map((id) => isOffId(list, id)), [false, true, true, false]);
 });

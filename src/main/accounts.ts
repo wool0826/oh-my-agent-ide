@@ -7,7 +7,7 @@ import { nowIso, uid } from './util';
 import { t } from './i18n';
 import { pinWait, type PinWait } from '../shared/accountPin';
 import { accountWait, chooseAccount, clampUsageMins, isExhausted, limitEnd, limitEndsByReading, liveWindow, nextFreeAtFor, runsModel, type AccountWait, type UsageClock } from '../shared/usage';
-import { allPaused, isPaused, nextPauseEnd, pauseEnd, pauseFields, type AssignMode } from '../shared/accountPause';
+import { allPaused, isOffId, isPaused, nextPauseEnd, pauseEnd, pauseFields, type AssignMode } from '../shared/accountPause';
 import { readUnifiedHeaders } from '../shared/usageHeaders';
 import { fallbackModel, isAccountWeek, limitFamily, modelBlocked, modelOnlyRejection, pruneModelLimits } from '../shared/modelLimit';
 import { providerOf } from '../shared/models';
@@ -248,12 +248,21 @@ class Accounts extends EventEmitter {
     }
   }
 
+  /** Names of accounts removed since the app started, for the line that says a Worker moved off one. */
+  private removed = new Map<string, string>();
+
+  /** Take an account off the list. The Workers at work on it move to another, as when it is switched off (T-0604). */
   remove(id: string) {
     const s = loadSettings();
-    s.accounts = s.accounts.filter((a) => a.id !== id);
+    const a = this.get(id);
+    if (!a) return;
+    const was = isPaused(a);
+    this.removed.set(id, a.label);
+    s.accounts = s.accounts.filter((x) => x.id !== id);
     saveSettings();
     this.armPause();
     this.emit('changed');
+    if (!was) this.emit('switchedOff', id);
   }
 
   rename(id: string, label: string) {
@@ -438,15 +447,14 @@ class Accounts extends EventEmitter {
     return a ? pinWait(a, model) : { kind: 'gone' };
   }
 
-  /** The account's name, or its id when it is gone. */
+  /** The account's name, a removed one's too; its id when the app does not know it. */
   labelOf(id: string | null) {
-    return this.get(id)?.label ?? id ?? '';
+    return this.get(id)?.label ?? this.removed.get(id ?? '') ?? id ?? '';
   }
 
-  /** The account is switched off in Settings now. */
+  /** The account is switched off in Settings now, or no longer there. */
   isPausedId(id: string | null) {
-    const a = this.get(id);
-    return !!a && isPaused(a);
+    return isOffId(this.list(), id);
   }
 
   /** No account can start anything now: each is at its limit, paused or switched off (none at all is not this). */

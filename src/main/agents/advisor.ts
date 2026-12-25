@@ -13,14 +13,16 @@ import { log } from '../log';
 import { langName } from '../i18n';
 import { hasSpend, spendOf } from '../../shared/spend';
 import { RISKY_ACTIONS } from '../../shared/awayMode';
+import { HELPER_TIMEOUT_MS, withLimit } from '../../shared/timeLimit';
 
 export interface AdvisorVerdict { canAnswer: boolean; answer: string; basis: string }
 
 /**
  * Decide whether the Dispatcher can answer a Worker's question on the user's behalf.
  * Answer only with clear support in memory; otherwise it goes to the decision inbox.
+ * Null without an answer: at once when `signal` aborts (the Worker was stopped), and after `limitMs` at the latest.
  */
-export async function adviseOnQuestion(input: { workerId: string; taskTitle: string; question: string; options: string[] }): Promise<AdvisorVerdict | null> {
+export async function adviseOnQuestion(input: { workerId: string; taskTitle: string; question: string; options: string[] }, signal?: AbortSignal, ask: typeof query = query, limitMs = HELPER_TIMEOUT_MS): Promise<AdvisorVerdict | null> {
   if (fakeMode()) return null; // no model to ask: the question goes to the user
   const { acc, model: helperModel } = helperPick();
   if (!acc) return null;
@@ -50,8 +52,8 @@ export async function adviseOnQuestion(input: { workerId: string; taskTitle: str
     `When canAnswer is false, basis is one short sentence, in ${langName()}, on why the user must decide, naming the choice itself (which file, name, behaviour or cost): what memory lacks on it, or what it risks. Never a general phrase such as "needs the user's input". The user sees it on the question card.`,
   ].filter(Boolean).join('\n');
 
-  try {
-    const q = query({
+  const check = async (abort: AbortController): Promise<AdvisorVerdict | null> => {
+    const q = ask({
       prompt,
       options: {
         model: helperModel,
@@ -62,6 +64,7 @@ export async function adviseOnQuestion(input: { workerId: string; taskTitle: str
         maxTurns: 2,
         persistSession: false,
         effort: 'low',
+        abortController: abort,
         pathToClaudeCodeExecutable: claudeExecutable(),
         outputFormat: {
           type: 'json_schema',
@@ -86,6 +89,10 @@ export async function adviseOnQuestion(input: { workerId: string; taskTitle: str
         return { canAnswer: out.canAnswer && !!out.answer, answer: String(out.answer ?? ''), basis: String(out.basis ?? '') };
       }
     }
+    return null;
+  };
+  try {
+    return await withLimit(limitMs, signal, check);
   } catch (e) {
     log.warn('advisor failed', (e as Error).message);
   }

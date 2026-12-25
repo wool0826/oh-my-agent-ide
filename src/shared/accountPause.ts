@@ -24,6 +24,16 @@ export function isPaused(a: Pausable, now = Date.now()): boolean {
   return !Number.isFinite(end) || end > now;
 }
 
+/**
+ * Account `id` is off for the work on it: switched off, or removed (T-0604), which no session may go on with either.
+ * Null: a session with no account of the app.
+ */
+export function isOffId(list: readonly (Pausable & { id: string })[], id: string | null, now = Date.now()): boolean {
+  if (id === null) return false;
+  const a = list.find((x) => x.id === id);
+  return !a || isPaused(a, now);
+}
+
 /** When an hour's pause ends (ms); null for an account that is on or off until switched on. */
 export function pauseEnd(a: Pausable, now = Date.now()): number | null {
   if (!isPaused(a, now) || !a.pausedUntil) return null;
