@@ -78,6 +78,8 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   repository view and its panels: summary, plans, checkpoints, merge queue, preflight, run), `memory`, `settings`, `monitor` (the resource chip, its popover and the Monitor view);
   words and messages used on several screens go in `common`. A key lives in one area only (`npm test` catches a
   duplicate, `tsc` does not). Call it with `tr(...)` from `src/shared/i18n.ts`.
+- **Settings.** A setting is one row in `src/shared/settingsTable.ts` (type, default, clean-up; T-0640). The defaults,
+  the clean-up of a stored file and `SettingsView` come from it; nothing in `src/main/settings.ts` lists settings.
 - **IPC.** A channel the window calls goes into its area file under `src/main/ipc/` (chat, decisions, workers, repos,
   memory, settings, tools, app; e2e hooks in `e2e.ts`) through `handle()`; `src/main/index.ts` only wires them up.
 - **Workers.** `src/main/agents/workers.ts` holds the Workers' state, their sessions and the public methods; what they
