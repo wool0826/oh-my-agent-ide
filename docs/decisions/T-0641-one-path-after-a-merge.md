@@ -20,8 +20,9 @@
    - A merge by hand, or one the queue was cut in, made before that time is recorded without any news; what waits for it
      starts as before. The time is saved at that start, and set anew when a backup's state took over, since what was told
      after the backup is lost.
-   - git keeps no time for a fast-forward: the tip's commit time counts. A branch finished before the update and
-     fast-forwarded after it stays quiet, rather than old merges being told.
+   - git keeps no time for a fast-forward: the tip's commit time counts, and for a merge commit by hand too, as its
+     record does already. A branch finished before the update and merged so after it stays quiet, rather than old
+     merges being told.
    - Rejected: marking every finished task at the update, which would write to all of them and miss a merge found later.
 5. **The after-merge script stays with merges the queue made itself (follows T-0580).**
    - Not for one by hand or one found after a restart. The task aligned the notice, the automations and the overlap

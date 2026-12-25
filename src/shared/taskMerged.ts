@@ -59,9 +59,9 @@ export function closedNews(tasks: readonly Said[]): SettledNews {
   };
 }
 
-/** The event "on merge" automations wait for. */
-export function mergeEvent(x: Said, how: MergedBy, repo: Where | null): AutoEvent {
-  const at = { kind: 'merged' as const, repo: repo?.name ?? '', branch: repo?.defaultBranch, title: x.title };
+/** The event "on merge" automations wait for. The repository's name is the task's: it may be registered no more. */
+export function mergeEvent(x: Said & Pick<Task, 'repo'>, how: MergedBy, repo: Where | null): AutoEvent {
+  const at = { kind: 'merged' as const, repo: x.repo ?? '', branch: repo?.defaultBranch, title: x.title };
   return how.by === 'pr' ? { ...at, id: x.prUrl ?? '', url: x.prUrl ?? undefined } : { ...at, id: how.commit, head: x.branch ?? x.id };
 }
 

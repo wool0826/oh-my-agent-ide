@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Notification } from 'electron';
 import { closedNews, commitTold, madeSince, mergeEvent, mergeNews } from '../src/shared/taskMerged';
-import { eventContext } from '../src/shared/automations';
+import { eventContext, matchesEvent } from '../src/shared/automations';
 import { outbox } from '../src/main/remote/bridge';
 import { store } from '../src/main/store';
 import { tellSettled } from '../src/main/taskMerged';
@@ -19,7 +19,7 @@ fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({ home: path.jo
 
 const repo = { name: 'demo', defaultBranch: 'main' };
 const url = 'https://github.com/o/demo/pull/7';
-const x = { id: 'T-1', title: 'Add tax', workerId: 'W-1', prUrl: null, branch: 'agent/t-1' };
+const x = { id: 'T-1', title: 'Add tax', workerId: 'W-1', repo: 'demo', prUrl: null, branch: 'agent/t-1' };
 const commit = 'abcdef0123456789';
 
 test('taskMerged: a merged PR is told as its PR, naming the other tasks on it', () => {
@@ -47,6 +47,12 @@ test('taskMerged: an automation hears of both kinds of merge, with the PR or the
   assert.deepEqual([pr.kind, pr.repo, pr.id, pr.branch], ['merged', 'demo', url, 'main']);
   assert.equal(eventContext(pr), `PR ${url} ("Add tax") was merged (repository demo, branch main).`);
   assert.equal(eventContext(mergeEvent(x, { by: 'hand', commit }, repo)), 'Branch agent/t-1 ("Add tax") was merged without a PR as commit abcdef01 (repository demo, branch main).');
+});
+
+test('taskMerged: a merge in a repository taken out of the app still names it, for the automations of that repository', () => {
+  const ev = mergeEvent({ ...x, prUrl: url }, { by: 'pr' }, null);
+  assert.deepEqual([ev.repo, ev.branch], ['demo', undefined]);
+  assert.equal(matchesEvent({ kind: 'merged', repo: 'demo' }, ev), true);
 });
 
 test('taskMerged: a merge made before the app told of local merges is no news; one in the same second or later is', () => {
