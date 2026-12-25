@@ -14,7 +14,8 @@ overlap forecast, and local merges where only the PR state was read.
    - Its branch goes on once it is resumed, so new work can still meet it. `overlap.ts` counted it already.
 4. **A local merge counts as merged in three places that read only the PR.**
    - `repo_status` no longer lists a branch merged in a local-only repository as unmerged. The queue squashes it, so git
-     still counts its commits as ahead.
+     still counts its commits as ahead. A branch that a follow-up shares with its merged parent is left out only when
+     both are merged, with a PR too, so the follow-up's new commits are not hidden.
    - A Worker's line for the Dispatcher says `merged` after such a task.
    - The refusal of a second revert says `merged` after a local revert that is merged.
 5. **Automatic sleep still leaves `paused` out.**

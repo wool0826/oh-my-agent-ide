@@ -51,7 +51,7 @@ export async function repoStatus(repo: Repo, tasks: readonly Task[]): Promise<st
   let counted = 0;
   let uncounted = 0;
   for (const b of agentBranches(branchesError ? '' : refs.stdout, recordedBranches(repo.name, tasks, def))) {
-    if (branchMerged(b.name, tasks)) { mergedBranches++; continue; }
+    if (branchMerged(b.name, repo.name, tasks)) { mergedBranches++; continue; }
     if (counted++ >= MAX_COUNTED) { uncounted++; continue; }
     const ref = b.local ? `refs/heads/${b.name}` : `refs/remotes/origin/${b.name}`;
     const n = await counts(ref);

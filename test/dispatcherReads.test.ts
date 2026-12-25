@@ -49,8 +49,8 @@ test('repo_status: git output is read, merged PR branches are left out, and the 
   ]);
   // Branches a task recorded under the name its Worker gave them are listed too; the user's own are not (T-0557).
   assert.deepEqual(agentBranches('refs/heads/feature/x\nrefs/remotes/origin/feature/x\nrefs/heads/feature/mine\nrefs/remotes/origin/HEAD', new Set(['feature/x'])), [{ name: 'feature/x', local: true, pushed: true }]);
-  assert.equal(branchMerged('agent/t-0002', [task({ id: 'T-0002', prState: 'MERGED' })]), true);
-  assert.equal(branchMerged('agent/t-0002', [task({ id: 'T-0002', prState: 'OPEN' })]), false);
+  assert.equal(branchMerged('agent/t-0002', 'r', [task({ id: 'T-0002', prState: 'MERGED' })]), true);
+  assert.equal(branchMerged('agent/t-0002', 'r', [task({ id: 'T-0002', prState: 'OPEN' })]), false);
   const text = repoStatusText({
     repo: 'r', path: '/r', local: true, defaultBranch: 'main', base: 'main', commits: parseCommits('abc1234def\x1fMerge T-0001\x1f2026-12-19T10:20:00+09:00'),
     branches: [{ name: 'agent/t-0001', taskId: 'T-0001', taskStatus: 'done', ahead: 3, behind: 0, local: true, pushed: false }],
@@ -63,8 +63,20 @@ test('repo_status: git output is read, merged PR branches are left out, and the 
 
 test('repo_status: a branch merged in a local-only repository is left out too, not shown as unmerged (T-0635)', () => {
   // The merge queue squashes it, so git still counts its commits as ahead.
-  assert.equal(branchMerged('agent/t-0003', [task({ id: 'T-0003', branch: 'agent/t-0003', status: 'done', mergeCommit: 'abc1234def' })]), true);
-  assert.equal(branchMerged('agent/t-0004', [task({ id: 'T-0004', branch: 'agent/t-0004', status: 'done' })]), false);
+  assert.equal(branchMerged('agent/t-0003', 'r', [task({ id: 'T-0003', branch: 'agent/t-0003', status: 'done', mergeCommit: 'abc1234def' })]), true);
+  assert.equal(branchMerged('agent/t-0004', 'r', [task({ id: 'T-0004', branch: 'agent/t-0004', status: 'done' })]), false);
+});
+
+test('repo_status: a merged branch that a follow-up goes on with is still listed (T-0635)', () => {
+  const parent = { branch: 'agent/t-0003', status: 'done' as const };
+  const followUp = task({ id: 'T-0009', parentId: 'T-0003', branch: 'agent/t-0003', status: 'running' });
+  for (const merged of [{ mergeCommit: 'abc1234def' }, { prState: 'MERGED' as const }]) {
+    const tasks = [task({ id: 'T-0003', ...parent, ...merged }), followUp];
+    assert.equal(branchMerged('agent/t-0003', 'r', tasks), false);
+    assert.equal(branchMerged('agent/t-0003', 'r', [tasks[0], { ...followUp, ...merged }]), true);
+    // Another repository's branch of the same name says nothing about this one.
+    assert.equal(branchMerged('agent/t-0003', 'r', [tasks[0], { ...followUp, repo: 'other' }]), true);
+  }
 });
 
 test('predict_overlap: changed files suggest a chain, prompt-named files are likely, other repositories do not count', () => {

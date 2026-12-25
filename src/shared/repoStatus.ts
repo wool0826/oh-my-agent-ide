@@ -56,11 +56,16 @@ export function branchTask(branch: string, tasks: readonly Pick<Task, 'id' | 'br
   return m ? `T-${m[1]}` : null;
 }
 
-/** A branch worth no git call: its task is merged, by its PR or in a local-only repository (a squash merge leaves its commits "ahead"). */
-export function branchMerged(branch: string, tasks: readonly Pick<Task, 'id' | 'branch' | 'prState' | 'mergeCommit'>[]): boolean {
-  const id = branchTask(branch, tasks);
-  const own = tasks.find((x) => x.id === id);
-  return !!own && isMerged(own);
+/**
+ * A branch worth no git call: its task is merged, by its PR or in a local-only repository (a squash merge leaves its
+ * commits "ahead"). A follow-up may go on with its parent's branch: then each task of the
+ * repository that has the branch must be merged.
+ */
+export function branchMerged(branch: string, repo: string, tasks: readonly Pick<Task, 'id' | 'branch' | 'repo' | 'prState' | 'mergeCommit'>[]): boolean {
+  const here = tasks.filter((x) => (x.repo ?? '').toLowerCase() === repo.toLowerCase());
+  const id = branchTask(branch, here);
+  const own = here.filter((x) => x.id === id || x.branch === branch);
+  return own.length > 0 && own.every(isMerged);
 }
 
 export interface BranchState {
