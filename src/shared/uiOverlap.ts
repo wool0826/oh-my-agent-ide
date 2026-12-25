@@ -4,6 +4,7 @@
 // Workers and the Dispatcher are told, and the later task is asked to rebase once the earlier PR merges. Warnings
 // only: nothing here holds a task. The rules only; main reads git.
 
+import { FINISHED } from './taskStatus';
 import type { Task, UiOverlap } from './types';
 import { inProgress } from './overlap';
 
@@ -177,7 +178,7 @@ const who = (t: Named) => `${t.id}${t.workerId ? ` (${t.workerId}${t.prUrl ? ', 
  * with " · ", and a tip with every part. Empty once the task is finished or has none.
  */
 export function uiOverlapLine(task: Pick<Task, 'status' | 'uiOverlaps'>, tasks: readonly Pick<Task, 'id' | 'status' | 'prState' | 'changedFiles'>[]): { line: string; tip: string } {
-  if (task.status === 'done' || task.status === 'failed' || task.status === 'cancelled') return { line: '', tip: '' };
+  if (FINISHED.has(task.status)) return { line: '', tip: '' };
   const live = (task.uiOverlaps ?? []).filter((o) => { const x = tasks.find((t) => t.id === o.taskId); return !!x && inProgress(x); });
   return {
     line: live.map((o) => `${o.taskId} ${partsLine(o.parts)}`).join(' · '),

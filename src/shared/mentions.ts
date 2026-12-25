@@ -3,6 +3,7 @@
 // "[Mentioned]" block after the text (as attached files do), so the Dispatcher or the Worker reads what was meant and
 // the thread draws them again as chips over the sent message.
 
+import { FINISHED } from './taskStatus';
 import type { Mention, MentionKind, Repo, Task, Worker } from './types';
 
 /** Rows per group with nothing typed after "@", and with something typed. */
@@ -73,8 +74,6 @@ function rank<T>(list: readonly T[], q: string, keys: (x: T) => string[], max: n
   return [...first, ...then].slice(0, max);
 }
 
-const DONE: Task['status'][] = ['done', 'cancelled', 'failed'];
-
 /**
  * The rows for a query, by group in MENTION_KINDS order. Files only once something is typed. Tasks and PRs newest
  * first; Workers that are archived are left out. `done`: what a finished task or a merged PR says in place of its
@@ -98,7 +97,7 @@ export function mentionRows(src: MentionSources, query: string, words: { done: s
       state: t.prState === 'MERGED' ? 'merged' : 'open',
     }));
   const tasks = rank(recent, q, (t) => [t.id, t.title], max)
-    .map((t): MentionRow => ({ mention: { kind: 'task', id: t.id, label: t.id, title: t.title }, meta: DONE.includes(t.status) ? words.done : t.workerId ?? '', state: t.status }));
+    .map((t): MentionRow => ({ mention: { kind: 'task', id: t.id, label: t.id, title: t.title }, meta: FINISHED.has(t.status) ? words.done : t.workerId ?? '', state: t.status }));
   const live = src.workers.filter((w) => w.status !== 'archived');
   const taskOf = (w: (typeof live)[number]) => src.tasks.find((t) => t.id === w.taskIds[w.taskIds.length - 1])?.title ?? w.title;
   const workers = rank(live, q, (w) => [w.id, w.title, taskOf(w)], max)

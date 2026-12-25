@@ -9,7 +9,7 @@
 import { withoutFakeScript } from './fakeScript';
 import { firstMarks } from './retro';
 import { shellOf } from './shellWords';
-import { canReopen } from './taskStatus';
+import { canReopen, DELIVERED, workSettled } from './taskStatus';
 import type { Task } from './types';
 
 type Last = Pick<Task, 'kind' | 'status' | 'prUrl' | 'prState' | 'mergeCommit' | 'finishedAt' | 'updatedAt'>;
@@ -19,8 +19,8 @@ export type LastWay = 'followUp' | 'reopen' | 'none';
 
 /** A code task whose work is over: its PR merged or closed, its branch merged locally, or done with no PR too long ago to reopen. */
 export function isOver(last: Last | null | undefined, now = Date.now()): boolean {
-  if (!last || last.kind !== 'code' || (last.status !== 'done' && last.status !== 'pr_open')) return false;
-  if (last.prState === 'MERGED' || last.prState === 'CLOSED' || last.mergeCommit) return true;
+  if (!last || last.kind !== 'code' || !DELIVERED.has(last.status)) return false;
+  if (workSettled(last)) return true;
   return last.status === 'done' && !last.prUrl && !canReopen(last, now);
 }
 

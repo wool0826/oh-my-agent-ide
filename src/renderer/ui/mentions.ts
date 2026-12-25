@@ -3,6 +3,7 @@
 
 import { addMention, chipFold, dropMention, mentionAt, mentionBlock, mentionKey, mentionRows, MENTION_KINDS, type MentionRow } from '../../shared/mentions';
 import { matchParts } from '../../shared/quickInput';
+import { QUEUED } from '../../shared/taskStatus';
 import type { Mention, MentionKind, Task } from '../../shared/types';
 import { $, call, closeBtn, esc, MENTION_ICON, mentionChip, S, t, ui } from './core';
 import { closeCpop, cpopOpen, showCpop, type CpopList, type CpopRow } from './cpop';
@@ -30,7 +31,7 @@ function taskIcon(status: string | undefined): string {
   if (s === 'done') return 's-check';
   if (s === 'failed') return 'e-failed';
   if (s === 'cancelled') return 'e-cancel';
-  if (s === 'queued' || s === 'blocked') return 'e-queued';
+  if (s && QUEUED.has(s)) return 'e-queued';
   if (s === 'paused') return 'e-pause';
   return MENTION_ICON.task;
 }

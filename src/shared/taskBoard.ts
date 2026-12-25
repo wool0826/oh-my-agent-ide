@@ -1,3 +1,4 @@
+import { ACTIVE, FINISHED, QUEUED } from './taskStatus';
 import type { Task } from './types';
 import { pathMeets, promptPaths } from './overlap';
 import { targetWords } from './overlapForecast';
@@ -14,10 +15,8 @@ export type BoardState = Task['status'] | 'held';
 export const BOARD_FILTERS = ['open', 'running', 'waiting', 'queued', 'blocked', 'held', 'paused', 'pr_open', 'done', 'failed', 'cancelled'] as const;
 export type BoardFilter = typeof BOARD_FILTERS[number];
 
-const FINISHED = new Set<string>(['done', 'failed', 'cancelled']);
-
 export const boardState = (t: Pick<Task, 'status' | 'held'>): BoardState =>
-  t.held && (t.status === 'queued' || t.status === 'blocked') ? 'held' : t.status;
+  t.held && QUEUED.has(t.status) ? 'held' : t.status;
 
 /** `open` is every task not finished (a PR still open counts); the others name one state. */
 export function inState(t: Pick<Task, 'status' | 'held'>, f: BoardFilter): boolean {
@@ -108,7 +107,7 @@ export function deliveryOf(t: Pick<Task, 'status' | 'held'>): Delivery {
 }
 
 /** What a broadcast reaches with no status: every task not finished and not only waiting for its PR to merge. */
-export const BROADCAST_DEFAULT: BoardFilter[] = ['running', 'waiting', 'paused', 'queued', 'blocked', 'held'];
+export const BROADCAST_DEFAULT: BoardFilter[] = [...ACTIVE, 'held'];
 
 export interface BroadcastQuery { status?: BoardFilter[]; repo?: string; topic?: string; task_ids?: string[] }
 

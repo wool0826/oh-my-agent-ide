@@ -5,6 +5,7 @@
 import { isQueued } from './queue';
 import { cleanScope, type TaskScope } from './requestScope';
 import { cleanTopic } from './today';
+import { FINISHED } from './taskStatus';
 import type { Effort, Task, TaskAmend } from './types';
 
 /** What an amendment may change; each field left out stays as it is. */
@@ -38,7 +39,7 @@ export const AMEND_HEAD = 'Added before the task started (wins where it differs 
  */
 export function amendRefusal(task: Pick<Task, 'id' | 'status' | 'workerId' | 'finishedAt' | 'prUrl'>, started: boolean): string | null {
   const send = task.workerId ? `send the addition to ${task.workerId} with send_to_worker` : 'send the addition to its Worker with send_to_worker';
-  if (task.status === 'done' || task.status === 'failed' || task.status === 'cancelled') return `${task.id} is ${task.status}, so there is nothing to amend. Create a follow-up task instead.`;
+  if (FINISHED.has(task.status)) return `${task.id} is ${task.status}, so there is nothing to amend. Create a follow-up task instead.`;
   if (!isQueued(task) || started || task.finishedAt || task.prUrl) return `${task.id} has already started (${task.status}): ${send}; its Worker reads it in its next turn.`;
   return null;
 }

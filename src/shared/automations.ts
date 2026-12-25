@@ -3,6 +3,7 @@
 // labelled, a PR comment, a PR in conflict, a security alert), at most a set number of times a day (T-0180, spec 9A).
 
 import { branchPrOwned, type ListedPr } from './prOwner';
+import { FINISHED } from './taskStatus';
 import type { Automation, AutoTrigger, AutoEventKind, Repo, Task } from './types';
 
 /** "9", "9:5", "09:30" as "HH:MM"; null when it is not a time of day. */
@@ -285,7 +286,7 @@ const firstLine = (v: unknown, max = 120) => {
  */
 export function appsPr(tasks: readonly Pick<Task, 'kind' | 'repo' | 'branch' | 'status' | 'prUrl'>[], repo: Repo): (pr: ListedPr) => boolean {
   const urls = new Set(tasks.map((x) => x.prUrl));
-  const open = tasks.filter((x) => !['done', 'failed', 'cancelled'].includes(x.status) && x.repo?.toLowerCase() === repo.name.toLowerCase());
+  const open = tasks.filter((x) => !FINISHED.has(x.status) && x.repo?.toLowerCase() === repo.name.toLowerCase());
   return (pr) => urls.has(pr.url) || open.some((x) => branchPrOwned(pr, x, repo));
 }
 

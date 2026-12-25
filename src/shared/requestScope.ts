@@ -5,6 +5,7 @@
 import { VIEWS } from './history';
 import { splitMentions } from './mentions';
 import { parseReply } from './reply';
+import { ACTIVE, DELIVERED } from './taskStatus';
 import type { Task } from './types';
 
 /** The screen the window showed when the message was sent. */
@@ -57,8 +58,8 @@ export function needsScope(text: string, files: readonly string[]): boolean {
   return n <= SHORT_CHARS || (n <= POINTING_CHARS && POINTING.test(w));
 }
 
-const open = (s: Task['status']) => s === 'running' || s === 'waiting' || s === 'paused' || s === 'queued' || s === 'blocked';
-const finished = (s: Task['status']) => s === 'done' || s === 'pr_open';
+const open = (s: Task['status']) => ACTIVE.has(s);
+const finished = (s: Task['status']) => DELIVERED.has(s);
 // A task that just failed is a likely target of "again" or "still broken", but it is no result.
 const recentKind = (s: Task['status']) => open(s) || finished(s) || s === 'failed';
 

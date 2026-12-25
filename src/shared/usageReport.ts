@@ -9,6 +9,7 @@ import { addSpend, formatTokens, formatUsd, hasSpend, spendUnsure, type Spend } 
 import { dayBound } from './taskBoard';
 import { dayKey, topicOf } from './today';
 import { natureOf, type Nature } from './taskEffort';
+import { UNDER_WAY } from './taskStatus';
 import type { Task } from './types';
 
 export const USAGE_GROUPS = ['topic', 'repo', 'worker', 'model', 'account'] as const;
@@ -70,14 +71,12 @@ export function usageRange(q: Pick<UsageQuery, 'period' | 'from' | 'to'>, now: D
   return { from: dayBound(today, false), to: now.getTime(), label: `today (${today})` };
 }
 
-const ACTIVE = new Set<Task['status']>(['running', 'waiting', 'paused']);
-
 /** The tasks with spend that ran in the range: started before its end, and still running or last changed after its start. */
 export function tasksIn(tasks: readonly Task[], r: UsageRange): Task[] {
   return tasks.filter((x) => {
     if (!hasSpend(x.spend)) return false;
     const start = Date.parse(x.startedAt ?? x.createdAt);
-    const end = ACTIVE.has(x.status) ? Infinity : Date.parse(x.finishedAt ?? x.updatedAt);
+    const end = UNDER_WAY.has(x.status) ? Infinity : Date.parse(x.finishedAt ?? x.updatedAt);
     return !(start > r.to) && !(end < r.from);
   });
 }

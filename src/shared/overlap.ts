@@ -1,3 +1,4 @@
+import { FINISHED, prSettled, QUEUED, UNFINISHED } from './taskStatus';
 import type { Task, TaskOverlap } from './types';
 
 /**
@@ -40,8 +41,7 @@ export function pathMeets(named: string, file: string) {
 
 /** A task whose branch work counts: not finished, its PR (if any) still open, its changed files known. */
 export function inProgress(t: Pick<Task, 'status' | 'prState' | 'changedFiles'>) {
-  return (t.status === 'running' || t.status === 'waiting' || t.status === 'paused' || t.status === 'pr_open' || t.status === 'queued' || t.status === 'blocked')
-    && t.prState !== 'MERGED' && t.prState !== 'CLOSED' && !!t.changedFiles?.length;
+  return UNFINISHED.has(t.status) && !prSettled(t) && !!t.changedFiles?.length;
 }
 
 export interface OverlapQuery {
@@ -87,12 +87,12 @@ export function overlapNote(next: Pick<Task, 'id' | 'status' | 'workerId'>, over
     return `${o.taskId}${where} already changes ${listFiles(o.files, (f) => f)}.`;
   });
   const first = overlaps[0].taskId;
-  const undo = next.status === 'queued' || next.status === 'blocked' ? 'cancel_task it' : `stop_worker ${next.workerId ?? 'its Worker'}`;
+  const undo = QUEUED.has(next.status) ? 'cancel_task it' : `stop_worker ${next.workerId ?? 'its Worker'}`;
   return ` Overlap: ${lines.join(' ')} If ${next.id} must build on that work, ${undo} and create it again with after_task_id "${first}"; otherwise tell both Workers which files they share.`;
 }
 
 /** The overlaps a task's Workers view shows in one line, by file name; '' once the task is finished or has none. */
 export function overlapLine(task: Task): string {
-  if (!task.overlaps?.length || task.status === 'done' || task.status === 'failed' || task.status === 'cancelled') return '';
+  if (!task.overlaps?.length || FINISHED.has(task.status)) return '';
   return task.overlaps.map((o) => `${o.taskId} ${listFiles(o.files, baseName)}`).join(' · ');
 }

@@ -3,7 +3,7 @@
 // the same session. It stays its Worker's open task (shared/currentTask.ts), so the Worker takes no other task meanwhile.
 
 import { canStop } from './canStop';
-import { setStatus } from './taskStatus';
+import { AT_WORK, QUEUED, setStatus } from './taskStatus';
 import type { Task, Worker } from './types';
 
 type Paused = Pick<Task, 'status'>;
@@ -12,7 +12,7 @@ export const isPaused = (t: Paused | null | undefined): boolean => t?.status ===
 
 /** A task its Worker is on (running, or waiting for an answer) can be paused; one that has not started cannot. */
 export function canPause(t: Pick<Task, 'status' | 'workerId'> | null | undefined): boolean {
-  return !!t?.workerId && (t.status === 'running' || t.status === 'waiting');
+  return !!t?.workerId && AT_WORK.has(t.status);
 }
 
 /** Listed with the work in progress (the sidebar's Running, the Board's column): at work, or paused until resumed. */
@@ -33,7 +33,7 @@ export function pauseRefusal(t: Pick<Task, 'status' | 'workerId'> | null | undef
   if (!t) return 'none';
   if (t.status === 'paused') return 'already';
   if (canPause(t)) return null;
-  return t.status === 'queued' || t.status === 'blocked' ? 'notStarted' : 'over';
+  return QUEUED.has(t.status) ? 'notStarted' : 'over';
 }
 
 /** Why a task cannot be resumed, or null when it can. */

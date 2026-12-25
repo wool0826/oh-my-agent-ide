@@ -252,6 +252,28 @@ test("read_worker shows what a Worker is doing, what is unanswered, and the late
   assert.ok(view.endsWith('… (513 more characters cut)'), view.slice(-60));
 });
 
+test("a Worker's line says a task is merged by its PR or in a local-only repository (T-0635)", async () => {
+  const at = new Date().toISOString();
+  const task = (id: string, over: Partial<Task>): Task => ({
+    id, title: id, prompt: '', kind: 'code', repo: null, workerId: 'W-635', status: 'done', branch: `agent/${id.toLowerCase()}`, prUrl: null, prState: null,
+    summary: null, files: [], createdAt: at, updatedAt: at, finishedAt: at, reviewSyncedAt: null, seenCommentIds: [], ...over,
+  });
+  const url = 'https://github.com/o/r/pull/1';
+  const added = [task('T-635', { mergeCommit: 'abc1234def' }), task('T-636', {}), task('T-637', { prUrl: url, prState: 'MERGED' })];
+  store.data.tasks.push(...added);
+  store.data.workers.push({
+    id: 'W-635', title: 'Worker', model: 'claude-opus-5-5', accountId: null, sessionId: 'sid', cwd: tmp, repo: null,
+    status: 'idle', statusText: '', contextTokens: 0, taskIds: added.map((x) => x.id), createdAt: at, lastActiveAt: at, knowledge: '',
+  });
+  try {
+    const view = (await readWorker('W-635'))!;
+    assert.ok(view.includes(`Tasks: T-635 T-635 (done merged); T-636 T-636 (done); T-637 T-637 (done ${url} merged)`), view);
+  } finally {
+    store.data.tasks = store.data.tasks.filter((x) => !added.includes(x));
+    store.data.workers = store.data.workers.filter((w) => w.id !== 'W-635');
+  }
+});
+
 test('a new day never cuts the turn under way; the next message starts a new session, said in the chat, with the end of the earlier conversation (M6)', async () => {
   dispatcher.send('Fix the login bug.');
   const first = dispatcher.session;

@@ -3,11 +3,12 @@
 
 import { COMPARE_NOTE } from './compare';
 import { plansFirst } from './models';
+import { ENDED, FELL_THROUGH, FINISHED, prSettled, QUEUED } from './taskStatus';
 import type { Effort, Task, TaskStatus } from './types';
 
 /** Waiting to start: paused by a usage limit (queued) or waiting for another task's PR to merge (blocked). */
 export function isQueued(t: Pick<Task, 'status'>): boolean {
-  return t.status === 'queued' || t.status === 'blocked';
+  return QUEUED.has(t.status);
 }
 
 /**
@@ -157,7 +158,7 @@ export function moveQueued<T extends Ranked>(line: T[], id: string, move: QueueM
 
 /** The task still has an open PR, which cancelling never touches. */
 export function hasOpenPr(t: Pick<Task, 'prUrl' | 'prState'>): boolean {
-  return !!t.prUrl && t.prState !== 'MERGED' && t.prState !== 'CLOSED';
+  return !!t.prUrl && !prSettled(t);
 }
 
 /**
@@ -205,12 +206,12 @@ export function afterDependency(dep: Pick<Task, 'status' | 'prUrl' | 'prState'> 
   if (dep.prState === 'CLOSED') return 'cancel';
   if (hasOpenPr(dep)) return 'wait';
   // Merged in a local-only repository; one opened again since (an older version did) is waited for.
-  const over = dep.status === 'done' || dep.status === 'failed' || dep.status === 'cancelled';
+  const over = FINISHED.has(dep.status);
   if (dep.mergeCommit) return over ? 'start' : 'wait';
   if (dep.status === 'done') return dep.toMerge ? 'wait' : 'start';
   // What it finished before is still on its branch: a failed fix leaves it to merge, like an open PR.
   if (dep.status === 'failed' && dep.toMerge) return 'wait';
-  if (dep.status === 'failed' || dep.status === 'cancelled') return 'cancel';
+  if (FELL_THROUGH.has(dep.status)) return 'cancel';
   return 'wait';
 }
 
@@ -244,7 +245,7 @@ export function cancelWhy(dep: Pick<Task, 'prState'>, exists: boolean): CancelWh
 
 /** A task that still needs its Worker's worktree: its PR may get review fixes, or it has yet to start there. */
 export function holdsWorktree(x: Pick<Task, 'status'> | null | undefined): boolean {
-  return x?.status === 'pr_open' || x?.status === 'blocked' || x?.status === 'queued';
+  return !!x && (x.status === 'pr_open' || isQueued(x));
 }
 
 /** What cancelling one task did. */
@@ -306,7 +307,7 @@ export interface RerunInput {
 
 /** Only a task that ended can be run again: one still waiting or running is the same request already. */
 export function canRerun(x: Pick<Task, 'status' | 'prompt'> | null | undefined): boolean {
-  return !!x && !!x.prompt.trim() && (x.status === 'done' || x.status === 'failed' || x.status === 'cancelled' || x.status === 'pr_open');
+  return !!x && !!x.prompt.trim() && ENDED.has(x.status);
 }
 
 export function parseRerunMode(v: unknown): RerunMode | null {

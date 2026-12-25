@@ -1,6 +1,7 @@
 // A Worker's tasks as a list (T-0287): the group each one is under, its glyph, and how long one took.
 
 import { phaseGlyph, taskPhase, type PhaseTask } from './taskPhase';
+import { AT_WORK, DELIVERED, FELL_THROUGH } from './taskStatus';
 import type { Task } from './types';
 
 /** Still going, ended without a result (failed, stopped or cancelled), or finished. */
@@ -10,8 +11,8 @@ export type TaskGroup = 'open' | 'stopped' | 'done';
 export const TASK_GROUPS: readonly TaskGroup[] = ['open', 'stopped', 'done'];
 
 export function taskGroup(x: Pick<Task, 'status'>): TaskGroup {
-  if (x.status === 'done' || x.status === 'pr_open') return 'done';
-  return x.status === 'failed' || x.status === 'cancelled' ? 'stopped' : 'open';
+  if (DELIVERED.has(x.status)) return 'done';
+  return FELL_THROUGH.has(x.status) ? 'stopped' : 'open';
 }
 
 export type TaskGlyph = 'run' | 'ask' | 'wait' | 'pr' | 'done' | 'err' | 'pause' | 'idle';
@@ -33,7 +34,7 @@ export function groupTasks<T extends Pick<Task, 'status'>>(tasks: readonly T[]):
  */
 export function taskMinutes(x: Pick<Task, 'startedAt' | 'finishedAt' | 'status'>, now = Date.now()): number | null {
   if (!x.startedAt) return null;
-  const end = x.finishedAt ? Date.parse(x.finishedAt) : x.status === 'running' || x.status === 'waiting' ? now : NaN;
+  const end = x.finishedAt ? Date.parse(x.finishedAt) : AT_WORK.has(x.status) ? now : NaN;
   const mins = Math.round((end - Date.parse(x.startedAt)) / 60_000);
   return Number.isFinite(mins) && mins >= 0 ? mins : null;
 }

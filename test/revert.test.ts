@@ -35,6 +35,10 @@ test('revert: in a local-only repository a finished task with a branch can be re
   assert.equal(revertRefusal(x, local, [x]), null);
   assert.match(revertRefusal({ ...x, status: 'running' }, local, [])!, /only a finished task/);
   assert.match(revertRefusal({ ...x, branch: null }, local, [])!, /with no branch/);
+  // Its revert merged into the local default branch is told as merged, as one with a merged PR is (T-0635).
+  const r = task({ id: 'T-2', repo: 'zip', revertOf: x.id, prUrl: null, prState: null, status: 'done' });
+  assert.match(revertRefusal(x, local, [x, r])!, /already reverted by T-2 \(done\)/);
+  assert.match(revertRefusal(x, local, [x, { ...r, mergeCommit: 'abc1234def' }])!, /already reverted by T-2 \(done, merged\)/);
 });
 
 test('revert: the trial revert reads clean, conflicting files, or unknown from git merge-tree', () => {

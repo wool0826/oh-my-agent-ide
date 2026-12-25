@@ -5,7 +5,8 @@
 
 import { branchTask } from './repoStatus';
 import { isTaskBranch } from './taskBranch';
-import type { Task, TaskStatus } from './types';
+import { UNFINISHED } from './taskStatus';
+import type { Task } from './types';
 
 /** What a branch is: deleted only when merged (every commit on the default branch) or squashed (its whole change is one commit there). */
 export type BranchState = 'merged' | 'squashed' | 'unmerged' | 'current' | 'worktree' | 'active' | 'unread';
@@ -24,11 +25,8 @@ export interface BranchFacts {
   squashed: boolean;
 }
 
-/** Tasks whose branch is still being worked on: never deleted under them. */
-const OPEN: ReadonlySet<TaskStatus> = new Set(['blocked', 'queued', 'running', 'waiting', 'paused', 'pr_open']);
-
-/** Whether any task on the branch is still open (several tasks may share one branch). */
-export const stillOpen = (branch: string, tasks: readonly Pick<Task, 'branch' | 'status'>[]) => tasks.some((x) => x.branch === branch && OPEN.has(x.status));
+/** Whether any task on the branch is still open (several tasks may share one branch): it is never deleted under them. */
+export const stillOpen = (branch: string, tasks: readonly Pick<Task, 'branch' | 'status'>[]) => tasks.some((x) => x.branch === branch && UNFINISHED.has(x.status));
 
 /** The branches checked out in any worktree (`git worktree list --porcelain`), the main checkout's among them. */
 export function worktreeBranches(out: string): Set<string> {

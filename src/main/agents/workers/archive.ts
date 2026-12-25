@@ -8,7 +8,8 @@ import { loadSettings } from '../../settings';
 import { store } from '../../store';
 import { ensureDir, oneLine } from '../../util';
 import type { WorkerManager } from '../workers';
-import { holdsWorktree, isQueued } from '../../../shared/queue';
+import { holdsWorktree } from '../../../shared/queue';
+import { ACTIVE, UNDER_WAY } from '../../../shared/taskStatus';
 import type { Worker } from '../../../shared/types';
 
 /** The Worker is using its worktree (see working()). */
@@ -20,7 +21,7 @@ export function inUse(m: WorkerManager, workerId: string) {
 /** The Worker is using its worktree: mid-turn, or one of its tasks is running. */
 export function working(m: WorkerManager, w: Worker) {
   return !!m.sessions.get(w.id)?.busy
-    || w.taskIds.some((id) => { const x = store.task(id); return x?.status === 'running' || x?.status === 'waiting' || x?.status === 'paused'; });
+    || w.taskIds.some((id) => { const x = store.task(id); return !!x && UNDER_WAY.has(x.status); });
 }
 
 /**
@@ -67,7 +68,7 @@ export function checkArchive(m: WorkerManager, workerId: string) {
 
 /** Throws when the repository can't be removed yet: one of its tasks is open, or one of its Workers is mid-turn. */
 export function checkRetire(m: WorkerManager, name: string) {
-  const open = store.data.tasks.filter((x) => x.repo === name && (x.status === 'running' || x.status === 'waiting' || x.status === 'paused' || isQueued(x)));
+  const open = store.data.tasks.filter((x) => x.repo === name && ACTIVE.has(x.status));
   if (open.length) throw new Error(t('repo.err.busy', { ids: open.map((x) => x.id).join(', ') }));
   const busy = store.data.workers.find((w) => w.repo === name && working(m, w));
   if (busy) throw new Error(t('err.archiveBusy', { id: busy.id }));

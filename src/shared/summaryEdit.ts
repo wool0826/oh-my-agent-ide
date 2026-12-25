@@ -2,10 +2,8 @@
 // summary in the Today digest, when it is wrong or stale. Each edit keeps the text before it, so it can be undone, and
 // an edited text is marked as the Dispatcher's. A new result or a new Today pass replaces the text and its edits.
 import { EDITS_KEPT, NOTE_MAX, noteFor, topicKey, topicSig, type DayNotes, type Digest, type TopicNote } from './today';
+import { ACTIVE } from './taskStatus';
 import type { Task, TextEdit } from './types';
-
-/** A task's summary is written when it finishes: before that a new result would replace the edit. */
-const OPEN = new Set<Task['status']>(['running', 'waiting', 'paused', 'queued', 'blocked']);
 
 /** An edit's text as kept: one line, spaces collapsed; an error when it is empty or too long. */
 export function editText(v: unknown): { text: string } | { error: string } {
@@ -24,7 +22,7 @@ export type SummaryChange = { summary: string | null; edits: TextEdit[] | undefi
  * (its result would replace the edit) or there is nothing to undo.
  */
 export function editSummary(task: Pick<Task, 'id' | 'status' | 'summary' | 'summaryEdits'>, text: string | null, at: string): SummaryChange | { error: string } {
-  if (OPEN.has(task.status)) return { error: `${task.id} is ${task.status}: its summary is written when it finishes.` };
+  if (ACTIVE.has(task.status)) return { error: `${task.id} is ${task.status}: its summary is written when it finishes.` };
   if (text === null) {
     const edits = [...(task.summaryEdits ?? [])];
     const last = edits.pop();

@@ -20,6 +20,7 @@ import { t } from '../i18n';
 import { ensureDir, nowIso, oneLine, run } from '../util';
 import { log } from '../log';
 import { artifactCommentLine } from '../../shared/artifactComment';
+import { AT_WORK } from '../../shared/taskStatus';
 import type { Provider, ShellRelayLog, Task, Worker } from '../../shared/types';
 import type { MoveWhy } from './accountMove';
 import { currentTask, openTask, spendTask } from '../../shared/currentTask';
@@ -191,7 +192,7 @@ export class WorkerManager {
 
   /** A suggest_memory call: for the task being worked on, never a queued follow-up after it. */
   suggest(w: Worker, text: string, reason: string) {
-    const x = w.taskIds.map((id) => store.task(id)).find((t) => t?.status === 'running' || t?.status === 'waiting') ?? null;
+    const x = w.taskIds.map((id) => store.task(id)).find((t) => !!t && AT_WORK.has(t.status)) ?? null;
     return suggestFromWorker(x, w.id, text, reason);
   }
 
@@ -482,7 +483,7 @@ export class WorkerManager {
     }
     const w = store.worker(workerId);
     const task = w ? this.currentTask(w) : null;
-    if (!w || !task || (task.status !== 'running' && task.status !== 'waiting')) return 'idle';
+    if (!w || !task || !AT_WORK.has(task.status)) return 'idle';
     // Its turn ended to wait for background subagents or shells: they go with their process, or one would start a turn
     // on the stopped task when it ends. The next message resumes the same conversation in a new process.
     if (s && s.background + s.shells > 0) {

@@ -2,15 +2,14 @@
 // draws that Worker with it, so both sides pick it with this one rule. A follow-up chained after the running task
 // (after_task_id, same Worker) is last in taskIds but has not started; it must not hide the running task or its steps.
 
-import type { Task, TaskStatus, Worker } from './types';
+import { CURRENT } from './taskStatus';
+import type { Task, Worker } from './types';
 
 type Find<T> = (id: string) => T | null | undefined;
 type W = Pick<Worker, 'taskIds'>;
 
-const OPEN: ReadonlySet<TaskStatus> = new Set<TaskStatus>(['running', 'waiting', 'paused', 'queued']);
-
 /** The Worker is on it (running, waiting for an answer, or paused until resumed), or it waits for a slot or a usage limit to go on. Blocked has not started. */
-export const isOpen = (x: Pick<Task, 'status'>) => OPEN.has(x.status);
+export const isOpen = (x: Pick<Task, 'status'>) => CURRENT.has(x.status);
 
 /** The last task in taskIds, open or not. */
 export function lastTask<T>(w: W, find: Find<T>): T | null {
