@@ -15,7 +15,7 @@ import { nowIso, oneLine } from '../../util';
 import { needsPlan, parseResult } from '../workerPrompt';
 import { plansFirst } from '../../../shared/models';
 import { pickTaskPr } from '../../../shared/prOwner';
-import { endedPr } from '../../../shared/prs';
+import { mergedPr } from '../../../shared/prs';
 import { GO_ON_MSG, clip, noResultMsg } from '../workerText';
 import type { WorkerManager } from '../workers';
 import { evAbout } from '../../../shared/chatEvents';
@@ -126,18 +126,19 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
   delete task.summaryEdits;
   // Read before the task takes a new PR: the state it holds is of the one it had.
   const reported = prUrl ?? task.prUrl;
-  const ended = reported ? endedPr(store.data.tasks, reported) : null;
+  const merged = reported ? mergedPr(store.data.tasks, reported) : null;
   task.prUrl = reported;
   task.files = files.length ? files : task.files;
   // Links add up over the task's turns, once each and without its own PR ("[title](url)" is matched by its URL).
   const own = task.prUrl;
   if (parsed.links.length) task.links = mergeLinks(task.links, parsed.links, own);
-  // Merged or closed while the task waited or worked on it: that PR has no review left to wait for (T-0601).
-  setStatus(task, own && !ended ? 'pr_open' : 'done');
+  // Merged while the task waited or worked on it: that PR has no review left to wait for (T-0601). A closed one is
+  // watched again, as it may be open again.
+  setStatus(task, own && !merged ? 'pr_open' : 'done');
   task.stopped = false;
-  task.prState = own ? ended?.state ?? 'OPEN' : null;
+  task.prState = own ? (merged ? 'MERGED' : 'OPEN') : null;
   // A PR in review is not merged yet, whatever became of the one before it.
-  if (own) task.mergedAt = ended ? task.mergedAt ?? ended.mergedAt : null;
+  if (own) task.mergedAt = merged ? task.mergedAt ?? merged.mergedAt : null;
   task.finishedAt = nowIso();
   if (task.prUrl && !task.reviewSyncedAt) task.reviewSyncedAt = nowIso();
   const label = wasReview ? t('res.reviewLabel') : wasCi ? t('res.ciFixLabel') : wasFollowup ? t('res.followupLabel') : t('res.doneLabel');

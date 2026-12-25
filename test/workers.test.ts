@@ -2263,6 +2263,18 @@ test('a task that reports a PR merged while it waited is done, not in review for
   assert.deepEqual([y.status, y.prUrl, y.prState, y.mergedAt], ['done', url, 'MERGED', at]);
 });
 
+test('a task that reports a PR closed before is in review, so the monitor reads whether it is open again (T-0601)', () => {
+  const url = 'https://github.com/o/r/pull/904';
+  addTask(addWorker({}), { ...OWN, status: 'done', prUrl: url, prState: 'CLOSED' });
+  const w = addWorker({});
+  const x = addTask(w, { ...OWN, branch: 'agent/t-904', prUrl: url, prState: 'CLOSED' });
+  workers.ensureSession(w);
+  report(w, `RESULT: Opened it again\nPR: ${url}`);
+  assert.deepEqual([x.status, x.prState], ['pr_open', 'OPEN']);
+  // Still closed, it settles without a second announcement.
+  assert.deepEqual(prsToWatch(store.data.tasks).filter((p) => p.url === url).map((p) => [p.tasks.length, p.announced]), [[1, true]]);
+});
+
 test('a new PR of a task whose earlier PR was merged is in review and watched (T-0601)', () => {
   const w = addWorker({});
   const x = addTask(w, { ...OWN, branch: 'agent/t-902', prUrl: 'https://github.com/o/r/pull/902', prState: 'MERGED', mergedAt: '2026-12-25T01:00:00.000Z' });
