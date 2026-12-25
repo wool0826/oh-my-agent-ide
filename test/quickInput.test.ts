@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addRecent, addSent, completeRepo, filterSent, historyKey, historyRows, historyStep, matchParts, opensHistory, recentStep, sentAge } from '../src/shared/quickInput';
+import { addRecent, addSent, completeRepo, filterSent, historyKey, historyRows, historyStep, keptRow, matchParts, opensHistory, recentStep, sentAge } from '../src/shared/quickInput';
 
 const repos = ['billing', 'billing-web', 'docs'];
 
@@ -42,6 +42,16 @@ test('quickInput: Up moves up the history list to older prompts and stops at the
   assert.equal(historyStep(3, 2, 'up'), 1);
   assert.equal(historyStep(3, 0, 'up'), 0);
   assert.equal(historyStep(0, -1, 'up'), -1);
+});
+
+test('quickInput: the row chosen in a list stays chosen when the rows change around it', () => {
+  assert.equal(keptRow(['a', 'b', 'c'], 1, ['a', 'b', 'c']), 1);
+  assert.equal(keptRow(['a', 'b', 'c'], 1, ['b', 'a', 'c']), 0);
+  assert.equal(keptRow(['a', 'b', 'c'], 1, ['new', 'a', 'b', 'c']), 2);
+  // Gone: the row in its place, the last one at the end, none in an empty list.
+  assert.equal(keptRow(['a', 'b', 'c'], 1, ['a', 'c']), 1);
+  assert.equal(keptRow(['a', 'b', 'c'], 2, ['a', 'b']), 1);
+  assert.equal(keptRow(['a'], 0, []), -1);
 });
 
 test('quickInput: Down moves back to newer prompts and closes the history past the newest', () => {

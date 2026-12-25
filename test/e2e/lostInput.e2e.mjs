@@ -161,3 +161,26 @@ flow('Changes: a comment being typed is there after another tab, Refresh and ano
   await line('gamma');
   assert.equal(await box(), '', 'a new comment starts empty');
 });
+
+flow('the "@" list: the row chosen with the arrows stays chosen when the tasks change, and Enter puts that one in', { repos: ['demo'] }, async (app) => {
+  await app.say('@fake task - First thing\n@@fake result One.');
+  await settled(app, 'First thing');
+  await app.say('@fake task - Second thing\n@@fake result Two.');
+  await settled(app, 'Second thing');
+  await app.until("!document.querySelector('#chat-input').value", 'the composer empty');
+  await type(app, '#chat-input', '@');
+  const rows = "[...document.querySelectorAll('#cpop-chat .cpop-it')].map((r) => r.textContent.trim())";
+  await app.until(`${rows}.some((x) => x.includes('First thing')) && !document.querySelector('#cpop-chat .cpop-st')`, 'the tasks in the list');
+  const on = () => app.evaluate("return document.querySelector('#cpop-chat .cpop-it.on')?.textContent.trim() ?? null;");
+  const steps = await app.evaluate(`return ${rows}.findIndex((x) => x.includes('First thing'));`);
+  for (let i = 0; i < steps; i++) await app.key('ArrowDown', 'ArrowDown', 40);
+  const chosen = await on();
+  assert.match(chosen, /First thing/);
+  // A newer task comes in over it.
+  await app.evaluate("await window.ide.call('chat:send', '@fake task - Third thing\\n@@fake result Three.'); return 1;");
+  await app.until(`${rows}.some((x) => x.includes('Third thing'))`, 'the new task in the list', 30_000);
+  assert.equal(await on(), chosen);
+  await app.key('Enter', 'Enter', 13);
+  await app.until("document.querySelectorAll('#chat-preset .mchip').length === 1", 'its chip');
+  assert.match(await app.evaluate("return document.querySelector('#chat-preset .mchip').textContent;"), new RegExp(/T-\d+/.exec(chosen)[0]));
+});

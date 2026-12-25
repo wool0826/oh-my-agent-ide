@@ -1,6 +1,6 @@
 // The popover over a composer (decisions 1B, 275, 7C): one list at a time, the text field keeps the focus and the
 // keys, and the row chosen is marked with aria-activedescendant. Up on an empty composer opens the prompt history.
-import { filterSent, historyKey, historyRows, historyStep, matchParts, opensHistory, sentAge, type MatchPart, type SentPrompt } from '../../shared/quickInput';
+import { filterSent, historyKey, historyRows, historyStep, keptRow, matchParts, opensHistory, sentAge, type MatchPart, type SentPrompt } from '../../shared/quickInput';
 import type { Key } from '../../shared/i18n';
 import { rovingIndex } from '../../shared/roving';
 import { $, call, esc, sym, t, ui } from './core';
@@ -104,7 +104,8 @@ function draw(box: Box) {
 
 /**
  * Opens a list over the composer, or puts a new one in the one open; the first row is chosen (the last in a history),
- * unless `none`. `stay`: the row chosen stays chosen (a list that picks several, drawn again after a pick).
+ * unless `none`. `stay`: the row chosen stays chosen, wherever it is now (a list drawn again after a pick in it, or
+ * because what it lists changed).
  */
 export function showCpop(box: Box, list: CpopList, stay = false) {
   let o = open[box];
@@ -129,9 +130,10 @@ export function showCpop(box: Box, list: CpopList, stay = false) {
     input.setAttribute('aria-expanded', 'true');
   }
   const was = o.at;
+  const before = o.list.rows;
   o.list = list;
   o.el.dataset.kind = list.kind;
-  o.at = stay ? Math.min(was, list.rows.length - 1) : !list.rows.length || list.none ? -1 : list.nav === 'history' ? list.rows.length - 1 : 0;
+  o.at = stay && was >= 0 ? keptRow(before.map((r) => r.id), was, list.rows.map((r) => r.id)) : !list.rows.length || list.none ? -1 : list.nav === 'history' ? list.rows.length - 1 : 0;
   if (list.keep) o.el.setAttribute('aria-multiselectable', 'true'); else o.el.removeAttribute('aria-multiselectable');
   o.el.setAttribute('aria-label', list.title ?? '');
   draw(box);
