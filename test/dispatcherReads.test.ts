@@ -76,6 +76,14 @@ test('predict_overlap: changed files suggest a chain, prompt-named files are lik
   assert.match(forecastText(none, forecastOverlaps(none, tasks), tasks), /Suggestion: run in parallel\.$/);
 });
 
+test('predict_overlap: a paused task counts, as its branch goes on once it is resumed (T-0635)', () => {
+  const tasks = [task({ id: 'T-1', status: 'paused', changedFiles: ['src/shared/overlap.ts'] })];
+  const q = forecastQuery('r', { files: ['src/shared/overlap.ts'] });
+  const found = forecastOverlaps(q, tasks);
+  assert.deepEqual(found.map((f) => [f.taskId, f.level]), [['T-1', 'files']]);
+  assert.match(forecastText(q, found, tasks), /- T-1 "One" \(W-1, paused\)/);
+});
+
 test('read_result: a follow-up task opened by an event line has its own report, apart from its parent', () => {
   const log = [
     { from: 'dispatcher' as const, text: '[Task T-1] One' },

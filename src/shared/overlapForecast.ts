@@ -1,4 +1,4 @@
-import { prSettled } from './taskStatus';
+import { prSettled, UNFINISHED } from './taskStatus';
 import type { Task } from './types';
 import { pathMeets, promptPaths } from './overlap';
 import { partLabel, screenOf } from './uiOverlap';
@@ -11,7 +11,6 @@ import { partLabel, screenOf } from './uiOverlap';
  */
 
 const LOCKFILES = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb|Cargo\.lock|poetry\.lock|Gemfile\.lock|composer\.lock|go\.sum)$/;
-const OPEN = new Set(['running', 'waiting', 'pr_open', 'queued', 'blocked']);
 const MAX_TASKS = 6;
 const MAX_NAMES = 5;
 /** Shared words of two targets that make them look like the same area. */
@@ -101,7 +100,7 @@ export function forecastOverlaps(q: ForecastQuery, tasks: readonly Candidate[]):
   const qDirs = new Set(q.files.map(dirOf).filter((d) => d.includes('/')));
   const qWords = new Set(q.words);
   for (const t of tasks) {
-    if (t.id === q.self || t.repo !== q.repo || !OPEN.has(t.status) || prSettled(t)) continue;
+    if (t.id === q.self || t.repo !== q.repo || !UNFINISHED.has(t.status) || prSettled(t)) continue;
     if (q.compareGroup && t.compare?.group === q.compareGroup) continue;
     const mine = (t.changedFiles ?? []).filter((f) => !LOCKFILES.test(f));
     const named = promptPaths(`${t.prompt}\n${t.scope ? `${t.scope.target} ${t.scope.change}` : ''}`).filter((f) => !LOCKFILES.test(f));
