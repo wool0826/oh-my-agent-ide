@@ -249,8 +249,8 @@ const numberOf = (id: string) => Number.parseInt(id.replace('?', ''), 10) || 0;
  */
 export function freshEvents(was: Seen | undefined, look: Look): { fresh: AutoEvent[]; seen: Seen & { floor: number } } {
   const had = new Set(was?.ids);
-  // No floor saved: what is below all of a long list of ids fell off it or was never listed.
-  const floor = was?.floor ?? (had.size >= 30 ? Math.min(...[...had].map(numberOf)) : 0);
+  // No floor saved: with rows GitHub did not list, what is below every id seen was one of those.
+  const floor = was?.floor ?? (look.lowest && had.size ? Math.min(...[...had].map(numberOf)) : 0);
   const fresh: AutoEvent[] = [];
   const listed: string[] = [];
   for (const { ev, is } of look.rows) {
@@ -280,12 +280,12 @@ const firstLine = (v: unknown, max = 120) => {
 
 /**
  * Is a PR of the repository one the app's own Workers opened: a task has its URL, or its head is the branch of a task
- * that is not done. The URL gets on the task only when the Worker's turn ends, so until then the branch tells (T-0609).
- * A done task has the PR its Worker opened, so another PR from its branch is somebody else's.
+ * still open. The URL gets on the task only when the Worker's turn ends, so until then the branch tells (T-0609). From
+ * the branch of a task that is over, it is the user who opened it.
  */
 export function appsPr(tasks: readonly Pick<Task, 'kind' | 'repo' | 'branch' | 'status' | 'prUrl'>[], repo: Repo): (pr: ListedPr) => boolean {
   const urls = new Set(tasks.map((x) => x.prUrl));
-  const open = tasks.filter((x) => x.status !== 'done' && x.repo?.toLowerCase() === repo.name.toLowerCase());
+  const open = tasks.filter((x) => !['done', 'failed', 'cancelled'].includes(x.status) && x.repo?.toLowerCase() === repo.name.toLowerCase());
   return (pr) => urls.has(pr.url) || open.some((x) => branchPrOwned(pr, x, repo));
 }
 

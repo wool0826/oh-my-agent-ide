@@ -1,10 +1,11 @@
 # T-0609: What counts as a new event for an automation
 
-1. **A PR from the branch of a task that is not done is the app's own.**
+1. **A PR from the branch of a task still open is the app's own.**
    - The PR's URL gets on the task only when the Worker's turn ends, so until then the branch tells (follows 276:
      PRs the app's Workers opened do not count as "PR opened"). "Merge conflict" uses the same rule. A fork's branch of
      the same name does not count.
-   - A done task has the PR its Worker opened, so another PR from its branch was opened by the user and still counts.
+   - From the branch of a done, failed or cancelled task it was the user who opened it, so it still counts. A Worker's PR
+     whose task is cancelled before the next look (3 minutes) counts too.
    - Left out: "PR comment". GitHub's list of comments does not name the PR's branch, so a comment on the PR during the
      turn that opened it still sets it off.
 
@@ -28,5 +29,6 @@
      conflict later would go unheard until the next push.
 
 5. **State from an older version keeps its list, and the floor is worked out at the first look after the update.**
-   - Until then the lowest id counts as the floor when the list has 30 or more; a shorter one hides nothing.
+   - At that look the lowest id seen counts as the floor when GitHub had more rows than it listed; otherwise nothing was
+     hidden. A run or a conflict numbered below it that is new in that one look is taken as old.
    - `autoSeen` keeps its form, so an older version can still read the state.

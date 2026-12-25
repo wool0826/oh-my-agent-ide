@@ -259,7 +259,8 @@ test('automations: what an older version saw goes on, and nothing old fires afte
   const ids = down(35, 6).map((r) => String(r.number));
   // 36 opened and 20 was closed while the app was updated.
   assert.deepEqual(looks(w, [down(36, 1, 20, 21), down(36, 1, 19, 20, 21)], { ids }), [['36'], []]);
-  assert.deepEqual(looks(w, [down(3, 1)], { ids: ['3', '2'] }), [['1']], 'a short list hid nothing');
+  assert.deepEqual(looks({ kind: 'prOpened', repo: 'demo' }, [down(35, 1, 20)], { ids: ids.slice(20) }, (pr) => Number(pr.url.slice(1)) > 15), [[]], 'few seen: the others are own PRs');
+  assert.deepEqual(looks(w, [down(3, 1)], { ids: [...ids, '3', '2'] }), [['1']], 'a short list hid nothing');
   assert.deepEqual(looks(w, [down(1, 1)], { ids: [] }), [['1']]);
 });
 
@@ -290,7 +291,7 @@ test('automations: a PR is the app\'s own by its URL, or by its branch until the
   assert.deepEqual(opened([task({})], 'mergeConflict'), ['8', '7']);
   assert.deepEqual(opened([task({ status: 'done', prUrl: pr(9, '').url })]), ['8', '7']);
   assert.deepEqual(opened([task({ repo: 'web' })]), ['9', '8', '7'], 'the same branch name in another repository');
-  assert.deepEqual(opened([task({ status: 'done' })]), ['9', '8', '7'], 'done with no PR: the user opened it');
+  for (const status of ['done', 'failed', 'cancelled'] as const) assert.deepEqual(opened([task({ status })]), ['9', '8', '7'], `${status} with no PR: the user opened it`);
   for (const kind of ['prOpened', 'mergeConflict'] as const) assert.match(watchArgs({ kind, repo: 'demo' }, 'github.com', 'o/demo').join(' '), /headRefName,isCrossRepository/);
 });
 
