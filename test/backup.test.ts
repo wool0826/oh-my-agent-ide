@@ -51,3 +51,10 @@ test('an unreadable settings file gives way to its last good copy, or to default
   assert.equal(settingsFrom('broken', 'empty'), 'readOnly');
   assert.equal(settingsFrom('broken', 'broken'), 'readOnly');
 });
+
+test('a settings file that could not be opened is never written over, with or without a good copy', () => {
+  assert.equal(settingsFrom('locked', 'ok'), 'copyReadOnly');
+  for (const copy of ['empty', 'broken', 'locked'] as const) assert.equal(settingsFrom('locked', copy), 'readOnly');
+  assert.equal(settingsFrom('empty', 'locked'), 'readOnly', 'the copy may be all there is');
+  assert.equal(settingsFrom('broken', 'locked'), 'readOnly');
+});

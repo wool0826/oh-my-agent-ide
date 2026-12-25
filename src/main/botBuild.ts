@@ -160,7 +160,8 @@ function install(p: BotProposal): number {
 
 /** The answer to a proposal: installed or not, the staged copy goes, and the Worker hears it. */
 export function startBotBuild() {
-  botWatch.sweepStaged(store.data.decisions.filter((d) => d.source === 'bot' && d.status === 'pending' && d.bot).map((d) => d.bot!.dir));
+  // With the state unread (store.readOnly `locked`) its open cards are not known: none of their copies may go.
+  if (store.readOnly?.why !== 'locked') botWatch.sweepStaged(store.data.decisions.filter((d) => d.source === 'bot' && d.status === 'pending' && d.bot).map((d) => d.bot!.dir));
   onDecisionSettled((d, answered) => {
     const p = d.bot;
     if (d.source !== 'bot' || !p) return;

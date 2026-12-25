@@ -33,7 +33,7 @@ export const AREAS = {
   settings: /settings|theme|(^|\/)(font|zoom|zoomKeys|controlSize|colorPick|backup|diagnostics|usage\w*|accounts|accountPin|accountPause|models|modelLimit|sounds|budget|spend\w*)\.ts$/i,
   shots: /shot/i,
   skills: /skill|slash/i,
-  storage: /(^|\/)(store|stateFiles|stateSplit|stateSync|stateV1|migrate|atomicWrite|snapshot)\.ts$/i,
+  storage: /(^|\/)(store|stateFiles|stateSplit|stateSync|stateV1|migrate|atomicWrite|readRetry|snapshot)\.ts$/i,
   strip: /(^|\/)(strip|stripFit|hstrip|status|statusSummary|viewTabs)\.ts$/i,
   telegram: /telegram|(^|\/)tg\w+\.ts$|remote/i,
   terminal: /terminal|pty|shell|xterm|(^|\/)(scripts|runs|runCard|runEnv|runOutput|cmdLine|toolpath)\.ts$/i,

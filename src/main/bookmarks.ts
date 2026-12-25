@@ -2,12 +2,14 @@
 // (it stays small). The rules are in shared/bookmarks.ts; a Worker archived or deleted keeps its bookmarks.
 import { readFold, writeLines } from './stateFiles';
 import { paths } from './paths';
+import { READ_WAITS } from '../shared/readRetry';
 import { parseBookmark, toggleBookmark, type Bookmark } from '../shared/bookmarks';
 
 let held: Bookmark[] | null = null;
 
+/** The bookmarks. Throws while the file cannot be read, so a change is never saved without the ones it holds. */
 export function bookmarks(): Bookmark[] {
-  held ??= readFold<Bookmark>(paths().bookmarks).items.map(parseBookmark).filter((b): b is Bookmark => !!b);
+  held ??= readFold<Bookmark>(paths().bookmarks, READ_WAITS).items.map(parseBookmark).filter((b): b is Bookmark => !!b);
   return held;
 }
 

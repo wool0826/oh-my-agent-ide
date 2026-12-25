@@ -52,11 +52,14 @@ export function stateText(text: string | null): 'ok' | 'empty' | 'broken' {
  * the file; the copy when the file cannot be read; or, with no good copy either, the defaults with nothing written
  * this launch (`readOnly`), so the accounts and tokens in the unreadable file are never written over. An empty file
  * is what a crash mid-write leaves, so it counts as unreadable when a good copy exists. A file that is not there
- * (`missing`) is a first run, or one the user removed to start over: defaults, written as usual.
+ * (`missing`) is a first run, or one the user removed to start over: defaults, written as usual. A file that is there
+ * but could not be opened (`locked`) may well be good and newer than the copy, so nothing is written this launch
+ * whatever is used in its place: the copy (`copyReadOnly`) or the defaults.
  */
-export function settingsFrom(file: 'ok' | 'empty' | 'broken' | 'missing', copy: 'ok' | 'empty' | 'broken'): 'file' | 'copy' | 'defaults' | 'readOnly' {
+export function settingsFrom(file: 'ok' | 'empty' | 'broken' | 'missing' | 'locked', copy: 'ok' | 'empty' | 'broken' | 'locked'): 'file' | 'copy' | 'copyReadOnly' | 'defaults' | 'readOnly' {
   if (file === 'ok') return 'file';
   if (file === 'missing') return 'defaults';
-  if (copy === 'ok') return 'copy';
-  return file === 'empty' ? 'defaults' : 'readOnly';
+  if (copy === 'ok') return file === 'locked' ? 'copyReadOnly' : 'copy';
+  // With an empty file the copy may be all there is of the settings: one that could not be opened is not given up.
+  return file === 'empty' && copy !== 'locked' ? 'defaults' : 'readOnly';
 }
