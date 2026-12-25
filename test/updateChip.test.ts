@@ -4,7 +4,7 @@ import { updateChip } from '../src/shared/updateChip';
 import type { UpdateView } from '../src/shared/update';
 
 const view = (o: Partial<UpdateView>): UpdateView => ({ state: 'idle', version: null, url: null, percent: 0, blockers: null, ...o });
-const free = { workers: 0, queued: 0, dispatcher: false };
+const free = { workers: 0, queued: 0, dispatcher: false, commands: 0 };
 
 test('updateChip: nothing while no update is known or the check runs', () => {
   assert.equal(updateChip(null), null);

@@ -97,6 +97,14 @@ class AfterMergeRuns {
   private pumps = new Set<Promise<void>>();
   private quitting = false;
 
+  /**
+   * Commands a restart or the sleep would cut off (T-0606): the "!" lines and scripts running, and a merge whose script
+   * is still being looked at before it runs, which would be lost with the restart.
+   */
+  get commands(): number {
+    return shell.going || (this.busy.size ? 1 : 0);
+  }
+
   /** The app is quitting: nothing more starts. */
   stop() {
     this.quitting = true;
@@ -185,6 +193,8 @@ class AfterMergeRuns {
       }
     } finally {
       this.busy.delete(repo);
+      // What waited for it (a restart into an update, the sleep) looks again.
+      store.emit('changed');
     }
   }
 

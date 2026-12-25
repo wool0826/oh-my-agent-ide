@@ -19,8 +19,8 @@ export interface SleepInput {
   dispatcherBusy: boolean;
   /** Worker news waits for a Dispatcher turn of its own (a report not yet handled, or held by a usage limit). */
   dispatcherDue?: boolean;
-  /** The user's shell runs still going whose result goes to the Dispatcher. */
-  shellAsking: number;
+  /** Commands still going: the user's "!" lines and the after-merge scripts (T-0606). */
+  commands: number;
 }
 
 /**
@@ -43,7 +43,7 @@ export function busyReason(s: SleepInput): string | null {
   if (q) return `${q.taskId} in the merge queue`;
   const w = s.workers.find((x) => WORKING.has(x.status));
   if (w) return `${w.id} ${w.status}`;
-  if (s.shellAsking > 0) return 'shell run';
+  if (s.commands > 0) return 'command running';
   return null;
 }
 
