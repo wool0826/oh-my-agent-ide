@@ -31,18 +31,50 @@ export interface CodexRateLimits {
   rateLimitReachedType?: string | null;
 }
 
+const SHELL_EXE = /(?:^|[\\/])(?:(powershell|pwsh)|bash|zsh|sh)(?:\.exe)?$/i;
+
+/** The words of the line that starts a shell, quotes and escapes taken out; null when it is more than one plain command. */
+function wrapperWords(line: string): string[] | null {
+  const out: string[] = [];
+  let word: string | null = null;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === ' ' || c === '\t') { if (word !== null) out.push(word); word = null; continue; }
+    // An operator or a substitution outside quotes: the line does more than start that shell.
+    if (/[;&|<>()`$\r\n]/.test(c)) return null;
+    word ??= '';
+    if (c === '"' || c === "'") {
+      // PowerShell writes a quote inside quotes twice; bash ends one string there and starts the next.
+      const twice = !!SHELL_EXE.exec(out[0] ?? '')?.[1];
+      for (i++; line[i] !== c || (twice && line[i + 1] === c && i++ > 0); i++) {
+        if (i >= line.length) return null;
+        if (c === '"' && line[i] === '\\' && /["\\$`]/.test(line[i + 1] ?? '')) i++;
+        word += line[i];
+      }
+    } else if (c === '\\' && /[^\w\s]/.test(line[i + 1] ?? '')) word += line[++i];
+    else word += c;
+  }
+  if (word !== null) out.push(word);
+  return out;
+}
+
 /**
- * The command as the model meant it: Codex reports it wrapped in the shell it starts
- * (`"…\powershell.exe" -Command 'git status'`, `bash -lc "git status"`).
+ * The command as the model meant it: Codex reports it wrapped in the shell it starts, as one quoted word
+ * (`"…\powershell.exe" -Command 'git status'`, `bash -lc "git commit -m \"x\""`). The quoting of that word is undone, or
+ * an always-ask rule reads a quote inside it wrong (T-0603). A line of any other shape is given back whole.
  */
 export function plainCommand(command: string): string {
-  const m = /^"?[^"']*?(?:powershell|pwsh|bash|zsh|sh)(?:\.exe)?"?\s+(?:-NoProfile\s+)?(?:-Command|-lc|-c)\s+(['"])([\s\S]*)\1$/i.exec(command.trim());
-  return m ? m[2] : command.trim();
+  const line = command.trim();
+  const words = wrapperWords(line);
+  if (!words || words.length < 3 || !SHELL_EXE.test(words[0])) return line;
+  const opts = words.slice(1, -1);
+  return /^-(?:Command|l?c)$/i.test(opts.pop()!) && opts.every((o) => /^-(?:NoProfile|NoLogo|NonInteractive|l)$/i.test(o)) ? words[words.length - 1] : line;
 }
 
 /** The shell that wrapper starts, so the command inside is read the way it will run (shellWords.ts). Bash when there is none. */
 export function commandShell(command: string): Shell {
-  return /^(?:"[^"]*(?:powershell|pwsh)(?:\.exe)?"|[^"'\s]*(?:powershell|pwsh)(?:\.exe)?)\s/i.test(command.trim()) ? 'powershell' : 'bash';
+  const exe = /^(?:"([^"]*)"|'([^']*)'|([^"'\s]+))\s/.exec(command.trim());
+  return exe && SHELL_EXE.exec(exe[1] ?? exe[2] ?? exe[3])?.[1] ? 'powershell' : 'bash';
 }
 
 const base = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;

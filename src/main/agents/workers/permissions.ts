@@ -18,7 +18,7 @@ import { guessWhy } from '../permissionGuess';
 import { type GrantScope, answerLabel, grantScope, hasGrant, permissionOptions, withGrant, withoutGrant } from '../../../shared/grants';
 import { turnDecisions } from '../../../shared/inbox';
 import { withPermission } from '../../../shared/retro';
-import { shellOf } from '../../../shared/shellWords';
+import { runsCommand, shellOf } from '../../../shared/shellWords';
 import { setStatus } from '../../../shared/taskStatus';
 import { ALLOW, ALLOW_TASK, DENY, GRANT_USED, type Decision, type Task, type Worker, type WorkerStatus } from '../../../shared/types';
 import { type AwayAct, awayLock } from '../../../shared/awayMode';
@@ -29,9 +29,13 @@ import { botWatch } from '../../botWatch';
 import { reviewPlan } from './plans';
 import { answerQuestions } from './questions';
 
+/** How much of a command the record of a used rule keeps: a card shows all of it, but this one was never on a card. */
+const MARK_MAX = 1200;
+
 /** An action an allow-for-this-task rule let through, kept with the task's permission decisions. */
 function grantUsed(task: Task, code: string) {
-  task.permissions = withPermission(task.permissions, { at: nowIso(), answeredAt: null, code, answer: GRANT_USED });
+  const cut = code.length > MARK_MAX ? `${code.slice(0, MARK_MAX)}…` : code;
+  task.permissions = withPermission(task.permissions, { at: nowIso(), answeredAt: null, code: cut, answer: GRANT_USED });
 }
 
 /** The user took back an "Allow for this task": that kind of action is asked about again. */
@@ -69,7 +73,8 @@ export function codexApproval(m: WorkerManager, w: Worker) {
     const self = await selfMergeGate(tool, input, () => m.selfMergeOf(w));
     if (self) { store.log(w.id, 'event', t('log.selfMergeRefused')); return 'decline'; }
     const prev = awaitDecision(m, w, task);
-    const code = (req.kind === 'command' ? `$ ${req.command}` : req.files.join('\n')).slice(0, 1200);
+    // Whole, however long (T-0603): what the end of a line does is part of what is asked.
+    const code = req.kind === 'command' ? `$ ${req.command}` : req.files.join('\n');
     // One file names a folder; several files are asked about each time.
     const scope = taskScope(m, task, tool, req.kind === 'command' ? input : req.files.length === 1 ? { file_path: req.files[0] } : {});
     if (task && scope && hasGrant(task, scope.key) && !lockedAway(w, tool, input)) {
@@ -195,7 +200,7 @@ export async function askTool(m: WorkerManager, w: Worker, toolName: string, inp
   // Allowed for this task already: the same kind of action goes ahead, with a line in the conversation.
   const scope = taskScope(m, task, toolName, input);
   if (task && scope && hasGrant(task, scope.key) && !lockedAway(w, toolName, input)) {
-    grantUsed(task, summarizeTool(toolName, input, 1200));
+    grantUsed(task, summarizeTool(toolName, input, Infinity));
     store.log(w.id, 'event', t('log.grantUsed', { what: scope.label }));
     store.changed();
     return { behavior: 'allow', updatedInput: input };
@@ -210,9 +215,10 @@ export async function askTool(m: WorkerManager, w: Worker, toolName: string, inp
     const reason = permissionReason(t, { who: w.id, task, tool: toolName, input, rule, blockedPath: opts.blockedPath, decisionReason: cc, impact: opts.description, noAuto });
     const { ans, dec } = await askPermission(m, w, {
       source: 'permission', workerId: w.id, taskId: task?.id ?? null,
-      title: shellOf(toolName) ? t('perm.bash') : t('perm.tool', { tool: connectorToolLabel(toolName) ?? toolName.replace(/^mcp__\w+__/, '') }),
+      title: runsCommand(toolName, input) ? t('perm.bash') : t('perm.tool', { tool: connectorToolLabel(toolName) ?? toolName.replace(/^mcp__\w+__/, '') }),
       detail: '',
-      code: summarizeTool(toolName, input, 1200),
+      // Whole, however long (T-0603): what the end of a line does is part of what is asked.
+      code: summarizeTool(toolName, input, Infinity),
       options: permissionOptions(scope),
       questionKey: null,
       reason,

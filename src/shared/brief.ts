@@ -5,8 +5,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tool input is whatever the model sent, read field by field. */
 
 import { firstSentence, ruleRisk, toolAction, type Say } from './askWhy';
+import { ghApi } from './ghApi';
 import type { Key } from './i18n';
-import { readShell, shellOf, type ShellCmd } from './shellWords';
+import { searchRuns } from './shellPaths';
+import { readShell, runsCommand, shellOf, type ShellCmd } from './shellWords';
 import { saysNone } from './plan';
 import type { Decision, DecisionBrief, RiskTag } from './types';
 
@@ -138,7 +140,7 @@ const INSTALL = new Set(['install', 'i', 'ci', 'add']);
 
 /** File and folder names a command names, without flags, `./` or more than the last part of a path; two at most. */
 function names(args: string[], first = false): string {
-  const xs = args.map((a) => a.replace(/,$/, '')).filter((a) => a && !a.startsWith('-')).map((a) => {
+  const xs = args.map((a) => a.replace(/,$/, '')).filter((a) => a && a !== '{}' && !a.startsWith('-')).map((a) => {
     const parts = a.replace(/^\.[\\/]/, '').split(/[\\/]+/).filter(Boolean);
     return parts.length > 2 ? parts.slice(-2).join('/') : parts.join('/') || a;
   });
@@ -165,13 +167,13 @@ function readCmd(say: Say, c: ShellCmd): { what: string; tags: RiskTag[] } | nul
       || (sub === 'stash' && /^(drop|clear)$/.test(c.args[1] ?? ''));
     if (discards) return { what: say('sh.gitReset'), tags: ['delete'] };
     const act = GIT[sub];
-    return act ? { what: say(act.key), tags: [act.tag] } : null;
+    // `git log --output=x` writes x.
+    return act ? { what: say(act.key), tags: [act.tag === 'read' && c.args.some((a) => /^--output(=|$)/.test(a)) ? 'write' : act.tag] } : null;
   }
   if (c.prog === 'gh') {
     const verb = (c.args[1] ?? '').toLowerCase();
     if (sub === 'api') {
-      const method = c.args.find((_, i) => /^(-X|--method)$/.test(c.args[i - 1] ?? '')) ?? c.args.find((a) => /^--method=/.test(a))?.slice(9);
-      if (/^delete$/i.test(method ?? '')) return { what: say('sh.ghDelete'), tags: ['delete', 'network'] };
+      if (ghApi(c)?.method === 'DELETE') return { what: say('sh.ghDelete'), tags: ['delete', 'network'] };
       return { what: say('sh.ghApi'), tags: ['network'] };
     }
     if (verb === 'delete') return { what: say('sh.ghDelete'), tags: ['delete', 'network'] };
@@ -190,6 +192,8 @@ function readCmd(say: Say, c: ShellCmd): { what: string; tags: RiskTag[] } | nul
   if (c.prog === 'find' && c.args.some((a, i) => a === '-delete' || (/^-(exec|execdir|ok)$/.test(a) && PROGS[(c.args[i + 1] ?? '').toLowerCase()] === DELETE))) {
     return { what: say('sh.delete', { x: say('sh.someFiles') }), tags: ['delete'] };
   }
+  if (c.prog === 'find' && c.args.some((a) => /^-(fprint0?|fprintf|fls)$/.test(a))) return { what: say('sh.writeFile', { x: say('sh.someFiles') }), tags: ['write'] };
+  if (searchRuns(c)) return null;
   if ((c.prog === 'sed' && c.args.some((a) => /^(-i|--in-place)/.test(a))) || c.prog === 'tee' || c.prog === 'tee-object') {
     const files = c.args.filter((a) => !a.startsWith('-'));
     return { what: say('sh.writeFile', { x: names(c.prog === 'sed' ? files.slice(1) : files, true) || say('sh.someFiles') }), tags: ['write'] };
@@ -206,44 +210,6 @@ function readCmd(say: Say, c: ShellCmd): { what: string; tags: RiskTag[] } | nul
 /** The risk classes of one command, or null when the table does not know it (Away mode reads a line command by command). */
 export function cmdTags(c: ShellCmd): RiskTag[] | null {
   return readCmd((k) => k, c)?.tags ?? null;
-}
-
-/**
- * Files a command writes with `>` or `>>` on any of its lines: not a `>` inside quotes, not a stream joined to another
- * (`2>&1`), not `=>` or `->`, not the null device, and not in a here-document's body.
- */
-export function written(command: string): string[] {
-  const out: string[] = [];
-  let doc: string | null = null;
-  for (const line of String(command).split(/\r?\n/)) {
-    if (doc !== null) { if (line.trim() === doc) doc = null; continue; }
-    let q = '';
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (q) { if (ch === q) q = ''; continue; }
-      if (ch === '"' || ch === "'") { q = ch; continue; }
-      if (ch === '<' && line[i + 1] === '<' && line[i + 2] !== '<') {
-        doc = /^<<-?\s*(["']?)([\w.-]+)\1/.exec(line.slice(i))?.[2] ?? doc;
-        i++;
-        continue;
-      }
-      if (ch !== '>' || /[-=<>&]/.test(line[i - 1] ?? '')) continue;
-      let j = line[i + 1] === '>' ? i + 2 : i + 1;
-      if (line[j] === '&') { i = j; continue; }
-      while (line[j] === ' ' || line[j] === '\t') j++;
-      let f = '';
-      if (line[j] === '"' || line[j] === "'") {
-        const close = line.indexOf(line[j], j + 1);
-        f = line.slice(j + 1, close < 0 ? undefined : close);
-        j = close < 0 ? line.length : close + 1;
-      } else {
-        while (j < line.length && !/[\s;&|<>()]/.test(line[j])) f += line[j++];
-      }
-      if (f && !/^(\/dev\/null|\$null|nul)$/i.test(f)) out.push(f);
-      i = j - 1;
-    }
-  }
-  return out;
 }
 
 const ORDER: RiskTag[] = ['rule', 'delete', 'network', 'write', 'read', 'unknown'];
@@ -275,7 +241,7 @@ export function shellBrief(say: Say, tool: string, input: any): { what: string; 
     tags.push(...r.tags);
     if (r.what && !phrases.includes(r.what)) phrases.push(r.what);
   }
-  const files = written(command);
+  const files = line.writes.map((w) => w.path);
   if (files.length) {
     tags.push('write');
     // `cat > file <<EOF` and `echo … > file` are a file being written, whatever the command before the arrow.
@@ -306,7 +272,7 @@ export function permissionBrief(say: Say, a: {
   steps?: { title: string; doneAt: string | null }[] | null; said?: string | null;
   asked?: string | null; reason?: string | null;
 }): DecisionBrief {
-  const sh = shellOf(a.tool) ? shellBrief(say, a.tool, a.input) : { what: briefLine(toolAction(say, a.tool, a.input)), tags: toolTags(a.tool) };
+  const sh = runsCommand(a.tool, a.input) ? shellBrief(say, a.tool, a.input) : { what: briefLine(toolAction(say, a.tool, a.input)), tags: toolTags(a.tool) };
   const steps = a.steps ?? [];
   const at = steps.findIndex((s) => !s.doneAt);
   const step = at >= 0 && steps[at].title.trim() ? say('brief.step', { n: at + 1, total: steps.length, step: steps[at].title.trim() }) : '';

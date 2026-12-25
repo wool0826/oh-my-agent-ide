@@ -33,6 +33,7 @@ test('readOnly: git and gh writes are refused', () => {
     'git commit -m x', 'git add .', 'git push origin HEAD', 'git fetch origin', 'git switch -c b', 'git checkout -- a.txt', 'git reset --hard', 'git stash',
     'git branch new-branch', 'git branch -D old', 'git tag v1', 'git remote add x url', 'git config user.name x', 'git diff --output=patch.txt', 'git grep -O foo',
     'gh pr create --fill', 'gh pr merge 3', 'gh pr comment 3 -b hi', 'gh issue close 4', 'gh api -X POST repos/o/r/issues', 'gh api repos/o/r/issues -f title=x',
+    'gh api -iX DELETE repos/o/r/git/refs/heads/x', 'gh api -if title=x repos/o/r/issues', 'gh api $O repos/o/r/issues', 'gh api --$O repos/o/r/issues',
     'gh api graphql -F query=@q.graphql', 'gh run download 5', 'gh repo clone o/r', 'gh label create x',
     "git -c core.pager='rm -rf x' log", 'git --exec-path=/x log', 'git -c diff.external=x diff',
   ]) assert.ok(!ok(c), c);

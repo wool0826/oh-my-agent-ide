@@ -4,7 +4,9 @@ import { t } from '../i18n';
 import type { Key } from '../../shared/i18n';
 import { loadSettings } from '../settings';
 import type { AskRule } from '../../shared/grants';
-import { readShell, shellOf, type ShellCmd } from '../../shared/shellWords';
+import { readShell, shellOf, type ShellCmd, type ShellLine } from '../../shared/shellWords';
+import { ghApi, methodIn, type ApiCall } from '../../shared/ghApi';
+import { hidesOption } from '../../shared/shellPaths';
 import { type AwayAct, type AwayMatch, awayLock, prMergeTargets } from '../../shared/awayMode';
 import { ownMergeTarget } from '../../shared/mergeQueue';
 import { botToolGate, type AllowedTools } from '../../shared/botMcp';
@@ -62,78 +64,65 @@ function ghWords(c: ShellCmd): string[] {
   return out;
 }
 
-interface ApiCall { method: string; path: string; fields: string[]; input: boolean }
+/** The line a command stands in, for what the command itself does not say. */
+interface Around { text: string; hidden: boolean }
+const around = (text: string, line: ShellLine): Around => ({ text, hidden: hidesOption(line) });
 
-/** A `gh api` call: its method (as gh works it out), its endpoint without host and query, and the fields it sends. */
-function ghApi(c: ShellCmd): ApiCall | null {
-  if (ghWords(c)[0] !== 'api') return null;
-  const a = c.args;
-  let method = '', path = '', input = false;
-  const fields: string[] = [];
-  for (let i = a.indexOf('api') + 1; i < a.length; i++) {
-    const w = a[i];
-    const eq = w.startsWith('--') ? w.indexOf('=') : -1;
-    const name = eq > 0 ? w.slice(0, eq) : w;
-    const value = () => (eq > 0 ? w.slice(eq + 1) : a[++i] ?? '');
-    const glued = /^-([XfF])=?(.+)$/.exec(w);
-    if (name === '-X' || name === '--method') method = value();
-    else if (name === '-f' || name === '-F' || name === '--field' || name === '--raw-field') fields.push(value());
-    else if (glued) { if (glued[1] === 'X') method = glued[2]; else fields.push(glued[2]); }
-    else if (name === '--input') { input = true; value(); }
-    else if (['-H', '--header', '-q', '--jq', '-t', '--template', '--hostname', '--cache', '-p', '--preview'].includes(name)) value();
-    else if (!w.startsWith('-') && !path) path = w;
-  }
-  return {
-    method: (method || (fields.length || input ? 'POST' : 'GET')).toUpperCase(),
-    path: path.replace(/^https?:\/\/[^/]+\//i, '').replace(/^\/+/, '').replace(/[?#].*$/, '').replace(/\/+$/, ''),
-    fields, input,
-  };
+/** What a GraphQL call sends, as one text: with the whole line, where a variable or a here-document holds the query (`-f query="$Q"`). */
+const graphql = (a: ApiCall, at: Around) => (a.path === 'graphql' ? [...a.fields, ...(a.open ? [at.text] : [])].join('\n') : '');
+
+const MERGE_PATH = ['repos', null, null, 'pulls', null, 'merge'];
+/** An endpoint partly in variables may be a PR's merge (`"$URL"`, `repos/o/r/pulls/$N/$WHAT`): the parts written out fit one. */
+function mayMerge(path: string): boolean {
+  const parts = path.split('/');
+  const open = (p: string) => /[$`%]/.test(p);
+  const at = parts.findIndex(open);
+  return at >= 0 && at < MERGE_PATH.length
+    && parts.every((p, i) => open(p) || (i < at ? MERGE_PATH[i] === null || p === MERGE_PATH[i] : /^(pulls|merge|\d+)$/.test(p)));
 }
 
-/** What a GraphQL call sends, as one text. */
-const graphql = (a: ApiCall) => (a.path === 'graphql' ? a.fields.join('\n') : '');
-
-function merges(c: ShellCmd): boolean {
+function merges(c: ShellCmd, at: Around): boolean {
   const w = ghWords(c);
   if (w[0] === 'pr' && w[1] === 'merge') return true;
-  const a = ghApi(c);
+  const a = ghApi(c, at.hidden);
   if (!a) return false;
   // PUT …/pulls/1/merge merges a PR; POST …/merges merges one branch into another. A GET of the first only asks whether it is merged.
   if (a.method !== 'GET' && /(^|\/)(pulls\/[^/]+\/merge|merges)$/.test(a.path)) return true;
-  return /\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|enqueuePullRequest)\b/.test(graphql(a));
+  if (a.live && methodIn(a, 'PUT') && mayMerge(a.path)) return true;
+  return /\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|enqueuePullRequest)\b/.test(graphql(a, at));
 }
 
 const REPO_OR_RELEASE = /^repos\/[^/]+\/[^/]+(\/releases\/[^/]+)?$/;
 
-function repoDelete(c: ShellCmd): boolean {
+function repoDelete(c: ShellCmd, at: Around): boolean {
   const w = ghWords(c);
   if ((w[0] === 'repo' || w[0] === 'release') && /^delete\b/.test(w[1] ?? '')) return true;
-  const a = ghApi(c);
-  return !!a && a.method === 'DELETE' && REPO_OR_RELEASE.test(a.path);
+  const a = ghApi(c, at.hidden);
+  return !!a && methodIn(a, 'DELETE') && REPO_OR_RELEASE.test(a.path);
 }
 
 /** Any other DELETE through the API: a branch, a comment, a workflow run. */
-function apiDelete(c: ShellCmd): boolean {
-  const a = ghApi(c);
+function apiDelete(c: ShellCmd, at: Around): boolean {
+  const a = ghApi(c, at.hidden);
   if (!a) return false;
-  return (a.method === 'DELETE' && !REPO_OR_RELEASE.test(a.path)) || /\bdelete[A-Z]\w*\s*\(/.test(graphql(a));
+  return (methodIn(a, 'DELETE') && !REPO_OR_RELEASE.test(a.path)) || /\bdelete[A-Z]\w*\s*\(/.test(graphql(a, at));
 }
 
 const FORCE = /^force=(true|1)$/i;
 
 /** A ref moved through the API with force, which is a force push by another road. `--input` hides the body, so it counts. */
-function apiForce(c: ShellCmd): boolean {
-  const a = ghApi(c);
+function apiForce(c: ShellCmd, at: Around): boolean {
+  const a = ghApi(c, at.hidden);
   if (!a) return false;
   if (a.method !== 'GET' && a.method !== 'DELETE' && /(^|\/)git\/refs\/./.test(a.path) && (a.input || a.fields.some((f) => FORCE.test(f)))) return true;
-  const q = graphql(a);
+  const q = graphql(a, at);
   return /\bupdateRefs?\b/.test(q) && (/\bforce\s*:\s*true\b/.test(q) || a.fields.some((f) => FORCE.test(f)));
 }
 
 /** A protected branch moved through the API, without a push. */
-function apiMain(c: ShellCmd): boolean {
-  const a = ghApi(c);
-  return !!a && (a.method === 'PATCH' || a.method === 'PUT') && PROTECTED.test(/(?:^|\/)git\/(refs\/heads\/.+)$/.exec(a.path)?.[1] ?? '');
+function apiMain(c: ShellCmd, at: Around): boolean {
+  const a = ghApi(c, at.hidden);
+  return !!a && methodIn(a, 'PATCH', 'PUT') && PROTECTED.test(/(?:^|\/)git\/(refs\/heads\/.+)$/.exec(a.path)?.[1] ?? '');
 }
 
 const KUBECTL_VALUE = ['-n', '--namespace', '--context', '--kubeconfig', '--cluster', '--user', '-s', '--server', '--as', '--as-group', '--token',
@@ -167,9 +156,9 @@ function rmHome(c: ShellCmd): boolean {
  * PowerShell alike and however the command is wrapped. `text` looks at the whole line: SQL is asked about wherever it stands.
  * `unread` is a line nested too deep to read to its end: nothing can be said for what it runs.
  */
-const RULES: { why: AskRule; cmd?: (c: ShellCmd) => boolean; text?: RegExp; unread?: true }[] = [
-  { why: 'ask.forcePush', cmd: (c) => forcePush(c) || apiForce(c) },
-  { why: 'ask.pushMain', cmd: (c) => pushMain(c) || apiMain(c) },
+const RULES: { why: AskRule; cmd?: (c: ShellCmd, at: Around) => boolean; text?: RegExp; unread?: true }[] = [
+  { why: 'ask.forcePush', cmd: (c, at) => forcePush(c) || apiForce(c, at) },
+  { why: 'ask.pushMain', cmd: (c, at) => pushMain(c) || apiMain(c, at) },
   { why: 'ask.drop', text: /\b(drop|truncate)\s+(table|database|schema)\b/i },
   { why: 'ask.delete', text: /\bdelete\s+from\b(?![^\n]*\bwhere\b)/i },
   { why: 'ask.prodDb', text: /\b(psql|mysql|mongosh?|redis-cli|sqlcmd)\b[^\n]*\b(prod|production|live|real)\b/i },
@@ -204,7 +193,8 @@ export function alwaysAskRule(tool: string, input: any, off: readonly string[] =
   if (!shell) return null;
   const text = String(input?.command ?? '');
   const line = readShell(text, shell);
-  for (const r of RULES) if (!off.includes(r.why) && (r.text?.test(text) || (r.cmd && line.cmds.some(r.cmd)) || (r.unread && line.unread))) return r.why;
+  const at = around(text, line);
+  for (const r of RULES) if (!off.includes(r.why) && (r.text?.test(text) || (r.cmd && line.cmds.some((c) => r.cmd!(c, at))) || (r.unread && line.unread))) return r.why;
   return null;
 }
 
@@ -218,11 +208,12 @@ export function alwaysAskMatches(tool: string, input: any, off: readonly string[
   if (!shell) return [];
   const text = String(input?.command ?? '');
   const line = readShell(text, shell);
+  const at = around(text, line);
   const out: AwayMatch[] = [];
   for (const r of RULES) {
     if (off.includes(r.why)) continue;
     let cmds: number[] | null = null;
-    if (r.cmd && line.cmds.some(r.cmd)) cmds = line.cmds.flatMap((c, i) => (r.cmd!(c) ? [i] : []));
+    if (r.cmd && line.cmds.some((c) => r.cmd!(c, at))) cmds = line.cmds.flatMap((c, i) => (r.cmd!(c, at) ? [i] : []));
     else if (r.text?.test(text)) cmds = line.cmds.flatMap((c, i) => (r.text!.test([c.name, ...c.args].join(' ')) ? [i] : []));
     else if (r.unread && line.unread) cmds = [];
     if (!cmds) continue;
@@ -290,18 +281,21 @@ export interface SelfMerge {
  * A merge of its own PR from a Worker whose task the merge queue can take (T-0537, shared/mergeQueue.ts
  * selfMergeRefusal): refused with the reason, so the merge goes through request_merge and the queue's tests and screen
  * check, whatever the merge rule's switch, grants or Away say. Another PR, named by a number or URL that is not the
- * task's, goes by the merge rule as before.
+ * task's, goes by the merge rule as before. One the gate cannot place may be its own, so it is refused too: a PR in a
+ * variable or a substitution (T-0603), a GraphQL node id, a merge of branches.
  */
 export async function selfMergeGate(tool: string, input: any, self: () => SelfMerge | null): Promise<{ deny: string } | null> {
-  if (!alwaysAskMatches(tool, input).some((m) => m.rule === 'ask.merge')) return null;
+  const asked = alwaysAskMatches(tool, input).find((m) => m.rule === 'ask.merge');
+  if (!asked) return null;
   const s = self();
   if (!s) return null;
   const targets = prMergeTargets(tool, input);
-  if (targets.some((x) => ownMergeTarget(x, s.branch, null))) return { deny: s.why };
-  // A merge that names no PR the gate can place (GraphQL node ids, a branch merge): refused too.
-  if (!targets.length) return { deny: s.why };
+  const named = targets.filter((x) => x !== null);
+  if (named.some((x) => ownMergeTarget(x, s.branch, null))) return { deny: s.why };
+  if (named.length < targets.length) return { deny: `${s.why} To merge another PR, write its number and the options in the command itself, not as variables or substitutions.` };
+  if (!named.length || asked.cmds.length > named.length) return { deny: s.why };
   const url = await s.prUrl();
-  return targets.some((x) => ownMergeTarget(x, s.branch, url)) ? { deny: s.why } : null;
+  return named.some((x) => ownMergeTarget(x, s.branch, url)) ? { deny: s.why } : null;
 }
 
 /** selfMergeGate before the permission mode is applied, so no mode lets the merge through. */

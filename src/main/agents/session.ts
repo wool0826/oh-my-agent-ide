@@ -20,6 +20,7 @@ import { ghCommentUse, toolResultText, type GhCommentUse } from '../../shared/pr
 import { needsRestart } from '../../shared/botMcp';
 import { scrubSecrets } from '../../shared/botWatch';
 import { spawnTracked } from './spawnTracked';
+import { runsCommand } from '../../shared/shellWords';
 import { artifactSwitch } from '../../shared/workerTools';
 import { MOVE_ANSWER_MS, moveIn, startedAt, waitsForShell, type CommandInWay } from '../../shared/longCommand';
 import { withLimit } from '../../shared/timeLimit';
@@ -1052,13 +1053,15 @@ export function liveShells(tasks: BgTask[]) { return shellTasks(tasks).length; }
 
 export function summarizeTool(name: string, input: any, max = 140): string {
   try {
+    if (runsCommand(name, input)) return `$ ${String(input.command ?? '').slice(0, max)}`;
     switch (name) {
-      case 'Bash': case 'PowerShell': return `$ ${String(input.command ?? '').slice(0, max)}`;
       case 'Read': case 'Write': case 'Edit': case 'NotebookEdit': return `${name} ${input.file_path ?? input.notebook_path ?? ''}`;
       case 'Grep': return `Grep ${input.pattern ?? ''}`;
       case 'Glob': return `Glob ${input.pattern ?? ''}`;
       case 'WebFetch': return `WebFetch ${input.url ?? ''}`;
       case 'WebSearch': return `WebSearch ${input.query ?? ''}`;
+      // Watching a socket; one that runs a command is a shell line (above).
+      case 'Monitor': return `Monitor ${input.ws?.url ?? ''}`;
       case 'Agent': case 'Task': return `Agent ${input.description ?? ''}`;
       // The bot builder's dry run: the folder whose script it runs (T-0321).
       case BOT_DRY_RUN_TOOL: return `bot_dry_run ${input.dir ?? ''}${input.bot ? ` (${input.bot})` : ''}`;

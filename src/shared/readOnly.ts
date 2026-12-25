@@ -6,7 +6,8 @@
  * permission handler, so no mode, grant or Away rule lets a write through.
  */
 import { botToolGate, type AllowedTools } from './botMcp';
-import { written } from './brief';
+import { ghApi } from './ghApi';
+import { hidesOption, steers } from './shellPaths';
 import { readShell, shellOf, type ShellCmd } from './shellWords';
 
 /** Tools that only read, ask or plan in the Worker's own head. Task/Agent: a subagent's calls meet the same hooks. */
@@ -42,8 +43,8 @@ const LISTS: Record<string, RegExp> = {
 function gitReads(args: string[]): boolean {
   const sub = (args[0] ?? '').toLowerCase();
   const rest = args.slice(1);
-  // `--output` writes a file; `-O` opens the matches in a program.
-  if (rest.some((a) => /^--output(=|$)/.test(a) || /^(-O|--open-files-in-pager)/.test(a))) return false;
+  // `--output` writes a file; `-O` opens the matches in a program, also as `-nO…` and `--open=…`.
+  if (rest.some((a) => /^--output(=|$)/.test(a) || /^(-O|--open)/.test(a) || (sub === 'grep' && /^-[^-efmABC]*O/.test(a)))) return false;
   if (GIT_READ.has(sub)) return true;
   if (sub === 'remote') return rest.length === 0 || rest[0] === 'get-url' || rest.every((a) => LISTS.remote.test(a));
   if (sub === 'branch' || sub === 'tag') {
@@ -56,16 +57,15 @@ function gitReads(args: string[]): boolean {
   return false;
 }
 
-function ghReads(args: string[]): boolean {
+function ghReads(c: ShellCmd): boolean {
+  const { args } = c;
   const group = (args[0] ?? '').toLowerCase();
   const verb = (args[1] ?? '').toLowerCase();
   if (group === 'search') return true;
   if (group === 'api') {
     // GET only: no other method, no fields (which make it a POST), no body from a file, and no GraphQL (mutations).
-    const method = args.find((_, i) => /^(-X|--method)$/.test(args[i - 1] ?? '')) ?? args.find((a) => /^--method=/.test(a))?.slice(9) ?? args.find((a) => /^-X./.test(a))?.slice(2);
-    if (method && !/^get$/i.test(method)) return false;
-    if (args.some((a) => /^(-f|-F|--field|--raw-field|--input)(=|$)/.test(a) || /^-[fF]./.test(a))) return false;
-    return !args.slice(1).some((a) => /^graphql$/i.test(a));
+    const api = ghApi(c);
+    return !!api && api.method === 'GET' && !api.fields.length && !api.input && !/^graphql$/i.test(api.path);
   }
   if (group === 'repo') return verb === 'view';
   if (group === 'run' && verb === 'watch') return true;
@@ -75,7 +75,7 @@ function ghReads(args: string[]): boolean {
 /** One command of a line reads only. */
 export function readsOnly(c: ShellCmd): boolean {
   if (c.prog === 'git') return gitReads(c.args);
-  if (c.prog === 'gh') return ghReads(c.args);
+  if (c.prog === 'gh') return ghReads(c);
   if (c.prog === 'find') return !c.args.some((a) => /^-(delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls)$/.test(a));
   // sort -o / -uo / --output write a file; --compress-program runs one.
   if (c.prog === 'sort') return !c.args.some((a) => /^-[^-]*o/.test(a) || /^--(output|compress-program)/.test(a));
@@ -95,8 +95,9 @@ export function shellReadOnly(command: string, tool: string): string | null {
   const line = readShell(String(command ?? ''), shell);
   // `opaque`: a wrapper, a command in text or git's `-c` may run more than the commands listed.
   if (line.unread || line.opaque || !line.cmds.length) return 'it could not be read as commands that only read';
-  const out = written(command);
-  if (out.length) return `it writes ${out[0]}`;
+  if (line.writes.length) return `it writes ${line.writes[0].path}`;
+  // `GIT_EXTERNAL_DIFF=./x.sh git diff` runs x.sh.
+  if (steers(line) || hidesOption(line)) return 'it sets a variable that changes what its commands do';
   const bad = line.cmds.find((c) => !readsOnly(c));
   return bad ? `${[bad.name, ...bad.args.slice(0, 2)].join(' ')} is not a read-only command` : null;
 }

@@ -14,7 +14,7 @@ const nested = (n: number, inner: string, wrap: (s: string, i: number) => string
 
 type Row = [tool: string, command: string, rule: AskRule | null];
 
-const B = 'Bash', P = 'PowerShell';
+const B = 'Bash', P = 'PowerShell', M = 'Monitor';
 
 const ASKS: Row[] = [
   // --- The four gaps this table was started for ---
@@ -109,6 +109,25 @@ const ASKS: Row[] = [
 
   // --- A protected branch ---
   [B, 'git push origin main', 'ask.pushMain'],
+  // The pattern of a `case` ends no substitution (T-0603).
+  [B, 'x="$(case $a in a) git push --force;; esac)"', 'ask.forcePush'],
+  [B, 'echo "$(case $a in (a) git push origin main;; esac)"', 'ask.pushMain'],
+  [B, 'case $a in a|b) gh pr merge 5;; esac', 'ask.merge'],
+  [B, 'case $a in esac; git push -f', 'ask.forcePush'],
+  [B, 'case $a in a) x;; esac | git push -f', 'ask.forcePush'],
+  // `[[` in quotes is no test, and neither is one that a `;` ends.
+  [B, '"[[" || git push --force; ls', 'ask.forcePush'],
+  [B, raw`\[[ || git push --force; ls`, 'ask.forcePush'],
+  [B, '[[ -n $a && $b > c ]] && git push --force', 'ask.forcePush'],
+  [B, '[[ a || git push --force; ls', 'ask.unread'],
+  // One-letter options of a wrapper in one word, the last with its value in the next.
+  [B, 'sudo -nu root git push --force', 'ask.forcePush'],
+  [B, 'env -iu X git push --force', 'ask.forcePush'],
+  [B, 'timeout -vk 5 60 git push -f', 'ask.forcePush'],
+  [B, 'xargs -0I {} git push --force', 'ask.forcePush'],
+  [B, 'ls | xargs -0rn 1 git push --force', 'ask.forcePush'],
+  [B, 'ls | xargs -J % git push --force %', 'ask.forcePush'],
+  [B, 'ls | xargs -IN gh api -X PUT repos/o/r/pulls/N/merge', 'ask.merge'],
   [B, 'git push -u origin HEAD:main', 'ask.pushMain'],
   [B, 'git push origin feature:refs/heads/release/1.2', 'ask.pushMain'],
   [B, 'git -C repo push origin :main', 'ask.pushMain'],
@@ -133,6 +152,16 @@ const ASKS: Row[] = [
   [B, 'gh api repos/o/r/merges -f base=main -f head=feature', 'ask.merge'],
   [B, `gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }'`, 'ask.merge'],
   [B, `gh api graphql -F id=x -f query='mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }'`, 'ask.merge'],
+  [B, `Q='mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }'; gh api graphql -f query="$Q"`, 'ask.merge'],
+  // The method in a group of one-letter options (T-0603).
+  [B, 'gh api -iX PUT repos/o/r/pulls/5/merge', 'ask.merge'],
+  // The endpoint partly or wholly in a variable: what is written out can be a PR's merge (T-0603).
+  [B, 'gh api -X PUT "repos/$REPO/pulls/$PR/merge"', 'ask.merge'],
+  [B, 'gh api -X PUT "repos/{owner}/{repo}/pulls/5/merge"', 'ask.merge'],
+  [B, 'gh api -X PUT "$URL"', 'ask.merge'],
+  [B, 'gh api -X PUT "repos/o/r/pulls/5/$WHAT"', 'ask.merge'],
+  [B, 'gh api -X "$M" "repos/$REPO/pulls/5/merge"', 'ask.merge'],
+  [B, 'gh api -X PUT "$(cat url.txt)"', 'ask.merge'],
   [P, '$r = gh pr merge 5 --squash', 'ask.merge'],
   [P, 'gh pr merge 5 --squash | Out-Null', 'ask.merge'],
   [P, "Start-Process -FilePath gh -ArgumentList 'pr merge 5' -Wait", 'ask.merge'],
@@ -150,6 +179,7 @@ const ASKS: Row[] = [
   [P, 'gh api -X DELETE repos/o/r', 'ask.repoDelete'],
   [B, 'gh api --method DELETE repos/o/r/issues/comments/9', 'ask.apiDelete'],
   [B, 'gh api -XDELETE repos/o/r/actions/runs/77', 'ask.apiDelete'],
+  [B, 'gh api -iXDELETE repos/o/r/actions/runs/77', 'ask.apiDelete'],
   [B, `gh api graphql -f query='mutation { deleteRef(input: {refId: "x"}) { clientMutationId } }'`, 'ask.apiDelete'],
   [P, 'gh api -X DELETE repos/o/r/git/refs/heads/feature', 'ask.apiDelete'],
 
@@ -206,6 +236,18 @@ const ASKS: Row[] = [
   [B, `git push --force; echo ${'$('.repeat(100)}date`, 'ask.forcePush'],
 ];
 
+/** Monitor runs its command in the shell Bash uses (T-0603). */
+const MONITOR: Row[] = [
+  [M, 'git push --force origin HEAD:main', 'ask.forcePush'],
+  [M, 'git push origin main', 'ask.pushMain'],
+  [M, 'gh pr checks 5 --watch && gh pr merge 5 --squash', 'ask.merge'],
+  [M, 'while true; do rm -rf ~; sleep 5; done', 'ask.rmHome'],
+  [M, 'gh api -X DELETE repos/o/r', 'ask.repoDelete'],
+  [M, 'gh pr checks 5 --watch', null],
+  [M, 'tail -f app.log | grep --line-buffered "git push --force"', null],
+  [M, 'until gh pr view 5 --json state --jq .state | grep -q MERGED; do sleep 30; done', null],
+];
+
 const DOES_NOT_ASK: Row[] = [
   // Ordinary git and gh.
   [B, 'git status', null],
@@ -216,6 +258,8 @@ const DOES_NOT_ASK: Row[] = [
   [B, 'git push --force-if-includes origin feature', null],
   [B, 'git push -o ci.skip origin feature', null],
   [B, 'git push origin main-fix', null],
+  [B, 'x="$(case $a in a) echo "it\'s";; esac)"', null],
+  [B, 'ls | xargs -I% gh api repos/o/r/pulls/%', null],
   [B, 'git push origin feature/main', null],
   [B, 'git push origin main:feature', null],
   [B, 'git fetch --force origin', null],
@@ -228,6 +272,10 @@ const DOES_NOT_ASK: Row[] = [
   [B, 'gh repo view o/r', null],
   [B, 'gh api repos/o/r/pulls/5/merge', null],
   [B, 'gh api repos/o/r/pulls/5', null],
+  [B, 'gh api "repos/$REPO/pulls/$PR"', null],
+  [B, 'gh api "$URL" --jq .title', null],
+  [B, 'gh api -X PUT "repos/$REPO/issues/5/labels" -f "labels[]=bug"', null],
+  [B, 'gh api -X PATCH "repos/$REPO/pulls/5" -f title="$TITLE"', null],
   [B, 'gh api repos/o/r/git/refs/heads/main', null],
   [B, "gh api -X POST repos/o/r/issues/5/comments -f body='Should we delete the repo or merge?'", null],
   [B, 'gh api -X POST repos/o/r/git/refs -f ref=refs/heads/feature -f sha=abc', null],
@@ -291,6 +339,12 @@ test('always-ask rules: every row that must ask does, under its rule', () => {
 
 test('always-ask rules: ordinary commands, and the words of a rule as text, do not ask', () => {
   for (const [tool, command] of DOES_NOT_ASK) assert.equal(alwaysAskRule(tool, { command }), null, `${tool}: ${command}`);
+});
+
+test('always-ask rules: a command run with the Monitor tool goes by the same rules as Bash (T-0603)', () => {
+  for (const [tool, command, rule] of MONITOR) assert.equal(alwaysAskRule(tool, { command }), rule, command);
+  // Watching a socket runs no command.
+  assert.equal(alwaysAskRule(M, { ws: { url: 'wss://example.com/x' } }), null);
 });
 
 test('always-ask rules: every rule has a row in each shell it can be met in, and a rule switched off is passed over', () => {

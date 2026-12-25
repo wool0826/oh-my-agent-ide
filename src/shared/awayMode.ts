@@ -2,13 +2,15 @@
 // decision is allowed as it stands, which the Dispatcher judges and which waits for the user; what is locked; and
 // what the return digest shows. src/main/away.ts carries them out.
 
-import { cmdTags, written } from './brief';
+import { cmdTags } from './brief';
 import { BOT_DRY_RUN_TOOL } from './botBuild';
+import { ghApi, methodIn } from './ghApi';
 import { ASK_RULES, type AskRule } from './grants';
 import { canMerge } from './prMerge';
 import { recommendedOf } from './recommend';
 import { recommendedAnswer } from './decisionParts';
-import { readShell, shellOf, type ShellCmd } from './shellWords';
+import { commandPaths, hidesOption, pathsOf, searchPatterns, searchRuns, sedReaches, steers, unsaidOption } from './shellPaths';
+import { GIT_RUNS, readShell, shellOf, type Shell, type ShellCmd, type ShellPath } from './shellWords';
 import { protectedBranchWhy } from './taskBranch';
 import { ALLOW, type AwayEntry, type AwayRun, type Decision, type PrChecks } from './types';
 
@@ -202,7 +204,7 @@ const notUrl = (a: string) => !/^[a-z][\w+.-]*:\/\//i.test(a);
 
 /**
  * Words of a call that may name a file or folder, for main to look up on disk (realpath): a file tool's path, or a
- * shell line's words and the files it writes with `>`.
+ * shell line's words, the paths in its options and the files its redirects write and read.
  */
 export function awayPathWords(tool: string, input: unknown): string[] {
   const v = (input ?? {}) as Record<string, unknown>;
@@ -212,9 +214,10 @@ export function awayPathWords(tool: string, input: unknown): string[] {
   }
   const shell = shellOf(tool);
   if (!shell) return [];
-  const text = String(v.command ?? '');
-  const words = readShell(text, shell).cmds.flatMap((c) => c.args.filter((a) => a && !isFlag(a) && notUrl(a)));
-  return [...new Set([...words, ...written(text)])];
+  const line = readShell(String(v.command ?? ''), shell);
+  const words = line.cmds.flatMap((c) => c.args.filter((a) => a && !isFlag(a) && notUrl(a)));
+  const paths = [...line.cmds.flatMap((c) => [...(c.dirs ?? []), ...commandPaths(c, shell)]), ...line.writes, ...line.reads].flatMap((p) => pathsOf(p, shell));
+  return [...new Set([...words, ...paths.filter((p) => !p.live).map((p) => p.path)])];
 }
 
 function gitPushParts(c: ShellCmd): { flags: string[]; refs: string[] } | null {
@@ -291,7 +294,8 @@ export function pushesOwnBranch(c: ShellCmd, own: AwayOwn | null | undefined): b
 }
 
 /** `gh pr merge`'s one-letter options that take a value; the others (`-d`, `-s`, `-m`, `-r`) take none. */
-const PR_MERGE_SHORT_VALUE = new Set(['R', 't', 'b', 'F', 'A']);
+const PR_MERGE_LETTERS = 'RtbFA';
+const PR_MERGE_SHORT_VALUE = new Set(PR_MERGE_LETTERS);
 
 /**
  * Every repository a `gh` command's options name (T-0539): `-R o/r`, `-Ro/r`, `-R=o/r`, `--repo o/r`, `--repo=o/r`,
@@ -334,19 +338,50 @@ function repoOf(v: string): string | null {
   return p.length === 2 && p.every((x) => /^[\w.-]+$/.test(x)) ? p.join('/').toLowerCase() : null;
 }
 
-/** A `gh pr merge`'s repository options ([] for none) and the PR it names: a number, a URL, a branch, or '' for none. */
-function prMergeOf(c: ShellCmd): { repos: string[]; target: string } | null {
+/**
+ * A `gh pr merge`'s repository options ([] for none) and the PR it names: a number, a URL, a branch, or '' for none.
+ * `unread`: the line does not say which PR, or which options, as a variable, a substitution or the input of xargs does.
+ */
+function prMergeOf(c: ShellCmd): { repos: string[]; target: string; unread: boolean } | null {
   const w = ghWords(c);
   if (c.prog !== 'gh' || w[0] !== 'pr' || w[1] !== 'merge') return null;
   const repos = ghRepoOptions(c.args);
   let target = '';
-  const after = c.args.slice(c.args.findIndex((a) => a.toLowerCase() === 'merge') + 1);
-  for (let i = 0; i < after.length; i++) {
+  let unread = false;
+  for (let i = c.args.findIndex((a) => a.toLowerCase() === 'merge') + 1; i < c.args.length; i++) {
+    const a = c.args[i];
     // `-t x`, or a group ending in an option that takes a value (`-dR o/r`): the next word is its value.
-    if (PR_MERGE_VALUE.test(after[i]) || shortTakesNext(after[i])) { i++; continue; }
-    if (!after[i].startsWith('-')) { target = after[i]; break; }
+    if (PR_MERGE_VALUE.test(a) || shortTakesNext(a)) { i++; continue; }
+    if (unsaidOption(a, !!c.live?.includes(i), PR_MERGE_LETTERS) || (c.slot && a.includes(c.slot))) unread = true;
+    if (a.startsWith('-')) continue;
+    if (c.live?.includes(i) || UNREAD_NAME.test(a)) unread = true;
+    target ||= a;
   }
-  return { repos, target };
+  return { repos, target, unread: unread || (!!c.fed && !c.slot && !target) };
+}
+
+/** A word the shell or xargs puts something else in the place of: a variable, a substitution, `{7,8}`, `{}`, a wildcard. */
+const UNREAD_NAME = /[$`%{}*?[\]\s]/;
+
+/** A PR as `gh pr merge` reads its name: `#7`, `007` and `+7` are 7, a URL may go on (`…/pull/7/files`), `owner:branch` is that branch. */
+function prName(target: string): string {
+  const url = prRef(target);
+  if (url) return `https://github.com/${url.repo}/pull/${url.n}`;
+  const n = /^#?\+?(\d+)$/.exec(target)?.[1];
+  return n ? String(Number(n)) : target.replace(/^[^/:]+:/, '');
+}
+
+/**
+ * The PR a merge through the API names: its URL, or its number alone when the call leaves the repository to gh
+ * (`{owner}/{repo}`) or to a variable. Null when its number cannot be read, undefined when it merges no PR.
+ */
+function apiMergeOf(c: ShellCmd, hidden: boolean): { ref: string | null; method: string } | undefined {
+  const api = ghApi(c, hidden);
+  const m = api ? /(?:^|\/)pulls\/([^/]+)\/merge$/i.exec(api.path) : null;
+  if (!api || !m) return undefined;
+  if (!/^\d+$/.test(m[1])) return { ref: null, method: api.method };
+  const repo = /^repos\/([\w.-]+\/[\w.-]+)\/pulls\//i.exec(api.path)?.[1];
+  return { ref: prName(repo ? `https://github.com/${repo}/pull/${m[1]}` : m[1]), method: api.method };
 }
 
 /**
@@ -357,7 +392,8 @@ export function awayMergeRef(act: Pick<AwayAct, 'tool' | 'input'>, own: AwayOwn 
   const shell = shellOf(act.tool);
   if (!shell) return null;
   const text = String(((act.input ?? {}) as Record<string, unknown>).command ?? '');
-  const cmds = readShell(text, shell).cmds;
+  const line = readShell(text, shell);
+  const { cmds } = line;
   const mine = ownForLine(own, text, cmds.length);
   if (!mine) return null;
   const refs = new Set<string>();
@@ -365,31 +401,33 @@ export function awayMergeRef(act: Pick<AwayAct, 'tool' | 'input'>, own: AwayOwn 
     if (c.prog !== 'gh') continue;
     const m = prMergeOf(c);
     // Naming none merges the branch checked out: looked up only when that is the own one.
-    if (m && !m.target && mine.current !== mine.branch) return null;
-    if (m) { refs.add(m.target.replace(/^#/, '') || mine.branch); continue; }
-    const api = ghApi(c);
-    const p = api?.method === 'PUT' ? /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/merge$/i.exec(api.path) : null;
-    if (p) refs.add(`https://github.com/${p[1]}/pull/${p[2]}`);
+    if (m && (m.unread || (!m.target && mine.current !== mine.branch))) return null;
+    if (m) { refs.add(prName(m.target) || mine.branch); continue; }
+    const api = apiMergeOf(c, hidesOption(line));
+    if (api?.method !== 'PUT') continue;
+    if (!api.ref) return null;
+    refs.add(api.ref);
   }
   return refs.size === 1 ? [...refs][0] : null;
 }
 
 /**
- * What each PR merge of a line names (T-0537): a number, a URL, a branch, or '' for the branch checked out. A GraphQL
- * merge names a PR only by its node id: left out.
+ * What each PR merge of a line names (T-0537): a number, a URL, a branch, or '' for the branch checked out. Null when
+ * the line does not say which PR it is (`gh pr merge "$PR"`, T-0603). A GraphQL merge names a PR only by its node id:
+ * left out, as a merge of branches is, so there may be fewer names than merges.
  */
-export function prMergeTargets(tool: string, input: unknown): string[] {
+export function prMergeTargets(tool: string, input: unknown): (string | null)[] {
   const shell = shellOf(tool);
   if (!shell) return [];
   const text = String(((input ?? {}) as Record<string, unknown>).command ?? '');
-  const out: string[] = [];
-  for (const c of readShell(text, shell).cmds) {
+  const out: (string | null)[] = [];
+  const line = readShell(text, shell);
+  for (const c of line.cmds) {
     if (c.prog !== 'gh') continue;
     const m = prMergeOf(c);
-    if (m) { out.push(m.target.replace(/^#/, '')); continue; }
-    const api = ghApi(c);
-    const p = api && api.method !== 'GET' ? /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/merge$/i.exec(api.path) : null;
-    if (p) out.push(`https://github.com/${p[1]}/pull/${p[2]}`);
+    if (m) { out.push(m.unread ? null : prName(m.target)); continue; }
+    const api = apiMergeOf(c, hidesOption(line));
+    if (api && api.method !== 'GET') out.push(api.ref);
   }
   return out;
 }
@@ -402,22 +440,6 @@ function ghWords(c: ShellCmd): string[] {
     else if (!a.startsWith('-')) out.push(a.toLowerCase());
   }
   return out;
-}
-
-function ghApi(c: ShellCmd): { method: string; path: string } | null {
-  if (ghWords(c)[0] !== 'api') return null;
-  let method = '', path = '', body = false;
-  for (let i = c.args.indexOf('api') + 1; i < c.args.length; i++) {
-    const a = c.args[i];
-    if (a === '-X' || a === '--method') method = c.args[++i] ?? '';
-    else if (/^--method=/.test(a)) method = a.slice(9);
-    else if (/^-X./.test(a)) method = a.slice(2);
-    else if (/^(-f|-F|--field|--raw-field|--input)$/.test(a)) { body = true; i++; }
-    else if (/^-[fF]./.test(a) || /^(--field|--raw-field|--input)=/.test(a)) body = true;
-    else if (/^(-H|--header|-q|--jq|-t|--template|--hostname|--cache|-p|--preview)$/.test(a)) i++;
-    else if (!a.startsWith('-') && !path) path = a;
-  }
-  return { method: (method || (body ? 'POST' : 'GET')).toUpperCase(), path: path.replace(/^https?:\/\/[^/]+\//i, '').replace(/^\/+/, '').replace(/[?#].*$/, '') };
 }
 
 /** The command prints the environment, or reads it through PowerShell's env: drive or variable list. */
@@ -467,10 +489,10 @@ function cmdLock(c: ShellCmd, cwd: string | null, own?: AwayOwn | null): AwayLoc
     if (w0 === 'gist' && w1 === 'create') return 'message';
     const api = ghApi(c);
     if (api && api.method !== 'GET') {
-      if (/(^|\/)git\/refs?\b/.test(api.path) && api.method === 'DELETE') return 'remoteDelete';
+      if (/(^|\/)git\/refs?\b/.test(api.path) && methodIn(api, 'DELETE')) return 'remoteDelete';
       if (/(^|\/)(releases|deployments|dispatches)\b/.test(api.path)) return 'release';
       if (/(^|\/)(comments|issues|reviews|discussions|gists)\b/.test(api.path) || api.path === 'graphql') return 'message';
-      if (api.method === 'DELETE') return 'remoteDelete';
+      if (methodIn(api, 'DELETE')) return 'remoteDelete';
     }
   }
   const pub = PUBLISH[c.prog];
@@ -492,31 +514,6 @@ function cmdLock(c: ShellCmd, cwd: string | null, own?: AwayOwn | null): AwayLoc
     if (targets.some((a) => !insideDir(cwd, a))) return 'outsideDelete';
   }
   return null;
-}
-
-const SEARCHERS = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack']);
-/** A search program's options that take the next word as their value. */
-const SEARCH_VALUED = /^-(?:[ABCmdDfgtTjM]|-(?:after-context|before-context|context|max-count|file|glob|iglob|type|type-not|threads|max-columns|include|exclude|exclude-dir|directories|devices|binary-files|label))$/;
-
-/**
- * Where a search's patterns are among its arguments: `grep -rn "PAT" src` → [1]; `rg -e A -e B f` → [1, 3]. Its files
- * are not among them, even one written the same as a pattern (`grep .env .env`).
- */
-export function searchPatterns(c: ShellCmd): number[] {
-  const git = c.prog === 'git';
-  if (git ? c.args[0] !== 'grep' : !SEARCHERS.has(c.prog)) return [];
-  const args = c.args;
-  const out: number[] = [];
-  let k = git ? 1 : 0;
-  for (; k < args.length; k++) {
-    const a = args[k];
-    if (a === '-e' || a === '--regexp') { if (++k < args.length) out.push(k); continue; }
-    if (a === '--') { if (!out.length && k + 1 < args.length) out.push(k + 1); break; }
-    if (a.startsWith('-')) { if (SEARCH_VALUED.test(a)) k++; continue; }
-    if (!out.length) out.push(k);
-    break;
-  }
-  return out.filter((i) => args[i]);
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -588,8 +585,11 @@ function gitSetup(c: ShellCmd): boolean {
 
 const CD = new Set(['cd', 'set-location', 'sl', 'pushd', 'chdir']);
 
+/** A path leads out of the folder, or where it leads cannot be read. */
+const leavesDir = (cwd: string, p: ShellPath, shell: Shell) => pathsOf(p, shell).some((x) => x.live || !insideDir(cwd, x.path));
+
 /** Why one command of a line is not a change that can be put back inside the worktree, or null when it is one. */
-function cmdNotReversible(c: ShellCmd, cwd: string, own?: AwayOwn | null): AwayWait | null {
+function cmdNotReversible(c: ShellCmd, shell: Shell, cwd: string, own?: AwayOwn | null): AwayWait | null {
   if (runsCode(c)) return 'code';
   // Pushing the task's own branch is part of its work, as a merge of its own PR is (T-0518).
   if (pushesOwnBranch(c, own)) return null;
@@ -599,10 +599,17 @@ function cmdNotReversible(c: ShellCmd, cwd: string, own?: AwayOwn | null): AwayW
   if (SHELLS.has(c.prog) && text >= 0) return c.args.length <= text + 2 ? null : 'outside';
   if (gitSetup(c)) return 'guarded';
   const words = c.args.filter((a) => a && !isFlag(a) && notUrl(a));
-  if (words.some((a) => guardedPath(cwd, a))) return 'guarded';
+  const paths = commandPaths(c, shell);
+  if (words.some((a) => guardedPath(cwd, a)) || paths.some((p) => guardedPath(cwd, p.path))) return 'guarded';
+  if (searchRuns(c)) return 'code';
   const tags = cmdTags(c);
   if (!tags || tags.some((x) => x !== 'read' && x !== 'write')) return 'outside';
-  if (CD.has(c.prog) && words.some((a) => !insideDir(cwd, a))) return 'outside';
+  // `cd` alone goes home, `cd -` to wherever the shell was before.
+  if (CD.has(c.prog) && (!words.length || words.some((a) => /^[-+]$/.test(a)))) return 'outside';
+  // What it writes comes from a pipe or a search, or from a script that names files of its own.
+  if ((c.fed && tags.includes('write')) || sedReaches(c)) return 'outside';
+  if (paths.some((p) => p.live || !insideDir(cwd, p.path))) return 'outside';
+  // `$PWD` is the folder itself.
   if (c.args.some((a) => pathWord(a) && !insideDir(cwd, a))) return 'outside';
   return null;
 }
@@ -626,23 +633,29 @@ function notReversible(tool: string, input: unknown, cwd: string | null, skip: R
   const text = String(v.command ?? '');
   const line = readShell(text, shell);
   if (line.unread || !line.cmds.length) return 'outside';
-  // `git -c core.hooksPath=… commit` runs what the option names; the reader leaves git's global options out.
-  if (/\bgit(?:\.exe)?\s+(?:-\S+\s+)*?(?:-c\s*\S|--config-env)/i.test(text)) return 'guarded';
+  // `git -c core.hooksPath=… commit` runs what the option names, also where a rule's setting covers the command.
+  if (line.cmds.some((c) => c.opts?.some((a) => GIT_RUNS.test(a)))) return 'guarded';
   // A command that runs code is told last: what else the line does (outside, guarded) is a stricter reason (T-0335).
   let code = false;
   for (let i = 0; i < line.cmds.length; i++) {
     const c = line.cmds[i];
+    // Where it works comes before what it does: `git --git-dir=../other/.git`, `env -C "$D" npm test`.
+    if (c.dirs?.some((d) => leavesDir(cwd, d, shell))) return 'outside';
     if (skip.has(i)) { if (runsCode(c)) code = true; continue; }
-    const why = cmdNotReversible(c, cwd, own);
+    const why = cmdNotReversible(c, shell, cwd, own);
     if (why === 'code') code = true;
     else if (why) return why;
   }
-  // Files written with `>` count as words of the line too.
-  for (const f of written(text)) {
-    if (!insideDir(cwd, f)) return 'outside';
-    if (guardedPath(cwd, f)) return 'guarded';
+  // Files its redirects read and write count as words of the line too.
+  for (const f of line.reads) if (leavesDir(cwd, f, shell)) return 'outside';
+  for (const f of line.writes) {
+    if (leavesDir(cwd, f, shell)) return 'outside';
+    if (pathsOf(f, shell).some((p) => guardedPath(cwd, p.path))) return 'guarded';
   }
-  return code ? 'code' : null;
+  // Code it runs may set what it likes; for the rest, the line's own variables decide what they do.
+  const steered = steers(line);
+  if (steered === 'repo' || hidesOption(line)) return 'outside';
+  return code ? 'code' : steered ? 'outside' : null;
 }
 
 /**
@@ -701,7 +714,8 @@ export function mergesTaskPr(c: ShellCmd, prUrl: string | null | undefined, ownB
   if (c.args.some((a) => /^--(admin|bypass|force|hostname)/i.test(a))) return false;
   const merge = prMergeOf(c);
   if (merge) {
-    const { repos, target } = merge;
+    const { repos, target, unread } = merge;
+    if (unread) return false;
     // Every repository option must be the task's own (T-0539): one that cannot be read is not.
     if (repos.some((r) => repoOf(r) !== own.repo)) return false;
     const url = prRef(target);
