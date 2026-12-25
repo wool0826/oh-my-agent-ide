@@ -2,7 +2,8 @@
 // week, every N hours) or on a GitHub event (a PR merged or opened, CI failing, a review asked of the user, an issue
 // labelled, a PR comment, a PR in conflict, a security alert), at most a set number of times a day (T-0180, spec 9A).
 
-import type { Automation, AutoTrigger, AutoEventKind } from './types';
+import { branchPrOwned, type ListedPr } from './prOwner';
+import type { Automation, AutoTrigger, AutoEventKind, Repo, Task } from './types';
 
 /** "9", "9:5", "09:30" as "HH:MM"; null when it is not a time of day. */
 export function parseTime(text: string): string | null {
@@ -243,23 +244,37 @@ const firstLine = (v: unknown, max = 120) => {
 };
 
 /**
+ * Is a PR of the repository one the app's own Workers opened: a task has its URL, or its head is the branch of a task
+ * that is not done. The URL gets on the task only when the Worker's turn ends, so until then the branch tells (T-0609).
+ * A done task has the PR its Worker opened, so another PR from its branch is somebody else's.
+ */
+export function appsPr(tasks: readonly Pick<Task, 'kind' | 'repo' | 'branch' | 'status' | 'prUrl'>[], repo: Repo): (pr: ListedPr) => boolean {
+  const urls = new Set(tasks.map((x) => x.prUrl));
+  const open = tasks.filter((x) => x.status !== 'done' && x.repo?.toLowerCase() === repo.name.toLowerCase());
+  return (pr) => urls.has(pr.url) || open.some((x) => branchPrOwned(pr, x, repo));
+}
+
+/** A row of `gh pr list`, for `own` (a PR comment names only its PR's URL). */
+const listed = (r: Json, url = str(r.url)): ListedPr => ({ url: url ?? '', state: 'OPEN', headRefName: str(r.headRefName), isCrossRepository: r.isCrossRepository === true });
+
+/**
  * GitHub's answer for a watch as events. `gh run list --json databaseId,conclusion,headBranch,displayTitle,url`
- * keeps the failed runs; `gh pr list --json number,title,url,baseRefName` the PRs (`own`: URLs of PRs the app's own
- * Workers opened, left out of "PR opened" and "Merge conflict", whose own watch handles them); `gh issue list --json
+ * keeps the failed runs; `gh pr list --json number,title,url,baseRefName` the PRs (`own`: a PR the app's own Workers
+ * opened (appsPr), left out of "PR opened" and "Merge conflict", as the PR watch handles it); `gh issue list --json
  * number,title,url,labels` the issues. PR comments (T-0341) leave out the user's own (`me`), bots' and those on the app's
  * own PRs (their Workers hear them as review comments); a conflict is new again once the PR's head moved.
  */
-export function parseEvents(w: EventWatch, text: string, own: ReadonlySet<string> = new Set(), me = ''): AutoEvent[] {
+export function parseEvents(w: EventWatch, text: string, own: (pr: ListedPr) => boolean = () => false, me = ''): AutoEvent[] {
   const rows = arr(text);
   if (w.kind === 'prComment') {
     return rows.filter((r) => {
       const url = str(r.html_url) ?? '';
       const user = obj(r.user);
-      return r.id != null && /\/pull\/\d+/.test(url) && !own.has(url.replace(/#.*$/, '')) && user.type !== 'Bot' && (!me || str(user.login) !== me);
+      return r.id != null && /\/pull\/\d+/.test(url) && !own(listed(r, url.replace(/#.*$/, ''))) && user.type !== 'Bot' && (!me || str(user.login) !== me);
     }).map((r) => ({ kind: w.kind, repo: w.repo, id: String(r.id), title: firstLine(r.body), url: str(r.html_url), author: str(obj(r.user).login) }));
   }
   if (w.kind === 'mergeConflict') {
-    return rows.filter((r) => r.number != null && r.mergeable === 'CONFLICTING' && !own.has(str(r.url) ?? ''))
+    return rows.filter((r) => r.number != null && r.mergeable === 'CONFLICTING' && !own(listed(r)))
       .map((r) => ({ kind: w.kind, repo: w.repo, id: `${r.number}@${(str(r.headRefOid) ?? '').slice(0, 12)}`, branch: str(r.baseRefName), title: str(r.title), url: str(r.url) }));
   }
   if (w.kind === 'securityAlert') {
@@ -281,7 +296,7 @@ export function parseEvents(w: EventWatch, text: string, own: ReadonlySet<string
       labels: (Array.isArray(r.labels) ? r.labels : []).map((l: Json) => str(l?.name) ?? '').filter(Boolean),
     }));
   }
-  return rows.filter((r) => r.number != null && !(w.kind === 'prOpened' && own.has(str(r.url) ?? '')))
+  return rows.filter((r) => r.number != null && !(w.kind === 'prOpened' && own(listed(r))))
     .map((r) => ({ kind: w.kind, repo: w.repo, id: String(r.number), branch: str(r.baseRefName), title: str(r.title), url: str(r.url) }));
 }
 
@@ -294,10 +309,10 @@ export function watchArgs(w: EventWatch, host: string, slug: string): string[] {
   const api = (p: string) => ['api', `repos/${slug}/${p}`, '--hostname', host];
   switch (w.kind) {
     case 'ciFailed': return ['run', 'list', '--limit', '20', '--json', 'databaseId,conclusion,headBranch,displayTitle,url', ...R];
-    case 'prOpened': return ['pr', 'list', '--state', 'open', '--limit', '30', '--json', 'number,title,url,baseRefName', ...R];
+    case 'prOpened': return ['pr', 'list', '--state', 'open', '--limit', '30', '--json', 'number,title,url,baseRefName,headRefName,isCrossRepository', ...R];
     case 'reviewRequested': return ['pr', 'list', '--state', 'open', '--search', 'review-requested:@me', '--limit', '30', '--json', 'number,title,url,baseRefName', ...R];
     case 'issueLabel': return ['issue', 'list', '--state', 'open', '--label', w.label ?? '', '--limit', '30', '--json', 'number,title,url,labels', ...R];
-    case 'mergeConflict': return ['pr', 'list', '--state', 'open', '--limit', '30', '--json', 'number,title,url,baseRefName,mergeable,headRefOid', ...R];
+    case 'mergeConflict': return ['pr', 'list', '--state', 'open', '--limit', '30', '--json', 'number,title,url,baseRefName,mergeable,headRefOid,headRefName,isCrossRepository', ...R];
     case 'prComment': return api('issues/comments?sort=created&direction=desc&per_page=30');
     case 'securityAlert': return api('dependabot/alerts?state=open&sort=created&direction=desc&per_page=30');
   }

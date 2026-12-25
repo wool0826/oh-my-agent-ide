@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { atLimit, autoTitle, choiceOf, clampPerDay, countRun, editedAutomation, eventContext, eventWatches, freshEvents, automationMessage, isDue, matchesEvent, nextRun, normalizeTrigger, needsLogin, parseEvents, parseTime, runsToday, SEEN_MAX, watchArgs, type AutoEvent } from '../src/shared/automations';
-import type { Automation } from '../src/shared/types';
+import { appsPr, atLimit, autoTitle, choiceOf, clampPerDay, countRun, editedAutomation, eventContext, eventWatches, freshEvents, automationMessage, isDue, matchesEvent, nextRun, normalizeTrigger, needsLogin, parseEvents, parseTime, runsToday, SEEN_MAX, watchArgs, type AutoEvent } from '../src/shared/automations';
+import type { Automation, Repo, Task } from '../src/shared/types';
 
 test('a time of day is read loosely and written as HH:MM', () => {
   assert.equal(parseTime('9'), '09:00');
@@ -137,6 +137,7 @@ test('runs are counted per local day, and the limit is reached at the count', ()
   assert.equal(atLimit({ ...a, maxPerDay: null }, now), false);
 });
 
+const own = (...urls: string[]) => (pr: { url: string }) => urls.includes(pr.url);
 const ev = (over: Partial<AutoEvent> = {}): AutoEvent => ({ kind: 'ciFailed', repo: 'demo', id: '1', branch: 'main', ...over });
 
 test('an event sets off a trigger of its kind, in the repository and branch it names', () => {
@@ -200,10 +201,24 @@ test('failed CI runs are read from gh, the rest left out', () => {
 
 test('opened PRs leave out the ones the app opened, and issues carry their labels', () => {
   const prs = JSON.stringify([{ number: 4, title: 'Mine', url: 'u4', baseRefName: 'main' }, { number: 5, title: 'Theirs', url: 'u5', baseRefName: 'main' }]);
-  assert.deepEqual(parseEvents({ kind: 'prOpened', repo: 'demo' }, prs, new Set(['u4'])).map((e) => e.id), ['5']);
-  assert.deepEqual(parseEvents({ kind: 'reviewRequested', repo: 'demo' }, prs, new Set(['u4'])).map((e) => e.id), ['4', '5']);
+  assert.deepEqual(parseEvents({ kind: 'prOpened', repo: 'demo' }, prs, own('u4')).map((e) => e.id), ['5']);
+  assert.deepEqual(parseEvents({ kind: 'reviewRequested', repo: 'demo' }, prs, own('u4')).map((e) => e.id), ['4', '5']);
   const issues = JSON.stringify([{ number: 12, title: 'Tax', url: 'u12', labels: [{ name: 'bug' }, { name: 'ui' }] }]);
   assert.deepEqual(parseEvents({ kind: 'issueLabel', repo: 'demo', label: 'bug' }, issues)[0].labels, ['bug', 'ui']);
+});
+
+test('automations: a PR is the app\'s own by its URL, or by its branch until the task has the URL (T-0609)', () => {
+  const repo = { name: 'demo', url: 'https://github.com/o/demo', defaultBranch: 'main' } as Repo;
+  const task = (over: Partial<Task>) => ({ kind: 'code', repo: 'demo', branch: 'agent/t-7', status: 'running', prUrl: null, ...over }) as Task;
+  const pr = (n: number, headRefName: string, isCrossRepository = false) => ({ number: n, title: `PR ${n}`, url: `https://github.com/o/demo/pull/${n}`, baseRefName: 'main', headRefName, isCrossRepository, mergeable: 'CONFLICTING', headRefOid: 'abcdef1234567890' });
+  const text = JSON.stringify([pr(9, 'agent/t-7'), pr(8, 'agent/t-7', true), pr(7, 'fix-typo')]);
+  const opened = (tasks: Task[], kind: 'prOpened' | 'mergeConflict' = 'prOpened') => parseEvents({ kind, repo: 'demo' }, text, appsPr(tasks, repo)).map((e) => e.url!.split('/').at(-1));
+  assert.deepEqual(opened([task({})]), ['8', '7'], 'the Worker opened 9 and its turn goes on; 8 is a fork\'s');
+  assert.deepEqual(opened([task({})], 'mergeConflict'), ['8', '7']);
+  assert.deepEqual(opened([task({ status: 'done', prUrl: pr(9, '').url })]), ['8', '7']);
+  assert.deepEqual(opened([task({ repo: 'web' })]), ['9', '8', '7'], 'the same branch name in another repository');
+  assert.deepEqual(opened([task({ status: 'done' })]), ['9', '8', '7'], 'done with no PR: the user opened it');
+  for (const kind of ['prOpened', 'mergeConflict'] as const) assert.match(watchArgs({ kind, repo: 'demo' }, 'github.com', 'o/demo').join(' '), /headRefName,isCrossRepository/);
 });
 
 test('each watch reads GitHub with its own gh command', () => {
@@ -235,7 +250,7 @@ test('automations: PR comments leave out the user\'s own, bots\', issues\' and t
     c(4, 'https://github.com/o/demo/issues/9#issuecomment-4', 'amy'),
     c(5, 'https://github.com/o/demo/pull/7#issuecomment-5', 'amy'),
   ]);
-  const evs = parseEvents({ kind: 'prComment', repo: 'demo' }, text, new Set(['https://github.com/o/demo/pull/7']), 'me');
+  const evs = parseEvents({ kind: 'prComment', repo: 'demo' }, text, own('https://github.com/o/demo/pull/7'), 'me');
   assert.deepEqual(evs, [{ kind: 'prComment', repo: 'demo', id: '1', title: 'Please rename this', url: 'https://github.com/o/demo/pull/4#issuecomment-1', author: 'amy' }]);
   assert.match(eventContext(evs[0]), /^New PR comment https:\/\/github\.com\/o\/demo\/pull\/4#issuecomment-1 by @amy \("Please rename this"\)/);
 });
@@ -243,7 +258,7 @@ test('automations: PR comments leave out the user\'s own, bots\', issues\' and t
 test('automations: a PR in conflict is an event once per head, the app\'s own PRs left out; alerts carry severity and package', () => {
   const pr = (n: number, mergeable: string, head = 'abcdef1234567890') => ({ number: n, title: `PR ${n}`, url: `u${n}`, baseRefName: 'main', mergeable, headRefOid: head });
   const text = JSON.stringify([pr(4, 'CONFLICTING'), pr(5, 'MERGEABLE'), pr(6, 'UNKNOWN'), pr(7, 'CONFLICTING')]);
-  const evs = parseEvents({ kind: 'mergeConflict', repo: 'demo' }, text, new Set(['u7']));
+  const evs = parseEvents({ kind: 'mergeConflict', repo: 'demo' }, text, own('u7'));
   assert.deepEqual(evs.map((e) => [e.id, e.branch]), [['4@abcdef123456', 'main']]);
   assert.notEqual(parseEvents({ kind: 'mergeConflict', repo: 'demo' }, JSON.stringify([pr(4, 'CONFLICTING', '0123456789abcdef')]))[0].id, evs[0].id);
   assert.ok(matchesEvent({ kind: 'mergeConflict', repo: 'demo', branch: 'main' }, evs[0]));
