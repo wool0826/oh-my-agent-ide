@@ -17,7 +17,7 @@ test('e2e areas: every e2e file has its area, and every area its file', () => {
 test('e2e areas: app code runs the files of its area and the smoke files', () => {
   assert.deepEqual(files(['src/shared/mergeHold.ts', 'test/mergeHold.test.ts']), ['crash', 'mergeQueue', 'realuse', 'storage']);
   assert.deepEqual(files(['src/main/visualCheck.ts']), ['crash', 'mergeQueue', 'realuse', 'storage']);
-  assert.deepEqual(files(['src\\renderer\\ui\\voiceSettings.ts']), ['crash', 'realuse', 'settings', 'storage', 'voice']);
+  assert.deepEqual(files(['src\\renderer\\ui\\voiceSettings.ts']), ['crash', 'lostInput', 'realuse', 'settings', 'storage', 'voice']);
   assert.deepEqual(files(['src/main/remote/bridge.ts', 'src/shared/tgAttach.ts']), ['crash', 'realuse', 'storage', 'telegram']);
   assert.ok(files(['src/main/agents/workers/results.ts']).includes('workers'));
   assert.ok(files(['src/shared/i18n/repos.ts']).includes('prs') && files(['src/shared/i18n/repos.ts']).includes('mergeQueue'));
