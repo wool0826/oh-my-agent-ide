@@ -401,11 +401,14 @@ export class SendQueue {
 
   /** Drops a waiting message with buttons about `ref` (a decision settled before it went); true when there was one. */
   drop(ref: string): boolean {
-    const i = this.items.findIndex((x) => x.ref === ref && !!x.buttons?.length);
-    if (i < 0) return false;
-    this.forget(this.items.splice(i, 1)[0]);
+    const x = this.waits(ref);
+    if (!x) return false;
+    this.forget(this.items.splice(this.items.indexOf(x), 1)[0]);
     return true;
   }
+
+  /** The waiting message with buttons about `ref`, if there is one. */
+  waits(ref: string): Outgoing | undefined { return this.items.find((x) => x.ref === ref && !!x.buttons?.length); }
 
   /** A message that will not go: its news counts as untold again. */
   forget(o: Outgoing) { this.recent.delete(o.key); }

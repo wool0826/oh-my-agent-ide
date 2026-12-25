@@ -430,6 +430,19 @@ test('remoteBridge: Refresh draws a message again with its buttons, as often as 
   assert.deepEqual(s.state.edits[1].reply_markup, { inline_keyboard: [[{ text: '🔄 Refresh', callback_data: 'c:refresh' }]] });
 }));
 
+test('remoteBridge: a decision asked for again twice comes once, and as it is now when it changed meanwhile (T-0605)', () => withOutbox(async (s, box) => {
+  const card = (title: string) => decisionNews({ id: 'abc', source: 'dispatcher', workerId: null, title, detail: '', options: [{ label: 'A' }], code: null }, [{ label: 'A', answer: 'A' }]);
+  box.tell(card('Old title'));
+  await box.idle();
+  // Something else is on its way, so the card asked for waits.
+  box.tell(result());
+  assert.equal(box.tell(card('Old title'), { again: true }), true);
+  assert.equal(box.tell(card('Old title'), { again: true }), true);
+  box.revise(card('New title'));
+  await box.idle();
+  assert.deepEqual(s.state.sent.map((m) => m.text.split('\n')[0]), ['🟡 Old title', '✅ Task 1', '🟡 New title']);
+}));
+
 test('remoteBridge: a decision asked for again goes even with its kind off, and the card before loses its buttons', () => withOutbox(async (s, box, link) => {
   box.tell(asked());
   await box.idle();

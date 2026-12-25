@@ -113,6 +113,8 @@ export class Outbox {
     if (!this.ch.ready) return false;
     const p = this.ch.prefs();
     if (!o.again && !p.events[newsEvent(n)]) return false;
+    // Asked for again while its card is still to come (two presses on an old button): that one card is enough.
+    if (o.again && n.type === 'decision' && (this.sending?.id === n.id || this.queue.waits(`d:${n.id}`))) return true;
     const group = newsGroup(n);
     const at = this.now();
     // A decision carries its answers as buttons while they are on; a plan only with its text, at the summary level.
@@ -180,7 +182,9 @@ export class Outbox {
    */
   revise(n: RemoteNews) {
     if (n.type !== 'decision') return;
-    if (this.queue.drop(`d:${n.id}`)) { this.told.delete(n.id); this.tell(n, { revised: true }); return; }
+    // One asked for again goes again as such: the first card counts as told, so it would be dropped as a repeat.
+    const again = this.queue.waits(`d:${n.id}`)?.key.includes(':again:');
+    if (this.queue.drop(`d:${n.id}`)) { this.told.delete(n.id); this.tell(n, { revised: true, again }); return; }
     if (this.sending?.id === n.id) { this.sending.revised = n; return; }
     const a = this.asked.get(n.id);
     if (!a || !this.ch.ready) return;

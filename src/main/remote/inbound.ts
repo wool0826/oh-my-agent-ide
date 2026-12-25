@@ -349,6 +349,8 @@ export class Inbound {
     if (!a) return;
     this.album = null;
     clearTimeout(a.timer);
+    // Locked or files switched off on the computer while it came in: none of it goes, as a single photo would not.
+    if (!this.d.requests() || !this.d.files()) return this.d.dropFiles(a.files);
     const text = a.text.join('\n\n');
     if (a.stale) this.hold(text, a.to, a.files);
     else this.pass(text, a.to, a.msg, a.files);

@@ -399,6 +399,17 @@ test('remoteInbound: an album waits for a photo that downloads slowly, or fails 
   assert.deepEqual(log.answers.map((a) => a.text), ['tg.r.fileFailed']);
 });
 
+test('remoteInbound: an album goes nowhere when files are switched off while one of its photos downloads (T-0605)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const o = { files: true, fetchFile: async (id: string) => { if (id === 'a2') o.files = false; } };
+  const { inbound, log } = setup(o);
+  await inbound.handle(fileMsg('a1', { group: 'g1' }));
+  await inbound.handle(fileMsg('a2', { group: 'g1' }));
+  t.mock.timers.tick(2_000);
+  assert.deepEqual(log.sent, []);
+  assert.equal(log.dropped.length, 2);
+});
+
 test('remoteInbound: another bot while an album photo downloads leaves nothing to send later (T-0605)', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let land = () => {};

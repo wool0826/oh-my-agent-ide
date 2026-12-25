@@ -25,3 +25,7 @@
    - A download that fails starts the wait again too, so the photos that came still go. Downloads have their own time
      limits, so an album cannot wait for ever.
    - Rejected: a longer settle time, which delays every album and still splits a slower one.
+   - Locked, or files switched off on the computer, before it goes: none of its photos go, as for a single photo.
+6. **A card asked for again goes once while it waits to be sent.**
+   - Two quick presses on an old button would send it twice, and the first of the two would keep its buttons after the
+     answer. Changed by the Dispatcher while it waits, it goes with the new text.
