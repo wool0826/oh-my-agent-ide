@@ -51,6 +51,18 @@ export function prsInReview<T extends PrTask>(tasks: T[]): T[] {
   return out;
 }
 
+/**
+ * How a PR a task reports ended already, as recorded by it or another task on the same PR: nobody watches it any more,
+ * so the task has no review to wait for (T-0601). A merge is final; a close counts only while no task has it open again.
+ */
+export function endedPr(tasks: readonly Pick<Task, 'prUrl' | 'prState' | 'mergedAt'>[], url: string): { state: 'MERGED' | 'CLOSED'; mergedAt: string | null } | null {
+  const key = prKey(url);
+  const same = tasks.filter((x) => x.prUrl && prKey(x.prUrl) === key);
+  const by = same.find((x) => x.prState === 'MERGED');
+  if (by) return { state: 'MERGED', mergedAt: by.mergedAt ?? null };
+  return same.some((x) => x.prState === 'CLOSED') && !same.some((x) => x.prState === 'OPEN') ? { state: 'CLOSED', mergedAt: null } : null;
+}
+
 export interface PrWatch<T> {
   url: string;
   /** Tasks to check, settle on merge and keep readiness on: open PR, in review or being fixed. The first one gets comments and CI. */
