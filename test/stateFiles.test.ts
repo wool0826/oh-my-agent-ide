@@ -6,6 +6,9 @@ import path from 'node:path';
 import { flushNow, store } from '../src/main/store';
 import { ensureHome, paths } from '../src/main/paths';
 import { appendLines, rollbackToV1, writeLines } from '../src/main/stateFiles';
+import { startBotBuild } from '../src/main/botBuild';
+import { toggleMark } from '../src/main/bookmarks';
+import { reportStateLoad } from '../src/main/stateReport';
 import { SPLIT, foldLines } from '../src/shared/stateSplit';
 import type { ChatItem, Task } from '../src/shared/types';
 
@@ -58,6 +61,19 @@ function failing<T>(at: 'state.json' | 'tasks-done.jsonl' | 'chat.jsonl', run: (
     rename(from, to);
   }) as typeof fs.renameSync;
   try { return run(); } finally { fs.renameSync = rename; }
+}
+
+/** Another program holds the file named `at` open: its first `times` reads fail. The waits between tries are skipped. */
+function locked<T>(at: string, times: number, run: () => T): T {
+  const { readFileSync } = fs;
+  const { wait } = Atomics;
+  let left = times;
+  fs.readFileSync = ((file: fs.PathOrFileDescriptor, ...rest: unknown[]) => {
+    if (path.basename(String(file)) === at && left-- > 0) throw Object.assign(new Error(`EBUSY: resource busy or locked, open '${String(file)}'`), { code: 'EBUSY' });
+    return (readFileSync as (...a: unknown[]) => unknown)(file, ...rest);
+  }) as typeof fs.readFileSync;
+  Atomics.wait = (() => 'timed-out') as typeof Atomics.wait;
+  try { return run(); } finally { fs.readFileSync = readFileSync; Atomics.wait = wait; }
 }
 
 test('store: a version 1 state is split on load, after a copy of it is kept', () => {
@@ -322,6 +338,134 @@ test('store: without state.json the two files still give what they hold', () => 
   assert.deepEqual(ids(store.data.chat), ['c1', 'c2', 'c3', 'c4']);
   assert.equal(store.data.counters.task, 4, 'the next task does not take an id in use');
   assert.equal(store.nextTaskId(), 'T-0005');
+});
+
+test('store: a file held by another program for a moment at the start is read once it is free (T-0602)', () => {
+  for (const at of ['state.json', 'tasks-done.jsonl', 'chat.jsonl']) {
+    seed({ folder: 'v2' });
+    store.load();
+    const had = whole();
+    locked(at, 3, () => store.load());
+    assert.deepEqual([store.readOnly, store.restoredFrom, store.repaired], [null, null, []], at);
+    assert.deepEqual(whole(), had, at);
+  }
+});
+
+test('store: a file that stays held is not taken for a first run: nothing is written over the state (T-0602)', () => {
+  for (const at of ['state.json', 'tasks-done.jsonl', 'chat.jsonl']) {
+    seed({ folder: 'v2' });
+    fs.mkdirSync(paths().backups, { recursive: true });
+    for (const f of ['tasks-done', 'chat']) fs.copyFileSync(path.join(paths().data, `${f}.jsonl`), path.join(paths().backups, `${f}-2026-11-20.jsonl`));
+    const files = [paths().state, paths().tasksDone, paths().chatFile];
+    const was = files.map(text);
+    locked(at, Infinity, () => store.load());
+    assert.deepEqual(store.readOnly, { why: 'locked', file: path.join(paths().data, at), error: 'EBUSY' });
+    assert.deepEqual([store.data.tasks, store.data.workers, store.data.chat], [[], [], []], 'no part of the state is worked on without the rest');
+    store.chat('user', 'Hello?');
+    assert.equal(flushNow(), false);
+    store.flush();
+    assert.deepEqual(files.map(text), was, at);
+    assert.equal(inData('state-broken-').length, 0);
+    // The next start, with the file free, has everything.
+    store.load();
+    assert.equal(store.readOnly, null);
+    assert.deepEqual(ids(store.data.tasks), ['T-0001', 'T-0002', 'T-0003', 'T-0004', 'T-0005']);
+  }
+});
+
+test('store: a backup that is held does not count as one without the records missing (T-0602)', () => {
+  const name = 'tasks-done-2026-11-20.jsonl';
+  seed({ folder: 'v2' });
+  fs.mkdirSync(paths().backups, { recursive: true });
+  fs.copyFileSync(paths().tasksDone, path.join(paths().backups, name));
+  fs.rmSync(paths().tasksDone);
+  const was = text(paths().state);
+  locked(name, Infinity, () => store.load());
+  assert.deepEqual(store.readOnly, { why: 'locked', file: path.join(paths().backups, name), error: 'EBUSY' });
+  assert.equal(flushNow(), false);
+  assert.equal(text(paths().state), was);
+  store.load();
+  assert.equal(store.readOnly, null);
+  assert.deepEqual(ids(store.data.tasks), ['T-0001', 'T-0002', 'T-0003', 'T-0004', 'T-0005']);
+});
+
+test('store: with state.json damaged, a held backup is waited for, not passed over for an older one (T-0602)', () => {
+  seed({ folder: 'v2' });
+  const good = text(paths().state);
+  fs.mkdirSync(paths().backups, { recursive: true });
+  for (const day of ['2026-11-19', '2026-11-20']) fs.writeFileSync(path.join(paths().backups, `state-${day}.json`), good);
+  fs.writeFileSync(paths().state, '{ broken');
+  locked('state-2026-11-20.json', Infinity, () => store.load());
+  assert.equal(store.readOnly?.why, 'locked');
+  assert.equal(store.restoredFrom, null);
+  assert.equal(text(paths().state), '{ broken');
+  store.load();
+  assert.equal(store.restoredFrom, '2026-11-20');
+});
+
+test('store: with the state unread, no task gets a number that may be in use (T-0602)', () => {
+  seed({ folder: 'v2' });
+  locked('state.json', Infinity, () => store.load());
+  assert.throws(() => store.nextTaskId(), /could not be opened/);
+  store.load();
+  assert.equal(store.nextTaskId(), 'T-0006');
+});
+
+test('store: a held state file is said in the chat, with its path (T-0602)', () => {
+  seed({ folder: 'v2' });
+  locked('state.json', Infinity, () => store.load());
+  reportStateLoad();
+  const line = store.data.chat.at(-1)!;
+  assert.equal(line.kind, 'error');
+  assert.ok(line.text.includes(paths().state) && line.text.includes('EBUSY') && line.text.includes('nothing is saved'), line.text);
+});
+
+test('store: with the state unread, the staged copy of a bot proposal waiting in it stays (T-0602)', () => {
+  seed({ folder: 'v2' });
+  const staged = path.join(paths().home, 'bots', '.proposals', 'p1');
+  fs.mkdirSync(staged, { recursive: true });
+  locked('state.json', Infinity, () => store.load());
+  startBotBuild();
+  assert.ok(fs.existsSync(staged));
+  store.load();
+  startBotBuild();
+  assert.ok(!fs.existsSync(staged), 'no open card names it');
+});
+
+test('store: a long shell run far up the chat lets the chat after it move out once its result was taken (T-0602)', () => {
+  seed({ state: v1([], []) });
+  store.load();
+  const run: ChatItem = { ...said(0), kind: 'shell', shell: { cmd: 'npm run dev', repo: '', running: true, stopped: false, code: null, startedAt: ago(HOUR), ms: 0, out: '', lines: 0, sent: 'wait' } };
+  store.data.chat = [run, ...Array.from({ length: 300 }, (_x, i) => said(i + 1))];
+  flushNow();
+  assert.equal(main().chat.length, 301, 'a run still going keeps its place');
+  Object.assign(run.shell!, { running: false, code: 0, sent: 'queued' });
+  flushNow();
+  // As a state saved before the fix is: the result was taken, the mark was not.
+  store.load();
+  store.takeUpdates();
+  assert.equal(store.data.chat[0].shell?.sent, 'sent');
+  flushNow();
+  assert.equal(main().chat.length, SPLIT.tailMin);
+  assert.equal(chatFile().items.length, 301 - SPLIT.tailMin);
+  store.load();
+  assert.deepEqual(ids(store.data.chat), Array.from({ length: 301 }, (_x, i) => `c${i}`), 'nothing lost, in order');
+});
+
+test('state files: a write-back to version 1 stops at a file it cannot read (T-0602)', () => {
+  seed({ folder: 'v2' });
+  const was = text(paths().state);
+  for (const at of ['state.json', 'chat.jsonl']) assert.throws(() => locked(at, Infinity, () => rollbackToV1(paths())), /could not be read \(EBUSY\)/);
+  assert.equal(text(paths().state), was);
+});
+
+test('bookmarks: a change while the file cannot be read fails and keeps the ones in it (T-0602)', () => {
+  const mark = (id: string) => ({ id: `b-${id}`, at: '2026-12-01T09:00:00.000Z', box: 'chat', chatId: id, who: 'dispatcher', excerpt: `said ${id}` });
+  seed({ folder: 'v2' });
+  writeLines(paths().bookmarks, [JSON.stringify(mark('c1'))]);
+  assert.throws(() => locked('bookmarks.jsonl', Infinity, () => toggleMark(mark('c2'))), /could not be read \(EBUSY\)/);
+  assert.deepEqual(ids(toggleMark(mark('c2'))).sort(), ['b-c1', 'b-c2']);
+  assert.equal(text(paths().bookmarks).trim().split('\n').length, 2);
 });
 
 test('store: an unreadable state.json goes back to its backup and keeps what the files got since', () => {

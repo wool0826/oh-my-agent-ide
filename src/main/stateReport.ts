@@ -14,13 +14,13 @@ export function reportStateLoad() {
   const ro = store.readOnly;
   if (ro) {
     log.error('state file opened read-only', JSON.stringify(ro));
-    store.event(ro.why === 'newer' ? t('state.newer', { version: ro.version }) : t('state.migrateFailed', { error: ro.error }), { k: 'state' }, { kind: 'error' });
+    store.event(ro.why === 'newer' ? t('state.newer', { version: ro.version }) : ro.why === 'locked' ? t('state.locked', { file: ro.file, error: ro.error }) : t('state.migrateFailed', { error: ro.error }), { k: 'state' }, { kind: 'error' });
   }
-  // settings.json was unreadable: the copy from the last launch took its place, or nothing is written this launch.
+  // settings.json was unreadable: the copy from the last launch took its place, or nothing is written this launch, or both.
   const st = settingsTrouble();
   if (st) {
     log.error('settings file unreadable', JSON.stringify(st));
-    store.event(t(st.restored ? 'backup.settingsRestored' : 'backup.settingsReadOnly', { file: st.aside }), { k: 'state' }, { kind: 'error' });
+    store.event(t(st.restored ? (st.locked ? 'backup.settingsLocked' : 'backup.settingsRestored') : 'backup.settingsReadOnly', { file: st.aside }), { k: 'state' }, { kind: 'error' });
   }
   if (store.migrated) log.info('state file migrated from version', store.migrated.from, 'copy kept at', store.migrated.copy);
   // One of the two files beside state.json held fewer records than state.json counted: what the backups gave back.

@@ -37,6 +37,24 @@ export function parseCheckpoints(out: string): Checkpoint[] {
   });
 }
 
+/** Names Windows keeps for devices, with any extension. Git there holds no such file, yet Git Bash makes one of `2>nul`. */
+const DEVICE_NAMES = ['con', 'prn', 'aux', 'nul', 'com[1-9]', 'lpt[1-9]'].flatMap((n) => [n, `${n}.*`]);
+
+/**
+ * What git leaves alone in a worktree: a file it cannot hold would fail the whole save. Such files are out of the
+ * checkpoint (`save`: paths for `git add`), so going back does not remove them either (`clean`: options of `git clean`).
+ */
+export function leftOut(windows: boolean): { save: string[]; clean: string[] } {
+  const names = windows ? DEVICE_NAMES : [];
+  return { save: ['.', ...names.map((n) => `:(exclude,glob,icase)**/${n}`)], clean: names.flatMap((n) => ['-e', n]) };
+}
+
+/** Why git failed, from its stderr: the first error, not the line-ending warnings before it. */
+export function gitError(stderr: string): string {
+  const lines = stderr.split('\n').map((l) => l.trim()).filter(Boolean);
+  return lines.find((l) => /^(error|fatal):/.test(l)) ?? lines[0] ?? '';
+}
+
 /** The refs to delete so that only the newest `keep` stay. `refs` is newest first. */
 export function checkpointsToDrop(refs: readonly string[], keep = MAX_CHECKPOINTS): string[] {
   return refs.slice(keep);

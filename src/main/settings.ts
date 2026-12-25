@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { writeJsonAtomic, uid } from './util';
 import { settingsFrom, stateText } from '../shared/backup';
+import { READ_WAITS } from '../shared/readRetry';
+import { readKept } from './stateFiles';
 import type { AccountPlan, Provider, SettingsView, UsageWindow } from '../shared/types';
 import type { ModelLimits } from '../shared/modelLimit';
 import { cleanOllama, type OllamaServer } from '../shared/ollama';
@@ -169,12 +171,22 @@ export function claudeTaskModel(): string {
 }
 
 let cache: Settings | null = null;
-/** settings.json could not be read this launch: where it was kept, and whether the last good copy took its place. */
-let unreadable: { aside: string; restored: boolean } | null = null;
-/** Nothing is written this launch: the unreadable settings.json had no good copy, so it stays as it is. */
+/**
+ * settings.json could not be read this launch: where it was kept, and whether the last good copy took its place.
+ * `locked`: it could not be opened at all, so it is as it was, in its own place.
+ */
+let unreadable: { aside: string; restored: boolean; locked: boolean } | null = null;
+/** Nothing is written this launch: the unreadable settings.json had no good copy or could not be opened, so it stays as it is. */
 let readOnly = false;
 
-const readText = (f: string) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+/** A file's text (null when there is none), or that it is there and could not be opened. */
+function readText(f: string, waits?: readonly number[]): { text: string | null; locked: boolean } {
+  try {
+    return { text: readKept(f, waits), locked: false };
+  } catch {
+    return { text: null, locked: true }; // logged with settingsTrouble: the log's own folder comes from the settings
+  }
+}
 /** The copy of the last settings.json that could be read, made at each launch that read it. */
 const copyFile = () => path.join(dataDir(), 'settings.last-good.json');
 
@@ -184,20 +196,21 @@ export const settingsTrouble = () => unreadable && { ...unreadable, readOnly };
 /** Reads settings.json, or its last good copy when it cannot be read (shared/backup.ts settingsFrom). */
 function readSettingsFile(): Partial<Settings> {
   const f = file();
-  const text = readText(f);
-  const copy = readText(copyFile());
-  const from = settingsFrom(text === null ? 'missing' : stateText(text), stateText(copy));
+  const { text, locked } = readText(f);
+  const { text: copy, locked: copyLocked } = readText(copyFile(), READ_WAITS);
+  const from = settingsFrom(locked ? 'locked' : text === null ? 'missing' : stateText(text), copyLocked ? 'locked' : stateText(copy));
   const parse = (s: string) => JSON.parse(s.replace(/^\uFEFF/, '')) as Partial<Settings>;
   if (from === 'file') {
     try { fs.writeFileSync(copyFile(), text!); } catch { /* the copy is a help, not a need */ }
     return parse(text!);
   }
   if (from === 'defaults') return {};
-  const aside = path.join(dataDir(), `settings-broken-${Date.now()}.json`);
-  try { fs.copyFileSync(f, aside); } catch { /* it stays where it is */ }
-  unreadable = { aside, restored: from === 'copy' };
-  readOnly = from === 'readOnly';
-  return from === 'copy' ? parse(copy!) : {};
+  const aside = locked ? f : path.join(dataDir(), `settings-broken-${Date.now()}.json`);
+  if (!locked) try { fs.copyFileSync(f, aside); } catch { /* it stays where it is */ }
+  const restored = from === 'copy' || from === 'copyReadOnly';
+  unreadable = { aside, restored, locked };
+  readOnly = from !== 'copy';
+  return restored ? parse(copy!) : {};
 }
 
 export function loadSettings(): Settings {

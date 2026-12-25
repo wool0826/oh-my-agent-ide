@@ -69,8 +69,8 @@ export function readJson<T>(file: string, fallback: T): T {
 }
 
 const pause = new Int32Array(new SharedArrayBuffer(4));
-/** Blocks for `ms`: only for the short waits of a rename that a scanner holds up (shared/atomicWrite.ts). */
-const sleepSync = (ms: number) => { Atomics.wait(pause, 0, 0, ms); };
+/** Blocks for `ms`: only for the short waits for a file another program holds (shared/atomicWrite.ts, shared/readRetry.ts). */
+export const sleepSync = (ms: number) => { Atomics.wait(pause, 0, 0, ms); };
 
 /**
  * Write to a temp file and rename, so a crash mid-write never corrupts the file. A rename a Windows scanner holds

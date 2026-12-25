@@ -14,13 +14,15 @@ import {
   SPLIT, applySealed, chatOrder, chatToDrop, coverCounters, expected, foldLines, foldToLines, joinState, noneSealed, repairFold,
   sealedFrom, splitState, taskOrder, worthCompacting, type Fold, type Sealed,
 } from '../shared/stateSplit';
-import { appendLines, asideName, readFold, copyAside, setAside, writeLines } from './stateFiles';
+import { UnreadableFile, appendLines, asideName, readFold, readKept, copyAside, setAside, writeLines } from './stateFiles';
 import { findLogLine, readLogPage, searchLog } from './logFile';
 import { stampQueued } from '../shared/queue';
 import { addSent, type SentPrompt } from '../shared/quickInput';
 import { stampHistory } from '../shared/retro';
 import { callers, moveLine, statusMoves } from '../shared/taskStatus';
+import { READ_WAITS } from '../shared/readRetry';
 import { log } from './log';
+import { t } from './i18n';
 import { clearForeignPrs } from '../shared/prOwner';
 import { trimAutoAnswers } from '../shared/memorySuggest';
 import { knownQueue } from '../shared/mergeQueue';
@@ -137,9 +139,10 @@ class Store extends EventEmitter {
   loaded = false;
   /**
    * Set by load() when the state must not be written this launch: the file was saved by a newer build (`newer`),
-   * or a step bringing it to this build's format failed and the copy kept before it was put back (`failed`).
+   * a step bringing it to this build's format failed and the copy kept before it was put back (`failed`), or one
+   * of its files is there but could not be opened, so the state in memory is empty (`locked`).
    */
-  readOnly: { why: 'newer'; version: number } | { why: 'failed'; from: number; error: string } | null = null;
+  readOnly: { why: 'newer'; version: number } | { why: 'locked'; file: string; error: string } | { why: 'failed'; from: number; error: string } | null = null;
   /** Set by load() when the state was brought to this build's format: the version it had, and the copy kept of it. */
   migrated: { from: number; copy: string } | null = null;
   /**
@@ -159,14 +162,32 @@ class Store extends EventEmitter {
    * Reads the state. A file that holds something unreadable is set aside (never overwritten), and the newest
    * backup that can be read takes its place; with none, the app starts empty and says so. From version 2 on,
    * state.json is put together with the two files beside it. A state saved in an older format is brought up to
-   * this one (shared/migrate.ts) after a copy of it is kept.
+   * this one (shared/migrate.ts) after a copy of it is kept. When one of the files is there but another program
+   * keeps it from being opened, nothing is written over it: the app opens empty and read-only, and says so.
    */
   load(chain: MigrationChain = CHAIN) {
+    try {
+      this.read(chain);
+    } catch (e) {
+      if (!(e instanceof UnreadableFile)) throw e;
+      this.restoredFrom = null;
+      this.migrated = null;
+      this.repaired = [];
+      this.skippedLines = 0;
+      this.sealed = noneSealed();
+      this.older = null;
+      this.data = coverCounters({ ...empty() }, workerLogIds());
+      this.seenStatus.clear();
+      this.readOnly = { why: 'locked', file: e.file, error: e.code };
+      this.loaded = true;
+    }
+  }
+
+  private read(chain: MigrationChain) {
     const p = paths();
     const file = p.state;
-    let text: string | null = null;
     this.restoredFrom = null;
-    try { text = fs.readFileSync(file, 'utf8'); } catch { /* a first run */ }
+    let text = readKept(file); // null: a first run
     if (stateText(text) === 'broken') {
       const aside = path.join(paths().data, `state-broken-${Date.now()}.json`);
       try { fs.copyFileSync(file, aside); } catch { /* kept where it is */ }
@@ -175,8 +196,8 @@ class Store extends EventEmitter {
       let names: string[] = [];
       try { names = fs.readdirSync(paths().backups); } catch { /* no backups yet */ }
       for (const name of backupsNewestFirst(names)) {
-        let candidate: string;
-        try { candidate = fs.readFileSync(path.join(paths().backups, name), 'utf8'); } catch { continue; }
+        // A held backup ends the load (`locked`): an older one, or none, would be saved as the state for good.
+        const candidate = readKept(path.join(paths().backups, name), READ_WAITS);
         if (stateText(candidate) !== 'ok') continue;
         text = candidate;
         this.restoredFrom = name.replace(/^state-|\.json$/g, '');
@@ -249,21 +270,31 @@ class Store extends EventEmitter {
 
   /**
    * A file that lost records, with the ones the backups still have. The file as it was found is kept beside it
-   * ("chat-broken-<time>.jsonl") and written anew; if that cannot be done, it is used as it is.
+   * ("chat-broken-<time>.jsonl") and written anew; if that cannot be done, it is used as it is. When records are still missing and a backup could
+   * not be opened, the load ends (`locked`): saving now would count them as gone, though that backup may have them.
    */
   private repair<T extends { id: string }>(part: 'chat' | 'tasks', file: string, name: BackupPart, found: Fold<T>, want: number, order: (a: T, b: T) => number): Fold<T> {
     let fold = found;
     let restored = 0;
     let day: string | null = null;
     let names: string[] = [];
+    let held: UnreadableFile | null = null;
     try { names = fs.readdirSync(paths().backups); } catch { /* no backups yet */ }
     for (const n of backupsNewestFirst(names, name)) {
       if (fold.items.length >= want) break;
-      const r = repairFold(fold, readFold<T>(path.join(paths().backups, n)), order);
+      let backup: Fold<T>;
+      try {
+        backup = readFold<T>(path.join(paths().backups, n), READ_WAITS);
+      } catch (e) {
+        if (e instanceof UnreadableFile) held ??= e;
+        continue;
+      }
+      const r = repairFold(fold, backup, order);
       if (r.restored) day ??= backupDay(n);
       fold = r.fold;
       restored += r.restored;
     }
+    if (held && fold.items.length < want) throw held;
     if (restored) {
       try {
         if (fs.existsSync(file)) fs.copyFileSync(file, asideName(file, 'broken', Date.now()));
@@ -444,6 +475,8 @@ class Store extends EventEmitter {
   }
 
   nextTaskId() {
+    // The numbers in use are not known: a new T-0001 would work on, and later delete, the branch of the first one.
+    if (this.readOnly?.why === 'locked') throw new Error(t('state.locked', { file: this.readOnly.file, error: this.readOnly.error }));
     this.data.counters.task += 1;
     return `T-${String(this.data.counters.task).padStart(4, '0')}`;
   }
@@ -607,9 +640,11 @@ class Store extends EventEmitter {
 
   takeUpdates(): string[] {
     const u = this.data.pendingUpdates.splice(0);
-    // Shell runs waiting for this turn: the Dispatcher has them now (main/shell.ts).
-    for (const c of this.data.chat.slice(-200)) if (c.shell?.sent === 'queued') c.shell.sent = 'sent';
-    if (u.length) this.changed();
+    // Shell runs waiting for this turn: the Dispatcher has them now (main/shell.ts). Every one in memory, however far
+    // back it started: one left `queued` would keep all the chat after it from moving out (shared/stateSplit.ts, T-0602).
+    let sent = false;
+    for (const c of this.data.chat) if (c.shell?.sent === 'queued') { c.shell.sent = 'sent'; sent = true; }
+    if (u.length || sent) this.changed();
     return u;
   }
 }

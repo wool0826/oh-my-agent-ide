@@ -6,13 +6,30 @@ import path from 'node:path';
 import { emptyFold, expected, foldLines, joinState, toV1, type Fold } from '../shared/stateSplit';
 import { stateVersion } from '../shared/migrate';
 import { stateText } from '../shared/backup';
+import { START_WAITS, readWithRetry } from '../shared/readRetry';
+import { sleepSync } from './util';
 import type { ChatItem, Task } from '../shared/types';
 
-/** A file's records. One that is not there has none. */
-export function readFold<T extends { id: string }>(file: string): Fold<T> {
-  let text: string;
-  try { text = fs.readFileSync(file, 'utf8'); } catch { return emptyFold<T>(); }
-  return foldLines<T>(text);
+/** A file that is there but could not be read: what it holds is not known, so it must not be written over. */
+export class UnreadableFile extends Error {
+  constructor(readonly file: string, readonly code: string) {
+    super(`${file} could not be read (${code})`);
+  }
+}
+
+/** A saved file's text, or null when there is no such file. One that stays unreadable after `waits` throws UnreadableFile. */
+export function readKept(file: string, waits: readonly number[] = START_WAITS): string | null {
+  try {
+    return readWithRetry(() => fs.readFileSync(file, 'utf8'), sleepSync, waits);
+  } catch (e) {
+    throw new UnreadableFile(file, (e as NodeJS.ErrnoException).code ?? (e as Error).message);
+  }
+}
+
+/** A file's records. One that is not there has none; one that cannot be read throws (readKept). */
+export function readFold<T extends { id: string }>(file: string, waits?: readonly number[]): Fold<T> {
+  const text = readKept(file, waits);
+  return text === null ? emptyFold<T>() : foldLines<T>(text);
 }
 
 /**
@@ -99,8 +116,7 @@ export type Rollback =
  * "…-before-v1-<now>" names, so nothing is thrown away and the next start of a newer build splits it again.
  */
 export function rollbackToV1(p: StatePaths, now = Date.now()): Rollback {
-  let text: string | null = null;
-  try { text = fs.readFileSync(p.state, 'utf8'); } catch { /* no state file */ }
+  const text = readKept(p.state);
   const what = stateText(text);
   if (what === 'empty') return { kind: 'none', why: 'missing' };
   if (what === 'broken') return { kind: 'none', why: 'broken' };
