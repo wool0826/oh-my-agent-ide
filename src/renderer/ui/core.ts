@@ -178,6 +178,8 @@ export const ui = {
   /** The open memory file's text as it is in the editor, and whether it holds edits not saved yet. */
   memText: '' as string,
   memDirty: false,
+  /** The open file as the editor took it from disk: a save keeps what came into the file since (memory:write). */
+  memBase: '' as string,
   /** The open file's text has come; the editor is read-only until then, so nothing typed is lost to the read. */
   memLoaded: false,
   /** Tidy on the open file (T-0393): being written, or its text in the editor with what the editor held before it. */

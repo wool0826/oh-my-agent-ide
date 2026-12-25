@@ -16,7 +16,11 @@ export function registerMemoryIpc() {
   handle('memory:list', () => listMemory());
   handle('memory:read', (p: string) => readMemory(p));
   // Only the files in the Dispatcher's digest change its system prompt (T-0393).
-  handle('memory:write', (p: string, c: string) => { writeMemory(p, c); if (inDigest(p)) dispatcher.refreshContext(); });
+  handle('memory:write', (p: string, c: string, base?: string) => {
+    const text = writeMemory(p, c, typeof base === 'string' ? base : undefined);
+    if (inDigest(p)) dispatcher.refreshContext();
+    return text;
+  });
   // Tidy on the Memory view (T-0393): a shorter preferences or repository note file, put in the editor to save or undo.
   handle('memory:tidy', (p: string) => proposeFileTidy(p));
   // Memos. A change to what is shared reaches the Dispatcher with its next message.

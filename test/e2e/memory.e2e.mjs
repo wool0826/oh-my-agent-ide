@@ -197,3 +197,38 @@ flow('a memory file that could not be saved says why and keeps the edit, to save
   await app.click('#mem-ins [data-action="mem-save"]');
   await waitFor(() => fs.readFileSync(file, 'utf8').includes('An hour of notes'), 'the edit on disk');
 });
+
+
+flow('an entry saved to the open file meanwhile is shown when the view comes back, and a save in the middle of an edit keeps it (T-0607)', {
+  files: { 'memory/preferences.md': '# Preferences and principles\n\n- Old rule _(2026-12-01)_\n' },
+}, async (app) => {
+  const file = path.join(app.home, 'memory', 'preferences.md');
+  const onDisk = () => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  const editor = "document.getElementById('mem-edit')";
+  // The app adds an entry the user agreed to, in the chat.
+  const agree = async (text) => {
+    await app.click('#views button[data-v="chat"]');
+    await app.evaluate(`await window.ide.call('e2e:suggest', ${JSON.stringify(text)}); return 1;`);
+    await app.until("!!document.querySelector('.dec.sug [data-action=\"sug-save\"]')", 'the suggestion');
+    await app.click('.dec.sug [data-action="sug-save"]');
+    await waitFor(() => onDisk().includes(text), 'the entry on disk');
+    await app.until("!document.querySelector('.dec.sug')", 'the card answered');
+    await app.click('#views button[data-v="memory"]');
+  };
+  await app.click('#views button[data-v="memory"]');
+  await app.until("!!document.querySelector('#mem-list [data-id=\"preferences.md\"]')", 'the file in the list');
+  await app.click('#mem-list [data-id="preferences.md"]');
+  await app.until(`${editor}?.value.includes('Old rule')`, 'the file in the editor');
+
+  await agree('Always write release notes in Korean');
+  await app.until(`${editor}.value.includes('release notes in Korean')`, 'the new entry in the editor');
+
+  // In the middle of an edit: the edit stays, and the save writes both.
+  await typeAtEnd(app, '- My own line\n');
+  await agree('Name branches after their task');
+  assert.deepEqual(await app.evaluate(`return { mine: ${editor}.value.includes('My own line'), added: ${editor}.value.includes('Name branches') };`), { mine: true, added: false });
+  await app.click('#mem-ins [data-action="mem-save"]');
+  await waitFor(() => onDisk().includes('My own line'), 'the edit on disk');
+  for (const x of ['Old rule', 'release notes in Korean', 'Name branches after their task', 'My own line']) assert.equal(onDisk().split(x).length, 2, `"${x}" once in the file`);
+  await app.until(`${editor}.value === ${JSON.stringify(onDisk())}`, 'the editor showing what was written');
+});
