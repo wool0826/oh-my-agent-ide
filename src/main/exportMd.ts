@@ -1,21 +1,19 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- SDK message fields the SDK types leave out (rate_limit_info). */
 // Exporting a Worker's work (item 12A): what main gathers for the Markdown (shared/exportMd.ts writes it), saving it
 // as a .md file, and publishing it as a claude.ai artifact through a one-off session with the Artifact tool.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { app, dialog, type BrowserWindow } from 'electron';
-import { query } from '@anthropic-ai/claude-agent-sdk';
 import { store } from './store';
 import { workers } from './agents/workers';
 import { accounts } from './accounts';
 import { artifactEnv, connectorSettings } from './agents/connectors';
+import { helperRun, type HelperAsk } from './helperQuery';
 import { claudeHelperModel } from './models';
-import { claudeExecutable } from './runtime';
 import { fakeMode } from './fake';
 import { e2eOpened, e2ePublish } from './ipc/e2e';
+import { limitResetText, t } from './i18n';
 import { log } from './log';
-import { hasSpend, spendOf } from '../shared/spend';
 import { artifactUrl, PUBLISH_TOOLS, publishToolOk, type ExportSource } from '../shared/exportMd';
 
 /** Everything an export of Worker `workerId` can hold. The whole conversation, up to this many lines. */
@@ -71,14 +69,14 @@ export function cancelPublish() {
  * Publishes `md` as a private artifact. The Artifact tool needs a claude.ai login, so the claude.ai account signed in
  * with /login runs it; without one the answer is `login`. `shots` are images on this computer the page shows.
  */
-export async function publishExport(md: string, title: string, shots: string[]): Promise<PublishResult> {
+export async function publishExport(md: string, title: string, shots: string[], ask?: HelperAsk, limitMs = PUBLISH_MS): Promise<PublishResult> {
   if (fakeMode()) {
     e2eOpened.push(['export:publish', String(title)]);
     if (e2ePublish.delay) {
       const ac = new AbortController();
       cancelPublish();
       running = ac;
-      await new Promise<void>((r) => { const t = setTimeout(r, e2ePublish.delay); ac.signal.addEventListener('abort', () => { clearTimeout(t); r(); }); });
+      await new Promise<void>((r) => { const wait = setTimeout(r, e2ePublish.delay); ac.signal.addEventListener('abort', () => { clearTimeout(wait); r(); }); });
       if (ac.signal.aborted) { e2eOpened.push(['export:cancelled', String(title)]); return { ok: false, why: 'failed', msg: 'cancelled' }; }
       if (running === ac) running = null;
     }
@@ -86,6 +84,8 @@ export async function publishExport(md: string, title: string, shots: string[]):
   }
   const acc = accounts.list().find((a) => a.kind === 'login' && a.provider === 'claude');
   if (!acc) return { ok: false, why: 'login' };
+  const wait = accounts.pinWait(acc.id, claudeHelperModel());
+  if (wait) return { ok: false, why: 'failed', msg: wait.kind === 'limit' ? t('export.loginLimit', { time: limitResetText(wait.at) }) : t('export.loginOff') };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-export-'));
   // Only absolute paths of image files that exist and are not huge (the names come from reports agents wrote).
   const images = shots.filter((f) => { try { return path.isAbsolute(f) && fs.statSync(f).isFile() && fs.statSync(f).size <= SHOT_BYTES; } catch { return false; } });
@@ -100,44 +100,31 @@ export async function publishExport(md: string, title: string, shots: string[]):
   const ac = new AbortController();
   cancelPublish();
   running = ac;
-  const timer = setTimeout(() => ac.abort(), PUBLISH_MS);
   try {
-    const q = query({
-      prompt,
+    const end = await helperRun({
+      name: 'export publish', prompt, limitMs, signal: ac.signal, ask,
+      account: acc.id,
+      env: (env) => artifactEnv(env, true),
       options: {
-        model: claudeHelperModel(),
         cwd: dir,
-        env: artifactEnv(accounts.env(acc.id), true),
         tools: PUBLISH_TOOLS,
-        settingSources: [],
         settings: connectorSettings(true),
         maxTurns: 20,
-        persistSession: false,
-        abortController: ac,
-        pathToClaudeCodeExecutable: claudeExecutable(),
+        effort: undefined,
         // The exported text is not trusted: every call is checked to stay in this folder (shared/exportMd.ts).
         canUseTool: async (name, input) => (publishToolOk(name, input, dir)
           ? { behavior: 'allow', updatedInput: input }
           : { behavior: 'deny', message: `Only files in ${dir} may be used.` }),
       },
     });
-    for await (const m of q) {
-      if (m.type === 'rate_limit_event') accounts.applyEvent(acc.id, (m as any).rate_limit_info);
-      if (m.type !== 'result') continue;
-      const spend = spendOf(m);
-      if (hasSpend(spend)) store.dispatcherSpent(spend);
-      const url = m.subtype === 'success' ? artifactUrl(m.result) : null;
-      if (url) return { ok: true, url };
-      log.warn('export publish gave no link', m.subtype === 'success' ? m.result.slice(0, 300) : m.subtype);
-      return { ok: false, why: 'failed', msg: m.subtype === 'success' ? undefined : m.subtype };
-    }
+    if (!end.ok) return { ok: false, why: 'failed', msg: end.why === 'late' ? 'timeout' : end.why === 'stopped' ? 'cancelled' : end.msg };
+    const url = artifactUrl(end.text);
+    if (url) return { ok: true, url };
+    log.warn('export publish gave no link', end.text.slice(0, 300));
     return { ok: false, why: 'failed' };
-  } catch (e) {
-    log.warn('export publish failed', (e as Error).message);
-    return { ok: false, why: 'failed', msg: ac.signal.aborted ? (running === ac ? 'timeout' : 'cancelled') : (e as Error).message };
   } finally {
-    clearTimeout(timer);
     if (running === ac) running = null;
-    fs.rm(dir, { recursive: true, force: true }, () => undefined);
+    // A stopped session's process may still hold the folder for a moment.
+    fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }, () => undefined);
   }
 }
