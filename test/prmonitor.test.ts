@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { checkPrs, cleanUpLeft, mergeNow, pendingCleanups, resumeCiQuestion, roundFailures, settle } from '../src/main/prmonitor';
+import { automations } from '../src/main/automations';
+import { checkPrs, cleanUpLeft, mergeNow, pendingCleanups, pollAutomationEvents, resumeCiQuestion, roundFailures, settle } from '../src/main/prmonitor';
 import { parsePrUrl } from '../src/shared/prPoll';
 import { workers } from '../src/main/agents/workers';
 import { answer } from '../src/main/decisions';
@@ -248,4 +249,58 @@ test('prmonitor: a PR a report names on a host gh cannot read does not slow the 
     store.data.tasks = tasks;
     if (was === undefined) delete process.env.OMA_GH_STUB; else process.env.OMA_GH_STUB = was;
   }
+});
+
+/** Runs `fn` with one automation on `kind` in a repository of its own; `poll` reads GitHub's rows and says what fired it. */
+async function watching(kind: 'prOpened' | 'securityAlert', fn: (poll: (rows: object[]) => Promise<string[]>) => Promise<void>) {
+  const dir = fs.mkdtempSync(path.join(tmp, 'gh-'));
+  const stub = path.join(dir, 'gh.mjs');
+  const rows = path.join(dir, 'rows.json');
+  fs.writeFileSync(stub, `import fs from 'node:fs'; process.stdout.write(fs.readFileSync(${JSON.stringify(rows)}, 'utf8'));`);
+  const was = { gh: process.env.OMA_GH_STUB, onEvent: automations.onEvent, tasks: store.data.tasks, repos: store.data.repos, automations: store.data.automations, seen: store.data.autoSeen };
+  process.env.OMA_GH_STUB = stub;
+  const fired: string[] = [];
+  automations.onEvent = (ev) => { fired.push(ev.id); };
+  Object.assign(store.data, { tasks: [], automations: [], autoSeen: {}, repos: [{ name: 'demo', url: 'https://github.com/o/demo', path: dir, description: '', defaultBranch: 'main', addedAt: now }] });
+  automations.add({ prompt: 'Look at it', trigger: { kind, repo: 'demo' } });
+  try {
+    await fn(async (list) => {
+      fs.writeFileSync(rows, JSON.stringify(list));
+      await pollAutomationEvents();
+      return fired.splice(0);
+    });
+  } finally {
+    automations.onEvent = was.onEvent;
+    Object.assign(store.data, { tasks: was.tasks, repos: was.repos, automations: was.automations, autoSeen: was.seen });
+    if (was.gh === undefined) delete process.env.OMA_GH_STUB; else process.env.OMA_GH_STUB = was.gh;
+  }
+}
+
+test('prmonitor: a PR a Worker opened in the middle of its turn does not set off "PR opened" (T-0609)', async () => {
+  await watching('prOpened', async (poll) => {
+    const pr = (number: number, headRefName: string) => ({ number, title: `PR ${number}`, url: `https://github.com/o/demo/pull/${number}`, baseRefName: 'main', headRefName, isCrossRepository: false });
+    assert.deepEqual(await poll([]), []);
+    const x = addTask({ repo: 'demo', status: 'running', branch: 'agent/t-own', prUrl: null });
+    assert.deepEqual(await poll([pr(9, 'agent/t-own')]), []);
+    // The turn ends and the PR is on the task; somebody else's PR still sets it off.
+    Object.assign(x, { status: 'pr_open', prUrl: 'https://github.com/o/demo/pull/9' });
+    assert.deepEqual(await poll([pr(10, 'fix-typo'), pr(9, 'agent/t-own')]), ['10']);
+  });
+});
+
+test('prmonitor: what a watch has seen is saved with where it starts, and state from before that goes on (T-0609)', async () => {
+  await watching('securityAlert', async (poll) => {
+    const alerts = (...without: number[]) => Array.from({ length: 36 }, (_, i) => 36 - i).filter((n) => !without.includes(n)).slice(0, 30).map((number) => ({ number, state: 'open' }));
+    const key = 'securityAlert|demo';
+    assert.deepEqual(await poll(alerts(36)), []);
+    assert.equal(store.data.autoFloor?.[key], 6);
+    // As an older version saved it, and an alert was closed and one opened before the first look after the update.
+    store.data.autoFloor = undefined;
+    assert.deepEqual(await poll(alerts(20, 21)), ['36']);
+    assert.deepEqual(await poll(alerts(19, 20, 21)), []);
+    // Switched off, the watch forgets both, so the next look takes note again.
+    automations.setEnabled(automations.list()[0].id, false);
+    await poll([]);
+    assert.deepEqual([store.data.autoSeen, store.data.autoFloor], [{}, {}]);
+  });
 });
