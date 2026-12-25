@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { answerResumes, callers, canReopen, moveLine, REOPEN_MS, setStatus, statusMoves } from '../src/shared/taskStatus';
+import { answerResumes, callers, canReopen, moveLine, REOPEN_MS, setStatus, statusMoves, takesFeedback } from '../src/shared/taskStatus';
 import type { TaskStatus } from '../src/shared/types';
 import type { Task } from '../src/shared/types';
 
@@ -54,6 +54,19 @@ test('taskStatus: an older task, one still open, or one whose PR was merged or c
   assert.equal(canReopen(task({ status: 'cancelled', finishedAt: ago(1000) }), NOW), false);
   assert.equal(canReopen(task({ status: 'pr_open', prState: 'MERGED', finishedAt: ago(1000) }), NOW), false);
   assert.equal(canReopen(task({ status: 'pr_open', prState: 'CLOSED', finishedAt: ago(1000) }), NOW), false);
+});
+
+test('taskStatus: a task merged in a local-only repository is not reopened (T-0601)', () => {
+  assert.equal(canReopen(task({ status: 'done', finishedAt: ago(1000), mergeCommit: 'fcea9bcf' }), NOW), false);
+});
+
+test('taskStatus: held feedback goes to an open PR, and to a local-only branch not merged yet', () => {
+  assert.equal(takesFeedback(task({ status: 'pr_open' }), false), true);
+  assert.equal(takesFeedback(task({ status: 'done' }), true), true);
+  assert.equal(takesFeedback(task({ status: 'done', mergeCommit: 'fcea9bcf' }), true), false);
+  assert.equal(takesFeedback(task({ status: 'done' }), false), false);
+  assert.equal(takesFeedback(task({ status: 'cancelled' }), true), false);
+  assert.equal(takesFeedback(null, true), false);
 });
 
 test('taskStatus: statusMoves lists each status change once, with whether the task has a PR', () => {

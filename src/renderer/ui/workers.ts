@@ -16,7 +16,7 @@ import { shellTook } from '../../shared/shell';
 import { workerPort } from '../../shared/runEnv';
 import type { Checkpoint } from '../../shared/checkpoints';
 import { groupTasks, taskGlyph, type TaskGroup } from '../../shared/taskList';
-import { taskPrs } from '../../shared/taskPrs';
+import { notChips, taskPrs } from '../../shared/taskPrs';
 import { openSplitHtml } from './openWith';
 import { composerAnswers, workerDecisions } from '../../shared/inbox';
 import { canStop } from '../../shared/canStop';
@@ -495,7 +495,7 @@ export async function showLogLine(id: string, at: number, n = newJump()): Promis
 
 /** What the "why it waits" rules (shared/queueWhy.ts) read from the state. */
 export function queueCtx(): QueueCtx {
-  return { tasks: S!.tasks, accounts: S!.accounts, maxWorkers: S!.settings.maxWorkers, time: (ms) => hhmm(new Date(ms).toISOString()) };
+  return { tasks: S!.tasks, accounts: S!.accounts, repos: S!.repos, maxWorkers: S!.settings.maxWorkers, time: (ms) => hhmm(new Date(ms).toISOString()) };
 }
 
 /** One card per queued or blocked task of the Worker: why it waits, what starts it, its request and the tasks waiting on it. */
@@ -650,14 +650,15 @@ function insTasksHtml(w: Worker, tasks: Task[]) {
   if (!tasks.length) return `<div class="mini"><span>${t('none')}</span></div>`;
   const acc = S?.accounts.find((a) => a.id === w.accountId);
   return groupTasks(tasks).map((g) => `<div class="lst-h"><span>${t(TASK_GROUP_KEY[g.group])}</span><span>${g.tasks.length}</span></div>${g.tasks.map((x) => {
+    const prs = taskPrs(x, S?.tasks ?? [], S?.repos ?? []);
     const bits = [
       esc(x.id),
       agoHtml(x.finishedAt ?? x.startedAt ?? x.createdAt),
       x.planFirst && !x.planApproved ? t('plan.badge') : '',
       x.readOnly ? t('report.badge') : '',
       permitBadge(x, acc),
-      ...taskPrs(x, S?.tasks ?? []).map((p) => `<a tabindex="0" role="link" data-action="open-url" data-href="${esc(p.url)}" data-tip="${esc(p.url)}">#${p.num}</a>`),
-      ...reportLinks((x.links ?? []).join('\n'), [x.prUrl]).filter((l) => l.kind !== 'pr').map(reportLinkHtml),
+      ...prs.map((p) => `<a tabindex="0" role="link" data-action="open-url" data-href="${esc(p.url)}" data-tip="${esc(p.url)}">#${p.num}</a>`),
+      ...notChips(reportLinks((x.links ?? []).join('\n'), [x.prUrl]), prs).map(reportLinkHtml),
     ].filter(Boolean).join(' · ');
     const cancel = isQueued(x) ? `<button type="button" class="btn btn-icon btn-sm" data-action="task-cancel" data-id="${esc(x.id)}" aria-label="${esc(t('cancel.task'))}" data-tip="${esc(t('cancel.task'))}">${sym('e-cancel')}</button>` : '';
     return `<div class="tli" data-id="${esc(x.id)}">${taskIcon(x)}<b>${esc(x.title)}</b>${cancel}<small>${bits}</small></div>${grantsHtml(x) ? `<div class="mini">${grantsHtml(x)}</div>` : ''}`;

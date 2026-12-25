@@ -23,7 +23,7 @@ export const AREAS = {
   marks: /bookmark|(^|\/)(marks|findMarks)\.ts$/i,
   mascot: /mascot|(^|\/)(sprite|motion)\.ts$/i,
   memory: /memory|memories|lessons/i,
-  mergeQueue: /merge(Queue|Tests|Hold|Request|Policy)|visual(Check|Gate)|queueRecovery|localMerge|localBranches|ci(Gate|Baseline)|prmonitor|(^|\/)(queue|queueWhy)\.ts$|i18n\/repos\.ts$/i,
+  mergeQueue: /merge(Queue|Tests|Hold|Request|Policy)|visual(Check|Gate)|queueRecovery|localMerge|localChain|localBranches|ci(Gate|Baseline)|prmonitor|(^|\/)(queue|queueWhy)\.ts$|i18n\/repos\.ts$/i,
   monitor: /(^|\/)(resources|sysMem|monitor)\.ts$|i18n\/monitor\.ts$/i,
   overlap: /overlap/i,
   popups: /(^|\/)(popup|cpop|layer|menu|tip)\.ts$|\.(css|html)$/i,

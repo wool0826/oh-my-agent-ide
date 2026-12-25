@@ -22,6 +22,7 @@ import { holdsSlot, slotsUsed } from '../src/shared/slots';
 import { AMEND_HEAD } from '../src/shared/amend';
 import { workerDisallowedTools } from '../src/shared/workerTools';
 import { gitBashFound } from '../src/main/agents/gitBash';
+import { prsToWatch } from '../src/shared/prs';
 
 // Settings and the IDE home live in a temp folder. Nothing here reads them until a test runs.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-workers-'));
@@ -2242,6 +2243,45 @@ test('local-only repository: the task message has no fetch, push or PR, and a fi
   } finally {
     store.data.repos = store.data.repos.filter((r) => r.name !== 'loc');
   }
+});
+
+test('a task that reports a PR merged while it waited is done, not in review for good (T-0601)', () => {
+  const url = 'https://github.com/o/r/pull/901';
+  const at = '2026-12-25T01:00:00.000Z';
+  addTask(addWorker({}), { ...OWN, status: 'done', prUrl: url, prState: 'MERGED', mergedAt: at });
+  const w = addWorker({});
+  // The monitor settled the PR on this task too while it waited for an answer; its status is its Worker's.
+  const x = addTask(w, { ...OWN, branch: 'agent/t-901', prUrl: url, prState: 'MERGED', mergedAt: at });
+  workers.ensureSession(w);
+  report(w, `RESULT: Fixed the comments\nPR: ${url}`);
+  assert.deepEqual([x.status, x.prState, x.mergedAt], ['done', 'MERGED', at]);
+  // One that names the merged PR for the first time takes its state over.
+  const w2 = addWorker({});
+  const y = addTask(w2, { ...OWN, branch: 'agent/t-901' });
+  workers.ensureSession(w2);
+  report(w2, `RESULT: Added to it\nPR: ${url}`);
+  assert.deepEqual([y.status, y.prUrl, y.prState, y.mergedAt], ['done', url, 'MERGED', at]);
+});
+
+test('a task that reports a PR closed before is in review, so the monitor reads whether it is open again (T-0601)', () => {
+  const url = 'https://github.com/o/r/pull/904';
+  addTask(addWorker({}), { ...OWN, status: 'done', prUrl: url, prState: 'CLOSED' });
+  const w = addWorker({});
+  const x = addTask(w, { ...OWN, branch: 'agent/t-904', prUrl: url, prState: 'CLOSED' });
+  workers.ensureSession(w);
+  report(w, `RESULT: Opened it again\nPR: ${url}`);
+  assert.deepEqual([x.status, x.prState], ['pr_open', 'OPEN']);
+  // Still closed, it settles without a second announcement.
+  assert.deepEqual(prsToWatch(store.data.tasks).filter((p) => p.url === url).map((p) => [p.tasks.length, p.announced]), [[1, true]]);
+});
+
+test('a new PR of a task whose earlier PR was merged is in review and watched (T-0601)', () => {
+  const w = addWorker({});
+  const x = addTask(w, { ...OWN, branch: 'agent/t-902', prUrl: 'https://github.com/o/r/pull/902', prState: 'MERGED', mergedAt: '2026-12-25T01:00:00.000Z' });
+  workers.ensureSession(w);
+  report(w, 'RESULT: The second part\nPR: https://github.com/o/r/pull/903');
+  assert.deepEqual([x.status, x.prUrl, x.prState, x.mergedAt], ['pr_open', 'https://github.com/o/r/pull/903', 'OPEN', null]);
+  assert.deepEqual(prsToWatch(store.data.tasks).filter((p) => p.tasks.includes(x)).map((p) => p.url), [x.prUrl]);
 });
 
 test('a repository with origin keeps the fetch and origin base in its task message', () => {

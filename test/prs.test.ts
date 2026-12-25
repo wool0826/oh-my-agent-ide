@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adoptSeen, byPr, isBot, keepAfterSettle, parsePages, prBusy, prKey, prsInReview, prsToWatch } from '../src/shared/prs';
+import { adoptSeen, byPr, isBot, keepAfterSettle, mergedPr, parsePages, prBusy, prKey, prsInReview, prsToWatch } from '../src/shared/prs';
 import type { Task } from '../src/shared/types';
 
 const PR17 = 'https://github.com/wool0826/oh-my-agent-ide/pull/17';
@@ -49,6 +49,14 @@ test('prs: a PR some task is working on again is not in review, like a single ta
 test('prs: merged or closed PRs are not in review', () => {
   assert.deepEqual(prsInReview([opened({ status: 'done', prState: 'MERGED' }), followup({ status: 'done', prState: 'MERGED' })]), []);
   assert.deepEqual(prsInReview([task('T-1', { status: 'done' })]), []);
+});
+
+test('prs: a PR a task reports is over once any task has it merged; a closed one may be open again (T-0601)', () => {
+  const at = '2026-12-25T01:00:00.000Z';
+  assert.equal(mergedPr([opened(), followup()], PR17), null);
+  assert.equal(mergedPr([opened({ prUrl: 'https://github.com/o/r/pull/3', prState: 'MERGED' })], PR17), null, 'another PR');
+  assert.deepEqual(mergedPr([opened({ status: 'done', prState: 'MERGED', mergedAt: at }), followup()], `${PR17}/files`), { mergedAt: at });
+  assert.equal(mergedPr([opened({ status: 'done', prState: 'CLOSED' })], PR17), null);
 });
 
 test('prs: the monitor checks each PR once, first task first, and finished tasks only count for history', () => {
