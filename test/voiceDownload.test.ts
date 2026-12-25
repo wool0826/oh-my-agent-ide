@@ -83,9 +83,11 @@ test('voice download: a file that cannot be written ends with its error instead 
   const dir = tmp();
   // A folder of the part's name: opening it for writing fails, and its stream has closed before the first bytes come.
   fs.mkdirSync(path.join(dir, 'm.bin.part'));
-  const body = new ReadableStream<Uint8Array>({ async start(c) { await new Promise((r) => setTimeout(r, 60)); c.enqueue(BODY); c.close(); } });
+  let letGo = false;
+  const body = new ReadableStream<Uint8Array>({ async start(c) { await new Promise((r) => setTimeout(r, 60)); c.enqueue(BODY); }, cancel() { letGo = true; } });
   const spec = { file: 'm.bin', url: 'http://x/m.bin', bytes: BODY.length, sha256: SHA };
   await assert.rejects(fetchFile(spec, dir, { fetch: async () => new Response(body), signal: new AbortController().signal, onBytes: () => {} }), { code: /^E(ISDIR|PERM|ACCES)$/ });
+  assert.ok(letGo, 'the connection is let go');
 });
 
 test('voice download: a cancelled download stops and keeps what it has', async () => {

@@ -46,6 +46,8 @@ export async function fetchFile(spec: FileSpec, dir: string, o: { fetch: Fetch; 
       o.onBytes(got);
     }
   } finally {
+    // After a failed write the rest of the answer is not wanted: its connection is let go.
+    reader.cancel().catch(() => {});
     // 'close' comes after the last write is flushed, or after a failed stream is torn down. A stream that failed while
     // the next bytes were on their way has closed by now, and 'close' does not come again (T-0608).
     if (!out.closed) await new Promise<void>((resolve) => { out.once('close', () => resolve()); out.end(); });
