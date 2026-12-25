@@ -8,6 +8,9 @@
 2. **State that stays unreadable starts the app empty and read-only, and says so.**
    - Also when only `chat.jsonl` or `tasks-done.jsonl` is held: showing part of the state would look like a loss.
    - No restore from a backup: the file itself is good, only held. A restart once it is free brings all back.
+   - The same for a daily backup that is held while it is needed: passing over it would save an older state, or fewer
+     records, for good.
+   - No task can be made in such a launch: task numbers would start again at T-0001 and share branches with old tasks.
    - Bot proposals' staged copies are not swept in such a launch (`botBuild.ts`): the cards that name them are unread.
 3. **Settings that stay unreadable run on the last good copy for that launch, read-only.**
    - The copy names the right data folder. With no copy either, the existing read-only start on defaults applies.

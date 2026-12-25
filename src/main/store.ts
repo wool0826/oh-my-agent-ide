@@ -22,6 +22,7 @@ import { stampHistory } from '../shared/retro';
 import { callers, moveLine, statusMoves } from '../shared/taskStatus';
 import { READ_WAITS } from '../shared/readRetry';
 import { log } from './log';
+import { t } from './i18n';
 import { clearForeignPrs } from '../shared/prOwner';
 import { trimAutoAnswers } from '../shared/memorySuggest';
 import { knownQueue } from '../shared/mergeQueue';
@@ -195,8 +196,8 @@ class Store extends EventEmitter {
       let names: string[] = [];
       try { names = fs.readdirSync(paths().backups); } catch { /* no backups yet */ }
       for (const name of backupsNewestFirst(names)) {
-        let candidate: string | null;
-        try { candidate = readKept(path.join(paths().backups, name), READ_WAITS); } catch { continue; }
+        // A held backup ends the load (`locked`): an older one, or none, would be saved as the state for good.
+        const candidate = readKept(path.join(paths().backups, name), READ_WAITS);
         if (stateText(candidate) !== 'ok') continue;
         text = candidate;
         this.restoredFrom = name.replace(/^state-|\.json$/g, '');
@@ -269,23 +270,31 @@ class Store extends EventEmitter {
 
   /**
    * A file that lost records, with the ones the backups still have. The file as it was found is kept beside it
-   * ("chat-broken-<time>.jsonl") and written anew; if that cannot be done, it is used as it is.
+   * ("chat-broken-<time>.jsonl") and written anew; if that cannot be done, it is used as it is. When records are still missing and a backup could
+   * not be opened, the load ends (`locked`): saving now would count them as gone, though that backup may have them.
    */
   private repair<T extends { id: string }>(part: 'chat' | 'tasks', file: string, name: BackupPart, found: Fold<T>, want: number, order: (a: T, b: T) => number): Fold<T> {
     let fold = found;
     let restored = 0;
     let day: string | null = null;
     let names: string[] = [];
+    let held: UnreadableFile | null = null;
     try { names = fs.readdirSync(paths().backups); } catch { /* no backups yet */ }
     for (const n of backupsNewestFirst(names, name)) {
       if (fold.items.length >= want) break;
       let backup: Fold<T>;
-      try { backup = readFold<T>(path.join(paths().backups, n), READ_WAITS); } catch { continue; }
+      try {
+        backup = readFold<T>(path.join(paths().backups, n), READ_WAITS);
+      } catch (e) {
+        if (e instanceof UnreadableFile) held ??= e;
+        continue;
+      }
       const r = repairFold(fold, backup, order);
       if (r.restored) day ??= backupDay(n);
       fold = r.fold;
       restored += r.restored;
     }
+    if (held && fold.items.length < want) throw held;
     if (restored) {
       try {
         if (fs.existsSync(file)) fs.copyFileSync(file, asideName(file, 'broken', Date.now()));
@@ -466,6 +475,8 @@ class Store extends EventEmitter {
   }
 
   nextTaskId() {
+    // The numbers in use are not known: a new T-0001 would work on, and later delete, the branch of the first one.
+    if (this.readOnly?.why === 'locked') throw new Error(t('state.locked', { file: this.readOnly.file, error: this.readOnly.error }));
     this.data.counters.task += 1;
     return `T-${String(this.data.counters.task).padStart(4, '0')}`;
   }

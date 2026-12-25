@@ -373,6 +373,44 @@ test('store: a file that stays held is not taken for a first run: nothing is wri
   }
 });
 
+test('store: a backup that is held does not count as one without the records missing (T-0602)', () => {
+  const name = 'tasks-done-2026-11-20.jsonl';
+  seed({ folder: 'v2' });
+  fs.mkdirSync(paths().backups, { recursive: true });
+  fs.copyFileSync(paths().tasksDone, path.join(paths().backups, name));
+  fs.rmSync(paths().tasksDone);
+  const was = text(paths().state);
+  locked(name, Infinity, () => store.load());
+  assert.deepEqual(store.readOnly, { why: 'locked', file: path.join(paths().backups, name), error: 'EBUSY' });
+  assert.equal(flushNow(), false);
+  assert.equal(text(paths().state), was);
+  store.load();
+  assert.equal(store.readOnly, null);
+  assert.deepEqual(ids(store.data.tasks), ['T-0001', 'T-0002', 'T-0003', 'T-0004', 'T-0005']);
+});
+
+test('store: with state.json damaged, a held backup is waited for, not passed over for an older one (T-0602)', () => {
+  seed({ folder: 'v2' });
+  const good = text(paths().state);
+  fs.mkdirSync(paths().backups, { recursive: true });
+  for (const day of ['2026-11-19', '2026-11-20']) fs.writeFileSync(path.join(paths().backups, `state-${day}.json`), good);
+  fs.writeFileSync(paths().state, '{ broken');
+  locked('state-2026-11-20.json', Infinity, () => store.load());
+  assert.equal(store.readOnly?.why, 'locked');
+  assert.equal(store.restoredFrom, null);
+  assert.equal(text(paths().state), '{ broken');
+  store.load();
+  assert.equal(store.restoredFrom, '2026-11-20');
+});
+
+test('store: with the state unread, no task gets a number that may be in use (T-0602)', () => {
+  seed({ folder: 'v2' });
+  locked('state.json', Infinity, () => store.load());
+  assert.throws(() => store.nextTaskId(), /could not be opened/);
+  store.load();
+  assert.equal(store.nextTaskId(), 'T-0006');
+});
+
 test('store: a held state file is said in the chat, with its path (T-0602)', () => {
   seed({ folder: 'v2' });
   locked('state.json', Infinity, () => store.load());
