@@ -29,6 +29,20 @@ export function keptKeys(drawn: ReadonlyMap<string, string>, next: readonly Keye
 export interface NodeSig { tag: string; key: string | null }
 
 /**
+ * The key a drawn element gives itself among its siblings: data-key, a thread message's data-msg, its id, or the item
+ * and action it is for (data-id, data-action). A text field is also told apart by whose text it holds (data-keep,
+ * data-id): what is typed stays in a drawn field, so one element for two items showed, and saved, the first one's text
+ * as the second's (T-0628).
+ */
+export function nodeKey(tag: string, attr: (name: string) => string | null): string | null {
+  const item = attr('data-id');
+  const own = (attr('data-key') ?? attr('data-msg') ?? attr('id')) || (item === null ? null : `${item}|${attr('data-action') ?? ''}`);
+  if (tag !== 'INPUT' && tag !== 'TEXTAREA') return own;
+  const keep = attr('data-keep');
+  return keep === null && item === null ? own : `${own ?? ''}\u0000${keep ?? ''}\u0000${item ?? ''}`;
+}
+
+/**
  * For each wanted node, the index of the shown node it is drawn into, or -1 for a new one. A keyed node takes the
  * shown node with the same tag and key; the others take the shown nodes of their tag without a key, in order.
  * A key given twice on one side is a key only for its first node; the others match by tag.

@@ -13,7 +13,7 @@ import { closePaneOf, openBesideOf } from '../ui/split';
 import { foldAll, goTo, setLayout, showFocused, startComment, startFileComment, toggleFold } from '../ui/diffView';
 import { closePublish, copyExport, exportMenuHtml, openPublish, publishGo, saveExport } from '../ui/exportMd';
 import { renderSidebar } from '../ui/sidebar';
-import { addDiffNote, archiveWorker, confirmCancel, openCheckpoints, renderCancelDialog, renderDiff, renderSession, renderWorkerInspector } from '../ui/workers';
+import { addDiffNote, archiveWorker, confirmCancel, openCheckpoints, renderCancelDialog, renderConfirmDialog, renderDiff, renderSession, renderWorkerInspector } from '../ui/workers';
 import { jumpToTask, openWorker } from '../ui/goto';
 import { closeCtxMenu, openCtxMenu, openQueueMenu } from '../ui/ctxmenu';
 import { setFwd } from '../ui/composer';
@@ -25,7 +25,10 @@ export async function workersAct(a: string, el: HTMLElement, e: Event, pass: () 
     // The Worker composer: send a normal message past the open decision, or answer it after all (M7).
     case 'ws-fwd': if (ui.wSel) setFwd(ui.wSel, !ui.wFwd.has(ui.wSel)); $('#ws-input').focus(); break;
     case 'open-worker': openWorker(id); break;
-    case 'task-ref': jumpToTask(id); break;
+    case 'task-ref':
+      // Pressed in the dialog that says why a repository cannot be removed: it goes, so the task shows.
+      if (jumpToTask(id) && ui.confirmAsk) { ui.confirmAsk = null; renderConfirmDialog(); }
+      break;
     // Two Workers side by side (item 15A).
     case 'open-beside': closeCtxMenu(); openBesideOf(id); break;
     case 'pane-close': closePaneOf(el.dataset.v === 'pair' ? 'pair' : 'sel'); break;

@@ -13,6 +13,7 @@
 .pulse { animation: pulse var(--dur-attention) var(--ease-in-out) 3; }
 .group { background: var(--surface-card); border-radius: var(--radius-lg); box-shadow: var(--rim); overflow: hidden; }
 .sect { display: flex; flex-direction: column; gap: var(--space-10); }
+.sect:empty { display: none; }
 .clear-x { opacity: 0; transition: opacity var(--dur-fast) var(--ease-standard); }
 .btn.clear-x svg, .btn.row-x svg { width: var(--icon-xs); height: var(--icon-xs); }
 :is(.sect, .row):is(:hover, :focus-within) .clear-x, .row.sel .clear-x, .clear-x:focus-visible { opacity: 1; }
