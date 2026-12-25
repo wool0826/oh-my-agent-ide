@@ -7,7 +7,7 @@ import type { Say } from '../../shared/askWhy';
 import { isStale, type TgCallback, type TgMessage, type TgUpdate } from '../../shared/remote';
 import { InboundLimit, forwardedBlock, heldText, readInbound, writeText, type RemoteCommand } from '../../shared/remoteChat';
 import { ALBUM_MAX, ALBUM_SETTLE_MS, pickFile, type PickedFile, type TgAttachment } from '../../shared/remoteFile';
-import { HELD_DROP, HELD_RUN, answersByReply, readPress, remoteChoices, type TgButton } from '../../shared/remoteDecision';
+import { HELD_DROP, HELD_RUN, answersByReply, choiceOf, readPress, remoteChoices, wordsRunScript, type TgButton } from '../../shared/remoteDecision';
 import { helloButtons, type RemoteLevel } from '../../shared/remoteNotice';
 import type { Decision } from '../../shared/types';
 import { partsAnswer, type StepAct } from '../../shared/decisionParts';
@@ -41,7 +41,7 @@ export interface InboundDeps {
   level(): RemoteLevel;
   /** The bot's answer, as a reply to the phone's message, with buttons under it. */
   answer(text: string, replyTo?: number, buttons?: TgButton[][]): void;
-  decision(id: string): Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title' | 'parts'> | null;
+  decision(id: string): Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title' | 'parts'> & Partial<Pick<Decision, 'script'>> | null;
   /** Answers a decision as the user, from the phone. */
   answerDecision(id: string, answer: string): void;
   /** A step on a card with several questions (T-0500): the card after it, or null when it means nothing now. */
@@ -153,11 +153,17 @@ export class Inbound {
       await this.command(p.run ? 'run' : 'drop', msg);
     } else if (p?.kind === 'decision') {
       const d = this.d.decision(p.id);
-      const choice = d?.status === 'pending' ? remoteChoices(say, d)[p.n] : undefined;
+      const choice = d?.status === 'pending' ? choiceOf(remoteChoices(say, d), d.title, p.key) : undefined;
       if (!this.d.buttons()) note = say('tg.r.answersOff');
-      else if (!d || !choice) {
+      else if (d?.status !== 'pending') {
         note = say('tg.r.handled');
         if (msg !== undefined) this.d.clearButtons(msg);
+      } else if (!choice) {
+        // The card changed since this message, or an older version sent it (T-0605): nothing is answered, the card as it
+        // is now goes instead.
+        note = say('tg.r.changed');
+        if (msg !== undefined) this.d.clearButtons(msg);
+        this.d.showDecision(d.id);
       } else {
         this.d.answerDecision(d.id, choice.answer);
         note = choice.label;
@@ -254,6 +260,8 @@ export class Inbound {
       const d = this.d.decision(ref.slice(2));
       if (d?.status === 'pending') {
         if (!answersByReply(d, { level: this.d.level(), stale: isStale(m.date, this.d.now()) })) return this.tell(say('tg.r.desktopOnly'), m.message_id);
+        // A saved script runs from the button under its whole command: its card goes again, with it when it fits.
+        if (wordsRunScript(d, r.text)) { this.d.showDecision(d.id); return; }
         return this.d.answerDecision(d.id, r.text);
       }
     }
@@ -288,11 +296,16 @@ export class Inbound {
     if (!this.d.files()) return refuse('tg.r.filesOff');
     if (picked.kind !== 'file') return refuse(picked.kind === 'tooBig' ? 'tg.r.tooBig' : 'tg.r.blocked');
     const gen = this.gen;
+    // The album waits for a photo still downloading, however slow, and settles from when it is here (or failed).
+    const open = more ? this.album : null;
+    if (open) clearTimeout(open.timer);
     let file: string;
     try {
       file = await this.d.fetchFile(picked.file);
     } catch {
       return refuse('tg.r.fileFailed');
+    } finally {
+      if (open && open === this.album) open.timer = this.albumTimer();
     }
     // Locked, switched off or another bot while it came: it does not go.
     if (gen !== this.gen || !this.d.requests() || !this.d.files()) return this.d.dropFiles([file]);
@@ -336,6 +349,8 @@ export class Inbound {
     if (!a) return;
     this.album = null;
     clearTimeout(a.timer);
+    // Locked or files switched off on the computer while it came in: none of it goes, as a single photo would not.
+    if (!this.d.requests() || !this.d.files()) return this.d.dropFiles(a.files);
     const text = a.text.join('\n\n');
     if (a.stale) this.hold(text, a.to, a.files);
     else this.pass(text, a.to, a.msg, a.files);

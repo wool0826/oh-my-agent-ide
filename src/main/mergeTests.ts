@@ -30,6 +30,16 @@ let running: string | null = null;
 /** Each process has its own folder, so a sweep never reaches a run of another app or test process. */
 const BASE = path.join(os.tmpdir(), 'oma-mergetest');
 const ROOT = path.join(BASE, String(process.pid));
+/** Aborted when the app quits: the runs here and the screen check's (main/visualCheck.ts) end with it (T-0606). */
+const quit = new AbortController();
+export const quitSignal = quit.signal;
+
+/**
+ * The app is quitting: what runs is ended, whole process tree, and nothing more starts. A run cut off this way has no
+ * result, so the queue entry stays as it is on disk and is tested again after the start.
+ */
+export const stopMergeChecks = () => quit.abort();
+
 /** Longest one command may take. */
 const COMMAND_MS = 20 * 60_000;
 
@@ -121,15 +131,16 @@ async function runChecks(repo: Repo, dir: string, e2e: { base: string; hold: boo
   // Scripts that install packages get no link: they would install into the main checkout's node_modules.
   if (!installsPackages(scripts) && fs.existsSync(modules) && !fs.existsSync(path.join(dir, 'node_modules'))) fs.symlinkSync(modules, path.join(dir, 'node_modules'), 'junction');
   for (const cmd of cmds) {
+    if (quitSignal.aborted) return { state: 'error', detail: 'the app quit' };
     if (cmd === E2E_COMMAND && e2e) {
-      const r = await runLine(cmd, dir, E2E_MS, { env: { CI: '1', OMA_E2E_BASE: e2e.base } });
+      const r = await runLine(cmd, dir, E2E_MS, { env: { CI: '1', OMA_E2E_BASE: e2e.base }, signal: quitSignal, atQuit: true });
       const end = e2eEnd(r);
       if (end === 'pass') continue;
       if (end === 'fail' && lock(dir) === lock(repo.path)) return { state: 'fail', cmd, tail: outputTail(r.out) };
       const detail = r.timedOut || r.code === null ? `${cmd} did not finish in ${E2E_MS / 60_000} minutes` : end === 'fail' ? `${cmd} failed, and its dependencies differ from the main checkout's node_modules` : `${cmd} could not run its files (exit ${r.code}): ${outputTail(r.out).split('\n').filter((l) => l.trim()).pop()?.slice(0, 160) ?? ''}`;
       return { state: e2e.hold ? 'e2eError' : 'error', detail };
     }
-    const r = await runLine(cmd, dir, COMMAND_MS);
+    const r = await runLine(cmd, dir, COMMAND_MS, { signal: quitSignal, atQuit: true });
     if (r.timedOut || r.code === null) return { state: 'error', detail: `${cmd} did not finish in ${COMMAND_MS / 60_000} minutes` };
     if (r.code !== 0) {
       // The linked node_modules is the main checkout's: with other dependencies the failure may be the link's, not
@@ -143,7 +154,7 @@ async function runChecks(repo: Repo, dir: string, e2e: { base: string; hold: boo
 
 /** Run `body` in a new detached worktree at `at`; the worktree goes afterwards whatever happens. */
 function start(repo: Repo, key: string, name: string, at: () => Promise<string | null>, body: (dir: string, git: (args: string[], cwd?: string) => ReturnType<typeof run>) => Promise<Result>, done: () => void) {
-  if (running || results.has(key)) return;
+  if (quitSignal.aborted || running || results.has(key)) return;
   running = key;
   results.set(key, { state: 'running' });
   void (async (): Promise<Result> => {
@@ -164,6 +175,7 @@ function start(repo: Repo, key: string, name: string, at: () => Promise<string |
       if (added && unlinked(dir)) await git(['worktree', 'remove', '--force', dir]);
     }
   })().then((r) => {
+    if (quitSignal.aborted) { results.delete(key); running = null; return; }
     results.set(key, r);
     while (results.size > MAX_KEPT) results.delete(results.keys().next().value!);
     running = null;

@@ -10,6 +10,7 @@ import { toolCommand } from './toolpath';
 import { notFoundMessage } from '../shared/toolpath';
 import { t } from './i18n';
 import { log } from './log';
+import { kill, whenEnded } from './procs';
 import type { Repo } from '../shared/types';
 import { ghRepoRef, parseIssues, type Issue } from '../shared/issues';
 import { baseRef, pickLocalDefault } from '../shared/localRepo';
@@ -328,31 +329,33 @@ export async function ensureWorktree(repo: Repo, workerId: string): Promise<stri
   return dir;
 }
 
+/** Longest a setup command may take. */
+const SETUP_MS = 20 * 60_000;
+
 /**
  * Run a repository's setup command in a new worktree through the platform shell.
  * ROOT_PATH is the main checkout, so `cp "$ROOT_PATH/.env" .` works.
  */
-export function runSetup(cmd: string, cwd: string, root: string): Promise<{ code: number; tail: string }> {
+export function runSetup(cmd: string, cwd: string, root: string, limitMs = SETUP_MS): Promise<{ code: number; tail: string }> {
   return new Promise((resolve) => {
     const win = process.platform === 'win32';
     const p = spawn(win ? 'powershell.exe' : (process.env.SHELL || '/bin/sh'), win ? ['-NoProfile', '-NonInteractive', '-Command', cmd] : ['-lc', cmd], {
       cwd, env: { ...ghEnv(), ROOT_PATH: root, OMA_ROOT_PATH: root }, windowsHide: true,
+      // Its own process group, so the time limit also ends what it started.
+      detached: !win,
     });
     let out = '';
     const keep = (d: Buffer) => { out = (out + d.toString()).slice(-4000); };
     p.stdout.on('data', keep);
     p.stderr.on('data', keep);
-    const timer = setTimeout(() => p.kill(), 20 * 60_000);
-    let finished = false;
-    const done = (code: number) => {
-      if (finished) return;
-      finished = true;
+    const timer = setTimeout(() => kill(p, 'SIGKILL'), limitMs);
+    whenEnded(p, (c, error) => {
       clearTimeout(timer);
+      const code = c ?? 1;
+      if (error) out += error;
       log[code === 0 ? 'info' : 'warn'](`setup in ${cwd} exited ${code}`, out.slice(-800));
       resolve({ code, tail: out.trim().split('\n').slice(-3).join(' ').slice(0, 300) });
-    };
-    p.on('error', (e) => { out += e.message; done(1); });
-    p.on('close', (c) => done(c ?? 1));
+    });
   });
 }
 

@@ -298,6 +298,29 @@ test('after-merge: a name with no extension is checked as the files it may start
   fs.rmSync(path.join(repoDir, 'step.cmd'));
 });
 
+test('after-merge: a file named in another case is the one git has, so a merge that changes only the branch is seen (T-0606)', { skip: process.platform === 'linux' }, async () => {
+  const repo = store.repo('shop')!;
+  const file = path.join(repoDir, 'scripts', 'Deploy.js');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, '// one\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Deploy');
+  const names = ['node Scripts/deploy.js', 'node scripts/deploy', 'cd SCRIPTS'];
+  const was = await Promise.all(names.map((c) => readNamed(c, repoDir, repo)));
+  // Merged, with the checkout still as it was: only the branch says that the file changed.
+  fs.writeFileSync(file, '// two\n');
+  git('commit', '-q', '-am', 'Deploy changes');
+  fs.writeFileSync(file, '// one\n');
+  const now = await Promise.all(names.map((c) => readNamed(c, repoDir, repo)));
+  assert.deepEqual(was.map((w, i) => filesChanged(w, now[i]!)), [['Scripts/deploy.js'], ['scripts/deploy.js'], ['SCRIPTS']]);
+  git('checkout', '-q', '--', 'scripts/Deploy.js');
+  // A file git does not have is only the folder's.
+  fs.writeFileSync(path.join(repoDir, 'local.js'), '');
+  const own = (await readNamed('node local.js', repoDir, repo)).find((f) => f.path === 'local.js')!;
+  assert.ok(own.tree && own.merged === null);
+  fs.rmSync(path.join(repoDir, 'local.js'));
+});
+
 test('after-merge: a merged branch that cannot be fetched is not approved over, and a merge then does not run', async () => {
   fs.rmSync(logFile, { force: true });
   const repo = store.repo('shop')!;
