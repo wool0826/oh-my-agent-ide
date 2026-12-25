@@ -72,7 +72,10 @@ interface Raw { words: string[]; docs: string[]; from: Raw | null }
 /** What the whole reading shares: `nest` groups deep now, whether anything was given up on, whether the line moves `$PWD`, and what it writes, reads and sets. */
 interface Notes { nest: number; unread: boolean; pwd: boolean; writes: ShellPath[]; reads: ShellPath[]; vars: string[] }
 
-interface Scan { src: string; i: number; shell: Shell; out: Raw[]; ops: number; depth: number; lim: Notes }
+/** A here-document announced on the line being read; its text begins on the next one. */
+interface Doc { delim: string; tabs: boolean; quoted: boolean; into: Raw }
+
+interface Scan { src: string; i: number; shell: Shell; out: Raw[]; ops: number; depth: number; lim: Notes; docs: Doc[] }
 
 /** Texts read as command lines inside one another (`bash -c "bash -c …"`), and groups inside one another (`$(… $(…))`). */
 const MAX_DEPTH = 8;
@@ -100,13 +103,27 @@ function ansi(text: string): string {
   });
 }
 
+/** The end word of a here-document at `i`, its quotes and backslashes taken off as bash does, and where it ends. Null for none. */
+function docEnd(src: string, i: number): { delim: string; quoted: boolean; end: number } | null {
+  const word = /(?:\$'(?:\\[\s\S]|[^'\\])*'|'[^']*'|\$?"(?:\\[\s\S]|[^"\\])*"|\\\r?\n|\\[\s\S]|[^\s;&|()<>'"\\])+/y;
+  word.lastIndex = i;
+  const m = word.exec(src);
+  if (!m) return null;
+  const delim = m[0].replace(/\$'((?:\\[\s\S]|[^'\\])*)'|'([^']*)'|\$?"((?:\\[\s\S]|[^"\\])*)"|\\(\r?\n)|\\([\s\S])/g, (_, escaped, single, double, fold, c) =>
+    escaped !== undefined ? ansi(escaped) : single ?? (double !== undefined ? double.replace(/\\(?:\r?\n|([\\"$`]))/g, '$1') : fold ? '' : c));
+  return { delim, quoted: /['"\\]/.test(m[0].replace(/\\\r?\n/g, '')), end: word.lastIndex };
+}
+
+/** Arithmetic longer than this is not looked for: nobody writes it, and each start of one would search the rest of the line. */
+const MAX_SUM = 1000;
+
 /**
  * Where `((` arithmetic whose text starts at `i` ends, or -1 when it is not surely arithmetic: two brackets may also
  * open a group in a group, whose text is commands. `loop`: the three parts of `for ((…; …; …))`.
  */
 function arithmeticEnd(src: string, i: number, loop = false): number {
   let depth = 2;
-  for (let j = i; j < src.length; j++) {
+  for (let j = i; j < src.length && j - i < MAX_SUM; j++) {
     if (src[j] === '(') depth++;
     else if (src[j] === ')' && --depth === 1) {
       if (src[j + 1] !== ')') return -1;
@@ -121,7 +138,7 @@ function arithmeticEnd(src: string, i: number, loop = false): number {
 
 /** Where bash's old `$[…]` arithmetic whose text starts at `i` ends, or -1 when it is not closed on its line. */
 function bracketEnd(src: string, i: number): number {
-  for (let j = i, depth = 1; j < src.length && src[j] !== '\n'; j++) {
+  for (let j = i, depth = 1; j < src.length && j - i < MAX_SUM && src[j] !== '\n'; j++) {
     if (src[j] === '[') depth++;
     else if (src[j] === ']' && --depth === 0) return j;
   }
@@ -140,13 +157,17 @@ function scan(st: Scan, close: string, doc = false): void {
   // What the next word is, when it is not an argument: a file read, one written, a stream or a file written (`>&`),
   // a stream read (`<&`), or a here-string's text.
   let next: 'arg' | 'in' | 'out' | 'dup' | 'stream' | 'doc' = 'arg';
-  const docs: { delim: string; tabs: boolean; quoted: boolean; into: Raw }[] = [];
+  /** Inside bash's `[[ … ]]`, where `<` and `>` compare. */
+  let comparing = false;
   const add = (s: string) => { word = (word ?? '') + s; };
   const endWord = () => {
     if (word === null) return;
     // `$PWD` is a folder of its own only up to a slash: `$PWD.bak` is another one.
     const w = word.replace(/(?<!\uE000)\$PWD(?![/\\]|$)/g, `${LIVE}$PWD`);
-    if (next === 'arg') cur.words.push(w);
+    if (next === 'arg') {
+      if (w === '[[') comparing ||= cur.words.every((x) => KEYWORDS.has(x)); else if (w === ']]') comparing = false;
+      cur.words.push(w);
+    }
     else if (next === 'doc') cur.docs.push(w);
     else if (NO_FILE.test(plain(w))) { /* the null device or a stream */ }
     else if (next === 'in') st.lim.reads.push(toPath(w));
@@ -157,23 +178,28 @@ function scan(st: Scan, close: string, doc = false): void {
   const endCmd = (piped = false) => {
     endWord();
     next = 'arg';
+    comparing = false;
     const last = cur;
-    if (last.words.length || last.docs.length || docs.some((d) => d.into === last)) st.out.push(last);
+    if (last.words.length || last.docs.length || st.docs.some((d) => d.into === last)) st.out.push(last);
     cur = { words: [], docs: [], from: piped ? last : null };
   };
-  /** Commands inside a substitution or a group, read in place. */
-  const group = (end: string) => {
+  /** Commands inside a substitution or a group, read in place. `apart`: a substitution, whose here-documents are its own. */
+  const group = (end: string, apart = false) => {
     st.ops++;
     // Deeper than this is not read, and the rest of the text with it.
     if (st.lim.nest >= MAX_NEST) { st.lim.unread = true; st.i = src.length; return; }
     st.lim.nest++;
+    const open = st.docs;
+    if (apart) st.docs = [];
     scan(st, end);
+    // `$(cat <<A)`: whether the lines after it are the text of A or commands depends on the version of bash.
+    if (apart) { if (st.docs.length) st.lim.unread = true; st.docs = [...open, ...st.docs]; }
     st.lim.nest--;
   };
   /** Commands in a text of their own: what stood between backticks, or a here-document's substitutions. */
   const inner = (text: string, isDoc = false) => {
     st.ops++;
-    if (st.depth < MAX_DEPTH) scan({ src: text, i: 0, shell: st.shell, out: st.out, ops: 0, depth: st.depth + 1, lim: st.lim }, '', isDoc);
+    if (st.depth < MAX_DEPTH) scan({ src: text, i: 0, shell: st.shell, out: st.out, ops: 0, depth: st.depth + 1, lim: st.lim, docs: [] }, '', isDoc);
     else if (text.trim()) st.lim.unread = true;
   };
   /** A path could start here, and `$PWD` is where the line runs. */
@@ -187,6 +213,7 @@ function scan(st: Scan, close: string, doc = false): void {
   const backticks = () => {
     let j = st.i + 1;
     while (j < src.length && src[j] !== '`') j += src[j] === '\\' ? 2 : 1;
+    if (j >= src.length) st.lim.unread = true;
     const at = st.out.length;
     inner(src.slice(st.i + 1, j).replace(/\\([`\\$])/g, '$1'));
     st.i = j + 1;
@@ -218,6 +245,7 @@ function scan(st: Scan, close: string, doc = false): void {
       else if (c === "'" && !quoted) single();
       else { add(c); st.i++; }
     }
+    st.lim.unread = true;
   };
   /** What a `$` at `st.i` starts: a variable, a substitution, arithmetic, a quoted text, or nothing but itself. */
   const dollar = (quoted: boolean) => {
@@ -227,13 +255,15 @@ function scan(st: Scan, close: string, doc = false): void {
       if (end >= 0) { st.ops++; st.i += 3; arithmetic(end); add('$()'); return; }
       const at = st.out.length;
       st.i += 2;
-      group(')');
+      group(')', true);
       result(at);
-    } else if (!ps && n === '[' && bracketEnd(src, st.i + 2) >= 0) {
-      const end = bracketEnd(src, st.i + 2);
+      return;
+    }
+    const sum = !ps && n === '[' ? bracketEnd(src, st.i + 2) : -1;
+    if (sum >= 0) {
       st.ops++;
       st.i += 2;
-      arithmetic(end, 1);
+      arithmetic(sum, 1);
       add('$()');
     } else if (n === '{') {
       if (!ps) { param(quoted); return; }
@@ -243,6 +273,7 @@ function scan(st: Scan, close: string, doc = false): void {
     } else if (!ps && !quoted && n === "'") {
       let j = st.i + 2;
       while (j < src.length && src[j] !== "'") j += src[j] === '\\' ? 2 : 1;
+      if (j >= src.length) st.lim.unread = true;
       add(ansi(src.slice(st.i + 2, j)));
       st.i = j + 1;
     } else if (!ps && !quoted && n === '"') st.i++;
@@ -271,6 +302,8 @@ function scan(st: Scan, close: string, doc = false): void {
       else if (!ps && c === '`') backticks();
       else { add(c); st.i++; }
     }
+    // A quote that never ends: the shell runs nothing of the line, or this reader lost its place in it.
+    if (end) st.lim.unread = true;
   };
   const double = () => {
     st.i++;
@@ -290,6 +323,7 @@ function scan(st: Scan, close: string, doc = false): void {
       add(c);
       st.i++;
     }
+    st.lim.unread = true;
   };
   /** `<`, `>`, `>>`, `>|`, `2>&1`, `&>`, `<<EOF`, `<<<text`: nothing here is an argument. */
   const redirect = () => {
@@ -304,9 +338,9 @@ function scan(st: Scan, close: string, doc = false): void {
     if (!ps && op === '<<') {
       const tabs = src[st.i] === '-';
       if (tabs) st.i++;
-      while (src[st.i] === ' ' || src[st.i] === '\t') st.i++;
-      const m = /^(?:'[^']*'|"[^"]*"|\\[\s\S]|[^\s;&|()<>'"\\])+/.exec(src.slice(st.i));
-      if (m) { st.i += m[0].length; docs.push({ delim: m[0].replace(/['"\\]/g, ''), tabs, quoted: /['"\\]/.test(m[0]), into: cur }); }
+      for (let gap: RegExpExecArray | null; (gap = /^(?:[ \t]|\\\r?\n)/.exec(src.slice(st.i, st.i + 3)));) st.i += gap[0].length;
+      const word = docEnd(src, st.i);
+      if (word) { st.i = word.end; st.docs.push({ delim: word.delim, tabs, quoted: word.quoted, into: cur }); }
       return;
     }
     if (!ps && op === '<<<') next = 'doc';
@@ -321,15 +355,24 @@ function scan(st: Scan, close: string, doc = false): void {
   };
   /** The here-documents announced on the line that just ended: their text is not commands of this line. */
   const readDocs = () => {
-    for (const d of docs.splice(0)) {
+    for (const d of st.docs.splice(0)) {
       const lines: string[] = [];
-      while (st.i < src.length) {
+      const take = () => {
         const end = src.indexOf('\n', st.i);
         const line = src.slice(st.i, end < 0 ? src.length : end).replace(/\r$/, '');
         st.i = end < 0 ? src.length : end + 1;
-        if ((d.tabs ? line.replace(/^\t+/, '') : line) === d.delim) break;
-        lines.push(line);
+        return line;
+      };
+      let ended = false;
+      while (st.i < src.length && !ended) {
+        let part = take(), line = part;
+        // Without quotes around its end word, a backslash at the end of a line joins the next one to it.
+        while (!d.quoted && st.i < src.length && /(?<!\\)(?:\\\\)*\\$/.test(part)) { part = take(); line = line.slice(0, -1) + part; }
+        ended = (d.tabs ? line.replace(/^\t+/, '') : line) === d.delim;
+        if (!ended) lines.push(line);
       }
+      // Its end word was not found: the rest of the line went into it.
+      if (!ended) st.lim.unread = true;
       const text = lines.join('\n');
       d.into.docs.push(text);
       // Without quotes around its end word, the shell runs what stands in `$(…)` and backticks in it.
@@ -339,16 +382,11 @@ function scan(st: Scan, close: string, doc = false): void {
   /** No command has begun: only `if`, `!`, `while` stand before. */
   const starting = () => word === null && next === 'arg' && cur.words.every((w) => KEYWORDS.has(w));
   const toFile = () => next === 'out';
-  /** Inside bash's `[[ … ]]`, where `<` and `>` compare. */
-  const comparing = () => {
-    const k = cur.words.indexOf('[[');
-    return k >= 0 && !cur.words.includes(']]') && cur.words.slice(0, k).every((w) => KEYWORDS.has(w));
-  };
 
   if (doc) { expanded(''); return; }
   while (st.i < src.length) {
     const c = src[st.i], n = src[st.i + 1];
-    if (!ps && (c === '<' || c === '>') && comparing()) { add(c); st.i++; continue; }
+    if (!ps && (c === '<' || c === '>') && comparing) { add(c); st.i++; continue; }
     if (close && c === close && (ps || c !== '}' || word === null)) { endCmd(); st.i++; return; }
     switch (c) {
       case ' ': case '\t': case '\r': endWord(); st.i++; break;
@@ -379,7 +417,7 @@ function scan(st: Scan, close: string, doc = false): void {
         const target = toFile();
         const first = starting();
         next = 'arg';
-        group(')');
+        group(')', !ps && /[<>]/.test(src[st.i - 2] ?? ''));
         if (!ps) break;
         // PowerShell: `> (Join-Path a b)` writes a file the line does not name.
         if (target) st.lim.writes.push({ path: '(…)', live: true });
@@ -433,10 +471,12 @@ function scan(st: Scan, close: string, doc = false): void {
     }
   }
   endCmd();
+  // A group that never ends: as with a quote, the shell runs nothing of the line or the place in it is lost.
+  if (close) st.lim.unread = true;
 }
 
 function scanAll(text: string, shell: Shell, depth: number, lim: Notes): { raws: Raw[]; ops: number } {
-  const st: Scan = { src: text, i: 0, shell, out: [], ops: 0, depth, lim };
+  const st: Scan = { src: text, i: 0, shell, out: [], ops: 0, depth, lim, docs: [] };
   // A stray closing bracket ends a group that was never opened; keep reading after it.
   while (st.i < st.src.length) scan(st, '');
   return { raws: st.out, ops: st.ops };

@@ -71,6 +71,24 @@ test('shell reads: a write is found after quotes over several lines, arithmetic 
   assert.deepEqual(rows.filter((r) => safePermit(r)), [], 'a local model');
 });
 
+test('shell reads: what stands after a here-document is read, wherever its text begins and however its end is written', () => {
+  // The group closes before the text of its here-document begins; one opened outside a group ends inside it.
+  const after = [
+    "(cat <<A)\nit's\nA\n", "cat <<A | (cat\nit's\nA\n) ; ", "x=$(cat <<A)\nit's\nA\n", "cat <(cat <<A)\nit's\nA\n",
+    // End words in quotes of every kind, and over two lines.
+    "cat <<$'A'\nit's\nA\n", "cat <<$\"A\"\nit's\nA\n", "cat <<E\\\nOF\nit's\nEOF\n", "cat << \\\n EOF\nit's\nEOF\n", "cat <<'A\\B'\nit's\nA\\B\n", "cat <<EOF\nit's\nEO\\\nF\n",
+  ];
+  for (const text of after) {
+    assert.equal(alwaysAskRule('Bash', { command: `${text}git push -f` }), 'ask.forcePush', text);
+    for (const read of [away, (c: string) => (reportOnly(c) || safePermit(c) ? 'auto' : 'wait:')]) assert.ok(waits(read(`${text}echo hi > ../other/x`)), text);
+  }
+});
+
+test('shell reads: a line whose quote or here-document never ends is not read to its end', () => {
+  for (const c of ["echo 'a", 'echo "a', 'echo `a', 'echo ${a', "echo $'a", 'cat <<EOF\na', 'echo $(cat a']) assert.equal(alwaysAskRule('Bash', { command: c }), 'ask.unread', c);
+  for (const c of ["echo 'a", 'echo "a']) assert.equal(alwaysAskRule('PowerShell', { command: c }), 'ask.unread', c);
+});
+
 test('shell reads: what a nested shell runs is read like the line itself', () => {
   const rows = [
     "bash -c 'echo hi > ../other/r2a.txt'", 'bash -lc "echo hi > ../other/x"', 'sh -c "cp a.txt ../x"', "env bash -c 'cp a.txt ../x'", "bash -c \"bash -c 'echo hi > ../other/x'\"", "timeout 5 bash -c 'echo hi > ../x'",
@@ -89,15 +107,25 @@ test('shell reads: git pointed at another repository, an output file or a progra
     'git log --output=../x', 'git diff --output ../x', 'git diff --output="$F"', 'git show --output=../x HEAD', 'O=--output=../x; git log $O', 'git format-patch -o ../x HEAD~1', 'git archive -o ../x.tar HEAD', 'git bundle create ../x.bundle HEAD',
     'git worktree add ../x', 'git clone . ../x', 'git init ../x', 'git diff --no-index a.txt ../x', 'git diff --no-index a.txt "$F"', 'git commit -F ../x', 'git add --pathspec-from-file=../x', 'git blame --contents ../x a.txt',
     "git -c core.pager='sh -c x' log", "git -c alias.x='!sh x.sh' x", 'git -c core.hooksPath=../x commit -m a', 'git grep --open-files-in-pager=./x.sh foo', 'git grep -O./x.sh foo', 'git grep -nO./x.sh foo', 'git grep --open=./x.sh foo', 'GIT_EXTERNAL_DIFF=./x.sh git diff', 'GIT_PAGER=./x.sh git log', 'GIT_SSH_COMMAND=./x.sh git fetch',
-    'git $X', 'git "$SUB" -m x',
+    'git $X', 'git "$SUB" -m x', 'git -c core.pager=./x.sh -C . log', 'git -C . -c core.pager=./x.sh log',
   ], waits);
+});
+
+test('shell reads: an option that a variable, a substitution or braces hide does not pass for a name', () => {
+  const rows = [
+    'git log $(echo --output=../x)', 'git log `echo --output=../x`', 'X=output=../x; git log --$X', 'X=put=../x; git log --out$X', "X='HEAD --output=../x'; git log $X", 'printf -v O %s --output=../x; git log $O',
+    'git log --{output=../x,stat}', 'git log {--output=../x,HEAD}', 'git log ${O:---output=../x}', 'for o in --output=../x; do git log $o; done', 'read O <<< --output=../x; git log $O', 'read O <<EOF\n--output=../x\nEOF\ngit log $O',
+  ];
+  awayAll(rows, waits);
+  assert.deepEqual(rows.filter((r) => reportOnly(r)), [], 'a report-only task');
+  assert.deepEqual(rows.filter((r) => safePermit(r)), [], 'a local model');
 });
 
 test('shell reads: a command that writes, runs or steps out through its options waits', () => {
   awayAll([
     'find . -exec cp {} ../x \\;', 'find . -execdir sh x.sh {} +', 'find . -ok rm {} \\;', 'find . -delete', 'find . -fprint ../x', 'find . -fprintf ../x %p', 'find . -fls ../x', 'find .. -name x', 'find -L ../other -name x', 'find src ../other -name x',
     'ls | xargs cp -t ../x', 'ls | xargs -I{} cp {} ../x', 'ls | xargs touch', 'ls | xargs -a ../x cat', 'sort -o ../x a.txt', 'sort -uo../x a.txt', 'sort --output=../x a.txt', 'uniq a.txt ../x',
-    'sed -i s/a/b/ ../x', 'sed -i s/a/b/ "$OTHER/b.txt"', "sed -n 'w ../x' a.txt", "sed 's/a/b/w ../x' a.txt", "sed 's/a/id/e' a.txt", "sed '1e id' a.txt", "sed 'r ../x' a.txt", 'sed -f ../x a.txt', 'sed "$S" a.txt',
+    'sed -i s/a/b/ ../x', 'sed -i s/a/b/ "$OTHER/b.txt"', "sed -n 'w ../x' a.txt", "sed 's/a/b/w ../x' a.txt", "sed 's/a/id/e' a.txt", "sed '1e id' a.txt", "sed 'r ../x' a.txt", 'sed -f ../x a.txt', 'sed "$S" a.txt', "sed -i ':x e npm publish' a.txt", "sed -i 'bx e npm publish' a.txt", 'ls --color "$D"',
     'awk \'{print > "../x"}\' a.txt', "awk 'BEGIN{system(\"id\")}'", 'tar -cf ../x.tar a.txt', 'tar -xf a.tar -C ../x', 'unzip a.zip -d ../x', 'curl -o ../x https://x', 'dd if=a.txt of=../x', 'ln -s ../x y', 'install a.txt ../x', 'rsync a.txt ../x', 'tee ../x < a.txt', 'split a.txt ../x', 'truncate -s 0 ../x', 'chmod +x ../x',
     'cp -r ../other/a .', 'cp a.txt {b.txt,../x}', 'cp a.txt .""./x', 'cat ..', 'ls -la ..', 'cd ..', 'cd .. && ls', 'cd - && touch x', 'cd', 'pushd ..', 'cat /etc/passwd', 'ls /d/other', 'grep -f ../x a.txt',
     'PATH=./bin:$PATH ls', 'PATH=./bin ls', 'LESSOPEN="|sh x.sh" ls', 'PAGER=./x.sh git log',
@@ -139,6 +167,8 @@ const EVERY_DAY = [
   // git in its own worktree
   'git status --short', 'git diff --stat', 'git diff origin/main...HEAD -- src/a.ts', 'git log --oneline -5', 'git log --format="%h %s" HEAD..origin/main', 'git show HEAD:src/a.ts', 'git show --stat HEAD', 'git blame -L 1,20 src/a.ts', 'git branch --show-current', 'git rev-parse HEAD', 'git ls-files | grep test',
   'git add -A', 'git add src/a.ts test/a.test.ts', 'git commit -m "Fix a"', 'git add -A && git commit -q -m "Fix a > b" -m "Body; with $(git rev-parse HEAD)"', "git commit -F - <<'EOF'\nFix a\n\nBody > text\nEOF", 'git commit -m "$(cat <<\'EOF\'\nFix a\n\nCo-Authored-By: X <x@y.z>\nEOF\n)"', 'GIT_PAGER=cat git log -3', 'git --no-pager log -3',
+  'git -C . status', `git -C ${WT} status --short`, 'git -C "$PWD" log -3', 'git -C src diff --stat', 'git show $SHA --stat', 'B=$(git rev-parse HEAD); git diff $B...HEAD --stat', 'git log -$N --oneline', 'git log --format="$F"',
+  'MSG="Fix a - with --flag"; git commit -m "$MSG"', "grep -rn 'x' --include=*.{ts,tsx} src", 'ls --color=auto src',
 ];
 /** Lines that run the project's own code: the judge looks at them, as before; the user does not. */
 const RUNS_CODE = [
@@ -161,6 +191,7 @@ test('shell reads: tests, linters and builds go to the judge while away, not to 
 const READS = [
   "gh pr list --json number,additions --jq '\n.[] | select(.additions > 100)\n'", "gh pr view 12 --json files --jq '\n  .files[]\n  | select(.additions > 100 and .path != \"a\")\n  | \"\\(.path): \\(.additions)\"\n'",
   "gh api repos/o/r/pulls --jq '.[] | select(.number > 5) | .title'", "gh run list --limit 5 --json databaseId,conclusion --jq '.[] | \"\\(.databaseId) \\(.conclusion)\"'", 'gh pr checks 12 2>&1 | tail -5', 'gh pr diff 12 | head -100',
+  'git diff $(git merge-base HEAD origin/main) --stat', 'gh pr diff 12 | grep -n -- "--$X"',
   'git log --format="%h > %s" -5', 'sort a.txt | uniq -c | sort -rn', 'diff <(sort a.txt) <(sort b.txt)', 'cut -d: -f1 < a.txt', "jq -r '.a[] | select(.b > 3) | .c' a.json", 'BASE=$(git merge-base HEAD origin/main); git log --oneline $BASE..HEAD', 'git log --grep="a > b"', 'grep -rn "a > b" src', 'grep -n "x\\"/></svg>" src/a.ts', 'echo "a\n> b"', 'git diff origin/main...HEAD --stat', 'echo $((1<<2)); git status', 'git log 2>/dev/null | head -3', "rg -n 'x\n>' src", 'cat a.txt | grep -v "^>"', "git show HEAD:a.ts | grep -n '<div class=\"a\">'",
 ];
 

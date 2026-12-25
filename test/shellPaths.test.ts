@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { commandPaths, hidesOption, pathsOf, searchPatterns, searchRuns, sedEditsOnly, sedReaches, steers } from '../src/shared/shellPaths';
+import { commandPaths, hidesOption, pathsOf, searchPatterns, searchRuns, sedEditsOnly, sedReaches, steers, unsaidOption } from '../src/shared/shellPaths';
 import { readShell, type Shell, type ShellPath } from '../src/shared/shellWords';
 
 // What a command names, one function at a time (T-0603). What the rules make of whole lines is in shellReads.test.ts.
@@ -40,9 +40,9 @@ test('shell paths: drives and providers', () => {
 });
 
 test('shell paths: a sed script that only edits is told from one that writes, reads or runs', () => {
-  for (const s of ['s/a/b/', 's/a/b/g', 's|a|w x|g', 's/w x/e/2p', '1,20p', '/^a/,/b$/d', '$d', 'y/ab/cd/', '/x/!d;s/a/b/', '/a/{s/b/c/;p}', '2q', 's/a\\/b/c/', '# w x\np', '1i w x'])
+  for (const s of ['s/a/b/', 's/a/b/g', 's|a|w x|g', 's/w x/e/2p', '1,20p', '/^a/,/b$/d', '$d', 'y/ab/cd/', '/x/!d;s/a/b/', '/a/{s/b/c/;p}', '2q', 's/a\\/b/c/', '# w x\np', '1i w x', ':a;N;$!ba;s/\\n/ /g', ':a N;ba', '/a/{s/b/c/;t end};d;:end'])
     assert.equal(sedEditsOnly(s), true, s);
-  for (const s of ['w x', '1w ../x', 's/a/b/w ../x', 's/a/b/gw ../x', '/a/w x', 'r x', '1e rm x', 's/a/b/e', 'p;w x', '/a/{w x\n}', 's/a/b', 'W x', '/a'])
+  for (const s of ['w x', '1w ../x', 's/a/b/w ../x', 's/a/b/gw ../x', '/a/w x', 'r x', '1e rm x', 's/a/b/e', 'p;w x', '/a/{w x\n}', 's/a/b', 'W x', '/a', ':x w y', 'bx w y', 't x e id', ': x\te id'])
     assert.equal(sedEditsOnly(s), false, s);
   assert.equal(sedReaches(last('sed -i "s/a/$B/" f')), true);
   assert.equal(sedReaches(last('sed -f x.sed f')), true);
@@ -116,4 +116,27 @@ test('shell paths: an option kept in a variable', () => {
   assert.equal(at('O=--output=../x; git log $O'), true);
   assert.equal(at('O=--output=../x; git log'), false);
   assert.equal(at('B=main; git log $B'), false);
+  assert.equal(at("X='HEAD --output=../x'; git log $X"), true);
+  assert.equal(at('git log $(printf %s --output=../x)'), true);
+  assert.equal(at('git log $(git merge-base a b)'), false);
+  // A text that only mentions one, and a message.
+  assert.equal(at('echo "--- $f"; git show $f'), false);
+  assert.equal(at('M="use --x"; git commit -m "$M"'), false);
+});
+
+test('shell paths: an option whose name the line does not say', () => {
+  assert.equal(unsaidOption('--$X', true), true);
+  assert.equal(unsaidOption('--out$X', true), true);
+  assert.equal(unsaidOption('--{output=x,stat}', false), true);
+  assert.equal(unsaidOption('{--output=x,stat}', false), true);
+  // Only its value is left open, or nothing is.
+  assert.equal(unsaidOption('--format=$X', true), false);
+  assert.equal(unsaidOption('--include=*.{ts,tsx}', false), false);
+  assert.equal(unsaidOption('--$X', false), false);
+  assert.equal(unsaidOption('{a,b}', false), false);
+  assert.equal(unsaidOption('$X', true), false);
+  // One letter: a number as a rule (`git log -$N`), unless the caller says which letters take a value.
+  assert.equal(unsaidOption('-$N', true), false);
+  assert.equal(unsaidOption('-$N', true, 'tb'), true);
+  assert.equal(unsaidOption('-st$N', true, 'tb'), false);
 });

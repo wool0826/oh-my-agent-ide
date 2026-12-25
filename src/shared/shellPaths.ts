@@ -23,7 +23,7 @@ function braces(word: string): string[] | null {
   const open = [word];
   while (open.length) {
     const w = open.shift()!;
-    const m = /\{([^{}]*,[^{}]*)\}/.exec(w);
+    const m = /\{([^{},]*,[^{}]*)\}/.exec(w);
     if (!m) { out.push(w); continue; }
     for (const part of m[1].split(',')) open.push(w.slice(0, m.index) + part + w.slice(m.index + m[0].length));
     if (open.length + out.length > MAX_NAMES) return null;
@@ -99,7 +99,8 @@ export function sedEditsOnly(s: string): boolean {
       continue;
     }
     if (/[aic]/.test(c)) { eol(); continue; }
-    if (/[bt:]/.test(c)) { while (i < s.length && !/[;\n]/.test(s[i])) i++; continue; }
+    // A label ends at a blank with GNU's sed, which runs what follows it (`:x w f`); macOS's takes it all as the label.
+    if (/[bt:]/.test(c)) { i += /^.[ \t]*[^\s;]*/.exec(s.slice(i))![0].length; continue; }
     if (!/[=dDgGhHlnNpPqQxz]/.test(c)) return false;
     i++;
   }
@@ -193,7 +194,7 @@ const TEXT_ONLY = new Set(['echo', 'printf', 'write-output', 'write-host', 'slee
 /** Options whose value is a number, a pattern, a format or a date, on every system: `ls -T` takes one with GNU and none on macOS. */
 const TEXT_VALUE: Record<string, string[]> = {
   head: ['-n', '-c', '--lines', '--bytes'], tail: ['-n', '-c', '--lines', '--bytes', '--sleep-interval', '--pid'],
-  ls: ['--ignore', '--hide', '--sort', '--time', '--time-style', '--format', '--color'], tree: ['-L', '-I', '-P', '--filelimit', '--timefmt'],
+  ls: ['--ignore', '--hide', '--sort', '--time', '--time-style', '--format'], tree: ['-L', '-I', '-P', '--filelimit', '--timefmt'],
   stat: ['--format', '--printf'], mkdir: ['-m', '--mode'], touch: ['-d', '-t', '--date'], cp: ['--suffix'], mv: ['--suffix'],
 };
 /** PowerShell parameters whose value is text, a pattern or a number, by how they start. */
@@ -295,7 +296,42 @@ export function steers(line: Pick<ShellLine, 'vars'>): 'repo' | 'program' | null
   return out;
 }
 
-/** The line keeps an option in a variable and hands a variable to a command: `O=--output=../x; git log $O`. */
+/**
+ * The word is an option whose name the line does not say: `--$X`, `--out$X`, `--{output=x,stat}`, `{--output=x,stat}`.
+ * `valued`: the program's one-letter options that take a value, to tell `-$X` from `-t$X` too; without them a variable
+ * after one dash counts as a number (`git log -$N`).
+ */
+export function unsaidOption(a: string, live: boolean, valued?: string): boolean {
+  if (/^\{(?:[^{},\s]*,)*-[^{}\s]*\}/.test(a) && a.includes(',')) return true;
+  if (!a.startsWith('-')) return false;
+  const name = a.split('=')[0];
+  if (name.includes('{') && /\{[^{},\s]*,[^{}\s]*\}/.test(a.split(/\s/, 1)[0])) return true;
+  if (!live) return false;
+  if (a.startsWith('--')) return /[$`%]/.test(name);
+  if (valued === undefined) return false;
+  const at = [...a].findIndex((x, i) => i > 0 && (/[$`%]/.test(x) || valued.includes(x)));
+  return at > 0 && !valued.includes(a[at]);
+}
+
+/** An option stands in the text: `--output=x`, `HEAD --stat`. */
+const OPTION_IN = /(?:^|\s)--?[A-Za-z]/;
+/** What gives a text to a variable or to a substitution, and the options of its own. */
+const TELLERS = new Set(['echo', 'printf', 'for', 'write-output']);
+const TELLER_OWN = /^-(?:[neE]+|v)$/;
+/** Options whose value is a text, so a variable there is no option. */
+const TEXT_AFTER = /^(?:-[a-z]*m|--message|--body|-b|--title|--grep|--author|--date)$/;
+
+/**
+ * The line hands a command an option it does not show as one: its name is not said, or the option stands in a variable,
+ * in what a substitution prints or in a loop, and a command gets a variable: `O=--output=../x; git log $O`. One that
+ * comes from a file (`git log $(cat f)`) is not seen.
+ */
 export function hidesOption(line: Pick<ShellLine, 'vars' | 'cmds'>): boolean {
-  return line.vars.some((v) => /^\w+\+?=\s*-/.test(v)) && line.cmds.some((c) => c.live);
+  const live = line.cmds.flatMap((c) => (TELLERS.has(c.prog) ? [] : (c.live ?? []).filter((i) => !TEXT_AFTER.test(c.args[i - 1] ?? '')).map((i) => c.args[i])));
+  // After `--` a word is no option, whatever it starts with.
+  const upTo = (c: ShellCmd) => (c.args.includes('--') ? c.args.indexOf('--') : c.args.length);
+  if (line.cmds.some((c) => !TELLERS.has(c.prog) && c.args.slice(0, upTo(c)).some((a, i) => unsaidOption(a, !!c.live?.includes(i))))) return true;
+  if (!live.length) return false;
+  return live.some((a) => OPTION_IN.test(/^\$\{\w+:?[-=+](.*)$/s.exec(a)?.[1] ?? '')) || line.vars.some((v) => OPTION_IN.test(v.slice(v.indexOf('=') + 1)))
+    || line.cmds.some((c) => TELLERS.has(c.prog) && c.args.some((a) => !TELLER_OWN.test(a) && OPTION_IN.test(a)));
 }
