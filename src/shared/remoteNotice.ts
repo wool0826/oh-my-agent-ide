@@ -239,8 +239,8 @@ function partRows(say: Say, n: DecisionNews): string[] {
   if (!parts.length) return [];
   const at = stepOf(n);
   const q = (p: DecisionPart) => `${esc(p.key)} ${esc(line(p.question, 120))}`;
-  if (at === parts.length) return ['', `📋 <b>${esc(say('tg.d.summary'))}</b>`, ...parts.map((p) => `${p.answer ? '✅' : '▫️'} ${q(p)}: <b>${esc(p.answer ?? '—')}</b>`)];
-  return ['', ...parts.map((p, i) => (i === at ? `👉 <b>${q(p)}</b>` : `${p.answer ? '✅' : '▫️'} ${q(p)}${p.answer ? `: ${esc(p.answer)}` : ''}`))];
+  if (at === parts.length) return ['', `📋 <b>${esc(say('tg.d.summary'))}</b>`, ...parts.map((p) => `${p.answer ? '✅' : '▫️'} ${q(p)}: <b>${esc(p.answer ? line(p.answer) : '—')}</b>`)];
+  return ['', ...parts.map((p, i) => (i === at ? `👉 <b>${q(p)}</b>` : `${p.answer ? '✅' : '▫️'} ${q(p)}${p.answer ? `: ${esc(line(p.answer))}` : ''}`))];
 }
 
 /**

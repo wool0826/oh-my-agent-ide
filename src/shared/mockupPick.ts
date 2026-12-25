@@ -2,6 +2,7 @@
 // The card is tied to the mock-up task (request_decision's mockup_task_id, or a ref the task's report named); its
 // answer tells the Dispatcher the chosen option's links; create_task's mockup_task_id carries the pick, the topic, the
 // area, the repository and the scope into the new task, and the two tasks point at each other.
+import { partsNote } from './decisionParts';
 import { linkKey, linkUrl } from './linkify';
 import { standing } from './revert';
 import type { TaskScope } from './requestScope';
@@ -52,7 +53,8 @@ export interface MockupPick { option: string; refs: DecisionRef[] }
 export function pickOf(d: Card, answer?: string | null): MockupPick[] {
   if (d.parts?.length) {
     return d.parts.flatMap((p) => {
-      const o = chosen(p.options.map((x) => x.label), p.answer);
+      // A pick is the label itself; a question answered in words (T-0629) picks nothing, whatever labels they contain.
+      const o = p.options.find((x) => x.label === p.answer)?.label;
       return o ? [{ option: o, refs: (p.refs ?? []).filter((r) => same(r.option ?? '', o)) }] : [];
     });
   }
@@ -98,16 +100,19 @@ export function buildFrom<A extends BuildAsk>(a: A, m: Task, cards: readonly Car
   const picks = answered ? pickOf(answered) : [];
   const all = (m.links ?? []).map(linkUrl);
   const links = picks.length ? picks.flatMap((p) => p.refs.map((r) => r.url ?? r.path ?? '')).filter(Boolean) : all;
-  // An answer that matched no option (free words, two labels) goes as it was, so the Worker does not pick one itself.
-  const said = answered && !picks.length ? (answered.answer ?? '').replace(/\s+/g, ' ').trim() : '';
+  // An answer that matched no option (free words, two labels) goes as it was, so the Worker does not pick one itself;
+  // so does a card's whole list when a question was answered in words or a note went along (T-0629).
+  const worded = !!answered?.parts?.length && (answered.parts.some((p) => p.answer && !p.options.some((o) => o.label === p.answer)) || !!partsNote(answered.parts, answered.answer ?? ''));
+  const said = answered && (!picks.length || worded) ? (answered.answer ?? '').replace(/\s+/g, ' ').trim() : '';
   const lines = [
     `Mock-up: ${m.id} "${m.title}"`,
-    ...(picks.length ? [`Chosen option: ${picks.map((p) => p.option).join(', ')}`] : said ? [`The user's answer: ${said}`] : []),
+    ...(picks.length ? [`Chosen option: ${picks.map((p) => p.option).join(', ')}`] : []),
+    ...(said ? [`The user's answer: ${said}`] : []),
     ...(links.length ? [`${picks.length ? 'Build from' : 'Mock-up links'}: ${links.join(' ')}`] : []),
   ];
   const named = new RegExp(`(?<![\\w-])${m.id}(?![\\w-])`).test(a.prompt);
   const known = named && !said && links.every((l) => a.prompt.includes(l)) && picks.every((p) => a.prompt.includes(p.option));
-  const scope = a.scope ?? (m.scope ? { target: m.scope.target, ...(picks.length ? { change: picks.map((p) => p.option).join(', ') } : {}), ...(m.scope.keep ? { keep: m.scope.keep } : {}) } : undefined);
+  const scope = a.scope ?? (m.scope ? { target: m.scope.target, ...(picks.length ? { change: said || picks.map((p) => p.option).join(', ') } : {}), ...(m.scope.keep ? { keep: m.scope.keep } : {}) } : undefined);
   return {
     ...a,
     prompt: known ? a.prompt : `${a.prompt.trimEnd()}\n\n${lines.join('\n')}`,

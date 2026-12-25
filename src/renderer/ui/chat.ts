@@ -933,9 +933,9 @@ const TAG_LOOK: Record<RiskTag, [string, string]> = {
 
 /** A fold of a decision card (decision 226): its details, its whole command, or its free-text field. */
 const foldOpen = (fold: string, id: string) => ui.decOpen.has(`${fold}:${id}`);
-const foldBtn = (fold: string, d: Decision, label: string) => {
-  const open = foldOpen(fold, d.id);
-  return `<button type="button" class="btn btn-icon btn-sm${fold === 'reply' ? '' : ' btn-ghost'} tog" data-action="dec-fold" data-fold="${fold}" data-id="${d.id}" aria-expanded="${open}" aria-label="${esc(label)}" data-tip="${esc(label)}">${sym(fold === 'reply' ? 's-reply' : 's-chev')}</button>`;
+const foldBtn = (fold: string, d: Decision, label: string, part?: number) => {
+  const open = foldOpen(fold, part === undefined ? d.id : `${d.id}:${part}`);
+  return `<button type="button" class="btn btn-icon btn-sm${fold === 'reply' ? '' : ' btn-ghost'} tog" data-action="dec-fold" data-fold="${fold}" data-id="${d.id}"${part === undefined ? '' : ` data-part="${part}"`} aria-expanded="${open}" aria-label="${esc(label)}" data-tip="${esc(label)}">${sym(fold === 'reply' ? 's-reply' : 's-chev')}</button>`;
 };
 
 /** A ref of a decision as a chip (T-0366): a page opens in the browser, a file in its app. */
@@ -1097,7 +1097,16 @@ export function decisionHtml(d: Decision, where: boolean | 'today' = false) {
   const hint = decisionHint(d);
   // It grows with its text in place (field-sizing, so a redraw keeps the height) and sends on Enter or its button.
   const send = t('send');
-  const custom = inWorker ? '' : `<div class="reply"${foldOpen('reply', d.id) ? '' : ' hidden'}><textarea class="inp grow" rows="1" data-keep="${id}" data-enter="answer-custom" data-id="${d.id}" placeholder="${esc(hint)}" aria-label="${esc(hint)}"></textarea><button type="button" class="btn btn-icon btn-primary" data-action="answer-custom" data-id="${d.id}" aria-label="${esc(send)}" data-tip="${esc(send)}">${sym('s-up')}</button></div>`;
+  // A card with several questions has one for each, and one on its summary for a note (`part`): only the step's shows,
+  // so what is written for a question stays with it.
+  const field = (part?: number) => {
+    const p = part === undefined ? null : d.parts![part] ?? null;
+    const own = part === undefined ? '' : ` data-part="${part}" data-key="reply-${part}"`;
+    const open = part === undefined ? foldOpen('reply', d.id) : part === stepOf(d) && foldOpen('reply', `${d.id}:${part}`);
+    const said = p?.answer && !p.options.some((o) => o.label === p.answer) ? p.answer : '';
+    return `<div class="reply"${own}${open ? '' : ' hidden'}><textarea class="inp grow" rows="1" data-keep="${id}${part === undefined ? '' : `:${part}`}" data-enter="answer-custom" data-id="${d.id}"${p ? ` data-q="${part}"` : part === undefined ? '' : ' data-note'} placeholder="${esc(hint)}" aria-label="${esc(hint)}">${esc(said)}</textarea><button type="button" class="btn btn-icon btn-primary" data-action="answer-custom" data-id="${d.id}" aria-label="${esc(send)}" data-tip="${esc(send)}">${sym('s-up')}</button></div>`;
+  };
+  const custom = inWorker ? '' : d.parts?.length ? [...d.parts, null].map((_, i) => field(i)).join('') : field();
   if (d.source === 'bot' && d.bot) {
     return botCardHtml(d, { cls: `${sel ? ' sel' : ''}${full}`, id, card, head, hold, approve: btn(ALLOW, t('bot.approve'), ' btn-primary'), reject: btn(DENY, t('bot.reject')), reply: inWorker ? '' : foldBtn('reply', d, hint), custom });
   }
@@ -1117,7 +1126,7 @@ export function decisionHtml(d: Decision, where: boolean | 'today' = false) {
     ${briefRows ? `<dl class="kv">${briefRows}</dl>` : ''}
     ${long ? `<div class="more"${opened ? '' : ' hidden'}>${long}</div>` : ''}
     ${hold}
-    ${partsBody(d, !!where, rec, inWorker ? '' : foldBtn('reply', d, hint))}
+    ${partsBody(d, !!where, rec, inWorker ? '' : foldBtn('reply', d, hint, stepOf(d)))}
     ${custom}
   </div>`;
   }

@@ -636,6 +636,15 @@ test('remote inbound: a step press on a card with several questions keeps the st
   assert.deepEqual(log.decided, [['m1', 'L3 Gap: A (recommended: B)\nL4 Text: (no answer)']]);
 });
 
+test('remote inbound: a question answered in words in the app keeps them when the phone answers the rest and sends (T-0629)', async () => {
+  const parts = makeParts([{ key: 'L3', question: 'Gap', options: ['A', 'B'] }, { key: 'L4', question: 'Text', options: ['A', 'B'] }]).parts;
+  const multi: Dec = { id: 'm1', source: 'dispatcher', status: 'pending', title: 'Audit', options: [], ...applyStep({ parts, step: 0 }, { act: 'say', q: 0, text: '6px, but only here' })! };
+  const { inbound, log } = setup({ decisions: [multi] });
+  await inbound.handle(press('q:m1:1:1', 700));
+  await inbound.handle(press('q:m1:s', 700));
+  assert.deepEqual(log.decided, [['m1', 'L3 Gap: 6px, but only here\nL4 Text: B']]);
+});
+
 test('remote inbound: a step press on a settled card only loses its buttons', async () => {
   const parts = makeParts([{ key: 'L3', question: 'Gap', options: ['A', 'B'] }, { key: 'L4', question: 'Text', options: ['A', 'B'] }]).parts;
   const { inbound, log } = setup({ decisions: [{ id: 'm1', source: 'dispatcher', status: 'answered', title: 'Audit', options: [], parts, step: 0 }] });

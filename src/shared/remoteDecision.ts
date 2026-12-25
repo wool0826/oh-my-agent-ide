@@ -3,7 +3,7 @@
 import type { Say } from './askWhy';
 import type { RemoteLevel } from './remoteNotice';
 import { clip } from './tgMessage';
-import { onSummary, partsAnswer, partsShown, stepOf } from './decisionParts';
+import { onSummary, partsNote, partsShown, stepOf } from './decisionParts';
 import { recommendedOf } from './recommend';
 import { ALLOW, ALLOW_TASK, DENY, type Decision, type DecisionOption } from './types';
 
@@ -205,7 +205,8 @@ export function shownAnswer(say: Say, d: Pick<Decision, 'source'> & Partial<Pick
   // Settled at its deadline (T-0513): marked so, not the user's own answer.
   if (d.deadline?.hit) return `${shownAnswer(say, { ...d, deadline: null }, ans)} · ${say('dec.ddl.auto')}`;
   // A card with several questions sent one line per question: one line for all (T-0500).
-  if (d.parts?.length && ans === partsAnswer(d.parts)) return partsShown(d.parts);
+  const note = partsNote(d.parts, ans);
+  if (note !== null) return `${partsShown(d.parts!)}${note ? ` · ${note.replace(/\s+/g, ' ')}` : ''}`;
   if (ans === ALLOW) return say(d.source === 'plan' ? 'plan.approve' : d.source === 'bot' ? 'bot.approve' : 'allow');
   if (ans === ALLOW_TASK) return say('allowTask');
   if (ans === DENY) return say('deny');

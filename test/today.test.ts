@@ -7,6 +7,7 @@ import {
   toMidnight, ANSWER_MAX, askingTasks, keepUnfolded, rowAnswer, rowCards,
 } from '../src/shared/today';
 import { ALLOW, ALLOW_TASK, DENY, type Decision, type Task } from '../src/shared/types';
+import { partsAnswer } from '../src/shared/decisionParts';
 import { tr } from '../src/shared/i18n';
 
 /** A task whose change was written for its result (T-0514), so only its summary can be stale. */
@@ -337,6 +338,7 @@ test('today: a long answer is cut on the chip and whole in its tooltip; several 
   assert.equal(a.full, long.replace(/\s+/g, ' '));
   const parts = [{ key: 'L3', question: 'Gap', options: [], answer: 'A' }, { key: 'L4', question: 'Text', options: [], answer: 'X' }];
   assert.equal(rowAnswer(running('T-1'), [answered('D-1', 'L3: A\nL4: X', { parts })], TODAY)?.text, 'A · X');
+  assert.equal(rowAnswer(running('T-1'), [answered('D-1', partsAnswer(parts, 'After lunch'), { parts })], TODAY)?.text, 'A · X · After lunch', 'with the note sent along');
 });
 
 test('today: no chip while a card waits, on another day, or once the task has ended; a mock-up\'s pick stays on its done row', () => {

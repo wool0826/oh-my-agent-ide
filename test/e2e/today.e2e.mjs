@@ -214,18 +214,26 @@ flow('Today: a row with a card waiting has an answer button that unfolds the car
   assert.equal(await app.evaluate(`document.activeElement === document.querySelector('${ROW(split)}')`), true, 'the focus on the row the card was under');
   assert.match(await app.workerLog(state.tasks.find((x) => x.id === split).workerId), /Answer: Split/);
 
-  // Several questions: each is picked in the card, then sent; the row shows every answer.
+  // Several questions: each is answered in the card, in words too (T-0629), then sent; the row shows every answer.
   const pick = (v) => `${IN('T-0003')} [data-action="dec-pick"][data-val="${v}"]`;
   await app.click(pick('A'));
   await app.until(`!!document.querySelector('${pick('X')}')`, 'the second question');
   assert.equal(await app.evaluate(open('T-0003')), true);
+  await app.click(`${IN('T-0003')} [data-action="dec-part"][data-v="go:0"]`);
+  await app.until(`!!document.querySelector('${pick('A')}')`, 'the first question again');
+  await app.click(`${IN('T-0003')} [data-fold="reply"]`);
+  await app.until(`document.activeElement?.dataset.q === '0'`, "the first question's field");
+  await app.cdp('Input.insertText', { text: 'Six' });
+  await app.key('Enter', 'Enter', 13);
+  await app.until(`!!document.querySelector('${pick('X')}') && !!document.activeElement?.closest('${IN('T-0003')} button')`, 'the second question, the focus still in the card');
+  assert.equal(await app.evaluate(`document.querySelectorAll('${IN('T-0003')} .reply:not([hidden])').length`), 0, 'its own field is shut');
   // The last pick by the keyboard: its button goes, and the focus is on the card's send button, not back on the row.
   await app.evaluate(`document.querySelector('${pick('X')}').focus(); return 1;`);
   for (const type of ['keyDown', 'keyUp']) await app.cdp('Input.dispatchKeyEvent', { type, code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
   await app.until(`!!document.querySelector('${IN('T-0003')} [data-action="dec-send"]')`, 'the summary with its send button');
   assert.equal(await app.evaluate(`document.activeElement === document.querySelector('${IN('T-0003')} [data-action="dec-send"]')`), true, 'the focus on the send button of the card still open');
   await app.click(`${IN('T-0003')} [data-action="dec-send"]`);
-  await app.until(`!document.querySelector('${UNF('T-0003')}') && ${chip('T-0003')} === 'Answered: A · X'`, 'both answers on the mock-up row');
+  await app.until(`!document.querySelector('${UNF('T-0003')}') && ${chip('T-0003')} === 'Answered: Six · X'`, 'both answers on the mock-up row');
   assert.equal(await app.evaluate(`document.querySelector('${ROW('T-0003')} .tdy-st')?.dataset.st`), 'doc');
 
   // A permission: the risk and the red allow button as in the inbox; allowed from the row.

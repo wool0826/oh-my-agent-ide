@@ -851,3 +851,88 @@ flow('a reply to the Dispatcher message a card came with closes that card with t
   assert.deepEqual([d.status, d.answer], ['answered', 'Keep it as one']);
   assert.ok(s.chat.some((c) => c.kind === 'decision' && c.text.includes('Split the PR?')), 'the answer is in the chat as from the inbox');
 });
+
+/** Presses Enter or the approve button on a card the moment it is the open one, as the second press of a double one does. `__early` counts the presses. */
+const pressAtOnce = (app, id, how) => app.evaluate(`window.__early = 0;
+  const done = new MutationObserver(() => {
+    const c = document.querySelector('#chat-tray [data-dec="${id}"].sel');
+    if (!c || (${JSON.stringify(how)} === 'key' && document.activeElement !== c)) return;
+    done.disconnect();
+    window.__early++;
+    if (${JSON.stringify(how)} === 'key') c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+    else c.querySelector('[data-action="answer"][data-val="allow"]').click();
+  });
+  done.observe(document.querySelector('#chat-tray'), { subtree: true, childList: true, attributes: true });
+  return 1;`);
+const waiting = async (app) => (await app.state()).decisions.filter((d) => d.status === 'pending').map((d) => d.id);
+
+for (const how of ['key', 'click']) {
+  flow(`a double ${how === 'key' ? 'Enter' : 'click'} allows one command only: the next card takes no answer for its first half second, then does (T-0629)`, {}, async (app) => {
+    await app.say('@fake task - Install one\n@@fake permission npm install a\n@@fake result Installed.\n@fake task - Install two\n@@fake permission npm install b\n@@fake result Installed.');
+    await app.until(`document.querySelectorAll('${DEC}[data-dec]').length === 2`, 'both command cards');
+    const [first, second] = await app.evaluate(`return [...document.querySelectorAll('${DEC}[data-dec]')].map((c) => c.dataset.dec);`);
+    await app.evaluate(`document.querySelector('[data-dec="${first}"]').focus(); return 1;`);
+    await app.key('Enter', 'Enter', 13); // selects it
+    await pressAtOnce(app, second, how);
+    if (how === 'key') await app.key('Enter', 'Enter', 13); else await app.click(`[data-dec="${first}"] [data-val="allow"]`);
+    await app.until('window.__early === 1', 'the second press on the next card');
+    assert.deepEqual(await waiting(app), [second], 'the unread command still waits');
+    assert.equal(await app.evaluate(`return document.querySelector('[data-dec="${second}"] [data-val="allow"]').disabled;`), false, 'its buttons are on');
+    // Once read, the same press answers it.
+    if (how === 'key') await app.key('Enter', 'Enter', 13); else await app.click(`[data-dec="${second}"] [data-val="allow"]`);
+    await app.until(`document.querySelectorAll('${DEC}[data-dec]').length === 0`, 'the second command allowed');
+  });
+}
+
+flow('text written on a card of several questions answers its own question: the picks stay and one answer lists them all (T-0629)', {}, async (app) => {
+  await app.say('@fake asks Audit || L3 Gap | A | *B || L4 Text | X | Y || L5 Tone | P | Q');
+  const on = (n) => `document.querySelector('${DEC} .dq-steps [aria-selected="true"]')?.dataset.v === 'go:${n}'`;
+  const field = `${DEC} .reply:not([hidden]) textarea`;
+  const write = async (text) => {
+    await app.click(`${DEC} [data-fold="reply"]`);
+    await app.until(`document.activeElement === document.querySelector('${field}')`, 'the text field open with the focus');
+    assert.equal(await app.evaluate(`return document.querySelector('${field}').value;`), '', 'an empty field for this question');
+    await app.cdp('Input.insertText', { text });
+    await app.key('Enter', 'Enter', 13);
+  };
+  await app.until(on(0), 'the first question');
+  await app.click(`${DEC} [data-action="dec-pick"][data-val="A"]`);
+  await app.until(on(1), 'the second question');
+  await write('Icon with a short word');
+  await app.until(on(2), 'the third question, the card still open');
+  let d = (await app.state()).decisions.at(-1);
+  assert.deepEqual([d.status, d.parts.map((p) => p.answer)], ['pending', ['A', 'Icon with a short word', null]]);
+  await write('Muted');
+  await app.until(on(3), 'the summary');
+  assert.match(await app.evaluate(`return document.querySelector('${DEC} .dq-sum').innerText;`), /A[\s\S]*Icon with a short word[\s\S]*Muted/);
+  // Back on a question answered in words, its field still has them.
+  await app.click(`${DEC} [data-action="dec-part"][data-v="go:1"]`);
+  await app.until(`document.querySelector('${field}')?.value === 'Icon with a short word'`, 'the written answer in its field');
+  await app.click(`${DEC} [data-action="dec-part"][data-v="go:3"]`);
+  await app.until(on(3), 'the summary again');
+  // What is written on the summary goes with the answers, also when Send is pressed instead of Enter.
+  await app.click(`${DEC} [data-fold="reply"]`);
+  await app.until(`document.activeElement === document.querySelector('${field}')`, "the summary's text field");
+  await app.cdp('Input.insertText', { text: 'After lunch' });
+  await app.click(`${DEC} [data-action="dec-send"]`);
+  await app.until(`!document.querySelector('${DEC}')`, 'the card answered');
+  d = (await app.state()).decisions.at(-1);
+  assert.equal(d.answer, 'L3 Gap: A (recommended: B)\nL4 Text: Icon with a short word\nL5 Tone: Muted\nNote: After lunch');
+});
+
+flow('a card that comes while the tray is folded is a Tab stop once it unfolds (T-0629)', {}, async (app) => {
+  const T = '#chat-tray';
+  await app.say('@fake task - Pick one\n@@fake ask Which side? | Left | Right\n@@fake result Picked.');
+  await app.until(`!!document.querySelector('${DEC}')`, 'the first card');
+  await app.click(`${T} [data-tray-fold]`);
+  await app.until(`document.querySelector('${T}').classList.contains('fold')`, 'the tray folded');
+  await app.say('@fake ask Split it? | Split | Keep');
+  await app.until(`document.querySelectorAll('${DEC}').length === 2`, 'the second card');
+  await app.click(`${T} [data-tray-fold]`);
+  await app.until(`!document.querySelector('${T}').classList.contains('fold')`, 'the tray unfolded');
+  await app.evaluate(`document.querySelector('${T} [data-tray-fold]').focus(); return 1;`);
+  await app.key('Tab', 'Tab', 9);
+  assert.equal(await app.evaluate(`return !!document.activeElement.closest('${DEC}');`), true, 'Tab goes on into the card');
+  await app.key('Tab', 'Tab', 9);
+  assert.equal(await app.evaluate(`return document.activeElement.matches('${DEC} button');`), true, 'and to its buttons');
+});
