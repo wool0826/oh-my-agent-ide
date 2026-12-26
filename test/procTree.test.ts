@@ -33,7 +33,7 @@ test('procTree: ps CPU times read in every form ps writes', () => {
 
 test('procTree: ps lines give the group and the start, keep the command file name and count memory in bytes', () => {
   const [r] = parsePsProcs('  512     1   498 Thu Dec 25 12:00:01 2025   0:02.00  2048 /Applications/Oh My Agent IDE.app/Contents/MacOS/Oh My Agent IDE\n');
-  assert.deepEqual(r, { pid: 512, ppid: 1, group: 498, start: new Date(2025, 11, 25, 12, 0, 1).getTime(), cpuMs: 2000, mem: 2048 * 1024, name: 'Oh My Agent IDE' });
+  assert.deepEqual(r, { pid: 512, ppid: 1, group: 498, start: Date.UTC(2025, 11, 25, 12, 0, 1), cpuMs: 2000, mem: 2048 * 1024, name: 'Oh My Agent IDE' });
 });
 
 test('procTree: what the app starts goes to the nearest process started for someone, the rest to the app', () => {
@@ -89,6 +89,24 @@ test('procTree: a session started with a pid that was another program\'s before 
   read(t, [APP, row(20, 99, 1200)], 5000);
   t.track(20, 'W-01', 7000);
   assert.deepEqual(pids(read(t, [APP, row(20, 10, 6990)], 10_000), 'W-01'), [20]);
+});
+
+test('procTree: a pid that another program had just before goes to the session from its start', () => {
+  const t = tree();
+  read(t, [APP, SESSION], 5000);
+  t.track(40, 'W-02', 7000);
+  const by = read(t, [row(40, 99, 6100, { cpuMs: 500, end: 6500 }), APP, SESSION, row(40, 10, 6995), row(41, 40, 8000)], 10_000);
+  assert.deepEqual(by.get('W-02')!.map((u) => [u.row.pid, u.usedMs]).sort(), [[40, 0], [41, 0]]);
+});
+
+test('procTree: a session told of as ended that still runs keeps its children, and its time counts once', () => {
+  const t = tree();
+  read(t, [APP, { ...SESSION, cpuMs: 900 }], 5000);
+  t.ended(20, 6000);
+  for (const at of [10_000, 15_000]) {
+    const by = read(t, [APP, { ...SESSION, cpuMs: 900 }, row(21, 20, 7000)], at);
+    assert.deepEqual([pids(by, 'IDE'), by.get('W-01')!.map((u) => u.usedMs)], [[10], [0, 0]]);
+  }
 });
 
 test('procTree: a program the user opened from the app is not counted, nor what it starts', () => {

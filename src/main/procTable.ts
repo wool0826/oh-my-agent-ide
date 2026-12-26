@@ -9,6 +9,8 @@ import { PS_ARGS, WIN_END, WIN_QUERY, parsePsProcs, parseWinProcs, type ProcRow 
 
 /** How long one process table may take before that reading goes without it. */
 const TABLE_MS = 10_000;
+/** The first one waits for PowerShell to start and compile, which takes long on a busy computer. */
+const FIRST_MS = 60_000;
 
 /**
  * The C# (version 5, what Windows' own compiler takes). It only reads, with offsets for 64-bit Windows:
@@ -18,7 +20,8 @@ const TABLE_MS = 10_000;
  * - 0x1000 is PROCESS_QUERY_LIMITED_INFORMATION. A handle is closed at the first look after its process ended.
  * - `Host` (49) asks for the process's console host, which the processes it starts share also after it ended. The low
  *   bits are 1 once it has a console, which a new one gets a moment after its start: asked again for its first 2 s.
- * - `Read` gives the lines parseWinProcs takes, those that ended since the last `Read` once.
+ * - `Read` gives the lines parseWinProcs takes, those that ended since the last `Read` once (OVER_MAX at most, should
+ *   nobody read).
  */
 const CS = `
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text; using System.Threading;
@@ -56,7 +59,8 @@ public static class OmaProcs {
     long c, e, k, u;
     p.end = DateTime.UtcNow.ToFileTimeUtc();
     if (p.h != IntPtr.Zero) { if (GetProcessTimes(p.h, out c, out e, out k, out u)) { p.cpu = k + u; if (e != 0) p.end = e; } CloseHandle(p.h); }
-    live.Remove(p.pid); over.Add(p);
+    if (p.start == 0) p.start = p.end;
+    live.Remove(p.pid); if (over.Count < OVER_MAX) over.Add(p);
   }
   static void Gone() {
     List<P> gone = new List<P>();
@@ -124,10 +128,10 @@ public static class OmaProcs {
 }`;
 
 /**
- * Milliseconds between two looks: while processes start (for BUSY_FOR_MS after the last one), while none does, and on
+ * Milliseconds between two looks (and OVER_MAX, above): while processes start (for BUSY_FOR_MS after the last one), while none does, and on
  * a Windows without the quick list.
  */
-const LOOKS = { BUSY_FOR_MS: 2000, BUSY_MS: 15, IDLE_MS: 100, FULL_MS: 250 };
+const LOOKS = { BUSY_FOR_MS: 2000, BUSY_MS: 15, IDLE_MS: 100, FULL_MS: 250, OVER_MAX: 50_000 };
 const CS_LINE = Object.entries(LOOKS).reduce((cs, [name, ms]) => cs.replaceAll(name, String(ms)), CS).replaceAll("'", "''").replace(/\s+/g, ' ').trim();
 
 /** One line for PowerShell's stdin; without the C# (a computer that forbids it) WIN_QUERY gives the table. */
@@ -144,10 +148,11 @@ class WinTable {
 
   read(): Promise<string | null> {
     if (this.wait) return Promise.resolve(null);
+    const limit = this.ps ? TABLE_MS : FIRST_MS;
     const ps = this.ps ?? this.start();
     if (!ps?.stdin) return Promise.resolve(null);
     return new Promise((resolve) => {
-      const timer = setTimeout(() => { this.wait = null; this.stop(); resolve(null); }, TABLE_MS);
+      const timer = setTimeout(() => { this.wait = null; this.stop(); resolve(null); }, limit);
       timer.unref?.();
       this.wait = (text) => { clearTimeout(timer); this.wait = null; resolve(text); };
       this.buf = '';
@@ -186,10 +191,10 @@ class WinTable {
   }
 }
 
-/** macOS and Linux: ps, started for each table (cheap there), in the C locale so its dates read the same everywhere. */
+/** macOS and Linux: ps, started for each table (cheap there), in the C locale and in UTC so its dates read the same everywhere and always. */
 function psTable(): Promise<string | null> {
   return new Promise((resolve) => {
-    execFile('ps', PS_ARGS, { env: { ...process.env, LC_ALL: 'C' }, timeout: TABLE_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (err, out) => resolve(err ? null : out));
+    execFile('ps', PS_ARGS, { env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, timeout: TABLE_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (err, out) => resolve(err ? null : out));
   });
 }
 

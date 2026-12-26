@@ -154,7 +154,8 @@ class Resources {
       log.warn('[resources]', (e as Error).message);
     } finally {
       this.busy = false;
-      this.schedule(this.table.keeps ? this.every() : Math.min(this.every(), FOLLOW_MS));
+      const left = this.prevAt + this.every() - Date.now();
+      this.schedule(this.table.keeps ? this.every() : left > DUE_SLACK_MS ? Math.min(left, FOLLOW_MS) : FOLLOW_MS);
     }
   }
 

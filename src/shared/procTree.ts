@@ -20,7 +20,7 @@ export interface ProcUse { row: ProcRow; usedMs: number }
  */
 export const WIN_QUERY = "Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,CreationDate,KernelModeTime,UserModeTime,WorkingSetSize,Name | ForEach-Object { '{0},{1},{2},,{3},{4},,{5}' -f $_.ProcessId,$_.ParentProcessId,$(if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() }),($_.KernelModeTime+$_.UserModeTime),$_.WorkingSetSize,$_.Name }";
 export const WIN_END = '@@END';
-/** ps's columns on macOS and Linux: pid, parent, process group, start, CPU time, resident KB, command. */
+/** ps's columns on macOS and Linux (in the C locale and UTC): pid, parent, process group, start, CPU time, resident KB, command. */
 export const PS_ARGS = ['-axo', 'pid=,ppid=,pgid=,lstart=,time=,rss=,comm='];
 
 /** Milliseconds from 1601 (Windows' file times) to 1970. */
@@ -52,7 +52,7 @@ export function psTimeMs(s: string): number {
   return (secs + (m[1] ? Number(m[1]) * 86_400 : 0)) * 1000;
 }
 
-/** ps's lines (PS_ARGS, in the C locale). The command is the rest of the line; its file name is kept. */
+/** ps's lines (PS_ARGS). The command is the rest of the line; its file name is kept. */
 export function parsePsProcs(text: string): ProcRow[] {
   const out: ProcRow[] = [];
   for (const line of text.split(/\r?\n/)) {
@@ -60,7 +60,7 @@ export function parsePsProcs(text: string): ProcRow[] {
     if (!m) continue;
     const name = m[7].trim();
     out.push({
-      pid: Number(m[1]), ppid: Number(m[2]), group: Number(m[3]), start: Date.parse(m[4]) || 0, cpuMs: psTimeMs(m[5]) || 0,
+      pid: Number(m[1]), ppid: Number(m[2]), group: Number(m[3]), start: Date.parse(`${m[4]} UTC`) || 0, cpuMs: psTimeMs(m[5]) || 0,
       mem: Number(m[6]) * 1024, name: name.split('/').pop() || name,
     });
   }
@@ -116,10 +116,11 @@ export class ProcTree {
     const see = (k: Known, r: ProcRow) => {
       seen.add(k);
       if (!first) k.usedMs += Math.max(0, r.cpuMs - k.cpuMs);
-      Object.assign(k, { start: r.start, group: r.group, told: false, cpuMs: r.cpuMs, row: r, end: r.end ?? k.end });
+      Object.assign(k, { start: r.start, group: r.group, told: false, cpuMs: r.cpuMs, row: r, end: r.end });
       if (k.top === k && r.gui && r.end === undefined && at - r.start >= GUI_MS) k.opened = true;
     };
-    for (const r of rows) {
+    // The latest first: of two that had one pid, the one the app told of is the later.
+    for (const r of [...rows].sort((a, b) => b.start - a.start)) {
       const k = this.find(r);
       if (k) see(k, r); else fresh.set(r.pid, [...(fresh.get(r.pid) ?? []), r]);
     }
