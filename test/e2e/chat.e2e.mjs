@@ -622,3 +622,12 @@ flow('a short request hears its likely targets, and the scope the Dispatcher pin
   await app.say('Add a setting under General that chooses how many Workers run at once, from one to eight, with the current value as default.\n@fake echo [Request target]');
   await app.until(said('(none)'), 'no targets for a clear request');
 });
+
+flow('in a wide window a bubble and a decision card are at most 720px wide (T-0644)', {}, async (app) => {
+  await app.size(2200, 1000);
+  await app.say(`@fake say ${'a long answer that would fill the line. '.repeat(20)}\n@fake task - Pick\n@@fake permission npm run build`);
+  await app.until("!!document.querySelector('#chat-tray.open .dec') && !!document.querySelector('#chat-thread .bub.ai')", 'the answer and the card');
+  const w = await app.evaluate("const of = (q) => Math.max(...[...document.querySelectorAll(q)].map((x) => x.getBoundingClientRect().width)); return { bub: of('#chat-thread .bub'), dec: of('#chat-tray .dec'), thread: of('#chat-thread') };");
+  assert.ok(w.thread > 1200, JSON.stringify(w));
+  assert.ok(w.bub <= 720.5 && w.bub > 600 && w.dec <= 720.5, JSON.stringify(w));
+});

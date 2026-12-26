@@ -9,8 +9,9 @@ import { MENU_EDGE, POP_GAP } from '../../shared/menu';
 import { previewFont } from './settings';
 
 /** One entry of a popover list. `icon` goes before its words (the tick then goes after them); `group` starts a headed
- * group where it changes. `html` (an editor's badge) goes between the tick and the words. */
-export type Opt = { value: string; label: string; font?: string; sub?: string; tip?: string; icon?: string; html?: string; group?: string; sep?: boolean };
+ * group where it changes. `html` (an editor's badge) goes between the tick and the words. `sub` is cut where the row is
+ * narrow, `tag` never is. */
+export type Opt = { value: string; label: string; font?: string; sub?: string; tag?: string; tip?: string; icon?: string; html?: string; group?: string; sep?: boolean };
 
 const list = anchoredPop({ name: 'list', kind: 'menu', closed: listClosed });
 /** Hears the open list's item under the pointer or the focus. */
@@ -63,7 +64,7 @@ export function openPop(owner: HTMLElement, items: Opt[], selected: string, onPi
   el.setAttribute('role', 'listbox');
   el.innerHTML = items.map((o, i) => {
     const head = o.group && o.group !== items[i - 1]?.group ? `${i ? MENU_SEP : ''}<span class="menu-h">${esc(o.group)}</span>` : o.sep && i ? MENU_SEP : '';
-    return head + mrow({ label: o.label, icon: o.icon, badge: o.html, role: 'option', checked: o.value === selected, sub: o.sub, attrs: ` data-v="${esc(o.value)}"${o.tip ? ` data-tip="${esc(o.tip)}" data-tip-clip` : ''}${o.font ? ` style="font-family:&quot;${esc(o.font)}&quot;, var(--font)"` : ''}` });
+    return head + mrow({ label: o.label, icon: o.icon, badge: o.html, role: 'option', checked: o.value === selected, sub: o.sub, tag: o.tag && `<small class="mtag">${esc(o.tag)}</small>`, attrs: ` data-v="${esc(o.value)}"${o.tip ? ` data-tip="${esc(o.tip)}" data-tip-clip` : ''}${o.font ? ` style="font-family:&quot;${esc(o.font)}&quot;, var(--font)"` : ''}` });
   }).join('');
   list.open(el, () => owner, (e, o) => placePop(e, o, minWidth));
   el.addEventListener('mousedown', (e) => e.preventDefault()); // keep focus in a combobox input
