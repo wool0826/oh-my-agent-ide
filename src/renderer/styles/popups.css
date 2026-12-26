@@ -11,6 +11,7 @@
    high with their text --pop-row-x in; a panel popup's header, body and foot keep --pop-inset at their sides. */
 .menu, .cpop, .cmdk-list { padding: var(--pop-pad); }
 .menu-item, .cpop-it, .cmdk-it { min-height: var(--pop-row-h); padding: 0 var(--pop-row-x); }
+.cmdk-it small.whole { flex: none; }
 .menu-h, .cpop-h, .cmdk-g { padding: var(--space-8) var(--pop-row-x) var(--space-4); }
 /* A popup's parts: the header (tile, title, quiet figure, then tools and the close button at the far end), the body
    under it, and the footer behind a hairline (keys or a figure first, buttons last, the main one at the far end). */
