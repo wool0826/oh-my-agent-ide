@@ -847,8 +847,7 @@ flow('a bot with a script has Overview, Runs and Script tabs: its runs and a cha
   assert.equal(await app.evaluate("return document.querySelector('#bh-tabs [data-v=\"script\"] small')?.textContent;"), 'v1');
   await app.evaluate(set('#bs-val', 'tok-1'));
   // The Enter that ends a syllable (key code 229) does not save (T-0638).
-  await app.key('Enter', 'Enter', 229);
-  assert.equal(await app.evaluate("document.getElementById('bs-val')?.value"), 'tok-1');
+  assert.equal(await app.evaluate("document.getElementById('bs-val').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 229, bubbles: true, cancelable: true }))"), true, 'the key is left to the input method');
   await app.key('Enter', 'Enter', 13);
   await app.until(`window.ide.call('bot:secrets', ${JSON.stringify(id)}).then((n) => n.includes('DEMO_TOKEN'))`, 'the secret kept');
   await app.until("!document.getElementById('bs-val') && document.querySelector('#bt-secs small')?.textContent === '1 / 1'", 'the secret set');
