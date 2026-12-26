@@ -8,6 +8,7 @@ import { createTask } from '../src/main/agents/dispatcher/tasks';
 import { workers } from '../src/main/agents/workers';
 import { AgentSession } from '../src/main/agents/session';
 import { requestMerge } from '../src/main/mergeRequest';
+import { buildOnly, setMergeChecks } from '../src/main/ciGate';
 import { checkLocalMerges } from '../src/main/localMerges';
 import { queueMerge, runMergeQueue, unqueueMerge } from '../src/main/prmonitor';
 import { automations } from '../src/main/automations';
@@ -156,7 +157,7 @@ beforeEach(() => {
   workers.closeAll();
   workers.held.clear();
   workers.feedback.clear();
-  Object.assign(store.data, { workers: [], tasks: [], chat: [], pendingUpdates: [], decisions: [], repos: [], mergeQueue: [] });
+  Object.assign(store.data, { workers: [], tasks: [], chat: [], pendingUpdates: [], decisions: [], repos: [], mergeQueue: [], mergePolicy: [] });
   sent.clear();
 });
 
@@ -597,4 +598,32 @@ test('localMergeFlow: a local branch merged already, or still worked on, is not 
   const running = addTask(w);
   for (const x of [merged, running]) assert.throws(() => queueMerge([x.id]), /The branch is merged already, or a Worker is at work on it/);
   assert.deepEqual(queue(), []);
+});
+
+test('localMergeFlow: build only merges past a failing npm test, also after a restart, and full holds it again (T-0659)', async () => {
+  const g = fixture();
+  g.onMain('package.json', JSON.stringify({ scripts: { test: 'node -e "process.exit(1)"', build: 'node -e "process.exit(0)"' } }));
+  const w = addWorker(g.wt);
+  const x = addTask(w);
+  await build(g, w, x, 'b.txt', 'first\n');
+  await drain();
+  assert.equal(queue()[0]?.left?.why, 'tests', 'by default the tests hold it');
+  assert.equal(g.show('b.txt'), null);
+
+  // The policy is in the saved state, so a restarted app reads it back.
+  setMergeChecks('build', null, 'dispatcher');
+  store.flush();
+  store.load();
+  assert.equal(buildOnly('demo'), true);
+
+  // Put back from its row.
+  store.task(x.id)!.status = 'done';
+  queueMerge([x.id]);
+  await drain();
+  assert.equal(g.show('b.txt'), 'first', 'the entry that left on the tests goes through');
+  assert.match(updates(), /was merged; its tests, e2e files and screens were not checked on what merged \(the merge policy is build only\)/);
+
+  setMergeChecks('full', null, 'dispatcher');
+  assert.equal(buildOnly('demo'), false);
+  assert.deepEqual(store.data.mergePolicy, []);
 });

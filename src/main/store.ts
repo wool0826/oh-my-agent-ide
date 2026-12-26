@@ -82,7 +82,7 @@ export interface Data {
    * tells of them, or the start that took a backup's state, which has lost what was told since (startMergeNews).
    */
   mergeNewsFrom?: string;
-  /** The merge policy's CI waivers in force (shared/mergePolicy.ts, T-0424). Unset before it existed. */
+  /** The merge policy in force (shared/mergePolicy.ts): CI waivers (T-0424), and where the merge queue is build only (T-0659). Unset before it existed. */
   mergePolicy?: MergePolicy[];
   /** Main's red spells already offered for repair, by repository (main/ciGate.ts): the cause commit and its card. */
   mainRed?: Record<string, { sha: string; known?: boolean; card: string; at: string }>;

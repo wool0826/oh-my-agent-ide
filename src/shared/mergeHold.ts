@@ -55,11 +55,12 @@ export function holdHeard(answer: string, v: ReturnType<typeof holdAnswer>, kind
   return `${answer} (the PR stays out of the merge queue; it can be put back from its row in the Workers view, which ${kind === 'e2e' ? 'runs its e2e files' : 'compares its screens'} again)`;
 }
 
-/** What the Dispatcher hears once a PR merged that was not compared or not run through its e2e files, or that has screens with no baseline. Null: nothing to say. */
-export function mergedNote(task: Pick<Task, 'id' | 'title'>, a: { noVisual: boolean; noE2e?: boolean; fresh: readonly string[] }): string | null {
+/** What the Dispatcher hears once a PR merged that was not compared or not run through its e2e files, or that has screens with no baseline; or that merged without any tests, the merge policy being build only (T-0659). Null: nothing to say. */
+export function mergedNote(task: Pick<Task, 'id' | 'title'>, a: { noVisual?: boolean; noE2e?: boolean; fresh?: readonly string[]; buildOnly?: boolean }): string | null {
+  if (a.buildOnly) return `${task.id} "${task.title}" was merged; its tests, e2e files and screens were not checked on what merged (the merge policy is build only).`;
   const said: string[] = [];
   if (a.noVisual) said.push('its screens were not compared (the user said to merge it anyway)');
   if (a.noE2e) said.push('its e2e files were not run on what merged (the user said to merge it anyway)');
-  if (a.fresh.length) said.push(`new screens with no baseline picture: ${a.fresh.join(', ')} (the repository's visual update writes them)`);
+  if (a.fresh?.length) said.push(`new screens with no baseline picture: ${a.fresh.join(', ')} (the repository's visual update writes them)`);
   return said.length ? `${task.id} "${task.title}" was merged; ${said.join('; ')}.` : null;
 }

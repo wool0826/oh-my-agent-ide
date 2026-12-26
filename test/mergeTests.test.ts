@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { localTestKey, moveDefault, runFacts, startLocalTests, startedMs, testResult, undoMove } from '../src/main/mergeTests';
+import { endFullRun, localTestKey, moveDefault, runFacts, startLocalTests, startedMs, testResult, undoMove } from '../src/main/mergeTests';
+import type { RunMode } from '../src/shared/mergeQueue';
 import type { Repo } from '../src/shared/types';
 
 // The merge queue's local-only merge (T-0522) on a real repository: squashed onto main in a scratch worktree, tested
@@ -35,10 +36,10 @@ function branch(dir: string, name: string, file: string, text: string) {
   return git(dir, 'rev-parse', name);
 }
 
-function squash(repo: Repo, name: string, sha: string) {
+function squash(repo: Repo, name: string, sha: string, mode: RunMode = 'full') {
   const baseSha = git(repo.path, 'rev-parse', 'main');
   return new Promise<{ key: string; baseSha: string }>((resolve) => {
-    startLocalTests(repo, { branch: name, sha, base: 'main', baseSha, message: `Change\n\nTask: T-1\n` }, () => resolve({ key: localTestKey(repo.name, name, sha, baseSha), baseSha }));
+    startLocalTests(repo, { branch: name, sha, base: 'main', baseSha, message: `Change\n\nTask: T-1\n`, mode }, () => resolve({ key: localTestKey(repo.name, name, sha, baseSha, mode), baseSha }));
   });
 }
 
@@ -153,4 +154,69 @@ test('mergeTests: a change that is not the cut merge\'s, or a lock made since th
   assert.match(String(done.failed), /not the merge's/);
   assert.ok(fs.existsSync(path.join(dir, '.git', 'refs', 'heads', 'main.lock')));
   assert.ok(fs.existsSync(path.join(dir, 'b.txt')));
+});
+
+// ── dependencies and build only (T-0659) ──
+
+const lockFile = (version: string, dep: string) => JSON.stringify({ name: 'app', version, lockfileVersion: 3, packages: { '': { name: 'app', version, dependencies: { dep: '*' } }, 'node_modules/dep': { version: dep, integrity: `sha512-${dep}` } } }, null, 2);
+
+/** A repository with a lock file on main, and a branch that changes it. */
+function withLock(test: string, version: string, dep: string) {
+  const { repo, dir } = makeRepo({ test });
+  fs.writeFileSync(path.join(dir, 'package-lock.json'), lockFile('0.1.0', '1.0.0'));
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'Lock');
+  return { repo, sha: branch(dir, 'agent/t-lock', 'package-lock.json', lockFile(version, dep)) };
+}
+const BOOM = 'node -e "console.log(\'boom\');process.exit(1)"';
+
+test('mergeTests: a failing test on a branch that only raises its own version is the branch\'s failure, with the output', async () => {
+  const { repo, sha } = withLock(BOOM, '0.1.1', '1.0.0');
+  const r = testResult((await squash(repo, 'agent/t-lock', sha)).key);
+  assert.ok(r?.state === 'fail' && r.cmd === 'npm test' && /boom/.test(r.tail), JSON.stringify(r));
+});
+
+test('mergeTests: a failing test on a branch with other dependencies could not be judged, and its output is kept', async () => {
+  const { repo, sha } = withLock(BOOM, '0.1.0', '1.0.1');
+  const r = testResult((await squash(repo, 'agent/t-lock', sha)).key);
+  assert.ok(r?.state === 'error' && /^npm test failed, and its dependencies differ/.test(r.detail) && /boom/.test(r.tail ?? ''), JSON.stringify(r));
+});
+
+test('mergeTests: a version bump whose tests pass passes', async () => {
+  const { repo, sha } = withLock('node -e "process.exit(0)"', '0.1.1', '1.0.0');
+  assert.equal(testResult((await squash(repo, 'agent/t-lock', sha)).key)?.state, 'pass');
+});
+
+test('mergeTests: build only runs the build and not the tests, and its result never stands for a full run', async () => {
+  const { repo, dir } = makeRepo({ test: BOOM, 'e2e:affected': BOOM, build: 'node -e "process.exit(0)"' });
+  const sha = branch(dir, 'agent/t-8', 'b.txt', 'two\n');
+  const { key, baseSha } = await squash(repo, 'agent/t-8', sha, 'build');
+  assert.equal(testResult(key)?.state, 'pass');
+  assert.deepEqual(runFacts(localTestKey(repo.name, 'agent/t-8', sha, baseSha)), { state: 'todo' });
+  const full = testResult((await squash(repo, 'agent/t-8', sha)).key);
+  assert.ok(full?.state === 'fail' && full.cmd === 'npm test');
+  // A failing build still holds the merge.
+  const bad = makeRepo({ test: 'node -e ""', build: BOOM });
+  const r = testResult((await squash(bad.repo, 'agent/t-9', branch(bad.dir, 'agent/t-9', 'b.txt', 'two\n'), 'build')).key);
+  assert.ok(r?.state === 'fail' && r.cmd === 'npm run build');
+});
+
+test('mergeTests: a full run going on is ended once its repository is build only, and leaves no result', async () => {
+  const { repo, dir } = makeRepo({ test: 'node -e "require(\'fs\').writeFileSync(process.env.OMA_T0659_MARK,\'x\');setTimeout(()=>{},120000)"' });
+  const mark = `${dir}-started`;
+  process.env.OMA_T0659_MARK = mark;
+  try {
+    const sha = branch(dir, 'agent/t-10', 'b.txt', 'two\n');
+    const run = squash(repo, 'agent/t-10', sha);
+    for (let i = 0; i < 600 && !fs.existsSync(mark); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.ok(fs.existsSync(mark), 'the tests started');
+    endFullRun(() => false);
+    endFullRun((name) => name === repo.name);
+    const { key } = await run;
+    assert.equal(testResult(key), null);
+    assert.deepEqual(runFacts(key), { state: 'todo' });
+  } finally {
+    delete process.env.OMA_T0659_MARK;
+    fs.rmSync(mark, { force: true });
+  }
 });

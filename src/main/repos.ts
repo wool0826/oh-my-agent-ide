@@ -15,6 +15,7 @@ import type { Repo } from '../shared/types';
 import { ghRepoRef, parseIssues, type Issue } from '../shared/issues';
 import { baseRef, pickLocalDefault } from '../shared/localRepo';
 import { protectedBranchWhy } from '../shared/taskBranch';
+import { forgetRepo } from '../shared/mergePolicy';
 
 /** Point gh at the company GitHub host via GH_HOST. */
 export function ghEnv(): NodeJS.ProcessEnv {
@@ -292,6 +293,7 @@ export async function registerRepo(input: { url: string; name?: string; descript
 
 export function removeRepo(name: string) {
   store.data.repos = store.data.repos.filter((r) => r.name !== name);
+  store.data.mergePolicy = forgetRepo(store.data.mergePolicy, name);
   store.changed();
 }
 

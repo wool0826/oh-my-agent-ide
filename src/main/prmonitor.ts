@@ -21,7 +21,7 @@ import { commentRef, reviewBody, sortComments, type PrComment } from '../shared/
 import { ranCheck } from '../shared/checkResult';
 import { adoptSeen, isBot, keepAfterSettle, parsePages, prBusy, prsToWatch, type PrWatch } from '../shared/prs';
 import { branchTip, workSince } from './gitwork';
-import { MERGE_QUEUE, enqueue, headEntry, releaseHeld, handBackBody, inPhase, leave, leftDetail, leftKey, leftNote, localStep, merged, newlyLeft, nextStep, prune, removeEntry, requestEntry, tickAfter, turnOn, updateRefused, updating, type MergeRequest } from '../shared/mergeQueue';
+import { MERGE_QUEUE, enqueue, headEntry, releaseHeld, handBackBody, inPhase, keptOutput, leave, leftDetail, leftKey, leftNote, localStep, merged, newlyLeft, nextStep, prune, removeEntry, requestEntry, runMode, testPhase, tickAfter, turnOn, updateRefused, updating, type MergeRequest } from '../shared/mergeQueue';
 import { ciReason, dispatcherReason } from '../shared/askWhy';
 import { evAbout, prNumber } from '../shared/chatEvents';
 import { busyPrs, conflictBody, mayQueue, mergeMethod, planConflictFix } from '../shared/prMerge';
@@ -29,11 +29,11 @@ import { PR_POLL, eachLimited, isFullRound, isRateLimited, nextPollDelay, parseP
 import { extraPrs, extrasToAsk, keepPrStates, nextMisses, type PrSt } from '../shared/taskPrs';
 import { appsPr, eventWatches, freshEvents, needsLogin, parseEvents, watchArgs, watchKey } from '../shared/automations';
 import { ghRepoRef } from '../shared/issues';
-import { applyWaivers, checkMainRed, withMainCompare } from './ciGate';
+import { applyWaivers, buildOnly, checkMainRed, withMainCompare } from './ciGate';
 import { startVisual, visualError, visualFacts, visualForget, visualFresh, visualOutside } from './visualCheck';
 import { holdAnswer, holdAsked, holdHeard, mergeAnyway, mergedNote, staleHolds } from '../shared/mergeHold';
 import { dispatcherBrief } from '../shared/brief';
-import { localTestKey, moveDefault, prTestKey, runFacts, startLocalTests, startPrTests, startedMs, testFacts, testForget, testResult, undoMove } from './mergeTests';
+import { endFullRun, localTestKey, moveDefault, prTestKey, runFacts, startLocalTests, startPrTests, startedMs, testFacts, testForget, testResult, undoMove } from './mergeTests';
 import { RECOVER_FORMAT, RECOVER_LOG, movingEntry, queueCommitOf, recoverStep, recovered } from '../shared/queueRecovery';
 import { markLocalMerge } from '../shared/localMerge';
 import { isLocalRepo } from '../shared/localRepo';
@@ -284,7 +284,7 @@ async function checkOne(watch: PrWatch<Task>) {
 function sendConflict(task: Task, conflicts: boolean, headSha: string, baseSha: string, base: string, requeue = false): boolean {
   if (!planConflictFix(task, conflicts, headSha, baseSha)) return false;
   store.event(t('ev.conflictFixing', { id: task.workerId ?? '', title: task.title }), { k: 'conflict', ...evAbout(task) });
-  workers.sendReview(task, conflictBody(base || 'main') + (requeue ? `\n${REQUEUE}` : ''), 'conflict');
+  workers.sendReview(task, conflictBody(base || 'main', false, buildOnly(task.repo)) + (requeue ? `\n${REQUEUE}` : ''), 'conflict');
   store.changed();
   return true;
 }
@@ -296,7 +296,8 @@ const REQUEUE = 'The PR left the merge queue: once it is fixed and pushed, call 
 
 /**
  * Merge the PR the way its repository allows (squash first), and only at the commit that was checked. Null, or why
- * not; false when `wanted` says no just before the merge (the PR was taken out of the queue while gh read the repository).
+ * not; false when `wanted` says no just before the merge (while gh read the repository, the PR was taken out of the
+ * queue or its checks became too few).
  */
 export async function mergeNow(url: string, env: NodeJS.ProcessEnv, p: NonNullable<ReturnType<typeof parsePr>>, headSha: string, wanted: () => boolean = () => true): Promise<string | null | false> {
   const repo = await run('gh', ['repo', 'view', `${p.host}/${p.owner}/${p.repo}`, '--json', 'squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed'], { env, timeoutMs: 60_000 });
@@ -479,10 +480,14 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
   // Its screens on the base, before it merges (T-0427).
   const files = (j.files ?? []).map((f) => f.path);
   const repo = task.repo ? store.repo(task.repo) ?? null : null;
-  const visual = j.state === 'OPEN' ? visualFacts(repo, url, head, files) : null;
+  // Without the tests, the e2e files and the screen comparison while the merge policy is build only (T-0659).
+  const build = buildOnly(task.repo);
+  const mode = runMode(cur, build);
+  const visual = j.state === 'OPEN' && !build ? visualFacts(repo, url, head, files) : null;
   // The repository's tests and build on that head (T-0522).
-  const testKey = prTestKey(url, head, !!cur.noE2e);
-  const tests = j.state === 'OPEN' && head ? testFacts(repo, testKey) : null;
+  const testKey = prTestKey(url, head, mode);
+  const found = j.state === 'OPEN' && head ? testFacts(repo, testKey, mode) : null;
+  const tests = found && { ...found, buildOnly: build };
   const step = nextStep(cur, { state: j.state, headSha: head, behind, mergeable: j.mergeable ?? 'UNKNOWN', checks, names, busy, visual, tests }, Date.now());
   // The task the PR watch hands a conflict to, so the same conflict is not sent a second time by it.
   const conflict = () => {
@@ -516,8 +521,8 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
       return null;
     }
     case 'test': {
-      putEntry(inPhase(cur, 'testing', nowIso()));
-      startPrTests(repo!, { url, head, num: Number(p.num), base, noE2e: !!cur.noE2e }, () => void runMergeQueue());
+      putEntry(inPhase(cur, testPhase(build), nowIso()));
+      startPrTests(repo!, { url, head, num: Number(p.num), base, mode }, () => void runMergeQueue());
       return MERGE_QUEUE.tick;
     }
     case 'visual': {
@@ -527,7 +532,8 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
     }
     case 'merge': {
       putEntry(inPhase(cur, 'merging', nowIso()));
-      const err = await mergeNow(url, env, p, head, () => queue().some((e) => e.taskId === task.id && !e.left));
+      // Not on its build alone when the policy was set back to full meanwhile: it is looked at again, with its tests.
+      const err = await mergeNow(url, env, p, head, () => queue().some((e) => e.taskId === task.id && !e.left) && (!build || buildOnly(task.repo)));
       if (err === false) return null;
       if (err) { leaveQueue(task, 'mergeFailed', err.slice(0, 200)); return null; }
       setQueue(merged(queue(), task.id));
@@ -535,14 +541,14 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
       // Merged for certain: where the branch has GitHub's own merge queue, gh says yes when the PR only joined it.
       if (repo && base === repo.defaultBranch && await prIsMerged(url, env)) afterMerge.onMerge({ repo: repo.name, task: task.id, pr: url, key: mergeKey({ pr: url, task: task.id }) });
       // Said only of a merge that succeeded (T-0569): it was not compared, or it has screens with no baseline yet.
-      const note = mergedNote(task, { noVisual: !!cur.noVisual, noE2e: !!cur.noE2e, fresh: cur.noVisual ? [] : visualFresh(url, head) });
+      const note = mergedNote(task, { buildOnly: build, noVisual: !!cur.noVisual, noE2e: !!cur.noE2e, fresh: cur.noVisual ? [] : visualFresh(url, head) });
       if (note) store.pushUpdate(note);
       // Read it at once, whenever the last round was: the task shows as merged now, not at the next round.
       void checkPrs();
       return null;
     }
     case 'leave': {
-      const tested = step.why === 'tests' || step.why === 'testsError' || step.why === 'e2eError' ? testResult(testKey) : null;
+      const tested = ['tests', 'testsError', 'e2eError', 'build', 'buildError'].includes(step.why) ? testResult(testKey) : null;
       const notCompared = step.why === 'visualError' ? visualError(url, head) ?? '' : '';
       leaveQueue(task, step.why, step.why === 'visual' ? visualOutside(url, head).join(', ') : step.why === 'visualError' ? notCompared : leftDetail(tested));
       // Put back, it is compared again (on the base it has then).
@@ -552,7 +558,8 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
       if (step.why === 'e2eError') askHold(task, leftDetail(tested), 'e2e');
       if (step.why === 'conflict') conflict();
       if (tested) {
-        handBack(task, handBackBody(tested, { base, local: false }));
+        handBack(task, handBackBody(tested, { base, local: false, buildOnly: build }));
+        tellKept(task, tested);
         testForget(testKey);
       }
       // The PR is read in full at once: the task shows what stopped it, and failed checks go to the Worker by the
@@ -569,6 +576,12 @@ function handBack(task: Task, body: string | null) {
   store.event(t('ev.queueFixing', { id: task.workerId ?? '', title: task.title }), { k: 'conflict', ...evAbout(task) });
   workers.sendReview(task, body, 'queue');
   store.changed();
+}
+
+/** A failure the Worker is not sent, for its dependencies: the Dispatcher gets the output (T-0659). */
+function tellKept(task: Task, r: ReturnType<typeof testResult>) {
+  const kept = keptOutput(task, r);
+  if (kept) store.pushUpdate(kept);
 }
 
 /**
@@ -596,7 +609,7 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
     if (done) {
       log.info('merge queue: merge found after a restart', repo.name, branch, done.commit);
       // One an app before this news made (T-0641) stays quiet.
-      localMerged(task, done.commit, madeSince(done.at, store.data.mergeNewsFrom));
+      localMerged(task, done.commit, madeSince(done.at, store.data.mergeNewsFrom), !!found.moving?.buildOnly);
       return null;
     }
     if (r === 'recover' && found.moving) {
@@ -616,9 +629,12 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
   const turn = turnOn(cur, store.data.tasks);
   if (turn === 'held') return null;
   const busy = turn === 'busy';
-  const key = localTestKey(repo.name, branch, sha, baseSha);
+  // Read with nothing awaited before the step below: a policy just set holds for this very step (T-0659).
+  const build = buildOnly(repo.name);
+  const mode = runMode(cur, build);
+  const key = localTestKey(repo.name, branch, sha, baseSha, mode);
   const ran = testResult(key);
-  const step = localStep({ merged: !!task.mergeCommit || ahead === 0, busy, tests: { ...runFacts(key), detail: ran?.state === 'error' ? ran.detail : undefined } });
+  const step = localStep({ merged: !!task.mergeCommit || ahead === 0, busy, tests: { ...runFacts(key), buildOnly: build, detail: ran?.state === 'error' ? ran.detail : undefined } });
   switch (step.do) {
     case 'done':
       setQueue(merged(queue(), task.id));
@@ -632,10 +648,10 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
       workers.followUp(task);
       return null;
     case 'test': {
-      putEntry(inPhase(cur, 'testing', nowIso()));
+      putEntry(inPhase(cur, testPhase(build), nowIso()));
       const subjects = (await git(['log', '--reverse', '--format=* %s', `${baseSha}..${sha}`, '--'])).stdout.trim();
       const message = `${task.title}\n\n${subjects ? `${subjects}\n\n` : ''}Task: ${task.id}\n`;
-      startLocalTests(repo, { branch, sha, base, baseSha, message }, () => void runMergeQueue());
+      startLocalTests(repo, { branch, sha, base, baseSha, message, mode }, () => void runMergeQueue());
       return MERGE_QUEUE.tick;
     }
     case 'wait': putEntry(inPhase(cur, step.phase, nowIso())); return MERGE_QUEUE.tick;
@@ -643,7 +659,7 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
       const r = testResult(key);
       const commit = r?.state === 'pass' ? r.commit : undefined;
       if (!commit) { leaveQueue(task, 'mergeFailed', 'no commit to merge'); return null; }
-      const going = movingEntry(cur, commit, nowIso());
+      const going = movingEntry(cur, commit, nowIso(), build);
       putEntry(going);
       // On disk before git moves anything, so an app stopped in the middle knows what it was doing (T-0543).
       if (!flushNow() && !store.readOnly) return MERGE_QUEUE.tick;
@@ -659,7 +675,7 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
       }
       if (moved) { leaveQueue(task, 'mergeFailed', moved); return null; }
       log.info('merged from the queue', repo.name, branch, commit);
-      localMerged(task, commit, true);
+      localMerged(task, commit, true, build);
       // The after-merge script (T-0580): for the merge made here, not for one found after a restart (above).
       if (base === repo.defaultBranch) afterMerge.onMerge({ repo: repo.name, task: task.id, key: mergeKey({ task: task.id, commit }) });
       return null;
@@ -667,7 +683,8 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
     case 'leave': {
       const r = testResult(key);
       leaveQueue(task, step.why, leftDetail(r));
-      handBack(task, handBackBody(r, { base, local: true }));
+      handBack(task, handBackBody(r, { base, local: true, buildOnly: build }));
+      tellKept(task, r);
       testForget(key);
       return null;
     }
@@ -676,11 +693,13 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
 }
 
 /** The queue merged a local-only branch as `commit`: recorded once, its entry goes, and what follows a merge happens. */
-function localMerged(task: Task, commit: string, news: boolean) {
+function localMerged(task: Task, commit: string, news: boolean, build: boolean) {
   // Found on the default branch by checkLocalMerges while git was still at work: recorded and told there.
   const fresh = markLocalMerge(task, commit, nowIso(), nowIso());
   setQueue(merged(queue(), task.id));
   onTaskMerged({ tasks: [task], how: { by: 'queue', commit }, news: news && fresh && !commitTold(store.data.tasks, [task], commit) });
+  const note = news ? mergedNote(task, { buildOnly: build }) : null;
+  if (note) store.pushUpdate(note);
 }
 
 let queueRunning = false;
@@ -692,6 +711,8 @@ let queueTimer: NodeJS.Timeout | null = null;
  * MERGE_QUEUE.tick. One run at a time; a call during a run makes one more follow it.
  */
 export async function runMergeQueue(): Promise<void> {
+  // A run with tests that the merge policy leaves out now does not hold the queue (T-0659).
+  endFullRun(buildOnly);
   if (queueRunning) { queueAgain = true; return; }
   if (!queue().length) return;
   queueRunning = true;

@@ -5,7 +5,7 @@ import type { Key } from './i18n';
 import { ACTIVE } from './taskStatus';
 import type { MergeQueueEntry, MergeQueueLeft, MergeQueuePhase, PrChecks, Repo, Task } from './types';
 import { baseRef } from './localRepo';
-import { busyPrs, conflictBody, gateCi, mayQueue, readyToMerge } from './prMerge';
+import { busyPrs, conflictBody, gateCi, mayQueue, ownChecks, readyToMerge } from './prMerge';
 import { protectedBranchWhy } from './taskBranch';
 import { stripAnsi } from './runOutput';
 
@@ -207,8 +207,8 @@ export interface QueueFacts {
    * the PR is not checked (nothing in it moves the look, or the repository has no check).
    */
   visual?: { state: 'todo' | 'running' | 'pass' | 'diff' | 'error' } | null;
-  /** The repository's tests and build on this head (T-0522); absent when it has none to run. */
-  tests?: { state: TestState } | null;
+  /** The repository's tests and build on this head (T-0522); absent when it has none to run. buildOnly: without the tests (T-0659). */
+  tests?: { state: TestState; buildOnly?: boolean } | null;
 }
 
 /**
@@ -265,7 +265,7 @@ export function nextStep(entry: MergeQueueEntry, f: QueueFacts, now: number): Qu
     if (missing && spent('checks') <= MERGE_QUEUE.checksAppear) return { do: 'wait', phase: 'checks' };
   }
   // On the head that would merge: the repository's own tests and build, as there is no CI to run them (T-0522).
-  const tested = testStep(f.tests?.state);
+  const tested = testStep(f.tests);
   if (tested) return tested;
   // Last: a screen the PR does not mean to change stops it (T-0427), and so does a check that could not compare
   // (T-0569), like tests that could not run, unless the user said to merge it anyway.
@@ -278,17 +278,21 @@ export function nextStep(entry: MergeQueueEntry, f: QueueFacts, now: number): Qu
 }
 
 /** The step a test run's state calls for, or null when it lets the merge go on (passed, or nothing to run). */
-function testStep(state: TestState | undefined): QueueStep | null {
-  switch (state) {
+function testStep(tests: { state: TestState; buildOnly?: boolean } | null | undefined): QueueStep | null {
+  const build = !!tests?.buildOnly;
+  switch (tests?.state) {
     case 'todo': return { do: 'test' };
-    case 'running': return { do: 'wait', phase: 'testing' };
+    case 'running': return { do: 'wait', phase: testPhase(build) };
     case 'conflict': return { do: 'leave', why: 'conflict' };
-    case 'fail': return { do: 'leave', why: 'tests' };
-    case 'error': return { do: 'leave', why: 'testsError' };
+    case 'fail': return { do: 'leave', why: build ? 'build' : 'tests' };
+    case 'error': return { do: 'leave', why: build ? 'buildError' : 'testsError' };
     case 'e2eError': return { do: 'leave', why: 'e2eError' };
     default: return null;
   }
 }
+
+/** The phase of an entry while the repository's commands run on it: with the tests, or build only (T-0659). */
+export const testPhase = (buildOnly: boolean): MergeQueuePhase => (buildOnly ? 'building' : 'testing');
 
 /** What git says about a local-only repository's branch at the front (T-0522). */
 export interface LocalFacts {
@@ -297,7 +301,7 @@ export interface LocalFacts {
   /** Another task of the branch is in a turn, so the branch is about to change. */
   busy: boolean;
   /** The branch squashed onto the default branch's tip, then its tests and build there; an error says what went wrong. */
-  tests: { state: TestState; detail?: string };
+  tests: { state: TestState; detail?: string; buildOnly?: boolean };
 }
 
 /** How the squash says that it changes nothing: every change of the branch is on the default branch already. */
@@ -312,7 +316,7 @@ export function localStep(f: LocalFacts): QueueStep {
   // Commits of its own, but no change left in them: a merge made by hand, not tests that could not run (T-0601).
   if (!f.busy && f.tests.state === 'error' && f.tests.detail?.startsWith(NOTHING_TO_MERGE)) return { do: 'done' };
   if (f.busy) return { do: 'leave', why: 'worker' };
-  return testStep(f.tests.state) ?? { do: 'merge' };
+  return testStep(f.tests) ?? { do: 'merge' };
 }
 
 /**
@@ -392,11 +396,12 @@ export function queueRows(queue: readonly MergeQueueEntry[], tasks: readonly Row
   return [...rows.filter((r) => r.pos !== null), ...rows.filter((r) => r.pos === null)];
 }
 
-const PHASE_KEY: Record<MergeQueuePhase, Key> = { waiting: 'mq.waiting', updating: 'mq.updating', checks: 'mq.checks', testing: 'mq.testing', visual: 'mq.visual', merging: 'mq.merging' };
+const PHASE_KEY: Record<MergeQueuePhase, Key> = { waiting: 'mq.waiting', updating: 'mq.updating', checks: 'mq.checks', testing: 'mq.testing', building: 'mq.building', visual: 'mq.visual', merging: 'mq.merging' };
 const LEFT_KEY: Record<MergeQueueLeft, Key> = {
   ciFailed: 'mq.left.ciFailed', conflict: 'mq.left.conflict', changes: 'mq.left.changes', review: 'mq.left.review', worker: 'mq.left.worker',
   timeout: 'mq.left.timeout', baseMoved: 'mq.left.baseMoved', updateFailed: 'mq.left.updateFailed', mergeFailed: 'mq.left.mergeFailed',
   visual: 'mq.left.visual', visualError: 'mq.left.visualError', tests: 'mq.left.tests', testsError: 'mq.left.testsError', e2eError: 'mq.left.e2eError',
+  build: 'mq.left.build', buildError: 'mq.left.buildError',
 };
 
 /** The text (its key) for where a PR is in the queue, and for why one left. */
@@ -417,6 +422,8 @@ const LEFT_NOTE: Record<MergeQueueLeft, string> = {
   visualError: 'its screens could not be compared (local visual check), and a card asks the user whether to merge it anyway; it stays held until they answer',
   tests: 'the repository\'s tests or build failed on what would merge, and its Worker was told to fix them',
   testsError: 'the repository\'s tests and build could not be run',
+  build: 'the repository\'s typecheck, lint or build failed on what would merge, and its Worker was told to fix them',
+  buildError: 'the repository\'s typecheck, lint and build could not be run',
   e2eError: 'the e2e files of what it changes could not be run on what would merge, and a card asks the user whether to merge it anyway; it stays held until they answer',
 };
 
@@ -440,18 +447,25 @@ export const E2E_COMMAND = `npm run ${E2E_SCRIPT}`;
 export const E2E_MS = 15 * 60_000;
 
 /**
+ * How much of a checkout's checks one run takes: all of them, all but the e2e files (the user said to merge without
+ * them, T-0570), or build only (the merge policy, T-0659): typecheck, lint and build.
+ */
+export type RunMode = 'full' | 'noE2e' | 'build';
+export const runMode = (e: Pick<MergeQueueEntry, 'noE2e'>, buildOnly: boolean): RunMode => (buildOnly ? 'build' : e.noE2e ? 'noE2e' : 'full');
+
+/**
  * The commands that test and build a checkout, from its package.json scripts (T-0522). The full e2e run is left out:
  * it takes long. Last, after the build, the e2e files of what the checkout changes when the repository has a script
- * for them (T-0570), unless `e2e` is false (the user said to merge without them). None: nothing to run.
+ * for them (T-0570). `mode` leaves some of them out. None: nothing to run.
  */
-export function checkCommands(scripts: Record<string, unknown> | null | undefined, e2e = true): string[] {
+export function checkCommands(scripts: Record<string, unknown> | null | undefined, mode: RunMode = 'full'): string[] {
   if (!scripts) return [];
   const has = (n: string) => {
     const s = scripts[n];
     // npm init's placeholder test fails by design: it is not a test.
     return typeof s === 'string' && !!s.trim() && !/no test specified/i.test(s);
   };
-  return [...CHECK_SCRIPTS.filter(has).map((n) => (n === 'test' ? 'npm test' : `npm run ${n}`)), ...(e2e && has(E2E_SCRIPT) ? [E2E_COMMAND] : [])];
+  return [...CHECK_SCRIPTS.filter((n) => has(n) && (n !== 'test' || mode !== 'build')).map((n) => (n === 'test' ? 'npm test' : `npm run ${n}`)), ...(mode === 'full' && has(E2E_SCRIPT) ? [E2E_COMMAND] : [])];
 }
 
 /**
@@ -470,10 +484,10 @@ const INSTALLS = /\b(?:npm\s+(?:ci|i|install|add|ic|install-clean)|yarn\s+(?:ins
  * and post scripts and the scripts they `npm run`: run in a checkout whose node_modules is a link to the main
  * checkout's, npm ci empties the main checkout's own folder through the link (T-0542). Other scripts do not count.
  */
-export function installsPackages(scripts: Record<string, unknown> | null | undefined): boolean {
+export function installsPackages(scripts: Record<string, unknown> | null | undefined, mode: RunMode = 'full'): boolean {
   if (!scripts) return false;
   const seen = new Set<string>();
-  const todo = checkCommands(scripts).map((c) => (c === 'npm test' ? 'test' : c.slice('npm run '.length)));
+  const todo = checkCommands(scripts, mode).map((c) => (c === 'npm test' ? 'test' : c.slice('npm run '.length)));
   while (todo.length) {
     const n = todo.pop()!;
     if (seen.has(n)) continue;
@@ -492,12 +506,30 @@ export function outputTail(out: string, lines = 40): string {
 }
 
 /** What the Worker is sent when its merge left the queue because the tests or build failed on what would merge. */
-export function testsBody(a: { cmd: string; tail: string; base: string; local: boolean }): string {
+export function testsBody(a: { cmd: string; tail: string; base: string; local: boolean; buildOnly?: boolean }): string {
   return [
     `[Merge queue] \`${a.cmd}\` failed on your branch with ${a.base} taken in, so it was not merged. Last lines of its output:`,
     '```', a.tail, '```',
-    `Merge \`${baseRef({ local: a.local, defaultBranch: a.base })}\` into your branch, fix it, run the tests and the build, ${a.local ? 'commit' : 'push'}, and call request_merge again.`,
+    `Merge \`${baseRef({ local: a.local, defaultBranch: a.base })}\` into your branch, fix it, run ${ownChecks(a.buildOnly)}, ${a.local ? 'commit' : 'push'}, and call request_merge again.`,
   ].join('\n');
+}
+
+/**
+ * Whether an entry left only because of a check that build only leaves out (T-0659): the tests, the e2e files or the
+ * screen comparison, failed or not run. It can be put back once its repository is build only.
+ */
+export function leftOnTests(e: Pick<MergeQueueEntry, 'left'>): boolean {
+  const l = e.left;
+  if (!l) return false;
+  if (l.why === 'visual' || l.why === 'visualError' || l.why === 'e2eError') return true;
+  return (l.why === 'tests' || l.why === 'testsError') && ['npm test', E2E_COMMAND].some((c) => l.detail?.startsWith(c));
+}
+
+/** What the Dispatcher is told when the queue turns build only: what left it on a check that is skipped now. Null: nothing. */
+export function putBackNote(queue: readonly MergeQueueEntry[], tasks: readonly Pick<Task, 'id' | 'title' | 'repo'>[], buildOnly: (repo: string | null) => boolean): string | null {
+  const out = queue.filter(leftOnTests).flatMap((e) => tasks.find((x) => x.id === e.taskId) ?? []).filter((x) => buildOnly(x.repo));
+  if (!out.length) return null;
+  return `Left the queue only on a check that is skipped now: ${out.map((x) => `${x.id} "${x.title}"`).join(', ')}. Each goes back in line from its row in the Workers view, or when its Worker calls request_merge.`;
 }
 
 /** How a finished test run ended (main/mergeTests.ts), as far as a merge that leaves the queue is told of it. */
@@ -510,10 +542,19 @@ export function leftDetail(r: Ended | null): string {
   return r?.detail ?? '';
 }
 
+/**
+ * The output of a command that failed where the failure was not handed to the Worker (its dependencies differ from the
+ * main checkout's), for the Dispatcher to judge and pass on (T-0659). Null: there is none.
+ */
+export function keptOutput(task: Pick<Task, 'id' | 'workerId'>, r: Ended | null): string | null {
+  if (!r?.tail || (r.state !== 'error' && r.state !== 'e2eError')) return null;
+  return `${task.id}: ${r.detail ?? 'a command failed'}, so the failure was not sent to ${task.workerId ?? 'its Worker'}. If it is the branch's own, pass it on. Last lines of its output:\n${outputTail(r.tail, 20)}`;
+}
+
 /** What its Worker is sent when the test run stopped the merge; null when that is nothing for the Worker to fix. */
-export function handBackBody(r: Ended | null, a: { base: string; local: boolean }): string | null {
+export function handBackBody(r: Ended | null, a: { base: string; local: boolean; buildOnly?: boolean }): string | null {
   if (r?.state === 'fail') return testsBody({ cmd: r.cmd ?? '', tail: r.tail ?? '', ...a });
-  return r?.state === 'conflict' ? conflictBody(a.base, a.local) : null;
+  return r?.state === 'conflict' ? conflictBody(a.base, a.local, a.buildOnly) : null;
 }
 
 /**
@@ -540,7 +581,7 @@ export function mergeRefusal(task: Pick<Task, 'kind' | 'branch'> & Partial<Pick<
  */
 export function selfMergeRefusal(task: Pick<Task, 'kind' | 'branch'> | null, repo: Pick<Repo, 'defaultBranch'> | null): string | null {
   if (mergeRefusal(task && { kind: task.kind, branch: task.branch }, repo)) return null;
-  return 'Refused: merges go through the app\'s merge queue, which runs the tests, the build and the screen check before it squash-merges. Do not run gh pr merge or the merge API: once the PR is open and the tests and build pass, call request_merge, then finish your report.';
+  return 'Refused: merges go through the app\'s merge queue, which runs its checks before it squash-merges. Do not run gh pr merge or the merge API: once the PR is open and the tests and build pass, call request_merge, then finish your report.';
 }
 
 /**
@@ -555,12 +596,13 @@ export function ownMergeTarget(target: string, branch: string, prUrl: string | n
 }
 
 /** request_merge's answer once the merge is in line. */
-export function requestedText(a: { pos: number; of: number; local: boolean; base: string }): string {
+export function requestedText(a: { pos: number; of: number; local: boolean; base: string; buildOnly?: boolean }): string {
+  const runs = a.buildOnly ? 'the repository\'s typecheck, lint and build (no tests: the merge policy is build only)' : 'the repository\'s tests and build';
   return [
     `Queued for merge: ${a.pos} of ${a.of} in line.`,
     a.local
-      ? `After this turn, when its turn comes, the app squashes your branch onto ${a.base}, runs the repository's tests and build there and moves ${a.base} to that commit.`
-      : `After this turn, when its turn comes, the app takes ${a.base} into the PR if it is behind, runs the repository's tests and build on it and squash-merges it.`,
-    'A conflict or a failing test comes back to you as a message. Do not merge yourself; finish your report now.',
+      ? `After this turn, when its turn comes, the app squashes your branch onto ${a.base}, runs ${runs} there and moves ${a.base} to that commit.`
+      : `After this turn, when its turn comes, the app takes ${a.base} into the PR if it is behind, runs ${runs} on it and squash-merges it.`,
+    `A conflict or a failing ${a.buildOnly ? 'check' : 'test'} comes back to you as a message. Do not merge yourself; finish your report now.`,
   ].join(' ');
 }

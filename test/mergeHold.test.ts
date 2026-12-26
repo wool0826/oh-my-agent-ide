@@ -67,6 +67,7 @@ test('merge hold: while the user is away the card waits for them', () => {
 test('merge hold: the Dispatcher hears of a merge that was not compared, or has new screens, only once it merged', () => {
   assert.equal(mergedNote(task(1), { noVisual: false, fresh: [] }), null);
   assert.match(mergedNote(task(1), { noVisual: true, fresh: [] })!, /^T-1 "Change 1" was merged; its screens were not compared \(the user said to merge it anyway\)\.$/);
+  assert.match(mergedNote(task(1), { buildOnly: true })!, /^T-1 "Change 1" was merged; its tests, e2e files and screens were not checked on what merged \(the merge policy is build only\)\.$/);
   assert.match(mergedNote(task(1), { noVisual: false, fresh: ['menu-dark', 'menu-light'] })!, /was merged; new screens with no baseline picture: menu-dark, menu-light/);
 });
 

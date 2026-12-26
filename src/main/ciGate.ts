@@ -4,12 +4,12 @@ import { log } from './log';
 import { t } from './i18n';
 import { createDecision } from './decisions';
 import { checkKey, compareToMain, failingList, mainBaseline, redStreak, repairOffer, runFailures, type Failures, type JobFacts, type MainBaseline, type RunFacts } from '../shared/ciBaseline';
-import { TASK_WAIVER_DAYS, clearPolicy, endOfDay, livePolicies, setPolicy, waivers, withWaiver, type MergePolicy } from '../shared/mergePolicy';
+import { TASK_WAIVER_DAYS, checksFor, clearPolicy, endOfDay, livePolicies, setChecks, setPolicy, waivers, withWaiver, type MergePolicy } from '../shared/mergePolicy';
 import { dispatcherBrief } from '../shared/brief';
 import { dispatcherReason } from '../shared/askWhy';
 import { rankOptions } from '../shared/recommend';
 import type { Check } from './prchecks';
-import type { PrChecks } from '../shared/types';
+import type { CiWaiver, MergeChecks, PrChecks } from '../shared/types';
 
 /**
  * CI against main's own (T-0424): which failed checks of a PR main fails the same way, main's red runs offered for
@@ -176,10 +176,10 @@ export function applyWaivers(): boolean {
 }
 
 /** Waive CI for one task's PR (until it is merged, a week at most) or for every PR until the end of today. */
-export function waiveCi(scope: 'task' | 'today', taskId: string | undefined, by: MergePolicy['by']): MergePolicy {
+export function waiveCi(scope: 'task' | 'today', taskId: string | undefined, by: CiWaiver['by']): CiWaiver {
   const now = new Date();
   const until = scope === 'today' ? endOfDay(now) : new Date(now.getTime() + TASK_WAIVER_DAYS * 864e5).toISOString();
-  const p: MergePolicy = { scope, ...(scope === 'task' ? { taskId } : {}), until, by, at: now.toISOString() };
+  const p: CiWaiver = { scope, ...(scope === 'task' ? { taskId } : {}), until, by, at: now.toISOString() };
   store.data.mergePolicy = setPolicy(policies(), p);
   store.changed();
   applyWaivers();
@@ -192,3 +192,12 @@ export function unwaiveCi(scope: 'task' | 'today', taskId?: string) {
   store.changed();
   applyWaivers();
 }
+
+/** Which checks the merge queue runs on what it merges (T-0659), for one repository or all (null), until set again. */
+export function setMergeChecks(checks: MergeChecks, repo: string | null, by: MergePolicy['by']) {
+  store.data.mergePolicy = setChecks(policies(), { repo, checks, by, at: nowIso() });
+  store.changed();
+}
+
+/** The merge queue runs no tests for the repository now: the merge policy is build only (T-0659). */
+export const buildOnly = (repo: string | null | undefined) => checksFor(policies(), repo) === 'build';

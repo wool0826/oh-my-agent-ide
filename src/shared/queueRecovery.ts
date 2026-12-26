@@ -31,9 +31,9 @@ export function queueCommitOf(out: string, taskId: string, notBefore: string): {
   return null;
 }
 
-/** The entry before the default branch moves: in the merging phase, with what it moves to. */
-export function movingEntry(entry: MergeQueueEntry, commit: string, now: string): MergeQueueEntry {
-  return { ...entry, phase: 'merging', since: entry.phase === 'merging' ? entry.since : now, moving: { commit, at: now } };
+/** The entry before the default branch moves: in the merging phase, with what it moves to (checked without tests: T-0659). */
+export function movingEntry(entry: MergeQueueEntry, commit: string, now: string, buildOnly = false): MergeQueueEntry {
+  return { ...entry, phase: 'merging', since: entry.phase === 'merging' ? entry.since : now, moving: { commit, at: now, ...(buildOnly ? { buildOnly } : {}) } };
 }
 
 /**
