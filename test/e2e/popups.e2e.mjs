@@ -201,7 +201,7 @@ flow('a resize moves the usage popover with its rings and closes the other popup
   await app.until("!!document.querySelector('.menu.pop')", "the interval's list");
   await app.size(1100, 760);
   await app.until("!document.querySelector('.menu.pop') && !!document.activeElement?.matches('#usage-pop .uevery')", "the interval's list closed, the focus on its chip");
-  await app.until(`${shown('usage-pop')} && (() => { ${atRings} })()`, 'the popover still open under its rings');
+  await app.until(`return ${shown('usage-pop')} && (() => { ${atRings} })()`, 'the popover still open under its rings');
   await app.key('Escape', 'Escape', 27);
   await app.until(`!(${shown('usage-pop')}) && document.activeElement?.id === 'usage'`, 'closed by Escape, the focus on the rings');
 
