@@ -147,8 +147,8 @@ label.xck-w::after { content: ""; position: absolute; inset: calc(var(--space-2)
 .combo .inp { padding-right: var(--space-32); }
 .btn.combo-btn { position: absolute; right: var(--space-6); top: 50%; transform: translateY(-50%); }
 .btn.combo-btn svg { width: var(--icon-xs); height: var(--icon-chev); }
-.dd-btn { display: inline-flex; align-items: center; gap: var(--space-10); height: var(--control-lg); min-width: 180px; max-width: 280px; padding: 0 var(--space-10) 0 var(--space-12); border: 0; border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-primary); font: inherit; font-size: var(--fs-body); cursor: pointer; }
-.dd-btn:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
+.dd-btn { display: inline-flex; align-items: center; gap: var(--space-10); height: var(--control-lg); min-width: 180px; max-width: 280px; padding: 0 var(--space-10) 0 var(--space-12); border: 0; border-radius: var(--radius-full); background: var(--surface-track); box-shadow: var(--rim); color: var(--text-primary); font: inherit; font-size: var(--fs-body); cursor: pointer; }
+.dd-btn:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-track); }
 .dd-btn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .dd-btn > span { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dd-btn svg { width: 10px; height: 14px; flex: none; color: var(--text-tertiary); }
@@ -157,4 +157,4 @@ label.xck-w::after { content: ""; position: absolute; inset: calc(var(--space-2)
 .dd-btn.dd-sm > span { flex: 0 1 auto; }
 .dd-btn.dd-sm > svg:not(:last-child) { width: var(--icon-sm); height: var(--icon-sm); }
 .dd-btn.dd-sm b { color: var(--text-primary); font-weight: 600; }
-.dd-btn[aria-expanded="true"] { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
+.dd-btn[aria-expanded="true"] { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-track); }

@@ -88,7 +88,7 @@ Dark 400s were nudged so glyphs keep 3:1 on selected glass rows: blue `#0a84ff �
 | `--text-secondary` | gray.300 `#b4b4bb` | gray.700 `#4c4c53` |
 | `--text-tertiary` | gray.400 `#a1a1a8` | gray.600 `#636369` |
 | `--text-disabled` | gray.600 `#636369` | gray.400 `#a1a1a8` |
-| `--text-link` | blue.300 `#64b1ff` | blue.700 `#0058c7` |
+| `--text-link` | blue.300 `#70b7ff` | blue.700 `#0058c7` |
 | `--text-on-accent` | gray.0 `#ffffff` | gray.0 `#ffffff` |
 | `--text-on-solid` | gray.0 `#ffffff` | gray.0 `#ffffff` |
 | **Lines and focus** | | |
@@ -97,10 +97,10 @@ Dark 400s were nudged so glyphs keep 3:1 on selected glass rows: blue `#0a84ff �
 | `--border-strong` | `rgba(255, 255, 255, .4)` | `rgba(0, 0, 0, .45)` |
 | `--reply-line` | gray 600 | gray 400 |
 | `--reply-line-on` | blue 400 | blue 500 |
-| `--focus-ring` | blue.300 `#64b1ff` | blue.500 `#007aff` |
+| `--focus-ring` | blue.300 `#70b7ff` | blue.500 `#007aff` |
 | **Accent** | | |
 | `--accent` | blue.400 `#1a8cff` | blue.500 `#007aff` |
-| `--accent-text` | blue.300 `#64b1ff` | blue.700 `#0058c7` |
+| `--accent-text` | blue.300 `#70b7ff` | blue.700 `#0058c7` |
 | `--accent-solid` | blue.600 `#0a6ae8` | blue.600 `#0a6ae8` |
 | `--accent-fill-top` | `#1570ea` | `#1570ea` |
 | `--accent-fill-bottom` | `#0659d4` | `#0659d4` |
@@ -115,7 +115,7 @@ Dark 400s were nudged so glyphs keep 3:1 on selected glass rows: blue `#0a84ff �
 | `--warning-text` | orange.300 `#ffb340` | orange.700 `#a84300` |
 | `--warning-soft` | `rgba(255, 159, 10, .14)` | `rgba(255, 149, 0, .14)` |
 | `--danger` | red.400 `#ff4a40` | red.500 `#ff3b30` |
-| `--danger-text` | red.300 `#ff8a83` | red.700 `#b8150c` |
+| `--danger-text` | red.300 `#ff948e` | red.700 `#b8150c` |
 | `--danger-soft` | `rgba(255, 74, 64, .14)` | `rgba(255, 59, 48, .12)` |
 | `--danger-solid` | red.600 `#d42a20` | red.600 `#d42a20` |
 | `--danger-fill-top` | `#dc3027` | `#dc3027` |
@@ -151,7 +151,7 @@ Dark 400s were nudged so glyphs keep 3:1 on selected glass rows: blue `#0a84ff �
 | `--diff-del-bg` | `rgba(255, 74, 64, .14)` | `rgba(255, 59, 48, .12)` |
 | `--diff-hunk-bg` | `rgba(26, 140, 255, .08)` | `rgba(0, 122, 255, .07)` |
 | `--diff-add-text` | green.300 `#3ddc68` | green.700 `#19702f` |
-| `--diff-del-text` | red.300 `#ff8a83` | red.700 `#b8150c` |
+| `--diff-del-text` | red.300 `#ff948e` | red.700 `#b8150c` |
 | **Other** | | |
 | `--scrollbar-thumb` | `rgba(255, 255, 255, .16)` | `rgba(0, 0, 0, .2)` |
 
@@ -294,7 +294,7 @@ All states below are shown in `design-system.html` (forced with `.is-hover` / `.
 
 ### Buttons — `.btn`
 - Sizes: `.btn-sm` 24 · default 28 · `.btn-lg` 32 (Settings, dialogs). These are minimum heights, so a label that wraps or a larger text size grows the button. Font 12/500 (lg 13). Capsule. `.btn-icon` makes it square.
-- Intents: default (`--surface-raised` + `--rim`), `.btn-primary` (`--accent-fill` + `--accent-rim`, white), `.btn-danger` (`--danger-text`), `.btn-danger-fill` (`--danger-fill`, white 600), `.btn-ghost` (transparent, `--text-secondary`).
+- Intents: default (`--surface-track` + `--rim`: raised is white in light and has no edge on a white card), `.btn-primary` (`--accent-fill` + `--accent-rim`, white), `.btn-danger` (`--danger-text`), `.btn-danger-fill` (`--danger-fill`, white 600), `.btn-ghost` (transparent, `--text-secondary`).
 - States: hover adds `--surface-hover` over the fill (primary/danger-fill darken to 94% instead, so white text never drops below 4.5:1); pressed adds `--surface-pressed` and scales to .98 (primary 86%); focus = `--focus-outline` with 2px offset; disabled = 45% opacity, no pointer.
 - Replaced `.btn.def`, `.btn.danger`, `.btn.danger-fill`, `.btn.icon`, `.settings-win .btn`, `.foot-btn`, `.back`, `.segico` (round 1, group 6). `.hov` and `.clear-x` stay as behaviour classes on a `.btn.btn-icon.btn-sm`: they place the button and show it on hover, and carry no look of their own.
 
@@ -374,7 +374,7 @@ All states below are shown in `design-system.html` (forced with `.is-hover` / `.
 - `.step`: 28 capsule, buttons 28, value 42 wide tabular; focus ring on the group.
 - `.slider`: 4px track (`--accent` fill / `--meter-track`), knob 18; focus ring around the knob.
 - `.dd-btn`: 28 capsule, min 180, up/down glyph; open state = pressed fill.
-- Font combo (`.srow .combo .inp`): the same capsule as `.dd-btn` (`--surface-raised` + rim, `--fs-body`), still a typed field with its list (T-0472, audit L3).
+- Font combo (`.srow .combo .inp`): the same capsule as `.dd-btn` (`--surface-track` + rim, `--fs-body`), still a typed field with its list (T-0472, audit L3).
 
 ### Settings
 - Window: the same 44 strip as the main window (title 15/600, centered over the panes, not the window; Back at the strip's start, after the traffic lights on macOS), nav panel 240 (glass), pane max 680 centered with a stable scrollbar gutter, pane title 24/700, group caption 12/600.
@@ -421,7 +421,7 @@ Everything that opens on a click or a key is drawn on one of two surfaces, decla
 - **Dock `.dock`** (T-0081, G1): the side terminal and the side question are two tabs of one panel in the chat column, between the thread and the composer, with 16 side margins and the composer's height + 24 under it. It takes its height from the chat, which gets shorter (`.content.dock-open`), so it never covers a card and the two never overlap. Opaque overlay surface, `--rim-strong` + `--shadow-2`, radius 24. While the terminal has the focus, a 1px `--border-strong` edge round the dock (no accent line under its input; T-0169). Height 300 by default, at least 160, at most the chat's room less 160; kept in `oma.dockH`.
 - **Header `.dock-h`**: the tablist (`.dock-tab`, pill 12/600, selected on `--surface-selected` + rim; ← → move between them), then the tools of the open tab (terminal: its tab chips, + and ▾, the folder button, Find, Clear; side question: the "Separate context" chip, "Close and forget"), then a 20 round "Put away" chevron. Esc in a tab puts the dock away; the composer buttons and Ctrl/Cmd+` / J open a tab.
 - **Side question `.sq`**: the thread starts with a meta line (agent · model · folder, which can be picked until the first question); bubbles are 12 and at most 92% wide. After an answer two small buttons send it to the Dispatcher or save it as a memo. Its own composer is a sunken well without blur, with its own context meter.
-- **Side terminal `.tm`** (T-0165): each tab is an xterm.js terminal (`.tm-x`, one `.tm-v` per tab) on `--term-bg`, text `--term-fg`, selection `--term-selection`, the 16 `--ansi-*` colours of the theme, `--font-mono` with Korean fonts before `monospace`, at the code size; padding 8 / 0 / 4 / 12. Tabs are chips in the header (`.tm-chip`, mono 11/600, at most 200 wide, ellipsis), selected as the dock's own tabs (`--surface-selected` + rim); a 16 round × on each, and ↻ before it on an ended tab, which is `--text-tertiary` with how it ended in its tip. + is a 20 round icon button, ▾ beside it lists the shells in the context menu. Find (`.tm-find`) is the thread's find bar over the terminal's top right, with a field: matches on `--term-match`, the current one on `--term-match-current`, a count, ↑ ↓ ×. When node-pty does not load, a `--warning-text` alert icon in the header has the reason in its tip.
+- **Side terminal `.tm`** (T-0165): each tab is an xterm.js terminal (`.tm-x`, one `.tm-v` per tab) on `--term-bg`, text `--term-fg`, selection `--term-selection`, the 16 `--ansi-*` colours of the theme, `--font-mono`, at the code size; padding 8 / 0 / 4 / 12. Tabs are chips in the header (`.tm-chip`, mono 11/600, at most 200 wide, ellipsis), selected as the dock's own tabs (`--surface-selected` + rim); a 16 round × on each, and ↻ before it on an ended tab, which is `--text-tertiary` with how it ended in its tip. + is a 20 round icon button, ▾ beside it lists the shells in the context menu. Find (`.tm-find`) is the thread's find bar over the terminal's top right, with a field: matches on `--term-match`, the current one on `--term-match-current`, a count, ↑ ↓ ×. When node-pty does not load, a `--warning-text` alert icon in the header has the reason in its tip.
 - **Side terminal, line mode** (`OMA_PTY=0`, or no node-pty): the body is on `--surface-code`; each line run is "$ command" in mono 12/600 with "in <folder>", the same pill and timer as a shell run and a small Stop button, then its output in mono 11 `--text-secondary` (stderr as in a shell run). The input row gets a 2px `--accent` bottom line on focus.
 - Both bodies start 12 under the header and fade lines scrolled up under it (a 10px top mask) rather than cutting them.
 - **Resizing `.edge-rz.h`**: one 36×4 capsule centred on the dock's top edge, the same as the sidebars' handle: hidden until the pointer is over the dock (`--border-default`), stronger on the edge (`--border-strong`), `--accent` and 56 long while dragged or focused. ↑/↓ by 16, 64 with Shift; a double-click goes back to 300. The dock has no width of its own: it is as wide as the chat.
@@ -480,7 +480,7 @@ Everything that opens on hover is one of four containers, and they share their r
 
 ## 2.10 Accessibility summary
 
-- **Contrast**: 250/250 checked pairs pass AA in dark and light (`03-contrast-report.md`). Before → after (dark): white on the blue gradient 2.86 → 4.63; menu highlight 3.65 → 4.95; count badge 3.41 → 5.06; danger button 2.94 → 4.67; tertiary text in an inspector card 3.50 → 4.72; link in a card 3.16 → 5.36; focus ring against a panel 1.77 → 6.05.
+- **Contrast**: 286/286 checked pairs pass AA in dark and light (`03-contrast-report.md`). Before → after (dark): white on the blue gradient 2.86 → 4.63; menu highlight 3.65 → 4.95; count badge 3.41 → 5.06; danger button 2.94 → 4.67; tertiary text in an inspector card 3.50 → 4.72; link in a card 3.16 → 5.36; focus ring against a panel 1.77 → 6.05.
 - **Focus on the blue bubble**: the blue ring would not show on blue, so controls inside the user's bubble use `--on-accent-focus` (2px white), offset 1.
 - **Focus**: one visible style, `2px solid --focus-ring`, offset 2 (fields: 0); `:focus-visible` everywhere except text fields. A message that has the keyboard gets the same ring round its bubble or card.
 - **Keyboard**: a layer (Settings, the palette, a dialog) takes the focus when it opens and gives it back when it closes. A tab list, a segmented choice and a conversation are one Tab stop each: the arrows, Home and End move inside (tabs and choices wrap and choose at once; messages stop at the ends), and Tab inside a message goes through its controls and then leaves the conversation. The toolbar's view tabs are such a tab list. The app starts with the focus in the message field, and Ctrl/Cmd+L goes back there; an informational pill that takes the focus only for its tooltip comes last in its row.

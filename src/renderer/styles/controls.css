@@ -1,7 +1,7 @@
 /* Controls: stepper, slider, switch, attachment chips, menu warnings, toasts, kbd and scrollbars.
    Loaded in the order of index.css (T-0586). */
 /* stepper */
-.step { flex: none; display: inline-flex; align-items: stretch; height: var(--control-md); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); overflow: hidden; }
+.step { flex: none; display: inline-flex; align-items: stretch; height: var(--control-md); border-radius: var(--radius-full); background: var(--surface-track); box-shadow: var(--rim); overflow: hidden; }
 .step button { width: var(--control-md); padding: 0; border: 0; background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
 .step button svg { width: var(--icon-sm); height: var(--icon-sm); }
 .step button:hover { background: var(--surface-hover); color: var(--text-primary); }

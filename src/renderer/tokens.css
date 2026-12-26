@@ -27,12 +27,12 @@
   --ref-gray-900: #1d1d1f;
   --ref-gray-950: #131316;
   --ref-gray-1000: #000000;
-  --ref-blue-300: #64b1ff;
+  --ref-blue-300: #70b7ff;
   --ref-blue-400: #1a8cff;
   --ref-blue-500: #007aff;
   --ref-blue-600: #0a6ae8;
   --ref-blue-700: #0058c7;
-  --ref-red-300: #ff8a83;
+  --ref-red-300: #ff948e;
   --ref-red-400: #ff4a40;
   --ref-red-500: #ff3b30;
   --ref-red-600: #d42a20;
@@ -74,7 +74,7 @@
 /* 2. Scales — theme independent */
 :root {
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
+  --font-mono: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, "D2Coding", "Malgun Gothic", "Apple SD Gothic Neo", monospace;
   --ui-font-size: 13px;
   --px: calc(var(--ui-font-size) / 13);
   --fs-micro: calc(9 * var(--px));

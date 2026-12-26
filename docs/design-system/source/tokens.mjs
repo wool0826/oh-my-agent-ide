@@ -16,8 +16,8 @@ export const ref = {
   },
   // 300 = text on dark surfaces, 400 = vivid on dark, 500 = vivid on light,
   // 600 = solid fill under white text, 700 = text on light surfaces.
-  blue: { 300: '#64b1ff', 400: '#1a8cff', 500: '#007aff', 600: '#0a6ae8', 700: '#0058c7' },
-  red: { 300: '#ff8a83', 400: '#ff4a40', 500: '#ff3b30', 600: '#d42a20', 700: '#b8150c' },
+  blue: { 300: '#70b7ff', 400: '#1a8cff', 500: '#007aff', 600: '#0a6ae8', 700: '#0058c7' },
+  red: { 300: '#ff948e', 400: '#ff4a40', 500: '#ff3b30', 600: '#d42a20', 700: '#b8150c' },
   orange: { 300: '#ffb340', 400: '#ff9f0a', 500: '#ff9500', 600: '#c25400', 700: '#a84300' },
   yellow: { 300: '#ffd426', 400: '#ffd60a', 500: '#ffcc00', 600: '#9a6c00', 700: '#8a5c00' },
   green: { 300: '#3ddc68', 400: '#30d158', 500: '#34c759', 600: '#1e7d36', 700: '#19702f' },
@@ -32,7 +32,7 @@ const sansKo = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Vari
 export const scale = {
   font: {
     sans: sansKo,
-    mono: 'ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace',
+    mono: 'ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, "D2Coding", "Malgun Gothic", "Apple SD Gothic Neo", monospace', // Hangul before the generic end, which is GulimChe on Windows
   },
   // Every size follows the text-size setting through --px (1px at the default 13px).
   'ui-font-size': '13px',
@@ -291,20 +291,21 @@ const SEL_IN_PANEL = [...PANEL, 'surface-selected'];
 const HOVER_IN_PANEL = [...PANEL, 'surface-hover'];
 const RAISED_ON_CANVAS = [...CANVAS, 'surface-raised'];
 const CARD_ON_CANVAS = [...CANVAS, 'surface-card'];
-const BTN_IN_PANEL = [...PANEL, 'surface-raised'];
+const BTN_IN_PANEL = [...PANEL, 'surface-track'];
+const BTN_IN_CARD = [...CARD_IN_PANEL, 'surface-track'];
 const COMPOSER = [...CANVAS, 'surface-composer'];
 const OVERLAY = [...PANEL, 'surface-overlay'];
 const SUNKEN_IN_CARD = [...CARD_ON_CANVAS, 'surface-sunken'];
 const SUNKEN_IN_PANEL = [...PANEL, 'surface-sunken'];
 const THUMB = [...PANEL, 'surface-track', 'surface-thumb'];
 
-export const surfaces = { CANVAS, PANEL, CARD_IN_PANEL, SEL_IN_PANEL, HOVER_IN_PANEL, RAISED_ON_CANVAS, CARD_ON_CANVAS, BTN_IN_PANEL, COMPOSER, OVERLAY, SUNKEN_IN_CARD, SUNKEN_IN_PANEL, THUMB };
+export const surfaces = { CANVAS, PANEL, CARD_IN_PANEL, SEL_IN_PANEL, HOVER_IN_PANEL, RAISED_ON_CANVAS, CARD_ON_CANVAS, BTN_IN_PANEL, BTN_IN_CARD, COMPOSER, OVERLAY, SUNKEN_IN_CARD, SUNKEN_IN_PANEL, THUMB };
 
 const text = (fg, bgs, note = '') => bgs.map(([name, stack]) => ({ kind: 'text', fg, bg: stack, bgName: name, need: 4.5, note }));
 const ui = (fg, bgs, note = '') => bgs.map(([name, stack]) => ({ kind: 'non-text', fg, bg: stack, bgName: name, need: 3, note }));
-const ALL = [['canvas', CANVAS], ['panel', PANEL], ['card in panel', CARD_IN_PANEL], ['selected row', SEL_IN_PANEL], ['hover row', HOVER_IN_PANEL], ['AI bubble', RAISED_ON_CANVAS], ['button in panel', BTN_IN_PANEL], ['composer', COMPOSER], ['menu', OVERLAY], ['input in card', SUNKEN_IN_CARD], ['segment thumb', THUMB]];
+const ALL = [['canvas', CANVAS], ['panel', PANEL], ['card in panel', CARD_IN_PANEL], ['selected row', SEL_IN_PANEL], ['hover row', HOVER_IN_PANEL], ['AI bubble', RAISED_ON_CANVAS], ['button in panel', BTN_IN_PANEL], ['button in card', BTN_IN_CARD], ['composer', COMPOSER], ['menu', OVERLAY], ['input in card', SUNKEN_IN_CARD], ['segment thumb', THUMB]];
 const NO_THUMB = ALL.filter(([n]) => n !== 'segment thumb');
-const TERTIARY_OK = ALL.filter(([n]) => !['selected row', 'segment thumb', 'button in panel'].includes(n));
+const TERTIARY_OK = ALL.filter(([n]) => !['selected row', 'segment thumb', 'button in panel', 'button in card'].includes(n));
 const CARDS = [['canvas', CANVAS], ['panel', PANEL], ['card in panel', CARD_IN_PANEL], ['AI bubble', RAISED_ON_CANVAS]];
 const softOn = (soft) => [['own tint on canvas', [...CANVAS, soft]], ['own tint in card', [...CARD_IN_PANEL, soft]]];
 
@@ -312,13 +313,13 @@ export const pairs = [
   ...text('text-primary', ALL),
   ...text('text-secondary', NO_THUMB, 'The selected segment of a segmented control always uses text-primary.'),
   ...text('text-tertiary', TERTIARY_OK, 'text-tertiary is for static meta text (section headers, timestamps, placeholders, version). It is never a button label; on a selected row it steps up to text-secondary.'),
-  ...text('text-link', [...CARDS, ['menu', OVERLAY], ['button in panel', BTN_IN_PANEL]]),
+  ...text('text-link', [...CARDS, ['menu', OVERLAY], ['button in panel', BTN_IN_PANEL], ['button in card', BTN_IN_CARD]]),
   ...text('text-on-accent', [['accent fill (top)', ['accent-fill-top']], ['accent fill (bottom)', ['accent-fill-bottom']], ['accent solid (menu highlight)', ['accent-solid']]]),
   ...text('text-on-ask', [['needs-you fill (pill, badge, glyph disc)', ['state-ask']]]),
   ...text('text-on-solid', [['danger solid (badge)', ['danger-solid']], ['danger fill (top)', ['danger-fill-top']], ['success solid', ['success-solid']]]),
   ...text('text-on-solid', [['avatar 3', ['avatar-3']], ['avatar 4', ['avatar-4']]], 'Avatars 1 and 2 are accent-solid and success-solid, checked above.'),
   ...text('editor-cursor-ink', [["Cursor's editor badge", ['editor-cursor']]]),
-  ...text('danger-text', [...CARDS, ['button in panel', BTN_IN_PANEL], ['menu', OVERLAY], ...softOn('danger-soft')]),
+  ...text('danger-text', [...CARDS, ['button in panel', BTN_IN_PANEL], ['button in card', BTN_IN_CARD], ['menu', OVERLAY], ...softOn('danger-soft')]),
   ...text('warning-text', [...CARDS, ...softOn('warning-soft')]),
   ...text('success-text', [...CARDS, ...softOn('success-soft')]),
   ...text('review-text', [...CARDS, ...softOn('review-soft')]),

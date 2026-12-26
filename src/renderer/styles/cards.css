@@ -154,8 +154,8 @@
 .dec .bc-btns { justify-content: flex-start; align-items: center; flex-wrap: wrap; }
 .dec .bc-btns .gap { flex: 1; }
 .dec.botp:not(.sel, .full):not(#sec-dec .pk:only-child .dec) > .bc-body { display: none; }
-/* In a tray the answer row of a card with one row of answers (a bot, a plan, a permission) stays at its foot while the rest scrolls under it (T-0352). */
-.dtray .dec > :is(.bc-btns, .pb-btns, .btns.perm) { position: sticky; bottom: calc(-1 * var(--space-12)); z-index: 2; margin: 0 calc(-1 * var(--space-10)) calc(-1 * var(--space-10)); padding: var(--space-8) var(--space-10); border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--surface-raised-solid); box-shadow: 0 -1px 0 var(--border-subtle); }
+/* In a tray the answer row of a card with one row of answers (a bot, a plan, a permission) stays at its foot while the rest scrolls under it (T-0352), from edge to edge: wider than the card's other parts may be. */
+.dtray .dec > :is(.bc-btns, .pb-btns, .btns.perm) { position: sticky; bottom: calc(-1 * var(--space-12)); z-index: 2; max-width: none; margin: 0 calc(-1 * var(--space-10)) calc(-1 * var(--space-10)); padding: var(--space-8) var(--space-10); border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--surface-raised-solid); box-shadow: 0 -1px 0 var(--border-subtle); }
 .dtray .dec > :is(.bc-btns, .pb-btns, .btns.perm):not(:last-child) { margin-bottom: 0; border-radius: 0; }
 .btns { display: flex; gap: var(--space-6); justify-content: flex-end; flex-wrap: wrap; }
 .btns.col { flex-direction: column; align-items: stretch; }
@@ -163,9 +163,11 @@
 .btns[data-fitted] { flex-direction: column; align-items: stretch; }
 .btns.col .btn { justify-content: flex-start; text-align: left; }
 /* Buttons: one component, three sizes, five intents (design system 2.9). The size is a least height, so a label that
-   wraps, or a larger text size, makes the button taller instead of spilling out of it. */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-4); min-height: var(--control-md); padding: var(--space-2) var(--space-12); border: 0; border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-caption); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast) var(--ease-standard), filter var(--dur-fast) var(--ease-standard), scale var(--dur-instant) var(--ease-out); }
-.btn:hover:not(:disabled) { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
+   wraps, or a larger text size, makes the button taller instead of spilling out of it. Its fill is the track's, as of
+   the other controls to press or pick from (.dd-btn, .step): raised is white in light and has no edge on a white card
+   (T-0396, T-0652). */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-4); min-height: var(--control-md); padding: var(--space-2) var(--space-12); border: 0; border-radius: var(--radius-full); background: var(--surface-track); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-caption); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast) var(--ease-standard), filter var(--dur-fast) var(--ease-standard), scale var(--dur-instant) var(--ease-out); }
+.btn:hover:not(:disabled) { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-track); }
 .btn:disabled, .btn-icon[aria-disabled="true"] { opacity: .45; cursor: default; }
 .btn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .btn svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
@@ -195,9 +197,6 @@
 .dec .d, .aa .why { overflow-wrap: anywhere; }
 .dec .btns .btn, .aa .btns .btn { white-space: normal; overflow-wrap: anywhere; word-break: keep-all; min-width: 0; max-width: 100%; line-height: var(--lh-ui); text-align: center; }
 .dec .btns.col .btn { text-align: left; padding: var(--space-6) var(--space-10); border-radius: var(--radius-md); }
-/* A card's other answers sit on the track's fill: a white button on a white card had no edge in light (T-0396, audit L12). */
-.dec .btns .btn:not(.btn-primary, .btn-ghost, .btn-danger-fill) { background: var(--surface-track); }
-.dec .btns .btn:not(.btn-primary, .btn-ghost, .btn-danger-fill):hover:not(:disabled) { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-track); }
 /* An option with its own refs has its view button beside it (T-0366); an option without keeps the button's room. */
 .dec .btns.col > .orow { display: flex; gap: var(--space-4); align-items: stretch; min-width: 0; }
 .dec .btns.col > .orow > .btn:first-child { flex: 1; min-width: 0; }
@@ -237,7 +236,8 @@ textarea.inp.grow { min-height: var(--control-md); overflow-y: auto; overflow-wr
 /* Up to three lines; the tooltip of cut text (ui/tip.ts) has the rest (T-0650). */
 .res .res-t b { flex: 1; min-width: 0; color: var(--text-primary); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .res .body b { font-size: var(--fs-caption); font-weight: 600; overflow-wrap: anywhere; }
-.res .body span { font-size: var(--fs-caption2); color: var(--text-secondary); overflow-wrap: anywhere; }
+/* A pill keeps the colour of its tone. */
+.res .body span:where(:not(.pill)) { font-size: var(--fs-caption2); color: var(--text-secondary); overflow-wrap: anywhere; }
 
 .aa { position: relative; padding: var(--space-10) var(--space-12); display: flex; flex-direction: column; gap: var(--space-6); }
 .aa + .aa { border-top: .5px solid var(--border-subtle); }

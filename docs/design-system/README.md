@@ -12,7 +12,7 @@ Source: `wool0826/oh-my-agent-ide` `origin/main` at `73d8433`. No app code was c
 | `tokens/components.css` | Reference CSS for every component, written only against the tokens |
 | `01-current-audit.md` | Extracted current system: colors, type, spacing, radius, elevation, icons, motion, components, hard-coded values, duplicates, inconsistencies, contrast audit |
 | `02-design-system.md` | v1 spec: token architecture, roles table (dark/light), scales, component specs, accessibility, light theme, migration plan |
-| `03-contrast-report.md` | Generated WCAG 2.2 AA report: 250 pairs, both themes |
+| `03-contrast-report.md` | Generated WCAG 2.2 AA report: 286 pairs, both themes |
 | `previews/*.png` | Screenshots of the main screen (dark EN, light KO) and two gallery sections |
 | `source/` | `tokens.mjs` (source of truth), `build.mjs` (writes tokens, report, HTML; fails on any contrast miss), the HTML template, `audit-current.mjs` |
 
