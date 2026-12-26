@@ -26,7 +26,7 @@
 .row .badge.ask { min-width: var(--icon-md); padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--state-ask); color: var(--text-on-ask); text-align: center; }
 .bot-row { cursor: pointer; }
 /* The sidebar's Bots section on top (T-0317): the heading's count, New bot and fold (a dot a bot while folded); a row's
-   dot centred where the other rows have their glyph, its next run where Run now and Pause come up when pointed at;
+   dot centred where the other rows have their glyph; Run now and Pause come up when pointed at;
    one row for the bots past the cap; with no bot, New bot. Its card and the rail button's card list the figures. */
 #side-sec-bots h4 .sec-n { margin-left: 0; }
 /* Pause is a toggle: pressed (the bot is paused) it is tinted (T-0352). */
@@ -51,9 +51,6 @@
 .bsc-list .ic, .bsc-list .ic svg { width: var(--space-8); height: var(--space-8); }
 #side-sec-bots .bot-row .bdot { margin: 0 calc((var(--icon-lg) - var(--space-8)) / 2); }
 #side-sec-bots .bot-row .t small.err { color: var(--danger-text); }
-.bot-when { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
-.bot-when .sym { width: var(--icon-sm); height: var(--icon-sm); }
-.bot-row:is(:hover, :focus-within, .sel) .bot-when { display: none; }
 .bot-more { min-height: var(--control-sm); color: var(--text-secondary); }
 .bot-more .t small { font-size: var(--fs-caption); }
 .side-rail .rail-btn[data-v="bots"] .ic svg { animation: none; }
@@ -80,7 +77,7 @@
 .bh-trigs { display: flex; flex-wrap: wrap; gap: var(--space-6); }
 .bh-trig { display: inline-flex; align-items: center; min-width: 0; min-height: var(--control-sm); max-width: 100%; padding: 0; border: 0; border-radius: var(--radius-full); background: none; font: inherit; cursor: pointer; }
 .bh-trig:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-.bh-trig .sym, .bd-trig .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+:is(.bh-trig, .bh-trigs > .achip, .bd-trig) .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 .bh-trig.off .achip { opacity: .55; }
 .bh-secs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-10); }
 .bh-secs > .bh-sec:last-child:nth-child(odd) { grid-column: 1 / -1; }
@@ -181,7 +178,8 @@
 }
 /* The bot dialog: labels in a column beside their fields; the templates are cards with a ring on the one picked. */
 #dlg .dlg.bot-dlg { width: 560px; }
-.bot-dlg .pp-bd { overflow-y: auto; }
+/* Room inside the scroll area for the ring of its first field (T-0647); the form stays where it was. */
+.bot-dlg .pp-bd { margin-top: calc(var(--space-4) * -1); padding-top: var(--space-4); overflow-y: auto; }
 .bd-form { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: var(--space-10) var(--space-12); }
 .bd-l { font-size: var(--fs-caption); color: var(--text-secondary); }
 .bd-form > :is(label.bd-l[for="bd-job"], #bd-tpl-l) { align-self: start; padding-top: var(--space-6); }
@@ -197,7 +195,7 @@
 .bd-tpl:hover { color: var(--text-primary); }
 .bd-tpl[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--accent); color: var(--text-primary); font-weight: 600; }
 .bd-tpl:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-.bot-dlg textarea.inp { min-height: calc(4 * var(--control-sm)); resize: vertical; }
+.bot-dlg textarea.inp { min-height: calc(4 * var(--control-sm)); }
 .bd-trigs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
 .bd-trig { padding-right: var(--space-2); }
 .btn.achip-x { color: inherit; }

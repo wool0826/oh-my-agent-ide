@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { BOT_RUNS_KEEP, botState, withRun } from '../src/shared/bots';
 import { lastRun, stateMark } from '../src/shared/botRuns';
 import { STATE_RANK, botsBadge, limitWait, nextRun, sideOrder } from '../src/shared/botSide';
-import { dueWatches, missingSecrets, watchTrouble, type WatchRun } from '../src/shared/botWatch';
+import { dueWatches, missingSecrets, runAfterSetup, watchTrouble, type WatchRun } from '../src/shared/botWatch';
 import { botWaitOf, limitedBots } from '../src/shared/autoRuns';
 import { MEM_BUDGET, budgetLabel, overBudget } from '../src/shared/memoryBudget';
 import type { Bot, BotRun, BotWatch } from '../src/shared/types';
@@ -29,13 +29,28 @@ test('botWatch: a secret with no value is Needs setup, after a changed script an
   assert.equal(watchTrouble(watch({ missing: [] })), null);
 });
 
-test('botWatch: a script with a secret to set is not run by its timer', () => {
+test('botWatch: a required program not installed is Needs setup, before failing', () => {
+  assert.equal(watchTrouble(watch({ noCli: ['sentry-cli'], fails: 5 })), 'setup');
+  assert.equal(watchTrouble(watch({ noCli: ['sentry-cli'], blocked: true })), 'approval');
+  assert.equal(watchTrouble(watch({ noCli: [], fails: 5 })), 'error');
+});
+
+test('botWatch: a script runs at once when its last missing program is there, else as planned', () => {
+  const now = new Date('2026-12-12T10:00:00.000Z');
+  const at = '2026-12-12T10:40:00.000Z';
+  assert.equal(runAfterSetup({ noCli: ['a', 'b'], nextRunAt: at }, [], now), now.toISOString());
+  assert.equal(runAfterSetup({ noCli: ['a', 'b'], nextRunAt: at }, ['b'], now), at);
+  assert.equal(runAfterSetup({ nextRunAt: at }, [], now), at);
+});
+
+test('botWatch: a script with a secret to set or a program missing is not run by its timer', () => {
   const now = new Date('2026-12-12T10:00:00.000Z');
   const bots = [
     { id: 'a', paused: false, watch: watch({ missing: ['TOKEN'] }) },
+    { id: 'c', paused: false, watch: watch({ noCli: ['sentry-cli'] }) },
     { id: 'b', paused: false, watch: watch() },
   ];
-  assert.deepEqual(dueWatches(bots, now, new Set(), 2), ['b']);
+  assert.deepEqual(dueWatches(bots, now, new Set(), 3), ['b']);
 });
 
 test('bots: Needs setup goes before failing and decisions; a usage-limit wait after decisions, before work', () => {
@@ -91,9 +106,10 @@ test('botSide: Needs setup and the usage-limit wait sit among the states by how 
   assert.equal(STATE_RANK.length, 9);
 });
 
-test('botSide: a script with a secret to set has no next run of its own; its triggers still do', () => {
+test('botSide: a script with a secret to set or a program missing has no next run of its own; its triggers still do', () => {
   const at = '2026-12-12T09:00:00.000Z';
   assert.equal(nextRun({ paused: false, watch: watch({ missing: ['T'], nextRunAt: at }) }, []), null);
+  assert.equal(nextRun({ paused: false, watch: watch({ noCli: ['x'], nextRunAt: at }) }, []), null);
   assert.equal(nextRun({ paused: false, watch: watch({ missing: ['T'], nextRunAt: at }) }, [{ at: '2026-12-13T09:00:00.000Z' }]), '2026-12-13T09:00:00.000Z');
 });
 

@@ -995,6 +995,10 @@ export interface BotWatch {
   analyses?: { day: string; n: number };
   /** Secrets its manifest names that have no value kept (T-0339): it does not run until they have one. */
   missing?: string[];
+  /** Programs its manifest requires that are not on the PATH (T-0647): it does not run by its timer until they are. */
+  noCli?: string[];
+  /** Minutes between its runs, as its manifest says (T-0647). */
+  every?: number;
   lastAnalysisAt?: string | null;
   /** What each MCP server of its manifest last answered (T-0344): status and tools, no secret. */
   mcp?: Record<string, McpSeen>;

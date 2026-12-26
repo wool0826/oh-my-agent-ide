@@ -523,12 +523,14 @@ export function sym(id: string, cls = '') {
 
 /** How an icon-only button looks: its place sets its size (shared/controlSize.ts, T-0433), `ghost` overrides the place's
  *  look, and `cls` adds a component's hook class (e.g. `row-act`, `ubtn`) that carries no shape of its own. */
-export type IconBtnLook = { place?: CtlPlace; ghost?: boolean; cls?: string; attrs?: string; own?: boolean };
+// `off`: why the button cannot be used now, in its tooltip (T-0647); aria-disabled, so it can still be pointed at and focused.
+export type IconBtnLook = { place?: CtlPlace; ghost?: boolean; cls?: string; attrs?: string; own?: boolean; off?: string };
 /** Every icon-only button (UI audit C9): its name is its label and its tooltip. `action` may be '' when `attrs` routes it. */
 export function iconButton(action: string, icon: string, label: string, o: IconBtnLook = {}) {
   // `own`: a control with a look of its own outside the button families (the composer's voice buttons).
+  const name = o.off ? `${label} · ${o.off}` : label;
   const cls = o.own ? o.cls ?? '' : `${iconBtnCls(o.place, o.ghost)}${o.cls ? ` ${o.cls}` : ''}`;
-  return `<button type="button"${cls ? ` class="${cls}"` : ''}${action ? ` data-action="${esc(action)}"` : ''} aria-label="${esc(label)}" data-tip="${esc(label)}"${o.attrs ?? ''}>${sym(icon)}</button>`;
+  return `<button type="button"${cls ? ` class="${cls}"` : ''}${action ? ` data-action="${esc(action)}"` : ''} aria-label="${esc(name)}" data-tip="${esc(name)}"${o.off ? ' aria-disabled="true"' : ''}${o.attrs ?? ''}>${sym(icon)}</button>`;
 }
 
 /** A dropdown's trigger (UI audit C11): `face` (HTML) shows the value, the ↕ mark says it opens a list. `attrs` route
