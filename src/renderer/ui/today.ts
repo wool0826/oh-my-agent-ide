@@ -4,6 +4,8 @@
 // changes, where (area, files), its task chip and PR or commit. The tasks in progress sit in a column on the right
 // when the view is wide, above the cards otherwise. What a topic is and when its summary is stale is in
 // shared/today.ts; main/today.ts writes the summaries and each task's change.
+import { emptyView, viewHead } from './viewParts';
+import { segHtml } from '../../shared/segments';
 import { failed, type CheckFailed } from '../../shared/checkResult';
 import { COUNTED, areaTag, countRows, dayDate, dayDigest, dayGroups, dayKey, dayLook, dayRepos, dayTurned, digestDays, askingTasks, keepUnfolded, mainFiles, noteFor, noteParts, rowAnswer, rowCards, rowState, rowsOf, staleTopics, stepDay, topicSig, whatOf, worthNote, type Counts, type DayNotes, type Digest, type Group, type RowState, type Topic } from '../../shared/today';
 import { stepView } from '../../shared/steps';
@@ -70,7 +72,7 @@ export function renderToday() {
   unfolded = keepUnfolded(unfolded, askingTasks(S.decisions));
   const body = d.topics.length
     ? `${topHtml(d, repos)}<div class="tdy-body"><div class="tdy-cards">${groups.map((g) => cardHtml(g, kept, repos.length > 1 && !shownRepo)).join('')}</div><aside class="tdy-side">${runningHtml(d)}</aside></div>${footHtml(d, kept)}`
-    : `<div class="empty-view">${sym('s-tick')}<b>${esc(t('today.none'))}</b></div>`;
+    : emptyView('s-tick', t('today.none'));
   midnight(now);
   // The focus inside a card that this draw takes away (answered, withdrawn) goes to its row, not to the page.
   const at = document.activeElement;
@@ -131,7 +133,7 @@ function headHtml(day: string, days: string[]) {
   const prev = iconButton('today-day', 's-chev', t('today.prev'), { place: 'head', cls: 'tdy-prev', attrs: ` data-v="prev"${stepDay(days, day, -1) ? '' : ' disabled'}` });
   const next = iconButton('today-day', 's-chev', t('today.next'), { place: 'head', attrs: ` data-v="next"${stepDay(days, day, 1) ? '' : ' disabled'}` });
   const pick = ddTrigger(`<span>${esc(dayLabel(day))}</span>`, t('today.day'), { attrs: ' data-action="today-pick"', place: 'head', cls: 'tdy-dd' });
-  return `<div class="vhead tdy-head"><b role="heading" aria-level="1">${esc(t('today.title'))}</b><span class="vhead-r"><span class="tdy-day">${prev}${pick}${next}</span></span></div>`;
+  return viewHead(t('today.title'), `<span class="vhead-r"><span class="tdy-day">${prev}${pick}${next}</span></span>`, 'tdy-head');
 }
 
 /** The tasks in progress, as the sidebar's running rows are: each opens its Worker. */
@@ -167,8 +169,8 @@ function topHtml(d: Digest, repos: string[]) {
   const rows = d.topics.flatMap(rowsOf);
   const tile = (repo: string | null, name: string) => `<button type="button" class="tdy-tile" data-action="today-repo" data-v="${esc(repo ?? '')}" aria-pressed="${shownRepo === repo}"><b>${esc(name)}</b><span class="tdy-cs">${countHtml(countRows(repo ? rows.filter((x) => x.repo === repo) : rows, asks))}</span></button>`;
   const tiles = `${tile(null, t('today.all'))}${repos.length > 1 ? repos.map((r) => tile(r, r)).join('') : ''}`;
-  const seg = (['topic', 'area'] as const).map((v) => `<button type="button" role="radio" aria-checked="${groupBy === v}" data-action="today-group" data-v="${v}">${esc(t(`today.by.${v}`))}</button>`).join('');
-  return `<div class="tdy-top"><div class="tdy-tiles" role="group" aria-label="${esc(t('today.repos'))}">${tiles}</div><span class="seg seg-s" role="radiogroup" aria-label="${esc(t('today.group'))}">${seg}</span></div>`;
+  const seg = segHtml({ label: t('today.group'), action: 'today-group', cur: groupBy, cls: 'seg-s', opts: (['topic', 'area'] as const).map((v) => ({ v, label: t(`today.by.${v}`) })) });
+  return `<div class="tdy-top"><div class="tdy-tiles" role="group" aria-label="${esc(t('today.repos'))}">${tiles}</div>${seg}</div>`;
 }
 
 /** A task's state as an icon, named in its tooltip. */

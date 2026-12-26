@@ -100,6 +100,11 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   Escape, Ctrl/Cmd+W, Back and Forward know it; a dialog opens with `openDlg` and closes with `closeDlg`
   (`src/renderer/ui/popup.ts`). There is no list to edit (T-0636). A popup on a button, a field or a swatch is an
   `anchoredPop` from the same file (T-0637): it registers the layer, places the popup, closes it and gives the focus back.
+- **Input parts.** One copy of each (T-0638): a segmented control is `segHtml` (`src/shared/segments.ts`; a form's field
+  `segc`, `src/renderer/ui/segments.ts`), a key of an input method (Korean) is `imeKey` (`src/shared/ime.ts`; `npm test`
+  finds a check of the event itself), a thread that follows its end is `following` (`src/shared/trayRoom.ts`), a field's
+  height and send button are in `ui/field.ts`, a drag is `dragFrom` (`ui/drag.ts`), a view's header and empty state are in
+  `ui/viewParts.ts`.
 - **CSS.** The stylesheet is one file per screen area in `src/renderer/styles/` (`chat.css`, `sidebar.css`,
   `board.css`, …; T-0586). `index.css` there names them in load order, which is the cascade; the build joins them in
   that order into `dist/renderer/styles.css`. Add rules to the area's file next to the group for the same component

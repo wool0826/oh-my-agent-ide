@@ -2,6 +2,7 @@
 // so far in the input, the still-guessed end grey. The key and button rules are shared/voice.ts; main has the engine.
 // Then a quick Claude pass fixes the names in it (shared/voiceCorrect.ts): each fixed word underlined until it is
 // changed, its original a hover away, all of them back with Ctrl/Cmd+Z.
+import { imeKey } from '../../shared/ime';
 import { VOICE_MAX_MS, insertSpoken, levelBar, osDictation, releaseAction, voiceBy, voiceClock, voiceKeyLabel, type VoiceError, type VoicePartial } from '../../shared/voice';
 import { CORRECT_MS, offsetMarks, revertAll, revertMark, shiftMarks, type VoiceFix, type VoiceMark } from '../../shared/voiceCorrect';
 import { downloadText, sizeText, type VoiceModelView } from '../../shared/voiceModel';
@@ -198,7 +199,7 @@ export function initVoice() {
     // Only in its composer: Esc there, Enter in the input (on ✗ and ✓ it presses them) (T-0323).
     const { form, input } = els(rec.box);
     if (e.key === 'Escape' && form.contains(document.activeElement)) { e.preventDefault(); e.stopPropagation(); cancel(); return; }
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && document.activeElement === input) { e.preventDefault(); e.stopPropagation(); void stop(); }
+    if (e.key === 'Enter' && !e.shiftKey && !imeKey(e) && document.activeElement === input) { e.preventDefault(); e.stopPropagation(); void stop(); }
   }, true);
   window.addEventListener('keyup', (e) => {
     if (!keyDown) return;

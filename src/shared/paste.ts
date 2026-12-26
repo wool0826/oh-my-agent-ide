@@ -16,6 +16,15 @@ const IMAGE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'j
 /** The largest pasted image we write to disk. */
 export const PASTE_IMAGE_MAX = 25 * 1024 * 1024;
 
+/** The files of a clipboard or a drop, each with its local path ('' when `pathOf` finds none: clipboard data is no file). */
+export function pastedFiles<F extends { type: string; size: number }>(files: F[], pathOf: (f: F) => string): PastedFile[] {
+  return files.map((f) => {
+    let path = '';
+    try { path = pathOf(f); } catch { /* not a local file */ }
+    return { path, type: f.type, size: f.size };
+  });
+}
+
 export function planPaste(files: PastedFile[], hasText: boolean): PastePlan {
   const paths = [...new Set(files.map((f) => f.path).filter(Boolean))];
   if (paths.length) return { kind: 'paths', paths };

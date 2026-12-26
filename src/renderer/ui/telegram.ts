@@ -5,7 +5,7 @@ import { codeLeft, showPairCode, type TelegramView } from '../../shared/remote';
 import { REMOTE_EVENTS, type RemoteEvent } from '../../shared/remoteNotice';
 import { call, esc, iconButton, keepFocus, keepInputs, patchInto, S, sym, t, toast, tryCall, switchHtml } from './core';
 import { dlgHead, tile } from './popup';
-import { segc } from './settings';
+import { segc } from './segments';
 
 const TONE: Record<TelegramView['status'], string> = { off: '', token: 'warning', pairing: 'accent', connected: 'success', retrying: 'warning', invalid: 'danger', elsewhere: 'danger' };
 

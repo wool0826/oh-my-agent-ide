@@ -1,5 +1,6 @@
 // The popover over a composer (decisions 1B, 275, 7C): one list at a time, the text field keeps the focus and the
 // keys, and the row chosen is marked with aria-activedescendant. Up on an empty composer opens the prompt history.
+import { imeKey } from '../../shared/ime';
 import { filterSent, historyKey, historyRows, historyStep, keptRow, matchParts, opensHistory, sentAge, type MatchPart, type SentPrompt } from '../../shared/quickInput';
 import type { Key } from '../../shared/i18n';
 import { rovingIndex } from '../../shared/roving';
@@ -153,7 +154,7 @@ function take(box: Box, i: number) {
 /** Keys in a composer while a list is open. Returns true when the key was the list's. */
 export function cpopKeys(e: KeyboardEvent, box: Box): boolean {
   const o = open[box];
-  if (!o || e.isComposing || e.keyCode === 229) return false;
+  if (!o || imeKey(e)) return false;
   const n = o.list.rows.length;
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeCpop(box); return true; }
   if (e.altKey || e.ctrlKey || e.metaKey) return false;
@@ -238,7 +239,7 @@ export function historyTyped(box: Box) {
 
 /** Up in a composer with nothing open: the history, when the composer is empty. */
 export function historyKeys(e: KeyboardEvent, box: Box, shell: boolean): boolean {
-  if (e.key !== 'ArrowUp' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || shell) return false;
+  if (e.key !== 'ArrowUp' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || imeKey(e) || shell) return false;
   const input = inputOf(box);
   if (!opensHistory(input.value)) return false;
   e.preventDefault();

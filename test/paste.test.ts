@@ -3,8 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { planPaste, pastedImageName, PASTE_IMAGE_MAX } from '../src/shared/paste';
+import { pastedFiles, planPaste, pastedImageName, PASTE_IMAGE_MAX } from '../src/shared/paste';
 import { savePastedImage } from '../src/main/attachments';
+
+test('pastedFiles: clipboard data that is no file keeps its type and has no path', () => {
+  const pathOf = (f: { type: string }) => { if (f.type === 'image/png') throw new Error('not a file'); return 'C:\\w\\a.md'; };
+  assert.deepEqual(pastedFiles([{ type: 'text/markdown', size: 3 }, { type: 'image/png', size: 9 }], pathOf),
+    [{ path: 'C:\\w\\a.md', type: 'text/markdown', size: 3 }, { path: '', type: 'image/png', size: 9 }]);
+});
 
 test('planPaste: copied files attach by path, like a drop, even with their names as text', () => {
   const files = [{ path: 'C:\\w\\a.md', type: 'text/markdown' }, { path: 'C:\\w\\b.png', type: 'image/png' }, { path: 'C:\\w\\a.md', type: '' }];

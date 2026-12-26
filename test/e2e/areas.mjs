@@ -7,14 +7,14 @@
  * is added here (the unit test fails until it is); a source file no pattern names still gets the smoke files.
  */
 export const AREAS = {
-  access: /(^|\/)(tip|roving|rove|focusKey|layer|press|controls|popup)\.ts$|aria|\.(css|html)$/i,
+  access: /(^|\/)(tip|roving|rove|focusKey|layer|press|controls|popup|segments|ime)\.ts$|aria|\.(css|html)$/i,
   afterMerge: /afterMerge|userPress|i18n\/repos\.ts$/i,
   away: /away/i,
   board: /(^|\/)(board|taskBoard)\.ts$|agents\/board\//i,
-  bots: /bot/i,
+  bots: /bot|(^|\/)ime\.ts$/i,
   chat: /(^|\/)(chat|thread|reply|chatAnswer|chatEvents|drafts|directTurn|noopReply|followUp|paste|mentions|dispatcher)\.ts$|agents\/dispatcher\/|ipc\/chat\.ts$|i18n\/chat\.ts$/i,
   crash: /crash/i,
-  decisions: /decision|permission|boardAsks|askWhy|agents\/dispatcher\/cards\.ts$|(^|\/)(brief|grants|plan|plans|questions|sure)\.ts$|i18n\/chat\.ts$/i,
+  decisions: /decision|permission|boardAsks|askWhy|agents\/dispatcher\/cards\.ts$|(^|\/)(brief|grants|plan|plans|questions|sure|ime)\.ts$|i18n\/chat\.ts$/i,
   events: /(^|\/)(chatEvents|thread)\.ts$/i,
   files: /(^|\/)(files|fileList|fileView|filePreview|docChunks|codeView|highlight|openWith|previews|attachments|attachPaths)\.ts$|i18n\/inspector\.ts$/i,
   inbox: /(^|\/)(inbox|notify|notifyRules|notifyActions|swipe|tray|trayRoom|decisionTray)\.ts$|i18n\/inspector\.ts$/i,
@@ -42,7 +42,7 @@ export const AREAS = {
   terminal: /terminal|pty|shell|xterm|(^|\/)(scripts|runs|runCard|runEnv|runOutput|cmdLine|toolpath)\.ts$/i,
   today: /today|recap|retro/i,
   update: /update|selfBuild|buildStatus/i,
-  voice: /voice/i,
+  voice: /voice|(^|\/)ime\.ts$/i,
   workers: /(^|\/)(workers|workerState|workerTools|workerText|workerPrompt|session|codexSession|handouts|slots|routing|taskCarry|taskEffort|taskStatus|taskPhase|steps|stepsReminder|compactInstructions|idleCompact|stall|pause|canStop|amend|queue)\.ts$|agents\/workers\/|agents\/dispatcher\/tasks\.ts$|i18n\/workers\.ts$/i,
 };
 
@@ -115,6 +115,11 @@ export const WINDOW = {
   events: ['access', 'popups', 'settings'],
   usagePop: ['monitor', 'settings'],
   keys: ['access', 'layout', 'popups', 'search'],
+  segments: ['monitor', 'settings', 'today'],
+  field: ['chat', 'terminal', 'workers'],
+  runState: ['chat', 'terminal', 'workers'],
+  drag: ['layout', 'settings', 'terminal'],
+  viewParts: ['bots', 'layout', 'memory', 'repos', 'today', 'workers'],
 };
 
 /** Run with any change to the app's code: the app starts, takes a task through to its result, and keeps its state. */

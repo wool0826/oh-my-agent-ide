@@ -4,6 +4,7 @@
  * at the ends). Tab comes back to the row last focused, else the selected one, else the first. Arrows only move the
  * focus here: a row opens with Enter or a click, since opening one leaves the view.
  */
+import { imeKey } from '../../shared/ime';
 import { listStep } from '../../shared/insPanes';
 
 const ROOTS = ['#side', '#bots-main', '#mem-list'];
@@ -28,7 +29,7 @@ export function rove(root: HTMLElement) {
 
 /** ↑/↓, Home and End on a row of one of these lists. True when the key was used. */
 export function roveKey(e: KeyboardEvent): boolean {
-  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return false;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || imeKey(e)) return false;
   const el = e.target as HTMLElement;
   if (!el.matches?.(ROW)) return false;
   const root = rootOf(el);

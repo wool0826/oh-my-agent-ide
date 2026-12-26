@@ -1,12 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { afterDraw, afterScroll, AT_END, atEnd, badge } from '../src/shared/jump';
-
-test('jump: a thread within reach of its end counts as at the end', () => {
-  assert.equal(atEnd({ scrollHeight: 1000, scrollTop: 600, clientHeight: 400 }), true);
-  assert.equal(atEnd({ scrollHeight: 1000, scrollTop: 600 - AT_END + 1, clientHeight: 400 }), true);
-  assert.equal(atEnd({ scrollHeight: 1000, scrollTop: 600 - AT_END, clientHeight: 400 }), false);
-});
+import { afterDraw, afterScroll, badge } from '../src/shared/jump';
 
 test('jump: new items while scrolled up add up', () => {
   const one = afterDraw({ who: 'chat', n: 0 }, 'chat', 1, false);

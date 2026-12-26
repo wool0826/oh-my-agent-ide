@@ -5,7 +5,7 @@ import { sortScripts } from '../../shared/scripts';
 import type { AfterMerge, Repo, ShellScript } from '../../shared/types';
 import { ddTrigger, esc, S, sym, t, toast, tryCall, when } from './core';
 import { openPop, type Opt } from './controls';
-import { segc } from './settings';
+import { segc } from './segments';
 
 /** A script picked and not yet approved, for one repository. */
 let draft: { repo: string; scriptId: string; limit: number } | null = null;

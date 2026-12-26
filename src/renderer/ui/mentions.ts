@@ -1,6 +1,7 @@
 // "@" in a composer (decision 7C): the list of repositories, files, PRs, tasks and Workers over the composer, and the
 // chips the picked ones become over its text. The rules are in shared/mentions.ts.
 
+import { imeKey } from '../../shared/ime';
 import { addMention, chipFold, dropMention, mentionAt, mentionBlock, mentionKey, mentionRows, MENTION_KINDS, type MentionRow } from '../../shared/mentions';
 import { matchParts } from '../../shared/quickInput';
 import { QUEUED } from '../../shared/taskStatus';
@@ -169,7 +170,7 @@ export function openMentionChips(box: Box) {
 export function mentionKeys(e: KeyboardEvent, box: Box): boolean {
   const list = ui.mentions[box];
   // A shell line takes no chips: they wait for the next message, out of reach of its keys.
-  if (!list.length || e.isComposing || e.keyCode === 229 || (box === 'chat' && ui.shell)) return false;
+  if (!list.length || imeKey(e) || (box === 'chat' && ui.shell)) return false;
   const input = e.target as HTMLTextAreaElement;
   const sel = ui.mentionSel[box];
   const atStart = input.selectionStart === 0 && input.selectionEnd === 0;

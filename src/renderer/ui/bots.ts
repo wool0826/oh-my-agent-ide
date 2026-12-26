@@ -1,6 +1,8 @@
 // Bots (T-0317): the Bots view (the bot list and the selected bot's Bot Home), the sidebar's Bots section and the
 // dialog that makes a bot from a template or changes one. What goes in each section is shared/bots.ts botHome.
 
+import { emptyView, viewHead } from './viewParts';
+import { imeKey } from '../../shared/ime';
 import { sureCls } from '../../shared/controlSize';
 import { BOT_PERMISSIONS, BOT_TEMPLATES, PRECHECK_MAX, cleanBotName, TEMPLATE_IDS, TEMPLATE_TILES, trigNext, type NewBotWay, botAutos, botCounts, botHome, botRecent, foldSections, botState, freeBotName, templateTriggers, withRepo, defaultTrigger, type BotHome, type BotState, type BotTrigger, type RecentRow } from '../../shared/bots';
 import { EVENT_CHOICES, SCHEDULE_CHOICES, isEventKind, type TriggerChoice } from '../../shared/automations';
@@ -13,7 +15,8 @@ import { armSure, settleSure } from './sure';
 import { autoChip, runWords, triggerLabel, TRIG_ICON } from './chat';
 import { closePop, openPop, placePop, pop, type Opt } from './controls';
 import { MENU_SEP, closeDlg, dlgHead, dlgOpen, drawDlg, menuHead, openDlg, tile } from './popup';
-import { modelOpts, segc, syncSegs } from './settings';
+import { segc, syncSegs } from './segments';
+import { modelOpts } from './settings';
 import { go, revealBotsSide } from './history';
 import { RUNS_SHOWN, forgetSure, keepTyping, knownMax, resultWord, sideRuns, tabsHtml } from './botTabs';
 import { lastRun, shownTab, stateMark } from '../../shared/botRuns';
@@ -401,7 +404,7 @@ export async function askBot(id: string) {
 /** Enter in Ask <bot> sends; Shift+Enter is a new line. */
 export function askKey(e: KeyboardEvent): boolean {
   const el = e.target as HTMLTextAreaElement;
-  if (el.id !== 'bh-ask' || e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return false;
+  if (el.id !== 'bh-ask' || e.key !== 'Enter' || e.shiftKey || imeKey(e)) return false;
   e.preventDefault();
   void askBot(el.dataset.id!);
   return true;
@@ -436,7 +439,7 @@ export function renderBots() {
   const all = homes();
   const add = (cls: string) => `<button type="button" class="btn ${cls}" data-action="bot-new">${t('bot.new')}</button>`;
   if (!all.length) {
-    main.innerHTML = lastHtml = `<div class="vhead"><b role="heading" aria-level="1">${t('nav.bots')}</b></div><div class="empty-view">${sym('s-bot')}<b>${t('bot.empty')}</b>${add('btn-primary')}</div>`;
+    main.innerHTML = lastHtml = viewHead(t('nav.bots')) + emptyView('s-bot', t('bot.empty'), add('btn-primary'));
     return;
   }
   syncBotSel();

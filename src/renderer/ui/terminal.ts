@@ -1,9 +1,12 @@
 // The side terminal: a tab of the dock under the chat (ui/dock.ts). The user's own shells, a tab each (ui/xterm.ts,
 // main/pty.ts); in the line mode (OMA_PTY=0, or node-pty not loading) lines run as "!" lines do, without the chat
 // (shared/terminal.ts, main/terminal.ts): Enter runs, ↑ / ↓ go through what was run. Esc puts the dock away.
+import { runStateHtml } from './runState';
+import { growField } from './field';
+import { AT_END_DOCK, following } from '../../shared/trayRoom';
+import { imeKey } from '../../shared/ime';
 import { pushHistory, TERM_EMPTY, type TermRun, type TermView } from '../../shared/terminal';
-import { shellClock, shellTook } from '../../shared/shell';
-import { $, spinner, esc, isMac, patchInto, S, sym, t, toast, tryCall, ui } from './core';
+import { $, esc, isMac, patchInto, S, sym, t, threadView, toast, tryCall, ui } from './core';
 import { openPop, pop } from './controls';
 import { setTip } from './tip';
 import { dock, dockShows, onDock, setDock } from './dock';
@@ -107,7 +110,7 @@ function recall(input: HTMLTextAreaElement, dir: -1 | 1): boolean {
 }
 
 function keys(e: KeyboardEvent) {
-  if (e.isComposing || e.keyCode === 229) return;
+  if (imeKey(e)) return;
   const el = e.target as HTMLElement;
   if (e.key === 'Escape' && !pop.el) { e.preventDefault(); e.stopPropagation(); hideTerm(); return; }
   if (el.id !== 'tm-input') return;
@@ -121,10 +124,7 @@ function keys(e: KeyboardEvent) {
   if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyL') { e.preventDefault(); void tryCall('term:clear'); }
 }
 
-function fitInput(input: HTMLTextAreaElement) {
-  input.style.height = 'auto';
-  input.style.height = `${Math.min(input.scrollHeight, 120)}px`;
-}
+const fitInput = (input: HTMLTextAreaElement) => growField(input, 120);
 
 export function bindTerm() {
   // Esc anywhere in the dock while this tab shows: on its header too.
@@ -136,19 +136,13 @@ export function bindTerm() {
   // The last tab gone (exit): the dock goes away, and the chat gets the keys if the terminal had them.
   bindPty({ render: renderTerm, empty: () => hideTerm($('#dock').contains(document.activeElement)) });
   $('#tm-thread').addEventListener('scroll', () => {
-    const th = $('#tm-thread');
-    stick = th.scrollHeight - th.scrollTop - th.clientHeight < 24;
+    stick = following(threadView($('#tm-thread')), AT_END_DOCK);
   });
 }
 
 function headHtml(r: TermRun) {
   const where = r.repo || t('shell.home');
-  const pill = r.running ? `<span class="pill" data-tone="accent">${spinner()}${t('shell.running')}</span>`
-    : r.stopped ? `<span class="pill">${t('shell.stopped')}</span>`
-    : `<span class="pill" data-tone="${r.code === 0 ? 'success' : 'danger'}">${t('shell.exit', { n: r.code ?? '?' })}</span>`;
-  const time = r.running ? `<time data-start="${esc(r.startedAt)}">${shellClock(Date.now() - Date.parse(r.startedAt))}</time>` : `<time>${shellTook(r.ms)}</time>`;
-  const stop = r.running ? `<button type="button" class="btn btn-icon btn-sm tm-stop" data-action="tm-stop" data-id="${esc(r.id)}" aria-label="${esc(t('shell.stopAria', { cmd: r.cmd }))}" data-tip="${esc(t('shell.stop'))}">${sym('s-stop16')}</button>` : '';
-  return `<span class="tm-ps" aria-hidden="true">$</span><code>${esc(r.cmd)}</code><span class="tm-in">${esc(where)}</span>${pill}${time}${stop}`;
+  return `<span class="tm-ps" aria-hidden="true">$</span><code>${esc(r.cmd)}</code><span class="tm-in">${esc(where)}</span>${runStateHtml(r, 'tm-stop', r.id, 'tm-stop')}`;
 }
 
 /**
@@ -231,10 +225,3 @@ export function renderTerm() {
   patchRuns(th, term.view.runs);
   if (stick) th.scrollTop = th.scrollHeight;
 }
-
-/** The time on running lines goes on by itself. */
-setInterval(() => {
-  for (const el of document.querySelectorAll<HTMLElement>('#tm-thread .tm-run.live time[data-start]')) {
-    el.textContent = shellClock(Date.now() - Date.parse(el.dataset.start!));
-  }
-}, 1000);

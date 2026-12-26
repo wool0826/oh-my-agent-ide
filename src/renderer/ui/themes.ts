@@ -5,7 +5,7 @@ import { BUILTIN_IDS, BUILTIN_THEMES, findTheme, lookOf, paletteCss, pickThemeId
 import { setPalette } from '../palette';
 import { closePop, openPop, pop, type Opt } from './controls';
 import { ddTrigger, esc, S, sym, t } from './core';
-import { segc } from './settings';
+import { segc } from './segments';
 import { openThemeEditor } from './themeEdit';
 
 type ThemeSettings = Pick<SettingsView, 'theme' | 'themeLight' | 'themeDark'>;

@@ -1,4 +1,5 @@
 // The command palette (Ctrl/Cmd+K).
+import { imeKey } from '../../shared/ime';
 import { prSettled } from '../../shared/taskStatus';
 import type { ChatItem } from '../../shared/types';
 import { matchItems, stepIndex, type PaletteItem } from '../../shared/palette';
@@ -264,6 +265,6 @@ export function runPalette(i: number) {
 export function paletteKeys(e: KeyboardEvent) {
   if (e.key === 'Escape') { e.preventDefault(); closePalette(); return; }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); cmdk.i = stepIndex(cmdk.i, e.key === 'ArrowDown' ? 1 : -1, cmdk.shown.length); markPalette(); return; }
-  if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); runPalette(cmdk.i); return; }
+  if (e.key === 'Enter' && !imeKey(e)) { e.preventDefault(); runPalette(cmdk.i); return; }
   if (e.key === 'Tab') { e.preventDefault(); $('#cmdk-q').focus(); }
 }

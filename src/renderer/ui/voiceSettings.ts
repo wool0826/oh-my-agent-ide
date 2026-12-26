@@ -1,6 +1,7 @@
 // Settings › Voice (T-0202 part 5): voice input on or off, how its key works, the language, the speech model and its
 // download, the engine and why it cannot run (T-0213), the correction pass, and the words Whisper is told. Where the
 // system has dictation of its own, Method picks it instead (T-0218): only its key and a way to its settings show then.
+import { imeKey } from '../../shared/ime';
 import { cleanVoiceBy, osDictation, voiceBy, voiceKeyLabel, type VoiceBy } from '../../shared/voice';
 import { faultText, type EngineView } from '../../shared/voiceEngine';
 import { downloadText, sizeText, voiceModel, type VoiceModelView } from '../../shared/voiceModel';
@@ -163,7 +164,7 @@ export function voiceAction(action: string, el: HTMLElement): boolean {
 /** Enter or a comma in the word field adds what is typed (commas split a paste); Backspace in an empty field takes the last one off. */
 export function voiceTermKey(e: KeyboardEvent): boolean {
   const el = e.target as HTMLInputElement | null;
-  if (el?.id !== 'set-vterm' || e.isComposing) return false;
+  if (el?.id !== 'set-vterm' || imeKey(e)) return false;
   if (e.key === 'Enter' || e.key === ',') {
     e.preventDefault();
     const typed = el.value;

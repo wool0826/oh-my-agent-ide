@@ -1,5 +1,6 @@
 // Away mode in the window (T-0316): the top strip's toggle, its popover with the policy, and the return digest in the
 // inbox. The rules are in shared/awayMode.ts; main/away.ts carries them out.
+import { segHtml, type Seg } from '../../shared/segments';
 import { AWAY_HOURS, AWAY_LOCKS, AWAY_RULES, awayChoice, awayReturn, type AwayChoice } from '../../shared/awayMode';
 import { answerLabel } from '../../shared/grants';
 import type { Key } from '../../shared/i18n';
@@ -43,19 +44,17 @@ function leftText(until: string): string {
 }
 
 /** A segmented control whose chosen segment carries the accent ring (no fill). */
-function ringSeg(label: string, action: string, cur: string, opts: { v: string; text: string; tip?: string }[], attrs = '') {
-  return `<span class="seg seg-s seg-ring" role="radiogroup" aria-label="${esc(label)}">${opts.map((o) => `<button type="button" role="radio" data-action="${action}" data-v="${esc(o.v)}"${attrs} aria-checked="${o.v === cur}" tabindex="${o.v === cur ? 0 : -1}"${o.tip ? ` aria-label="${esc(o.tip)}" data-tip="${esc(o.tip)}"` : ''}>${esc(o.text)}</button>`).join('')}</span>`;
-}
+const ringSeg = (label: string, action: string, cur: string, opts: Seg[], attrs = '') => segHtml({ label, action, cur, opts, attrs, cls: 'seg-s seg-ring' });
 
 function popHtml(): string {
   const v = S?.away;
   const st = S!.settings;
   const on = !!v?.on;
   const meta = on && v?.on?.until ? `<small>${esc(t('awm.left', { t: leftText(v.on.until) }))}</small>` : '';
-  const hours = ringSeg(t('awm.ends'), 'away-hours', String(st.awayHours), AWAY_HOURS.map((h) => ({ v: String(h), text: h ? t('awm.hours', { n: h }) : t('awm.untilOff') })));
+  const hours = ringSeg(t('awm.ends'), 'away-hours', String(st.awayHours), AWAY_HOURS.map((h) => ({ v: String(h), label: h ? t('awm.hours', { n: h }) : t('awm.untilOff') })));
   const pol = (key: Key, val: Key, tone: string) => `<div class="ap-r"><span>${t(key)}</span><span class="pill" data-tone="${tone}">${t(val)}</span></div>`;
   const rules = AWAY_RULES.map((r) => `<div class="ap-r"><span>${esc(cap1(t(r)))}</span>${ringSeg(cap1(t(r)), 'away-rule', awayChoice(st.awayRules, r), [
-    { v: 'wait', text: t('awm.c.wait') }, { v: 'judge', text: t('awm.c.judge'), tip: t('awm.c.judgeTip') }, { v: 'allow', text: t('awm.c.allow') },
+    { v: 'wait', label: t('awm.c.wait') }, { v: 'judge', label: t('awm.c.judge'), tip: t('awm.c.judgeTip') }, { v: 'allow', label: t('awm.c.allow') },
   ], ` data-rule="${r}"`)}</div>`).join('');
   const locks = AWAY_LOCKS.map((l) => `<span class="pill">${sym('s-lock')}${t(`awm.l.${l}` as Key)}</span>`).join('');
   return `<header class="pp-hd"><span class="pp-ico acc">${sym('s-coffee')}</span><h2 id="away-pop-t">${t('awm.mode')}</h2>${meta}<span class="gap"></span>${switchHtml(on, ` id="away-on" data-change="away-on" aria-labelledby="away-pop-t"`)}</header>

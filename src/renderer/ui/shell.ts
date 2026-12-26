@@ -1,10 +1,12 @@
 // "!" in the chat composer (T-0053 item 2): shell mode, where Enter runs the line as the user, and the run's block
 // in the thread. The run itself is main/shell.ts; what is kept and handed over is shared/shell.ts.
-import { outParts, SHELL_FOLDED, shellClock, shellRisky, shellTook, tailLines } from '../../shared/shell';
+import { runStateHtml } from './runState';
+import { imeKey } from '../../shared/ime';
+import { outParts, SHELL_FOLDED, shellRisky, tailLines } from '../../shared/shell';
 import { relayChoices, RELAY_DISPATCHER, RELAY_NONE, worktreePlace, type RelayWorker } from '../../shared/shellRelay';
 import { openTask } from '../../shared/currentTask';
 import type { ChatItem, ShellRun } from '../../shared/types';
-import { ddTrigger, $, call, esc, prNum, S, spinner, sym, t, task, tryCall, ui, workerTask } from './core';
+import { ddTrigger, $, call, esc, prNum, S, sym, t, task, tryCall, ui, workerTask } from './core';
 import { openPop, pop, type Opt } from './controls';
 import { copyBtnHtml } from './copy';
 
@@ -139,7 +141,7 @@ export function shellWorktree() {
 export function shellKeys(e: KeyboardEvent, input: HTMLTextAreaElement): boolean {
   if (!ui.shell) return false;
   // A key that ends or edits an IME composition (Korean, Japanese) is the composition's, not the mode's.
-  if (pop.el || e.isComposing || e.keyCode === 229) return false;
+  if (pop.el || imeKey(e)) return false;
   if (e.key === 'Escape' || (e.key === 'Backspace' && !input.value && input.selectionStart === 0)) {
     e.preventDefault();
     e.stopPropagation();
@@ -185,11 +187,6 @@ export function shellBlockHtml(c: ChatItem) {
   const pausedBy = !!m && !r.running && !r.stopped && r.code !== 0 && !!am?.paused && am.paused.at >= r.startedAt;
   const today = m ? `<span class="sh-in">${t('am.todayOf', { n: m.n, limit: m.limit })}</span>${pausedBy ? `<span class="pill" data-tone="danger">${t('am.paused')}</span>` : ''}` : '';
   const resume = pausedBy ? `<button type="button" class="linkbtn" data-action="am-resume" data-id="${esc(m!.repo)}">${t('am.resume')}</button>` : '';
-  const pill = r.running ? `<span class="pill" data-tone="accent">${spinner()}${t('shell.running')}</span>`
-    : r.stopped ? `<span class="pill">${t('shell.stopped')}</span>`
-    : `<span class="pill" data-tone="${r.code === 0 ? 'success' : 'danger'}">${t('shell.exit', { n: r.code ?? '?' })}</span>`;
-  const time = r.running ? `<time data-start="${esc(r.startedAt)}">${shellClock(Date.now() - Date.parse(r.startedAt))}</time>` : `<time>${shellTook(r.ms)}</time>`;
-  const stop = r.running ? `<button type="button" class="btn btn-icon btn-sm" data-action="shell-stop" data-id="${esc(c.id)}" aria-label="${esc(t('shell.stopAria', { cmd: r.cmd }))}" data-tip="${esc(t('shell.stop'))}">${sym('s-stop16')}</button>` : '';
   const fold = (more ? `<button type="button" class="sh-fold" data-action="shell-fold" data-id="${esc(c.id)}" aria-expanded="${open}">${open ? t('shell.fewer') : t('shell.earlier', { n: above })}</button>` : '')
     + ((open || !more) && above > 0 ? `<span class="sh-cut">${t('shell.cut', { n: above })}</span>` : '');
   const dlv = r.sent === 'sent' ? `<span class="sh-dlv ok">${sym('s-check')}${t('shell.sent')}</span>`
@@ -200,7 +197,7 @@ export function shellBlockHtml(c: ChatItem) {
   const relay = r.running ? toChip(c.id, r) : relayHtml(r);
   const acts = r.running ? '' : `<span class="gap"></span>${copyBtnHtml('shell-copy', `shell:${c.id}`, t('shell.copyAll'), 'mact', ` data-id="${esc(c.id)}"`)}<button type="button" class="linkbtn" data-action="shell-again" data-id="${esc(c.id)}">${t('shell.again')}</button>`.replace('<button type="button" class="linkbtn"', `${resume}<button type="button" class="linkbtn"`);
   const out = shown ? `<pre class="sh-out">${outHtml(c.id, shown, r.err, keptLines - shownLines, r.running ? '<span class="sh-caret" aria-hidden="true"></span>' : '')}</pre>` : '';
-  return `<div class="sh-run${r.running ? ' live' : ''}" data-id="${esc(c.id)}" role="group" aria-label="${esc(t('shell.blockAria', { cmd: r.cmd }))}"><header><span class="sh-bang" aria-hidden="true">${m ? sym('s-merge') : '!'}</span>${r.script ? `<b class="sh-name">${esc(r.script)}</b>` : ''}<code${lines.length > 1 ? ` data-tip="${esc(r.cmd)}" data-tip-kind="code"` : ''}>${esc(lines[0])}${lines.length > 1 ? ` <span class="sh-more">${t('script.moreLines', { n: lines.length - 1 })}</span>` : ''}</code><span class="sh-in"${at ? ` data-tip="${esc(at)}"` : ''}>${t('shell.in', { where: esc(where) })}</span>${mergeOf}${pill}${time}${stop}</header>${fold}${out}<footer>${dlv}${relay}${today}${acts}</footer></div>`;
+  return `<div class="sh-run${r.running ? ' live' : ''}" data-id="${esc(c.id)}" role="group" aria-label="${esc(t('shell.blockAria', { cmd: r.cmd }))}"><header><span class="sh-bang" aria-hidden="true">${m ? sym('s-merge') : '!'}</span>${r.script ? `<b class="sh-name">${esc(r.script)}</b>` : ''}<code${lines.length > 1 ? ` data-tip="${esc(r.cmd)}" data-tip-kind="code"` : ''}>${esc(lines[0])}${lines.length > 1 ? ` <span class="sh-more">${t('script.moreLines', { n: lines.length - 1 })}</span>` : ''}</code><span class="sh-in"${at ? ` data-tip="${esc(at)}"` : ''}>${t('shell.in', { where: esc(where) })}</span>${mergeOf}${runStateHtml(r, 'shell-stop', c.id)}</header>${fold}${out}<footer>${dlv}${relay}${today}${acts}</footer></div>`;
 }
 
 /** A receiver's name on the chip: "W-02 · its task", the Dispatcher only or none. */
@@ -258,10 +255,3 @@ export function pickShellTo(owner: HTMLElement) {
 export function shellKey(items: ChatItem[]) {
   return items.filter((c) => c.shell).map((c) => `${c.id}${c.shell!.running}${c.shell!.sent}${c.shell!.to ?? ''}${c.shell!.onFail ? 'f' : ''}${c.shell!.relay?.state ?? ''}${c.shell!.merge ? `m${S?.afterMerge?.[c.shell!.merge.repo]?.paused?.at ?? ''}` : ''}${c.shell!.lines}${c.shell!.out.length}${c.shell!.err?.length ?? 0}${ui.shellOpen.has(c.id)}${[...ui.errOpen].filter((k) => k.startsWith(`${c.id}:`)).join('|')}`).join();
 }
-
-/** The time on running blocks goes on by itself, without drawing the thread again. */
-setInterval(() => {
-  for (const el of document.querySelectorAll<HTMLElement>('#chat-thread .sh-run.live time[data-start]')) {
-    el.textContent = shellClock(Date.now() - Date.parse(el.dataset.start!));
-  }
-}, 1000);

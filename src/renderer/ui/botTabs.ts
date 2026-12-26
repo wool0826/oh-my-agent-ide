@@ -4,6 +4,8 @@
 // Memory (its memory file against the budget, a tidy proposed with Reject and Apply, the nightly switch, T-0346).
 // Rules are in shared/botRuns.ts; main/botWatch.ts keeps the runs and versions, main/bots.ts a trigger bot's turns.
 
+import { segHtml, type Seg } from '../../shared/segments';
+import { imeKey } from '../../shared/ime';
 import { analysesToday, type WatchRun } from '../../shared/botWatch';
 import { SETTING_BOXES, isDefaultSetting, manifestValue, runRows, runValue, settingLabel, shownValue, type ProposalKey } from '../../shared/botBuild';
 import { serverKind, serverSecrets, serverTools, type McpServerDef, type McpStatus } from '../../shared/botMcp';
@@ -117,9 +119,8 @@ const clisLoaded = (b: Bot) => load(clisOf, b.id, `${b.watch!.version}|${b.watch
 const clock = (at: string) => clockText(at, { locale: locale() });
 const fullClock = (at: string) => fullClockText(at, { locale: locale() });
 const iconBtn = (action: string, icon: string, label: string, attrs = '') => iconButton(action, icon, label, { attrs });
-const radios = (label: string, items: { action: string; id: string; v: string; on: boolean; html: string }[], cls = '') =>
-  `<span class="seg seg-s${cls && ` ${cls}`}" role="radiogroup" aria-label="${esc(label)}">${items.map((x) =>
-    `<button type="button" role="radio" data-action="${x.action}" data-id="${esc(x.id)}" data-v="${esc(x.v)}" aria-checked="${x.on}" tabindex="${x.on ? 0 : -1}">${x.html}</button>`).join('')}</span>`;
+const radios = (label: string, action: string, id: string, cur: string | null, opts: Seg[], cls = '') =>
+  segHtml({ label, action, cur, opts, attrs: ` data-id="${esc(id)}"`, cls: `seg-s${cls && ` ${cls}`}` });
 /** A read that failed: its error and a retry, in place of what it would show (T-0323). */
 const failedHtml = (error: string, id: string, what: 'runs' | 'script' | 'out' | 'ver' | 'clis' | 'mem') =>
   errLine(esc(error), 'bd-err', iconBtn('bot-retry', 's-refresh', t('retry'), ` data-id="${esc(id)}" data-v="${what}"`));
@@ -176,7 +177,7 @@ function runsHtml(bot: Bot, runs: WatchRun[] | undefined): string {
   const w = bot.watch!;
   const n = runCounts(runs);
   const f0 = (RUN_FILTERS as readonly string[]).includes(s.filter) ? s.filter as RunFilter : 'all';
-  const filter = radios(t('bot.runs.filter'), RUN_FILTERS.map((f) => ({ action: 'bot-runs-f', id: bot.id, v: f, on: f === f0, html: `${esc(t(`bot.runs.f.${f}` as Key))}<small>${n[f]}</small>` })));
+  const filter = radios(t('bot.runs.filter'), 'bot-runs-f', bot.id, f0, RUN_FILTERS.map((f) => ({ v: f, html: `${esc(t(`bot.runs.f.${f}` as Key))}<small>${n[f]}</small>` })));
   const sv = scriptFor(bot);
   const max = sv && !('error' in sv) ? String(sv.manifest.maxAnalysesPerDay) : '–';
   const next = bot.paused ? t('bot.st.paused') : w.blocked || !w.nextRunAt ? '—' : clock(w.nextRunAt);
@@ -227,7 +228,7 @@ function turnsHtml(bot: Bot, next: string | null): string {
   const runs: BotRun[] = bot.runs ?? [];
   const f0 = (TRIGGER_FILTERS as readonly string[]).includes(s.filter) ? s.filter as TriggerFilter : 'all';
   const n = triggerCounts(runs);
-  const filter = radios(t('bot.runs.filter'), TRIGGER_FILTERS.map((f) => ({ action: 'bot-runs-f', id: bot.id, v: f, on: f === f0, html: `${esc(t(`bot.runs.f.${f}` as Key))}<small>${n[f]}</small>` })));
+  const filter = radios(t('bot.runs.filter'), 'bot-runs-f', bot.id, f0, TRIGGER_FILTERS.map((f) => ({ v: f, html: `${esc(t(`bot.runs.f.${f}` as Key))}<small>${n[f]}</small>` })));
   const nextV = bot.paused ? t('bot.st.paused') : next ? clock(next) : '—';
   const bar = `<div class="bt-bar">${filter}<span class="gap"></span>${kv(t('bot.runs.next'), nextV, next && !bot.paused ? fullClock(next) : '')}</div>`;
   if (!runs.length) return `${bar}<div class="bh-none">${esc(t('bot.runs.none'))}</div>`;
@@ -257,8 +258,8 @@ function runDetail(bot: Bot, r: WatchRun, s: TabState): string {
     // A call that failed shows its error with a retry (T-0323).
     void tryCall<RunOutput>('bot:runOutput', bot.id, r.at).then((x) => { outputs.set(key, !x.ok ? { failed: x.error } : x.v ?? { out: null, before: null, after: null }); redraw(); });
   }
-  const views = (['diff', 'out', 'stderr'] as const).map((v) => ({ action: 'bot-run-view', id: bot.id, v, on: v === s.view, html: esc(t(`bot.runs.v.${v}` as Key)) }));
-  const head = `<div class="bt-dh"><b data-tip="${esc(fullClock(r.at))}">${esc(clock(r.at))}</b>${radios(t('bot.runs.detail'), views)}<span class="gap"></span>${r.exit !== null ? kv(t('bot.runs.exitK'), String(r.exit)) : ''}
+  const views = (['diff', 'out', 'stderr'] as const).map((v) => ({ v, label: t(`bot.runs.v.${v}` as Key) }));
+  const head = `<div class="bt-dh"><b data-tip="${esc(fullClock(r.at))}">${esc(clock(r.at))}</b>${radios(t('bot.runs.detail'), 'bot-run-view', bot.id, s.view, views)}<span class="gap"></span>${r.exit !== null ? kv(t('bot.runs.exitK'), String(r.exit)) : ''}
     ${iconBtn('bot-folder', 's-folder', t('bot.runs.openOut'), ` data-id="${esc(bot.id)}" data-v="out"`)}${iconBtn('bot-run-close', 's-x', t('close'), ` data-id="${esc(bot.id)}"`)}</div>`;
   let body: string;
   if (s.view === 'stderr') body = r.stderr ? `<pre class="bc-out">${esc(r.stderr)}</pre>` : `<div class="bh-none">${esc(t('none'))}</div>`;
@@ -313,8 +314,8 @@ function scriptHtml(bot: Bot): string {
     : `<span class="pill" data-tone="success"${v.at ? ` tabindex="0" data-tip="${esc(`${t('bot.approvedAt')} ${fullClock(v.at)}`)}"` : ''}>${sym('s-check')}v${v.version} · ${esc(t('bot.approved'))}</span>`;
   const trial = `<button type="button" class="btn btn-sm" data-action="bot-trial" data-id="${esc(bot.id)}"${s.trial === 'running' || w.blocked ? ' disabled' : ''}>${sym('s-term')}<span>${esc(t('bot.trial'))}</span></button>`;
   // The watch's source (T-0344): a new version changes it, so the other one is not a choice here.
-  const src = (k: 'script' | 'mcp') => { const on = !!v.manifest.mcp === (k === 'mcp'); return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}"${on ? '' : ' disabled'}>${esc(t(`bot.src.${k}`))}</button>`; };
-  const source = `<span class="seg seg-s" role="radiogroup" aria-label="${esc(t('bot.src'))}">${src('script')}${src('mcp')}</span>`;
+  const from = v.manifest.mcp ? 'mcp' : 'script';
+  const source = segHtml({ label: t('bot.src'), cur: from, cls: 'seg-s', opts: (['script', 'mcp'] as const).map((k) => ({ v: k, label: t(`bot.src.${k}`), disabled: k !== from })) });
   const bar = `<div class="bt-bar">${source}${pill}<span class="gap"></span>${trial}${fix}</div>`;
 
   const vers = versHtml(bot, v, s, true);
@@ -445,7 +446,7 @@ function filesHtml(bot: Bot, v: ScriptView, s: TabState): string {
       void tryCall<{ name: string; text: string }[] | null>('bot:version', bot.id, s.compare).then((x) => { versions.set(key, x.ok ? x.v ?? null : { failed: x.error }); redraw(); });
     }
   }
-  const seg = radios(t('bot.files'), v.files.map((f) => ({ action: 'bot-file', id: bot.id, v: f.name, on: f === cur, html: esc(f.name) })), 'bt-files');
+  const seg = radios(t('bot.files'), 'bot-file', bot.id, cur?.name ?? null, v.files.map((f) => ({ v: f.name, label: f.name })), 'bt-files');
   const vs = s.compare !== null
     ? `<span class="pill" data-tone="accent">v${s.compare} → v${v.version}</span>${iconBtn('bot-compare', 's-x', t('close'), ` data-id="${esc(bot.id)}" data-v="${s.compare}"`)}`
     : '';
@@ -741,7 +742,7 @@ export function keepTyping(root: HTMLElement): () => void {
 /** Keys in a secret's field: Enter saves, Escape cancels. */
 export function secretKey(e: KeyboardEvent): boolean {
   const el = e.target as HTMLInputElement;
-  if (el.id !== 'bs-val' || e.isComposing) return false;
+  if (el.id !== 'bs-val' || imeKey(e)) return false;
   if (e.key === 'Enter') { e.preventDefault(); void saveSecret(el.dataset.id!, el.dataset.v); return true; }
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelSecret(el.dataset.id!); return true; }
   return false;

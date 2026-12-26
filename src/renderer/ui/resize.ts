@@ -4,7 +4,8 @@ import { clampWidth, fitWidths, keyWidth, maxWidth, PANELS, parseWidth, type Lay
 import { insWidths, VIEW_INS_W } from '../../shared/fileView';
 import { $, placeToasts, t, ui } from './core';
 import { viewing } from './fileView';
-import { glideAll } from './settings';
+import { dragFrom } from './drag';
+import { glideAll } from './segments';
 import { applyNarrow, viewTips } from './sidebar';
 
 /** The right sidebar keeps a width of its own while it shows the file viewer (T-0504): the `view` slot. */
@@ -85,28 +86,17 @@ function startDrag(p: Panel, h: HTMLElement, e: PointerEvent) {
   const win = $('#win');
   const x0 = e.clientX;
   const w0 = shownWidth(p);
-  h.setPointerCapture(e.pointerId);
   win.classList.add('rz-drag', 'rz-still');
   h.classList.add('active');
-  const move = (ev: PointerEvent) => {
+  dragFrom(h, e, (ev) => {
     const dx = ev.clientX - x0;
     setWidth(p, clampWidth(p, w0 + (p === 'side' ? dx : -dx), widths(), layout()));
-  };
-  const end = () => {
-    h.removeEventListener('pointermove', move);
-    h.removeEventListener('pointerup', end);
-    h.removeEventListener('pointercancel', end);
-    h.removeEventListener('lostpointercapture', end);
-    if (h.hasPointerCapture(e.pointerId)) h.releasePointerCapture(e.pointerId);
+  }, () => {
     win.classList.remove('rz-drag', 'rz-still');
     h.classList.remove('active');
     save(p);
     glideAll(false);
-  };
-  h.addEventListener('pointermove', move);
-  h.addEventListener('pointerup', end);
-  h.addEventListener('pointercancel', end);
-  h.addEventListener('lostpointercapture', end);
+  });
 }
 
 export function initResize() {

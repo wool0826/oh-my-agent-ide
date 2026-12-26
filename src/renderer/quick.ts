@@ -1,8 +1,9 @@
 // The quick message box: one line to the Dispatcher from anywhere, then it goes away (decisions 123 and 135).
+import { imeKey } from '../shared/ime';
 import './ui/sprite';
 import { addRecent, completeRepo, recentStep } from '../shared/quickInput';
 import { clampFontSize, fontStack } from '../shared/font';
-import { planPaste } from '../shared/paste';
+import { pastedFiles, planPaste } from '../shared/paste';
 import { setPalette } from './palette';
 
 interface QuickText { ph: string; sent: string; send?: string; lang: string; theme: string; palette?: string; repos: string[]; files: string; fontFamily?: string; fontSize?: number }
@@ -80,7 +81,7 @@ input.addEventListener('keyup', (e) => { if (e.key.startsWith('Arrow')) draw(); 
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { void ide.call('quick:close'); return; }
-  if (busy || e.isComposing) return;
+  if (busy || imeKey(e)) return;
   // Tab takes the repository offered. With nothing offered it does nothing: there is nowhere else to go.
   if (e.key === 'Tab') {
     e.preventDefault();
@@ -107,10 +108,7 @@ window.addEventListener('drop', (e) => {
   e.preventDefault();
   form.classList.remove('drop');
   if (busy) return;
-  for (const f of Array.from(e.dataTransfer?.files ?? [])) {
-    const p = ide.pathForFile(f);
-    if (p && !files.includes(p)) files.push(p);
-  }
+  for (const { path } of pastedFiles(Array.from(e.dataTransfer?.files ?? []), (f) => ide.pathForFile(f))) if (path && !files.includes(path)) files.push(path);
   draw();
   input.focus();
 });
@@ -119,7 +117,7 @@ input.addEventListener('paste', (e) => {
   const cd = e.clipboardData;
   const list = Array.from(cd?.files ?? []);
   if (!cd || !list.length) return;
-  const plan = planPaste(list.map((f) => { let path = ''; try { path = ide.pathForFile(f); } catch { /* clipboard data */ } return { path, type: f.type, size: f.size }; }), !!cd.getData('text/plain'));
+  const plan = planPaste(pastedFiles(list, (f) => ide.pathForFile(f)), !!cd.getData('text/plain'));
   if (plan.kind === 'text') return;
   e.preventDefault();
   if (busy) return;

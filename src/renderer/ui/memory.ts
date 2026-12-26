@@ -1,4 +1,5 @@
 // The Memory view.
+import { emptyLine, emptyView } from './viewParts';
 import type { MemoryFile, MemoryHits } from '../../shared/types';
 import { type Key } from '../../shared/i18n';
 import { PAGE } from '../../shared/paging';
@@ -137,10 +138,10 @@ export function renderMemory() {
   if (ui.memHits) {
     list.innerHTML = ui.memHits.length
       ? ui.memHits.map((h) => `<div tabindex="0" role="button" class="hit" data-action="mem-select" data-id="${esc(h.path)}"><small>${esc(h.path)}:${h.line}</small><span>${esc(h.text)}</span></div>`).join('') + moreBtn('mem-hits', ui.memTotal - ui.memHits.length, PAGE.memHits)
-      : `<div class="empty-view"><span>${t('search.none')}</span></div>`;
+      : emptyLine(t('search.none'));
   } else {
     list.innerHTML = ui.memFiles.map((f) => `<div tabindex="0" role="button" class="li${ui.memSel === f.path ? ' sel' : ''}" data-action="mem-select" data-id="${esc(f.path)}">${memIcon(f.kind)}<span class="m"><b>${esc(f.title)}</b><span>${esc(f.path)}</span></span><span class="r">${budgetCell(f)}${hhmm(f.updatedAt)}</span></div>`).join('')
-      || `<div class="empty-view">${sym(VIEW_ICON.memory)}<b>${t('mem.emptyTitle')}</b></div>`;
+      || emptyView(VIEW_ICON.memory, t('mem.emptyTitle'));
   }
   const ins = $('#mem-ins');
   if (!ui.memSel) {
