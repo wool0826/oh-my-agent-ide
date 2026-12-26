@@ -3,7 +3,7 @@
 import type { SettingsView } from '../../shared/types';
 import type { Words, Section, SettingRow } from '../../shared/settingsRow';
 import type { Key } from '../../shared/i18n';
-import { SHOWN, rowsOf, typedValue, type SettingKey } from '../../shared/settingsTable';
+import { SETTINGS, SHOWN, rowsOf, typedValue, type SettingKey } from '../../shared/settingsTable';
 import { stepNum } from './controls';
 import { ddTrigger, esc, ide, iconButton, modelLabel, S, switchHtml, sym, t } from './core';
 import { segc } from './segments';
@@ -63,6 +63,20 @@ function control(r: SettingRow<unknown>, value: unknown): string {
   }
 }
 
+/** Marks a row that counts only while a switch is on (`needs` of the settings table), a row drawn by hand too. */
+export const needing = (key: string, html: string) => html.replace(/<div class="srow[^"]*"/, (tag) => `${tag} data-needs="${SETTINGS[key as SettingKey].row!.id}"`);
+
+/** The marked rows follow their switches: while one is off, its rows are dimmed and their controls do not answer. */
+export function syncNeeds() {
+  document.querySelectorAll<HTMLElement>('#sheet [data-needs]').forEach((el) => {
+    const off = (document.getElementById(el.dataset.needs!) as HTMLInputElement | null)?.checked === false;
+    // A row that is on keeps what its own drawing disabled.
+    if (!off && !el.classList.contains('off')) return;
+    el.classList.toggle('off', off);
+    el.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button, input').forEach((c) => { c.disabled = off; });
+  });
+}
+
 /** What a pane adds by hand to a setting's row. */
 export interface ByHand {
   /** The control with what stands beside it in the row (a "Choose…" button); an 'own' row's whole control. */
@@ -76,7 +90,8 @@ export function sectionRows(section: Section, st: SettingsView, by: Partial<Reco
   return rowsOf(section).map(({ key, row: r }) => {
     const { control: beside, row: whole } = by[key] ?? {};
     const c = control(r, st[key]);
-    const html = row(t(r.label), r.id, beside ? beside(c) : c, r.cls);
+    const plain = row(t(r.label), r.id, beside ? beside(c) : c, r.cls);
+    const html = r.needs ? needing(r.needs, plain) : plain;
     return whole ? whole(html) : html;
   }).join('');
 }

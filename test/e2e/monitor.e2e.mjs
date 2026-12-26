@@ -297,6 +297,14 @@ flow('the usage tab shows what a period\'s tasks cost by task, Worker, repositor
   await app.click('#mon-main [data-action="usage-retry"]');
   await app.until("!!document.querySelector('#mon-main .mon[data-u=\"30d\"]') && document.querySelectorAll('#mon-main [data-u=\"groups\"] tbody tr').length === 2", 'the last 30 days after a retry');
 
+  // The same with figures on the screen: a read again that fails takes them away, so none looks like the latest.
+  await app.evaluate("await window.ide.call('e2e:failNext', 'usage:report', 1); return 1;");
+  await app.click('#mon-main [data-action="mon-tab"][data-v="res"]');
+  await app.click('#mon-main [data-action="mon-tab"][data-v="usage"]');
+  await app.until("!!document.querySelector('#mon-main [data-u=\"failed\"]') && !document.querySelector('#mon-main .mon-stats, #mon-main .mtbl')", 'the failed read without the old figures');
+  await app.click('#mon-main [data-action="usage-retry"]');
+  await app.until("!!document.querySelector('#mon-main .mon[data-u=\"30d\"]')", 'the figures after a retry');
+
   // The resources tab is as it was.
   await app.click('#mon-main [data-action="mon-tab"][data-v="res"]');
   await app.until("!!document.querySelector('#mon-main .mchart') && !!document.querySelector('#mon-main [data-action=\"res-range\"]')", 'the resources tab again');

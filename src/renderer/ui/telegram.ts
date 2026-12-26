@@ -86,7 +86,7 @@ export function telegramDialog(): string {
   return `<div class="dlg-back" data-action="tg-warn-no"></div>
   <div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="tg-dlg-t">
     ${dlgHead({ id: 'tg-dlg-t', title: t('tg.warnTitle'), lead: tile('s-alert', 'dan') })}
-    <div class="pp-bd"><ul class="dlg-list"><li>${t('tg.warn1')}</li><li>${t('tg.warn2')}</li></ul></div>
+    <div class="pp-bd"><ul class="dlg-list whole"><li>${t('tg.warn1')}</li><li>${t('tg.warn2')}</li></ul></div>
     <footer class="pp-ft dlg-btns"><button class="btn" data-action="tg-warn-no">${t('cancel')}</button><button class="btn btn-danger-fill" data-action="tg-warn-yes">${t('tg.warnOn')}</button></footer>
   </div>`;
 }

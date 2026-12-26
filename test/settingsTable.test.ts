@@ -50,6 +50,17 @@ test('settings rows: every row is in one section, no section is empty, and no tw
   assert.equal(new Set(SHOWN.map((s) => s.row.id)).size, SHOWN.length);
 });
 
+test('settings rows: a row that counts under a switch names one of the same pane', () => {
+  const under = SHOWN.filter((s) => s.row.needs);
+  for (const { key, row } of under) {
+    const on = SHOWN.find((s) => s.key === row.needs)?.row;
+    assert.equal(on?.control, 'switch', key);
+    assert.equal(on?.section.split('.')[0], row.section.split('.')[0], key);
+  }
+  assert.deepEqual(under.map((s) => s.key).sort(),
+    ['artifactAutoReply', 'doneSound', 'mascotMotion', 'mascotPack', 'mascotSize', 'mascotWander', 'usageHoldAt', 'voiceBy', 'voiceCorrect', 'voiceLang', 'voiceMode']);
+});
+
 test('settings rows: a default is one of the choices of its row, or between the ends of its control', () => {
   const s = defaultSettings(win);
   for (const { key, row } of SHOWN) {
