@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkpointLabel, checkpointPrefix, checkpointsToDrop, gitError, leftOut, parseCheckpoints } from '../src/shared/checkpoints';
+import { REVIEW_HEAD, reviewMessage } from '../src/shared/diffComment';
 
 test('a checkpoint is named after what the Worker was about to be told', () => {
   assert.equal(checkpointLabel('Add tax to the cart total\n\nDetails follow.'), 'Add tax to the cart total');
@@ -8,6 +9,12 @@ test('a checkpoint is named after what the Worker was about to be told', () => {
   assert.equal(checkpointLabel('[Reply to W-03]\n> earlier text\n\nUse the helper.'), 'earlier text');
   assert.equal(checkpointLabel('x'.repeat(200)).length, 70);
   assert.equal(checkpointLabel('   '), '');
+});
+
+test('a checkpoint before review comments is named by their heading, whoever hands them over', () => {
+  const m = reviewMessage([{ path: 'src/a.ts', at: 0, no: 5, code: '+x', text: 'Rename.' }]);
+  assert.equal(checkpointLabel(m), REVIEW_HEAD);
+  assert.equal(checkpointLabel(`[User message] ${m}`), REVIEW_HEAD);
 });
 
 test('each Worker has its own place for refs', () => {

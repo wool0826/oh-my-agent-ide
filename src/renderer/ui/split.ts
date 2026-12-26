@@ -6,7 +6,7 @@ import { closePane, dropGone, openBeside, panesFit, swapPanes, toggleBeside, typ
 import { PAGE } from '../../shared/paging';
 import type { LogPage, Worker } from '../../shared/types';
 import { draftOf } from './composer';
-import { $, call, esc, isMac, lang, modelLabel, S, setThread, t, toast, ui, worker, workerTask, threadView } from './core';
+import { $, call, closeBtn, esc, isMac, lang, modelLabel, S, setThread, t, toast, ui, worker, workerTask, threadView } from './core';
 import { jumpAfterDraw } from './jump';
 import { go, screen, show } from './history';
 import { openSplitHtml } from './openWith';
@@ -141,8 +141,8 @@ function headHtml(w: Worker, tab: WTab) {
   const x = workerTask(w);
   const sub = [w.repo ?? t('general'), x?.branch, modelLabel(w.model)].filter(Boolean).join(' · ');
   const tabs = wTabsOf(w).map((v) => `<button type="button" role="tab" aria-selected="${tab === v}" tabindex="-1" data-action="pane-tab" data-v="${v}">${wTabLabel(v, true)}</button>`).join('');
-  const more = t('export.menu'), close = t('pane.close');
-  return `<span class="st"><b>${esc(`${w.id} ${x?.title ?? w.title}`)}</b><small>${esc(sub)}</small></span><div class="seg seg-lg ws-tabs" role="tablist">${tabs}</div><div class="osplit">${openSplitHtml(w)}</div><button type="button" class="btn btn-icon btn-lg" data-action="export-menu" data-id="${esc(w.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(more)}" data-tip="${esc(more)}">${svg('s-more')}</button><button type="button" class="btn btn-icon pclose" data-action="pane-close" data-v="pair" aria-label="${esc(close)}" data-tip="${esc(close)}">${svg('s-x')}</button>`;
+  const more = t('export.menu');
+  return `<span class="st"><b>${esc(`${w.id} ${x?.title ?? w.title}`)}</b><small>${esc(sub)}</small></span><div class="seg seg-lg ws-tabs" role="tablist">${tabs}</div><div class="osplit">${openSplitHtml(w)}</div><button type="button" class="btn btn-icon btn-lg" data-action="export-menu" data-id="${esc(w.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(more)}" data-tip="${esc(more)}">${svg('s-more')}</button>${closeBtn('pane-close', t('pane.close'), { place: 'head', cls: 'pclose', attrs: ' data-v="pair"' })}`;
 }
 
 /**
