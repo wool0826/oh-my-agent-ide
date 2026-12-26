@@ -83,11 +83,11 @@ flow('the left sidebar folds to its rail and opens again around its icons, which
   assert.ok(Math.abs(now.main - fold.at(-1).main) < 0.5, `without motion the main column takes its width at once (${now.main}, ${fold.at(-1).main})`);
 });
 
-// The rail's section the panel is at, and how far the section's heading is below the panel's top.
+// The rail's ringed button, and how far a section's heading is below the panel's top.
 const AT = `const box = document.querySelector('#side'), on = document.querySelector('#side-tabs [aria-current]')?.dataset.v ?? null;
   const at = (sec) => document.querySelector('#side [data-sec="' + sec + '"]').getBoundingClientRect().top - box.getBoundingClientRect().top;`;
 
-flow('the left rail lists every section in its state colour, jumps to one, follows the scroll and opens the panel (T-0248); the panel shows only sections with something in them (T-0388)', { settings: { maxWorkers: 1 } }, async (app) => {
+flow('the left rail lists every section in its state colour, jumps to one and opens the panel (T-0248); the panel shows only sections with something in them (T-0388)', { settings: { maxWorkers: 1 } }, async (app) => {
   await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await app.size(1300, 460);
   await app.say('@fake task - Update the changelog\n@@fake permission npm install left-pad\n@fake task - Second\n@fake task - Third\n@fake task - Fourth');
@@ -105,45 +105,47 @@ flow('the left rail lists every section in its state colour, jumps to one, follo
   assert.deepEqual(rail.filter((b) => b.off).map((b) => b.v), ['pr', 'err', 'arch']);
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#side [data-sec]')].map((x) => x.dataset.sec);"), ['bots', 'dec', 'run', 'queue', 'done']);
   assert.deepEqual(await app.evaluate("return [document.querySelectorAll('#side .sec-n').length, !!document.querySelector('#side-sec-bots h4 [data-action=\"bot-new\"]'), document.querySelectorAll('#side .side-sec').length];"), [0, true, 5]);
-  // The bots are on top (T-0317), here with none.
-  assert.equal(await app.evaluate(`${AT} return on;`), 'bots');
+  // The chat is open, which no button of the rail opens: none is ringed (T-0646).
+  assert.equal(await app.evaluate(`${AT} return on;`), null);
 
-  // A button scrolls the panel to its section; scrolled back up, the mark follows.
+  // A button scrolls the panel to its section and is not ringed for it, nor is another once it is scrolled back up.
   assert.ok(await app.evaluate("const b = document.querySelector('#side'); return b.scrollHeight > b.clientHeight;"), 'the panel scrolls at this height');
   await app.click('#side-tabs [data-v="queue"]');
-  await app.until(`${AT} return on === 'queue' && (Math.abs(at('queue')) < 2 || box.scrollTop + box.clientHeight >= box.scrollHeight - 2);`, 'the panel at its queue');
-  await app.until(`${AT} if (on !== 'bots') box.scrollTop = box.scrollTop ? 0 : 1; return on === 'bots';`, 'the mark back on the bots at the top');
+  await app.until(`${AT} return Math.abs(at('queue')) < 2 || box.scrollTop + box.clientHeight >= box.scrollHeight - 2;`, 'the panel at its queue');
+  assert.equal(await app.evaluate(`${AT} box.scrollTop = 0; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return on;`), null);
   // A dimmed button goes nowhere: the panel stays where it is.
   const top = await app.evaluate("return document.querySelector('#side').scrollTop;");
   await app.click('#side-tabs [data-v="err"]');
-  assert.deepEqual(await app.evaluate(`${AT} return [on, box.scrollTop, document.querySelector('#win').classList.contains('side-min')];`), ['bots', top, false]);
+  assert.deepEqual(await app.evaluate(`${AT} return [on, box.scrollTop, document.querySelector('#win').classList.contains('side-min')];`), [null, top, false]);
 
   // Folded, the rail stays; a button opens the panel on its section.
   await app.click('#side-toggle');
   await app.until("document.querySelector('#win').classList.contains('side-min')", 'the panel put away');
   assert.equal(await app.evaluate("return getComputedStyle(document.querySelector('.side-panel')).visibility;"), 'hidden');
-  assert.equal(await app.evaluate(`${AT} return on;`), null, 'no section marked while the panel is away');
   await app.click('#side-tabs [data-v="arch"]');
   assert.ok(await app.evaluate("return document.querySelector('#win').classList.contains('side-min');"), 'a dimmed button leaves the panel away');
   await app.click('#side-tabs [data-v="queue"]');
-  await app.until(`${AT} return !document.querySelector('#win').classList.contains('side-min') && on === 'queue' && (box.scrollTop > 0 || box.scrollHeight <= box.clientHeight + 2);`, 'the panel open, scrolled to the queue');
-  // The marked section's button again puts the panel away; another one opens it on its own section (T-0256).
-  const marked = await app.evaluate(`${AT} return on;`);
-  await app.click(`#side-tabs [data-v="${marked}"]`);
-  await app.until("document.querySelector('#win').classList.contains('side-min')", 'the panel put away by its marked button');
+  await app.until(`${AT} return !document.querySelector('#win').classList.contains('side-min') && (box.scrollTop > 0 || box.scrollHeight <= box.clientHeight + 2);`, 'the panel open, scrolled to the queue');
+  // The same button again puts the panel away; another one opens it on its own section (T-0256).
+  await app.click('#side-tabs [data-v="queue"]');
+  await app.until("document.querySelector('#win').classList.contains('side-min')", 'the panel put away by the same button');
   await app.click('#side-tabs [data-v="dec"]');
-  await app.until(`${AT} return !document.querySelector('#win').classList.contains('side-min') && on === 'dec';`, 'the panel open on the decisions');
+  await app.until("!document.querySelector('#win').classList.contains('side-min')", 'the panel open on the decisions');
   await app.click('#side-tabs [data-v="run"]');
-  await app.until(`${AT} return !document.querySelector('#win').classList.contains('side-min') && on === 'run';`, 'another button: the panel stays open, on the running Workers');
+  assert.equal(await app.evaluate("return document.querySelector('#win').classList.contains('side-min');"), false, 'another button: the panel stays open');
+  // The user scrolls away: the button brings its section back rather than closing the panel (T-0646).
+  await app.evaluate("const b = document.querySelector('#side'); const moved = new Promise((r) => b.addEventListener('scroll', () => setTimeout(r), { once: true })); b.scrollTop = b.scrollTop > 40 ? 0 : b.scrollHeight; await moved; return 1;");
+  await app.click('#side-tabs [data-v="run"]');
+  await app.until(`${AT} return !document.querySelector('#win').classList.contains('side-min') && (Math.abs(at('run')) < 2 || box.scrollTop + box.clientHeight >= box.scrollHeight - 2);`, 'the panel back on the running Workers');
 
-  // Sections come and go one by one: the others keep their elements. The decision answered, its section goes and the
-  // mark moves on; the tasks done, Running and the queue go and Today counts them.
-  await app.click('#side-tabs [data-v="dec"]');
-  await app.until(`${AT} return on === 'dec';`, 'the mark on the decisions');
+  // Sections come and go one by one: the others keep their elements. The decision answered, its section goes; the tasks
+  // done, Running and the queue go and Today counts them.
   await app.evaluate("window.e2eBots = document.querySelector('#side-sec-bots'); return 1;");
   await app.until("!!document.querySelector('#chat-tray .dec [data-action=\"answer\"][data-val=\"allow\"]')?.offsetParent", 'the Allow button in the tray');
   await app.click('#chat-tray .dec [data-action="answer"][data-val="allow"]');
-  await app.until(`${AT} return !document.querySelector('#side [data-sec="dec"]') && on !== null && on !== 'dec' && document.querySelector('#side-tabs [data-v="dec"]').getAttribute('aria-disabled') === 'true';`, 'the decisions gone, the mark moved on');
+  await app.until(`return !document.querySelector('#side [data-sec="dec"]') && document.querySelector('#side-tabs [data-v="dec"]').getAttribute('aria-disabled') === 'true';`, 'the decisions gone');
+  // The record names the command, not the question every command asks (T-0646).
+  await app.until("document.querySelector('#chat-thread').textContent.includes('W-01: $ npm install left-pad → Allow')", 'the command in the record');
   await app.until("return [...document.querySelectorAll('#side [data-sec]')].map((x) => x.dataset.sec).join() === 'bots,done' && document.querySelector('#side-sec-done .badge')?.textContent === '4';", 'only the bots and Today with four done today');
   assert.equal(await app.evaluate("return document.querySelector('#side-sec-bots') === window.e2eBots;"), true, 'the bots section is the same element');
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#side-tabs .rail-btn[aria-disabled]')].map((b) => b.dataset.v);"), ['dec', 'run', 'pr', 'queue', 'err', 'arch']);

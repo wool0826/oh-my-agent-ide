@@ -1,6 +1,7 @@
 // The left sidebar's table of contents (T-0248, option B of T-0246): a rail with one button a section, always the same
-// eight in four groups, beside a panel that lists every section with something in it (T-0388). Bots are on top of both (T-0317). A button jumps to its section; while the panel
-// scrolls, the section at its top is the one the rail marks.
+// eight in four groups, beside a panel that lists every section with something in it (T-0388). Bots are on top of both
+// (T-0317). A button jumps to its section. The ring marks the screen that is open, so only a button that opens one
+// carries it (T-0646): where the panel is scrolled to is not marked.
 
 export type SideSec = 'bots' | 'dec' | 'run' | 'pr' | 'queue' | 'err' | 'done' | 'arch';
 
@@ -34,21 +35,5 @@ export function secShown(sec: SideSec, n: number, ctl = false): boolean {
   return sec === 'bots' || sec === 'done' || n > 0 || ctl;
 }
 
-/** The rail's buttons that open a view rather than scroll to a section: Today opens its digest (T-0444). */
+/** The rail's buttons that open a view rather than scroll to a section: Today opens its digest (T-0444). Only these can be ringed, while their view is open. */
 export const railOpensView = (sec: SideSec) => sec === 'done';
-
-/** How far below the panel's top edge a section's heading still counts as reached, in px. */
-export const REACH = 24;
-
-/**
- * The section the rail marks: the last one whose top has reached the panel's top (plus REACH), or the last one of all
- * when the panel is scrolled to its end (a short last section never reaches the top). `tops` are offsets from the
- * panel's content top, in order.
- */
-export function sectionAt(tops: { sec: SideSec; top: number }[], scrollTop: number, atEnd: boolean): SideSec {
-  if (!tops.length) return SIDE_RAIL[0][0];
-  if (atEnd) return tops[tops.length - 1].sec;
-  let sec = tops[0].sec;
-  for (const t of tops) if (t.top <= scrollTop + REACH) sec = t.sec;
-  return sec;
-}

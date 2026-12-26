@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keptOutput, leftOnTests, putBackNote, runMode, E2E_COMMAND, E2E_MS, MERGE_QUEUE, MERGE_SENT_MS, checkCommands, e2eEnd, enqueue, installsPackages, headEntry, heldInTurn, releaseHeld, leftDetail, handBackBody, localStep, mergeRefusal, ownMergeTarget, selfMergeRefusal, turnOn, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, queuePlace, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
+import { keptOutput, leftOnTests, putBackNote, runMode, E2E_COMMAND, E2E_MS, MERGE_QUEUE, MERGE_SENT_MS, checkCommands, e2eEnd, enqueue, installsPackages, headEntry, heldInTurn, releaseHeld, leftDetail, handBackBody, localStep, mergeRefusal, ownMergeTarget, selfMergeRefusal, turnOn, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prMark, prune, queueRows, queuedPrs, queuePlace, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
 import { tr } from '../src/shared/i18n';
 import type { MergeQueueEntry, PrChecks, Task } from '../src/shared/types';
 
@@ -49,6 +49,20 @@ test('mergeQueue: a confirmed Merge says its phase in the queue, or in line unti
   assert.equal(mergeGoing(q, pr(3), at(0), at(MERGE_SENT_MS - 1)), 'waiting');
   assert.equal(mergeGoing(q, pr(3), at(0), at(MERGE_SENT_MS)), null);
   assert.equal(mergeGoing(q, pr(2), at(-5), at(0)), null);
+});
+
+test('mergeQueue: a PR row says where its merge is, else what holds it up, a conflict first, else in review (T-0646)', () => {
+  const mark = (prChecks: PrChecks | null, q: MergeQueueEntry[] = []) => { const m = prMark({ prUrl: pr(1), prChecks }, q, undefined, at(0)); return `${m.tone} ${m.key}`; };
+  const c = (more: Partial<PrChecks>): PrChecks => ({ ...ok, ...more });
+  assert.equal(mark(null), 'open st.inReview');
+  assert.equal(mark(ok), 'open st.inReview');
+  assert.equal(mark(c({ review: 'required' })), 'open st.inReview');
+  assert.equal(mark(c({ ci: 'pending' })), 'open pr.ciPending');
+  assert.equal(mark(c({ ci: 'pending', conflicts: true })), 'bad pr.conflicts');
+  assert.equal(mark(c({ ci: 'failing', failed: ['test'] })), 'bad pr.ciFailing');
+  assert.equal(mark(c({ ci: 'failing', failed: ['test'], onMain: ['test'] })), 'open st.inReview');
+  assert.equal(mark(c({ review: 'changes' })), 'warn pr.changes');
+  assert.equal(mark(c({ ci: 'pending' }), [entry({ phase: 'checks' })]), 'open mq.checks');
 });
 
 test('mergeQueue: the front is the first PR still in line', () => {
