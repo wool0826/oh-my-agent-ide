@@ -290,9 +290,9 @@ flow('what is typed in Ask <bot> waits for that bot while another one is open (T
   const ids = Object.fromEntries((await state(app)).bots.map((b) => [b.name, b.id]));
   await app.click('#views [data-v="bots"]');
   const open = async (name) => {
-    // In the sidebar or in the view's own list, whichever shows, once the page has the bot.
+    // In the sidebar or in the view's own list, whichever shows.
     const row = `[...document.querySelectorAll('[data-action="bot-open"][data-id="${ids[name]}"]')].find((x) => x.getClientRects().length)`;
-    await app.until(`!!${row}`, `the row of ${name}`);
+    await app.until(`!!${row}`, `${name} in a list`);
     await app.evaluate(`${row}.click(); return 1;`);
     await app.until(`document.querySelector('#bh-ask')?.dataset.id === '${ids[name]}'`, `Ask ${name}`);
   };

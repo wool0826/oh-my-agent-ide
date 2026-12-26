@@ -55,6 +55,8 @@ export type SettingRow<T> = Control & {
   name?: Words;
   /** Classes of the row: `wrap` puts a wide control under its label in a narrow window. */
   cls?: string;
+  /** The switch (its setting) this one counts under: while that is off, the row is dimmed and does not answer. */
+  needs?: string;
   /** What the field asks for, when that is more than its cleaned text: `saved` is the setting in use. */
   read?: (typed: string, saved: T) => T;
 };

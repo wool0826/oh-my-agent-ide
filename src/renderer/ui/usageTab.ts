@@ -133,15 +133,14 @@ function accountTable(v: UsageTabView): string {
     <tbody class="mgrp">${list.map((a) => `<tr class="mg" data-id="${esc(a.id)}">${cols.map((c) => `<td${cls(c)}>${c.cell(a, v)}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
 }
 
-/** The tab's body: the reading, or that it failed, or that it is on its way. */
+/** The tab's body: the reading, or that it failed, or that it is on its way. Figures of a read before the failed one are not shown. */
 export function usageBody(): string {
-  if (U.error !== null && !U.view) {
+  if (U.error !== null) {
     return `<div class="mon scroll" data-u="failed"><div class="mcard ufail" role="alert">${errLine(esc(t('usg.failed')), '', iconButton('usage-retry', 's-refresh', t('retry')))}<small>${esc(U.error)}</small></div></div>`;
   }
   const v = U.view;
   if (!v) return `<div class="mon-wait empty" role="status" data-u="wait">${esc(t('usg.wait'))}</div>`;
-  const failed = U.error !== null ? `<div class="mcard ufail" role="alert">${errLine(esc(t('usg.failed')), '', iconButton('usage-retry', 's-refresh', t('retry')))}<small>${esc(U.error)}</small></div>` : '';
-  return `<div class="mon scroll" data-u="${v.period}">${failed}${cards(v)}${groupTable(v)}${accountTable(v)}</div>`;
+  return `<div class="mon scroll" data-u="${v.period}">${cards(v)}${groupTable(v)}${accountTable(v)}</div>`;
 }
 
 /** Reads the period's usage; the answer of a read that a newer one overtook is dropped. */

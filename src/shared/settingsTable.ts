@@ -102,7 +102,7 @@ export const SETTINGS = {
   /** The sound when a task ends (shared/sounds.ts, DONE_SOUNDS); 'none' is silent. Same volume as `sound`. */
   doneSound: setting<SoundName>({
     default: DONE_SOUND_DEFAULT, clean: cleanDoneSound,
-    row: { control: 'seg', id: 'set-dsound', section: 'alerts.sounds', label: 'set.doneSound', options: soundChoices(DONE_SOUNDS), cls: 'wrap dsound-row' },
+    row: { control: 'seg', id: 'set-dsound', section: 'alerts.sounds', label: 'set.doneSound', options: soundChoices(DONE_SOUNDS), cls: 'wrap', needs: 'notifyDone' },
   }),
   soundVolume: setting<number>({
     default: 70,
@@ -191,7 +191,7 @@ export const SETTINGS = {
   /** …from this many minutes before the forecast run-out (30, 60 or 120). */
   usageHoldAt: setting<number>({
     default: HOLD_DEFAULT, clean: clampHoldAt,
-    row: { control: 'seg', id: 'set-uholdat', section: 'accounts.warn', label: 'acc.holdAt', options: choices(HOLD_LEVELS, (n) => `acc.holdAt.${n}`) },
+    row: { control: 'seg', id: 'set-uholdat', section: 'accounts.warn', label: 'acc.holdAt', options: choices(HOLD_LEVELS, (n) => `acc.holdAt.${n}`), needs: 'usageHold' },
   }),
   /** Default budget of a task in USD (API-equivalent; shared/budget.ts); 0 = none. */
   taskBudgetUsd: setting<number>({
@@ -230,22 +230,22 @@ export const SETTINGS = {
   /** The app's whisper.cpp, or the system's dictation (shared/voice.ts VoiceBy). */
   voiceBy: setting<VoiceBy>({
     default: 'whisper', clean: cleanVoiceBy,
-    row: { control: 'seg', id: 'set-vby', section: 'voice.input', label: 'set.voiceBy', options: [{ value: 'whisper', label: 'set.voiceByWhisper' }, { value: 'os', label: 'set.voiceByOs' }], cls: 'wrap' },
+    row: { control: 'seg', id: 'set-vby', section: 'voice.input', label: 'set.voiceBy', options: [{ value: 'whisper', label: 'set.voiceByWhisper' }, { value: 'os', label: 'set.voiceByOs' }], cls: 'wrap', needs: 'voiceOn' },
   }),
   voiceMode: setting<VoiceMode>({
     default: VOICE_MODE_DEFAULT, clean: cleanVoiceMode,
-    row: { control: 'seg', id: 'set-vmode', section: 'voice.input', label: 'set.voiceMode', options: [{ value: 'both', label: 'set.voiceBoth' }, { value: 'ptt', label: 'set.voiceHold' }, { value: 'toggle', label: 'set.voiceTap' }], cls: 'wrap' },
+    row: { control: 'seg', id: 'set-vmode', section: 'voice.input', label: 'set.voiceMode', options: [{ value: 'both', label: 'set.voiceBoth' }, { value: 'ptt', label: 'set.voiceHold' }, { value: 'toggle', label: 'set.voiceTap' }], cls: 'wrap', needs: 'voiceOn' },
   }),
   voiceLang: setting<VoiceLang>({
     default: 'ko', clean: cleanVoiceLang,
-    row: { control: 'seg', id: 'set-vlang', section: 'voice.input', label: 'set.voiceLang', options: [{ value: 'ko', label: { text: '한국어' } }, { value: 'en', label: { text: 'English' } }, { value: 'auto', label: 'set.voiceLangAuto' }], cls: 'wrap' },
+    row: { control: 'seg', id: 'set-vlang', section: 'voice.input', label: 'set.voiceLang', options: [{ value: 'ko', label: { text: '한국어' } }, { value: 'en', label: { text: 'English' } }, { value: 'auto', label: 'set.voiceLangAuto' }], cls: 'wrap', needs: 'voiceOn' },
   }),
   /** Words voice input should write as the user does (repository and code names), added in Settings › Voice. */
   voiceTerms: setting<string[]>({ default: [], clean: cleanTerms }),
   /** A quick Claude pass fixes the names in what was heard (voice/correct.ts). */
   voiceCorrect: setting<boolean>({
     default: true, clean: unlessFalse,
-    row: { control: 'switch', id: 'set-vfix', section: 'voice.engine', label: 'set.voiceFix' },
+    row: { control: 'switch', id: 'set-vfix', section: 'voice.engine', label: 'set.voiceFix', needs: 'voiceOn' },
   }),
   /** Jira site address, and the account's email (Jira Cloud; empty for a Data Center personal access token). */
   jiraUrl: setting<string>({
@@ -254,7 +254,7 @@ export const SETTINGS = {
   }),
   jiraEmail: setting<string>({
     default: '',
-    row: { control: 'text', id: 'set-jmail', section: 'integrations.jira', label: 'set.jiraEmail', placeholder: 'set.jiraEmailPh', code: true },
+    row: { control: 'text', id: 'set-jmail', section: 'integrations.jira', label: 'set.jiraEmail', code: true },
   }),
   /** A Jira token is stored. The token itself never leaves the main process. */
   jiraTokenSet: setting<boolean>({ default: false }),
@@ -287,10 +287,10 @@ export const SETTINGS = {
   customThemes: setting<CustomTheme[]>({ default: [], clean: cleanCustomThemes }),
   /** The mascot (shared/mascot.ts): shown, its pack's id, roaming the window (else it keeps to its home), its size and how much it moves. */
   mascot: mascot('mascot', { control: 'switch', id: 'set-msc', section: 'display.mascot', label: 'mascot.on' }),
-  mascotPack: mascot('mascotPack', { control: 'own', id: 'set-mpack', section: 'display.mascot', label: 'mascot.pack' }),
-  mascotWander: mascot('mascotWander', { control: 'switch', id: 'set-mroam', section: 'display.mascot', label: 'mascot.wander' }),
-  mascotSize: mascot('mascotSize', { control: 'seg', id: 'set-msize', section: 'display.mascot', label: 'mascot.size', options: choices(Object.keys(MASCOT_SIZES), (x) => ({ text: x.toUpperCase() })) }),
-  mascotMotion: mascot('mascotMotion', { control: 'seg', id: 'set-mmotion', section: 'display.mascot', label: 'mascot.motion', options: choices(['full', 'calm', 'still'] as const, (x) => `mascot.motion.${x}`) }),
+  mascotPack: mascot('mascotPack', { control: 'own', id: 'set-mpack', section: 'display.mascot', label: 'mascot.pack', needs: 'mascot' }),
+  mascotWander: mascot('mascotWander', { control: 'switch', id: 'set-mroam', section: 'display.mascot', label: 'mascot.wander', needs: 'mascot' }),
+  mascotSize: mascot('mascotSize', { control: 'seg', id: 'set-msize', section: 'display.mascot', label: 'mascot.size', options: choices(Object.keys(MASCOT_SIZES), (x) => ({ text: x.toUpperCase() })), needs: 'mascot' }),
+  mascotMotion: mascot('mascotMotion', { control: 'seg', id: 'set-mmotion', section: 'display.mascot', label: 'mascot.motion', options: choices(['full', 'calm', 'still'] as const, (x) => `mascot.motion.${x}`), needs: 'mascot' }),
   /** Give agents the user's Claude Code rules (~/.claude/CLAUDE.md, rules/*.md). */
   claudeRules: setting<boolean>({
     default: true,
@@ -309,7 +309,7 @@ export const SETTINGS = {
   /** With the connectors on: sessions may reply to comments on their artifacts without asking (ArtifactComments). */
   artifactAutoReply: setting<boolean>({
     default: true,
-    row: { control: 'switch', id: 'set-creply', section: 'integrations.claude', label: 'set.artifactAutoReply' },
+    row: { control: 'switch', id: 'set-creply', section: 'integrations.claude', label: 'set.artifactAutoReply', needs: 'claudeConnectors' },
   }),
   /** Offer to remember reusable facts from decision answers and corrections. */
   memorySuggest: setting<boolean>({

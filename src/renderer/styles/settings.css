@@ -45,6 +45,7 @@
 .srow.srow-hit { box-shadow: inset 0 0 0 2px var(--accent); border-radius: var(--radius-sm); }
 .srow.wrap { flex-wrap: wrap; }
 .srow.end { justify-content: flex-end; }
+.acc-err { flex: 1; min-width: 0; }
 /* A row that belongs to the one above it (the editor's command), set in under it. */
 .srow.ecmd > .lbl { padding-left: var(--space-16); }
 .srow .ewarn { display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--fs-caption); color: var(--warning-text); white-space: nowrap; }

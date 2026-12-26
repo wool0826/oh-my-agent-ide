@@ -772,7 +772,7 @@ export function toast(text: string, err = false, action?: ToastAction, glyph?: s
   window.setTimeout(() => dropToast(el), life);
 }
 
-/** Stands the toasts above the composer in sight and the decisions tray over it (shared/popup toastSpot). */
+/** Stands the toasts above the composer in sight and the decisions tray over it (shared/popup toastSpot); Settings covers both. */
 export function placeToasts() {
   const box = document.getElementById('toasts');
   if (!box) return;
@@ -781,7 +781,7 @@ export function placeToasts() {
     const r = el.getBoundingClientRect();
     return { top: r.top, left: r.left, right: r.right };
   };
-  const form = [...document.querySelectorAll<HTMLElement>('#chat-form, #ws-form')].find((f) => f.offsetParent);
+  const form = ui.settingsShown ? undefined : [...document.querySelectorAll<HTMLElement>('#chat-form, #ws-form')].find((f) => f.offsetParent);
   const tray = form?.querySelector<HTMLElement>(':scope > .dtray');
   const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--space-12')) || 12;
   const spot = toastSpot({ w: window.innerWidth, h: window.innerHeight }, span(form), tray && !tray.hidden ? span(tray) : null, gap, window.innerWidth * 0.7);
