@@ -9,6 +9,11 @@ export function baseRef(repo: Pick<Repo, 'local' | 'defaultBranch'>) {
   return repo.local ? repo.defaultBranch : `origin/${repo.defaultBranch}`;
 }
 
+/** The same as a full ref, which no tag or branch of that name can stand in for. */
+export function baseRefFull(repo: Pick<Repo, 'local' | 'defaultBranch'>) {
+  return `refs/${repo.local ? 'heads' : 'remotes'}/${baseRef(repo)}`;
+}
+
 /**
  * The default branch of a repository without a remote: the branch checked out, else init.defaultBranch, else main
  * or master, else the first branch there is. Only branches that exist (have a commit) count, and a Worker's task

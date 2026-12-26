@@ -4,7 +4,8 @@
 import type { Key } from './i18n';
 import { ACTIVE } from './taskStatus';
 import type { MergeQueueEntry, MergeQueueLeft, MergeQueuePhase, PrChecks, Repo, Task } from './types';
-import { busyPrs, canMerge, gateCi, readyToMerge } from './prMerge';
+import { baseRef } from './localRepo';
+import { busyPrs, conflictBody, gateCi, mayQueue, readyToMerge } from './prMerge';
 import { protectedBranchWhy } from './taskBranch';
 
 export const MERGE_QUEUE = {
@@ -384,9 +385,7 @@ export function queueRows(queue: readonly MergeQueueEntry[], tasks: readonly Row
     rows.push({
       taskId: e.taskId, prUrl: e.prUrl, num: e.prUrl.match(/\/pull\/(\d+)/)?.[1] ?? '', branch: e.branch ?? null, title: task.title, repo: task.repo ?? null, workerId: task.workerId ?? null,
       pos: left ? null : ++pos, state: left ? 'left' : e.phase, why: left?.why ?? null, detail: left?.detail ?? null,
-      again: !!left && (e.branch
-        ? !task.mergeCommit && !ACTIVE.has(task.status)
-        : task.prState === 'OPEN' && canMerge(task.prChecks) && !busy.has(key(e.prUrl))),
+      again: !!left && mayQueue(task, busy, !!e.branch),
     });
   }
   return [...rows.filter((r) => r.pos !== null), ...rows.filter((r) => r.pos === null)];
@@ -496,19 +495,24 @@ export function testsBody(a: { cmd: string; tail: string; base: string; local: b
   return [
     `[Merge queue] \`${a.cmd}\` failed on your branch with ${a.base} taken in, so it was not merged. Last lines of its output:`,
     '```', a.tail, '```',
-    a.local
-      ? `Merge ${a.base} into your branch, fix it, run the tests and the build, commit, and call request_merge again.`
-      : `Merge \`origin/${a.base}\` into your branch, fix it, run the tests and the build, push, and call request_merge again.`,
+    `Merge \`${baseRef({ local: a.local, defaultBranch: a.base })}\` into your branch, fix it, run the tests and the build, ${a.local ? 'commit' : 'push'}, and call request_merge again.`,
   ].join('\n');
 }
 
-/** What the Worker is sent when its local-only branch does not squash cleanly onto the default branch. */
-export function localConflictBody(base: string): string {
-  return [
-    `[Merge queue] Your branch conflicts with ${base}, so it was not merged.`,
-    `Merge \`${base}\` into your branch (do not rebase), resolve each conflict so that both changes keep working, run the tests and the build, commit, and call request_merge again.`,
-    'If a conflict needs a decision about which behaviour wins, ask instead of guessing.',
-  ].join('\n');
+/** How a finished test run ended (main/mergeTests.ts), as far as a merge that leaves the queue is told of it. */
+type Ended = { state: string; cmd?: string; tail?: string; detail?: string; files?: string[] };
+
+/** What stopped a merge in its test run, shown with why it left: the command, git's or the runner's words, the files. */
+export function leftDetail(r: Ended | null): string {
+  if (r?.state === 'fail') return r.cmd ?? '';
+  if (r?.state === 'conflict') return (r.files ?? []).join(', ').slice(0, 200);
+  return r?.detail ?? '';
+}
+
+/** What its Worker is sent when the test run stopped the merge; null when that is nothing for the Worker to fix. */
+export function handBackBody(r: Ended | null, a: { base: string; local: boolean }): string | null {
+  if (r?.state === 'fail') return testsBody({ cmd: r.cmd ?? '', tail: r.tail ?? '', ...a });
+  return r?.state === 'conflict' ? conflictBody(a.base, a.local) : null;
 }
 
 /**

@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { EventEmitter } from 'node:events';
 import { addingRepo, cancelAddRepo, cleanupBranch, cloneProgress, ensureWorktree, registerRepo, removeWorktree, watchClone, type CloneChild } from '../src/main/repos';
 import { holdsWork, inspectBranch } from '../src/main/gitwork';
-import { baseRef, pickLocalDefault } from '../src/shared/localRepo';
+import { baseRef, baseRefFull, pickLocalDefault } from '../src/shared/localRepo';
 import { paths } from '../src/main/paths';
 import { slug } from '../src/main/util';
 import { store } from '../src/main/store';
@@ -81,7 +81,7 @@ test('a local folder without a remote is registered as local only, on the branch
   const dir = seed('local-only', 'trunk');
   const r = await registerRepo({ url: dir });
   assert.deepEqual([r.name, r.path, r.url, r.defaultBranch, r.local], ['local-only', dir, dir, 'trunk', true]);
-  assert.equal(baseRef(r), 'trunk');
+  assert.deepEqual([baseRef(r), baseRefFull(r)], ['trunk', 'refs/heads/trunk']);
   assert.equal(addingRepo(), null);
 });
 
@@ -133,7 +133,7 @@ test('a Worker worktree of a local-only repository starts from its local branch;
   git(tmp, 'clone', '-q', origin, clone);
   const rr = await registerRepo({ url: clone, name: 'wt-remote' });
   assert.equal(rr.local, undefined);
-  assert.equal(baseRef(rr), 'origin/main');
+  assert.deepEqual([baseRef(rr), baseRefFull(rr)], ['origin/main', 'refs/remotes/origin/main']);
   const wt2 = await ensureWorktree(rr, 'W-1');
   assert.equal(git(wt2, 'rev-parse', 'HEAD').trim(), git(clone, 'rev-parse', 'origin/main').trim());
 });

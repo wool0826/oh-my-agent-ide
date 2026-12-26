@@ -6,12 +6,13 @@ import { mergeKey } from '../shared/afterMerge';
 import { workers } from './agents/workers';
 import { cleanupBranch, ghEnv } from './repos';
 import { notifyInfo } from './notify';
-import { tellRemote } from './remote/bridge';
+import { onTaskMerged, startMergeNews, tellSettled } from './taskMerged';
 import { t } from './i18n';
 import { run, nowIso } from './util';
 import { adoptBranch } from './taskBranch';
 import { log } from './log';
 import { prSettled, setStatus } from '../shared/taskStatus';
+import { closedNews, commitTold, madeSince } from '../shared/taskMerged';
 import { automations } from './automations';
 import { ask, createDecision, waitFor, withdraw } from './decisions';
 import { MAX_CI_FIXES, ciFixBody, failedLogTail, parseChecks, planCiFix, readiness, runsOf, type Check, type RollupItem } from './prchecks';
@@ -20,10 +21,10 @@ import { commentRef, reviewBody, sortComments, type PrComment } from '../shared/
 import { ranCheck } from '../shared/checkResult';
 import { adoptSeen, isBot, keepAfterSettle, parsePages, prBusy, prsToWatch, type PrWatch } from '../shared/prs';
 import { branchTip, workSince } from './gitwork';
-import { MERGE_QUEUE, enqueue, headEntry, releaseHeld, inPhase, leave, leftKey, leftNote, localConflictBody, localStep, merged, newlyLeft, nextStep, prune, removeEntry, requestEntry, testsBody, tickAfter, turnOn, updateRefused, updating, type MergeRequest } from '../shared/mergeQueue';
+import { MERGE_QUEUE, enqueue, headEntry, releaseHeld, handBackBody, inPhase, leave, leftDetail, leftKey, leftNote, localStep, merged, newlyLeft, nextStep, prune, removeEntry, requestEntry, tickAfter, turnOn, updateRefused, updating, type MergeRequest } from '../shared/mergeQueue';
 import { ciReason, dispatcherReason } from '../shared/askWhy';
 import { evAbout, prNumber } from '../shared/chatEvents';
-import { busyPrs, canMerge, conflictBody, mergeMethod, planConflictFix } from '../shared/prMerge';
+import { busyPrs, conflictBody, mayQueue, mergeMethod, planConflictFix } from '../shared/prMerge';
 import { PR_POLL, eachLimited, isFullRound, isRateLimited, nextPollDelay, parsePrUrl, prStateQueries, readPrStates, type PrState } from '../shared/prPoll';
 import { extraPrs, extrasToAsk, keepPrStates, nextMisses, type PrSt } from '../shared/taskPrs';
 import { appsPr, eventWatches, freshEvents, needsLogin, parseEvents, watchArgs, watchKey } from '../shared/automations';
@@ -93,10 +94,9 @@ async function fetchComments(task: Task): Promise<{ list: PrComment[]; inline: {
 export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', _headRef: string) {
   const merged = state === 'MERGED';
   const { tasks } = watch;
-  const first = tasks[0];
   const settling = watch.all.filter((x) => !prSettled(x));
-  // Automations waiting for a merge hear of it once per PR: only while some task still has it as open.
-  if (merged && settling.length) automations.onMerged(first);
+  // Another task on the PR saw it merged already: that merge was told then.
+  const told = watch.all.some((x) => x.prState === 'MERGED');
   for (const task of settling) {
     asking.get(task.id)?.abort.abort(); // the CI question no longer applies
     task.prState = state;
@@ -104,22 +104,15 @@ export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', _
     if (merged) task.mergedAt = nowIso();
     if (tasks.includes(task)) setStatus(task, 'done'); // its plan reads done too (T-0545)
   }
-  if (!watch.announced) {
-    const text = merged ? t('ev.prMerged', { title: first.title }) : t('ev.prClosed', { title: first.title });
-    store.event(text, { k: merged ? 'merged' : 'closed', task: first.id, worker: first.workerId ?? undefined, title: first.title, pr: prNumber(first.prUrl) });
-    for (const id of new Set(tasks.map((x) => x.workerId))) if (id && store.worker(id)) store.log(id, 'event', text);
-    const also = tasks.length > 1 ? ` (also recorded by ${tasks.slice(1).map((x) => x.id).join(', ')})` : '';
-    store.pushUpdate(`${first.id} "${first.title}" PR ${merged ? 'merged' : 'closed without merging'}${also}; branch cleaned up`);
-    notifyInfo(merged ? t('noti.merged') : t('noti.closed'), first.title, undefined, first.id);
-    tellRemote({ type: 'pr', task: first.id, title: first.title, merged, prUrl: first.prUrl ?? null });
+  // Before the branch cleanup below, which fetches and pushes: the board and the waiting tasks should not wait for the
+  // network. A follow-up started here in the same worktree puts that worktree's cleanup off (see inUse below).
+  if (merged) onTaskMerged({ tasks, how: { by: 'pr' }, news: !told, settled: settling });
+  else {
+    if (!watch.announced) tellSettled(tasks, closedNews(tasks));
+    // Tasks waiting (after_task_id) on any of them are cancelled.
+    for (const task of settling) workers.onPrSettled(task, false);
+    store.changed();
   }
-  // Tasks waiting (after_task_id) on any of them start, or are cancelled if the PR was closed. Before the branch
-  // cleanup below, which fetches and pushes: the board and the waiting tasks should not wait for the network.
-  // A follow-up started here in the same worktree puts that worktree's cleanup off (see inUse below).
-  for (const task of settling) workers.onPrSettled(task, merged);
-  // Tasks changing the same UI rebase on it now (T-0427).
-  if (merged) for (const task of settling) workers.uiMerged(task);
-  store.changed();
   // The PR's branch, plus a follow-up's own branch if it made one before pushing to the PR's. Only a branch recorded
   // for the task (T-0557): the PR's head name alone may be a fork's, or a branch of the user's own.
   const cleaned = new Set<string>();
@@ -349,24 +342,18 @@ function putEntry(next: MergeQueueEntry) {
  */
 export function queueMerge(taskIds: string[]) {
   const tasks = store.data.tasks;
+  const asked = taskIds.map((id) => store.task(id)).filter((x): x is Task => !!x);
   // A local-only branch that left the queue, put back from its row (T-0522).
-  const local = taskIds.map((id) => store.task(id)).filter((x): x is Task => !!x && !x.prUrl && !!x.branch && isLocalRepo(x.repo ? store.repo(x.repo) : null));
-  if (local.length) {
-    for (const x of local) queueRequest({ taskId: x.id, branch: x.branch!, repo: x.repo! }, 'user');
-    taskIds = taskIds.filter((id) => !local.some((x) => x.id === id));
-    if (!taskIds.length) return;
-  }
-  if (taskIds.every((id) => !tasks.find((x) => x.id === id)?.prUrl)) throw new Error(t('pr.err.noPr'));
+  const local = new Set(asked.filter((x) => !x.prUrl && !!x.branch && isLocalRepo(x.repo ? store.repo(x.repo) : null)));
+  if (!asked.some((x) => x.prUrl || local.has(x))) throw new Error(t('pr.err.noPr'));
   const busy = busyPrs(tasks);
-  const ready = taskIds.filter((id) => {
-    const x = tasks.find((y) => y.id === id);
-    return !!x?.prUrl && x.prState === 'OPEN' && canMerge(x.prChecks) && !busy.has(x.prUrl.toLowerCase());
-  });
+  const ready = asked.filter((x) => mayQueue(x, busy, local.has(x)));
   if (!ready.length) {
     void checkPrs({ full: true });
-    throw new Error(t('pr.err.notReady'));
+    throw new Error(t(asked.some((x) => x.prUrl) ? 'pr.err.notReady' : 'pr.err.branchNotReady'));
   }
-  setQueue(enqueue(queue(), tasks, ready, nowIso()));
+  for (const x of ready) if (local.has(x)) queueRequest({ taskId: x.id, branch: x.branch!, repo: x.repo! }, 'user');
+  setQueue(enqueue(queue(), tasks, ready.filter((x) => !local.has(x)).map((x) => x.id), nowIso()));
   void runMergeQueue();
 }
 
@@ -556,17 +543,16 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
     }
     case 'leave': {
       const tested = step.why === 'tests' || step.why === 'testsError' || step.why === 'e2eError' ? testResult(testKey) : null;
-      const notRun = tested?.state === 'e2eError' ? tested.detail : '';
       const notCompared = step.why === 'visualError' ? visualError(url, head) ?? '' : '';
-      leaveQueue(task, step.why, step.why === 'visual' ? visualOutside(url, head).join(', ') : step.why === 'visualError' ? notCompared : tested?.state === 'fail' ? tested.cmd : tested?.state === 'error' ? tested.detail : notRun);
+      leaveQueue(task, step.why, step.why === 'visual' ? visualOutside(url, head).join(', ') : step.why === 'visualError' ? notCompared : leftDetail(tested));
       // Put back, it is compared again (on the base it has then).
       if (step.why === 'visual' || step.why === 'visualError') visualForget(url, head);
       if (step.why === 'visualError') askHold(task, notCompared);
       // The e2e files of what it changes could not be run (T-0570): the same card, about them.
-      if (step.why === 'e2eError') askHold(task, notRun, 'e2e');
+      if (step.why === 'e2eError') askHold(task, leftDetail(tested), 'e2e');
       if (step.why === 'conflict') conflict();
       if (tested) {
-        if (tested.state === 'fail') handBack(task, testsBody({ cmd: tested.cmd, tail: tested.tail, base, local: false }));
+        handBack(task, handBackBody(tested, { base, local: false }));
         testForget(testKey);
       }
       // The PR is read in full at once: the task shows what stopped it, and failed checks go to the Worker by the
@@ -577,8 +563,9 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
   }
 }
 
-/** Hand the queue's verdict back to the task's Worker as a follow-up (T-0522); the chat hears of it. */
-function handBack(task: Task, body: string) {
+/** Hand the queue's verdict back to the task's Worker as a follow-up (T-0522), when it is one for it; the chat hears of it. */
+function handBack(task: Task, body: string | null) {
+  if (!body) return;
   store.event(t('ev.queueFixing', { id: task.workerId ?? '', title: task.title }), { k: 'conflict', ...evAbout(task) });
   workers.sendReview(task, body, 'queue');
   store.changed();
@@ -607,11 +594,9 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
     const latest = await git(['log', '--first-parent', `--max-count=${RECOVER_LOG}`, `--format=${RECOVER_FORMAT}`, `refs/heads/${base}`, '--']);
     const done = queueCommitOf(latest.stdout, task.id, task.createdAt);
     if (done) {
-      markLocalMerge(task, done, nowIso(), nowIso());
-      log.info('merge queue: merge found after a restart', repo.name, branch, done);
-      setQueue(merged(queue(), task.id));
-      workers.followUp(task);
-      store.changed();
+      log.info('merge queue: merge found after a restart', repo.name, branch, done.commit);
+      // One an app before this news made (T-0641) stays quiet.
+      localMerged(task, done.commit, madeSince(done.at, store.data.mergeNewsFrom));
       return null;
     }
     if (r === 'recover' && found.moving) {
@@ -673,26 +658,29 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
         return null;
       }
       if (moved) { leaveQueue(task, 'mergeFailed', moved); return null; }
-      markLocalMerge(task, commit, nowIso(), nowIso());
       log.info('merged from the queue', repo.name, branch, commit);
-      store.pushUpdate(`${task.id} "${task.title}" was squash-merged into ${base} of ${repo.name} by the merge queue (${commit.slice(0, 8)}).`);
-      setQueue(merged(queue(), task.id));
-      workers.followUp(task);
-      store.changed();
+      localMerged(task, commit, true);
       // The after-merge script (T-0580): for the merge made here, not for one found after a restart (above).
       if (base === repo.defaultBranch) afterMerge.onMerge({ repo: repo.name, task: task.id, key: mergeKey({ task: task.id, commit }) });
       return null;
     }
     case 'leave': {
       const r = testResult(key);
-      leaveQueue(task, step.why, r?.state === 'fail' ? r.cmd : r?.state === 'error' ? r.detail : r?.state === 'conflict' ? r.files.join(', ').slice(0, 200) : '');
-      if (r?.state === 'fail') handBack(task, testsBody({ cmd: r.cmd, tail: r.tail, base, local: true }));
-      if (r?.state === 'conflict') handBack(task, localConflictBody(base));
+      leaveQueue(task, step.why, leftDetail(r));
+      handBack(task, handBackBody(r, { base, local: true }));
       testForget(key);
       return null;
     }
     default: return null;
   }
+}
+
+/** The queue merged a local-only branch as `commit`: recorded once, its entry goes, and what follows a merge happens. */
+function localMerged(task: Task, commit: string, news: boolean) {
+  // Found on the default branch by checkLocalMerges while git was still at work: recorded and told there.
+  const fresh = markLocalMerge(task, commit, nowIso(), nowIso());
+  setQueue(merged(queue(), task.id));
+  onTaskMerged({ tasks: [task], how: { by: 'queue', commit }, news: news && fresh && !commitTold(store.data.tasks, [task], commit) });
 }
 
 let queueRunning = false;
@@ -971,6 +959,7 @@ export function pollAutomationEvents(): Promise<void> {
 
 export function startPrMonitor() {
   started = true;
+  startMergeNews();
   autoTimer ??= setInterval(() => void pollAutomationEvents(), AUTO_POLL);
   autoTimer.unref();
   dueAt = Date.now() + 20_000;
