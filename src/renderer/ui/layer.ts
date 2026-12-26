@@ -3,6 +3,7 @@
  * and it goes back there when the layer closes.
  */
 import { focusSelector } from '../../shared/focusKey';
+import { quietly } from './tip';
 
 interface Back { el: HTMLElement; sel: string | null }
 
@@ -34,8 +35,23 @@ export function layerClose(name: string, restore = true) {
   (shown(b.el) ? b.el : again ?? composer)?.focus({ preventScroll: true });
 }
 
+/**
+ * Moves the focus to the first of `sels` that is on screen and can take it: where the user goes on once the control that
+ * had it is gone (a form closed, a row archived). False when none is there: the focus stays as it is.
+ */
+export function focusFirst(...sels: string[]): boolean {
+  for (const sel of sels) {
+    const el = [...document.querySelectorAll<HTMLElement>(sel)].find((x) => shown(x) && !x.matches(':disabled'));
+    if (el) { el.focus({ preventScroll: true }); return true; }
+  }
+  return false;
+}
+
+/** The focus is nowhere: the control that had it is gone. */
+export const focusLost = () => !document.activeElement || document.activeElement === document.body;
+
 /** Moves the focus into a layer that has just been drawn, unless it is in there already. */
 export function layerFocus(root: HTMLElement, first: HTMLElement | null | undefined) {
   if (root.contains(document.activeElement) && document.activeElement !== root) return;
-  first?.focus({ preventScroll: true });
+  quietly(() => first?.focus({ preventScroll: true }));
 }

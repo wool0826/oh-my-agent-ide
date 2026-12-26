@@ -108,18 +108,27 @@ export function filterSent(list: readonly SentPrompt[], query: string): SentProm
   return q ? list.filter((x) => x.text.toLowerCase().includes(q)) : [...list];
 }
 
-/** A row's text cut where it matches what is typed, for bold matches. Only the first line of a prompt is shown. */
-export function matchParts(text: string, query: string): MatchPart[] {
+/**
+ * A row's text cut where it matches what is typed, or any of several words (the longest where two start together), for
+ * bold matches. Only the first line of a prompt is shown.
+ */
+export function matchParts(text: string, query: string | readonly string[]): MatchPart[] {
   const line = text.split('\n')[0];
-  const q = query.trim().toLowerCase();
-  if (!q) return [{ text: line, hit: false }];
+  const words = (typeof query === 'string' ? [query] : query).map((w) => w.trim().toLowerCase()).filter(Boolean);
+  if (!words.length) return [{ text: line, hit: false }];
   const out: MatchPart[] = [];
   const low = line.toLowerCase();
   let from = 0;
-  for (let i = low.indexOf(q); i >= 0; i = low.indexOf(q, from)) {
+  for (;;) {
+    let i = -1, n = 0;
+    for (const w of words) {
+      const at = low.indexOf(w, from);
+      if (at >= 0 && (i < 0 || at < i || (at === i && w.length > n))) { i = at; n = w.length; }
+    }
+    if (i < 0) break;
     if (i > from) out.push({ text: line.slice(from, i), hit: false });
-    out.push({ text: line.slice(i, i + q.length), hit: true });
-    from = i + q.length;
+    out.push({ text: line.slice(i, i + n), hit: true });
+    from = i + n;
   }
   if (from < line.length) out.push({ text: line.slice(from), hit: false });
   return out;

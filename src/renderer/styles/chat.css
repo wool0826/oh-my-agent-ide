@@ -305,7 +305,7 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .cpop-it { flex: none; display: flex; align-items: center; gap: var(--space-8); border-radius: calc(var(--radius-sm) - 2px); color: var(--text-primary); font-size: var(--fs-caption); white-space: nowrap; }
 .cpop-it > .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-tertiary); }
 .cpop-it > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.cpop-it .hl { font-weight: var(--fw-semibold); color: var(--accent-text); }
+:is(.cpop-it, .hit) .hl { font-weight: var(--fw-semibold); color: var(--accent-text); }
 .cpop-it small { margin-left: auto; padding-left: var(--space-12); flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-caption2); color: var(--text-tertiary); }
 .cpop-it small.mono { font-family: var(--font-mono); }
 .cpop-it:hover:not(.on) { background: var(--surface-hover); }

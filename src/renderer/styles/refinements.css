@@ -5,8 +5,8 @@
    Loaded in the order of index.css (T-0586). */
 /* ---------- right sidebar: one column at any width, the selected card opened in place (shared/insPanes, ui/panes.ts) ---------- */
 /* The tabs stay put: what is under them scrolls in .ins-body, which reaches the panel's edges so its bar sits there. */
-#chat-ins { overflow: hidden; padding-bottom: 0; }
-#chat-ins > .ins-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; margin-inline: calc(-1 * var(--space-12)); padding: var(--space-2) var(--space-12) var(--space-12); }
+#chat-ins { overflow: hidden; scrollbar-gutter: auto; padding-right: var(--space-12); padding-bottom: 0; }
+#chat-ins > .ins-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; display: flex; flex-direction: column; margin-inline: calc(-1 * var(--space-12)); padding: var(--space-2) var(--space-4) var(--space-12) var(--space-12); }
 .ins-cols { flex: 1 0 auto; display: flex; flex-direction: column; width: 100%; min-width: 0; }
 .ins-list { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--space-10); min-width: 0; }
 .pk { min-width: 0; }

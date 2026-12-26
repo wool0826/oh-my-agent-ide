@@ -137,7 +137,9 @@ flow('a Worker whose turn failed is listed as stopped with an error, says where 
   // More rows than fit keep their height: the list scrolls.
   assert.equal(await app.evaluate("const r = document.querySelector('#wk-list .wrow'), l = r.parentElement, h = r.offsetHeight; for (let i = 0; i < 40; i++) { const c = r.cloneNode(true); c.classList.add('fx-row'); l.append(c); } const same = r.offsetHeight === h && l.scrollHeight > l.clientHeight; l.querySelectorAll('.fx-row').forEach((c) => c.remove()); return same;"), true, 'rows not squeezed');
   assert.match(row, /Failed/);
-  assert.match(row, /W-\d+ · general · Stopped at 2\/3 · Build it · The build is broken/);
+  // The Worker's id is on the line above, once.
+  assert.equal(row.match(/W-\d+/g).length, 1);
+  assert.match(row, /general · Stopped at 2\/3 · Build it · The build is broken/);
   assert.doesNotMatch(row, /Idle|just now ago/);
   assert.match(await app.evaluate("document.querySelector('#wk-list .vhead small').innerText"), /^1 failed$/);
   // Continue is a button beside the row's own, and sends the Worker on: the task is reopened and finishes.
@@ -1005,6 +1007,53 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
     assert.equal(s.workers.find((w) => w.id === s.tasks[1].workerId).accountId, 'a');
   });
 }
+
+const menuRows = "[...document.querySelectorAll('#ctxmenu:not([hidden]) .menu-item')].map((b) => [b.dataset.action, b.dataset.v, b.disabled ? 'off' : ''].filter(Boolean).join(' '))";
+const goneState = () => {
+  const s = JSON.parse(pausedState());
+  // Its folder went with the merge; the other Worker is there to go on to.
+  s.workers = [{ ...s.workers[0], cwd: path.join(os.tmpdir(), 'oma-no-such-folder') }, { ...s.workers[0], id: 'W-02', title: 'Next one', status: 'idle', taskIds: [] }];
+  s.tasks[0] = { ...s.tasks[0], status: 'merged', finishedAt: s.tasks[0].createdAt };
+  s.counters.worker = 2;
+  return JSON.stringify(s);
+};
+
+flow('a Worker has one menu, by the right button and Shift+F10, in the Workers list as in the sidebar; with its folder gone, the ways into it are off (T-0653)', { repos: ['demo'], files: { get 'data/state.json'() { return goneState(); } } }, async (app) => {
+  await app.click('#views button[data-v="worker"]');
+  const row = '#wk-list .wrow[data-key="W-01"] .li-main';
+  await app.until(`!!document.querySelector('${row}')`, 'the Workers list');
+  const OFF = ['open-with editor off', 'open-with terminal off', 'open-with reveal off', 'open-worker', 'open-beside'];
+  const isOff = `${menuRows}.slice(0, 5).join('|') === '${OFF.join('|')}'`;
+  await app.evaluate(`const e = document.querySelector('${row}'), r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10 })); return 1;`);
+  await app.until(isOff, 'the menu, the folder ways off', undefined, menuRows);
+  assert.equal(await app.evaluate("document.activeElement.dataset.action"), 'open-worker', 'the focus on the first row that is on');
+  await app.key('Escape', 'Escape', 27);
+  await app.until("document.querySelector('#ctxmenu').hidden", 'the menu closed');
+  await app.evaluate(`document.querySelector('${row}').focus(); return 1;`);
+  await app.key('F10', 'F10', 121, 8);
+  await app.until(isOff, 'the same menu from the keyboard', undefined, menuRows);
+  await app.key('Escape', 'Escape', 27);
+  // The header's button is off too, and says why; the copies in its menu stay.
+  await app.click(row);
+  await app.until("document.querySelector('#ws-open .osplit-main')?.getAttribute('aria-disabled') === 'true'", 'the open button off');
+  assert.match(await app.evaluate("document.querySelector('#ws-open .osplit-main').dataset.tip"), /No worktree/);
+  assert.equal(await app.evaluate("document.querySelector('#ws-open .osplit-main').hasAttribute('data-action')"), false);
+  // Archived, its button is gone: the toast says so, and the focus goes on to the other Worker.
+  await app.click('#wk-ins [data-action="worker-archive"]');
+  await app.until("!document.getElementById('dlg').hidden || (document.querySelector('#confirm-ok')?.getClientRects().length ?? 0) > 0", 'the question');
+  await app.click('[data-action="confirm-ok"]');
+  await app.until("(document.querySelector('#toasts')?.innerText ?? '').includes('W-01 archived')", 'the toast');
+  await app.until("document.activeElement !== document.body && !!document.activeElement?.getClientRects().length", 'the focus somewhere on the screen');
+});
+
+flow('a conversation that could not be read says so, not that it is empty (T-0653)', { repos: ['demo'], files: { get 'data/state.json'() { return goneState(); } } }, async (app) => {
+  const thread = "document.querySelector('#ws-thread').innerText.trim()";
+  await app.click('#views button[data-v="worker"]');
+  await app.until("!!document.querySelector('#wk-list .wrow[data-key=\"W-02\"]')", 'the Workers list');
+  await app.evaluate("await window.ide.call('e2e:failNext', 'worker:log', 1); return 1;");
+  await app.click('#wk-list .wrow[data-key="W-02"] .li-main');
+  await app.until(`${thread} === 'Messages could not be read'`, 'the failure in the conversation', undefined, thread);
+});
 
 flow('the Worker tab pressed again in a Worker\'s conversation goes back to the Worker list (T-0369)', {}, async (app) => {
   await app.say('@fake task - Write the notes\n@@fake result Wrote the notes.');

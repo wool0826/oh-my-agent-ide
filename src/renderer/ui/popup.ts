@@ -8,7 +8,7 @@ import { dropPlace } from '../../shared/tip';
 import { addLayer } from './close';
 import { $, iconButton, sym, t } from './core';
 import { layerClose, layerOpen } from './layer';
-import { hovIn, hovOut } from './tip';
+import { hovIn, hovOut, quietly } from './tip';
 
 export const caps = capsHtml;
 export const menuHead = menuHeadHtml;
@@ -58,7 +58,7 @@ export function openDlg(d: Dlg): boolean {
   root.innerHTML = d.html;
   root.classList.add('opening');
   root.hidden = false;
-  root.querySelector<HTMLElement>(d.focus)?.focus();
+  quietly(() => root.querySelector<HTMLElement>(d.focus)?.focus());
   return true;
 }
 
@@ -86,6 +86,10 @@ addLayer({ name: 'dialog', kind: 'dialog', open: () => dlgOpen(), close: () => d
 /** How many frames an owner keeps its place before a popup that follows it stops looking. */
 const REST_FRAMES = 4;
 
+/** What the context menu was last opened on: a press in it is one inside the popup that holds that (a field's Paste). */
+let menuFrom: Element | null = null;
+export const menuOpenedFrom = (x: Element | null) => { menuFrom = x; };
+
 /**
  * Watches an open popup: `close()` is called when a press lands outside it and its owner, when something that
  * holds the owner scrolls it away from where it was, and when the window is resized. A scroll that leaves the owner
@@ -107,7 +111,7 @@ export function watchPop(el: HTMLElement, owner: () => Element | null, close: ()
   };
   const down = (e: Event) => {
     const n = e.target instanceof Element ? e.target : null;
-    act(popCloses({ type: 'pointerdown', inside: !!n && el.contains(n), onOwner: !!n && (!!owner()?.contains(n) || !!owns?.(n)) }));
+    act(popCloses({ type: 'pointerdown', inside: !!n && (el.contains(n) || (!!n.closest('#ctxmenu') && el.contains(menuFrom))), onOwner: !!n && (!!owner()?.contains(n) || !!owns?.(n)) }));
   };
   const scroll = (e: Event) => {
     const n = e.target, o = owner();

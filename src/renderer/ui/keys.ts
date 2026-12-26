@@ -10,7 +10,6 @@ import { addMemo, renderChatInspector, saveSug, markDecision } from './chat';
 import { closeShortcuts, openShortcuts, shortcutsOpen } from './shortcuts';
 import { secretKey } from './botTabs';
 import { askKey } from './bots';
-import { rerunnable } from './rerun';
 import { shotOpen, shotZoomKey, stepShot } from './shotview';
 import { cardKey, keyAnswer } from '../../shared/decisionView';
 import { partKey } from '../../shared/decisionParts';
@@ -37,7 +36,7 @@ import { closeLayer, layerShown } from './close';
 import { closeFocused } from './closeKey';
 import { dlgOpen } from './popup';
 import { focusComposer, goWaiting, openWorker, switchAway } from './goto';
-import { openResultMenu } from './ctxmenu';
+import { rowMenuKey } from './ctxmenu';
 import { pickFiles } from './composer';
 import { clearOne, focusNav, undoClear } from '../actions/inspector';
 
@@ -174,14 +173,9 @@ export function windowKeys(e: KeyboardEvent) {
   // The right sidebar's list: ↑/↓, Home and End move between its items at any width and select one that can be.
   if (listKeys(e, el)) return;
   if (roveKey(e)) return;
-  // A result row: Shift+F10 opens its menu when it can run again, Enter opens its Worker (4B).
-  const res = el.matches?.('#chat-ins .res[data-ctx="result"]') ? rerunnable(el.dataset.task) : null;
-  if (res && e.shiftKey && e.key === 'F10' && !e.altKey && !e.ctrlKey && !e.metaKey) {
-    e.preventDefault();
-    const r = el.getBoundingClientRect();
-    openResultMenu(res.id, r.left + 16, r.bottom);
-    return;
-  }
+  // Shift+F10 opens the menu of the row or card with the focus.
+  if (rowMenuKey(e)) return;
+  // A result row: Enter opens its Worker (4B).
   const ran = el.matches?.('#chat-ins .res[data-task]') ? task(el.dataset.task ?? '') : null;
   if (ran?.workerId && e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !imeKey(e)) { e.preventDefault(); openWorker(ran.workerId); return; }
   // K1: the selected inbox card answers to keys while no text field has the focus. Enter on one of its buttons is

@@ -10,7 +10,7 @@ import { $, call, closeBtn, esc, isMac, lang, modelLabel, S, setThread, t, toast
 import { jumpAfterDraw } from './jump';
 import { go, screen, show } from './history';
 import { openSplitHtml } from './openWith';
-import { logPieces, renderDiff, renderSession, wTabLabel, wTabsOf } from './workers';
+import { logFail, logPieces, renderDiff, renderSession, wTabLabel, wTabsOf } from './workers';
 
 /** "Open beside" as the menus and the key list show it. */
 export const besideKey = () => (isMac ? '⌘ \\' : 'Ctrl \\');
@@ -108,9 +108,11 @@ const loading = new Set<string>();
 async function loadPairLog(id: string) {
   if (loading.has(id)) return;
   loading.add(id);
+  logFail.delete(id);
   const r = await call<LogPage>('worker:log', id, { limit: PAGE.log });
   loading.delete(id);
-  if (r && !ui.logs.has(id)) { ui.logs.set(id, r.items); ui.logFrom.set(id, r.start); }
+  if (!r) logFail.add(id);
+  else if (!ui.logs.has(id)) { ui.logs.set(id, r.items); ui.logFrom.set(id, r.start); }
   if (ui.pair?.id === id) renderPair(true);
 }
 
@@ -142,7 +144,7 @@ function headHtml(w: Worker, tab: WTab) {
   const sub = [w.repo ?? t('general'), x?.branch, modelLabel(w.model)].filter(Boolean).join(' · ');
   const tabs = wTabsOf(w).map((v) => `<button type="button" role="tab" aria-selected="${tab === v}" tabindex="-1" data-action="pane-tab" data-v="${v}">${wTabLabel(v, true)}</button>`).join('');
   const more = t('export.menu');
-  return `<span class="st"><b>${esc(`${w.id} ${x?.title ?? w.title}`)}</b><small>${esc(sub)}</small></span><div class="seg seg-lg ws-tabs" role="tablist">${tabs}</div><div class="osplit">${openSplitHtml(w)}</div><button type="button" class="btn btn-icon btn-lg" data-action="export-menu" data-id="${esc(w.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(more)}" data-tip="${esc(more)}">${svg('s-more')}</button>${closeBtn('pane-close', t('pane.close'), { place: 'head', cls: 'pclose', attrs: ' data-v="pair"' })}`;
+  return `<span class="st"><b>${esc(`${w.id} ${x?.title ?? w.title}`)}</b><small>${esc(sub)}</small></span><div class="seg seg-lg ws-tabs" role="tablist">${tabs}</div><div class="osplit">${openSplitHtml(w, () => renderPair())}</div><button type="button" class="btn btn-icon btn-lg" data-action="export-menu" data-id="${esc(w.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(more)}" data-tip="${esc(more)}">${svg('s-more')}</button>${closeBtn('pane-close', t('pane.close'), { place: 'head', cls: 'pclose', attrs: ' data-v="pair"' })}`;
 }
 
 /**
@@ -167,14 +169,15 @@ export function renderPair(force = false) {
   const at = `${w.id}:${tab}`;
   if (tab === 'chat') {
     const log = ui.logs.get(w.id);
-    if (!log) void loadPairLog(w.id);
-    const key = `${lang()}:${at}:${ui.logFrom.get(w.id) ?? 0}:${log?.length ?? -1}:${w.status}:${w.statusText}`;
-    if (log && (force || key !== drawn.log)) {
+    // One that could not be read is asked for again when its pane comes back, not with every draw.
+    if (!log && (drawn.body !== at || !logFail.has(w.id))) void loadPairLog(w.id);
+    const key = `${lang()}:${at}:${ui.logFrom.get(w.id) ?? 0}:${log ? log.length : logFail.has(w.id) ? 'fail' : 'wait'}:${w.status}:${w.statusText}`;
+    if (force || key !== drawn.log) {
       const follow = drawn.body !== at || following(threadView(body));
       setThread(body, logPieces(w, log), follow, false);
-      const n = (ui.logFrom.get(w.id) ?? 0) + log.length;
-      jumpAfterDraw(body, w.id, pairSeen?.id === w.id ? n - pairSeen.n : 0, follow);
-      pairSeen = { id: w.id, n };
+      const n = (ui.logFrom.get(w.id) ?? 0) + (log?.length ?? 0);
+      jumpAfterDraw(body, w.id, log && pairSeen?.id === w.id ? n - pairSeen.n : 0, follow);
+      pairSeen = log ? { id: w.id, n } : null;
       noTabStops(body);
       drawn.log = key;
     }

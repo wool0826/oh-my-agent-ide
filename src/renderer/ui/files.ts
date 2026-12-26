@@ -231,7 +231,7 @@ export function filesHtml(redraw: () => void) {
   void readBorn(all, redraw);
   const list = filterFiles(all, ui.filesQ);
   const search = `<label class="search ssearch fsearch">${sym('s-search')}<input id="files-q" type="search" data-keep="files-q" placeholder="${t('set.search')}" aria-label="${t('files.search')}" value="${esc(ui.filesQ)}"></label>`;
-  const head = `<div class="files-h">${search}<div class="ins-h"><span class="gap"></span><small id="files-count">${list.length}</small></div></div>`;
+  const head = `<div class="files-h">${search}</div>`;
   if (!all.length) return `${head}<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-doc"/></svg><b>${t('files.empty')}</b></div>`;
   if (!list.length) return `${head}<div class="allclear"><b>${t('search.none')}</b></div>`;
   const now = new Date();

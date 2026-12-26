@@ -276,9 +276,11 @@ export function noteParts(text: string, t: Topic): NotePart[] {
   const prs = new Map(t.prs.map((u) => [prNum(u), u]));
   const out: NotePart[] = [];
   let last = 0;
-  for (const m of text.matchAll(/\bT-\d{3,}\b|#\d+\b/g)) {
+  for (const m of text.matchAll(/\bT-\d{3,}\b|(?:\bPR ?)?#\d+\b/g)) {
     const tok = m[0];
-    const link: NotePart | null = tok.startsWith('#') ? (prs.has(tok.slice(1)) ? { pr: prs.get(tok.slice(1))!, text: tok } : null) : ids.has(tok) ? { task: tok, text: tok } : null;
+    // The model writes "#45" or "PR #45": the link reads "PR #45" either way.
+    const pr = tok.split('#')[1];
+    const link: NotePart | null = pr ? (prs.has(pr) ? { pr: prs.get(pr)!, text: `PR #${pr}` } : null) : ids.has(tok) ? { task: tok, text: tok } : null;
     if (!link) continue;
     if (m.index! > last) out.push({ text: text.slice(last, m.index) });
     out.push(link);

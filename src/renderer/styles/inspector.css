@@ -1,7 +1,7 @@
 /* Right sidebar: fields, Worker rows and their steps, text buttons and links, the icon rail, memos.
    Loaded in the order of index.css (T-0586). */
 /* inspector */
-.inspector { grid-row: 2; grid-column: 3; margin: 0 var(--panel-inset) var(--panel-inset) var(--panel-inset); min-height: 0; overflow-y: auto; padding: var(--space-12); display: flex; flex-direction: column; gap: var(--space-10); }
+.inspector { grid-row: 2; grid-column: 3; margin: 0 var(--panel-inset) var(--panel-inset) var(--panel-inset); min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding: var(--space-12) var(--space-4) var(--space-12) var(--space-12); display: flex; flex-direction: column; gap: var(--space-10); }
 .inspector > * { flex-shrink: 0; }
 .ins-h { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); padding: 0 var(--space-4); min-height: 18px; }
 .ins-h b { font-size: var(--fs-body); font-weight: 600; }
@@ -71,9 +71,9 @@
 .linkbtn:focus-visible { outline: var(--focus-outline); outline-offset: 1px; border-radius: var(--radius-xs); }
 /* A link that stands in a row or a meta line is one text line high. It keeps its look, and what takes the click
    is 24px high and at least as wide. Links inside the sentences of a message keep the line's height. */
-:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-ask, .sh-fold,
+:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-ask, .sh-fold, .tdy-links :is(.tref, a.tdy-ref),
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"]) { position: relative; }
-:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-ask, .sh-fold,
+:is(.linkbtn, .links a, .rsec-links a[role="link"], .plan-links button, .run-url, .snav .ver .upd, .upd-get, .li a[role="link"], .mini a[role="link"], .tli a[role="link"], .sh-ask, .sh-fold, .tdy-links :is(.tref, a.tdy-ref),
   a[data-action="reveal"], a[data-action="open-settings"], a[data-action="open-chat"], a[data-action^="shell-"])::after { content: ''; position: absolute; left: 50%; top: 50%; width: 100%; min-width: 24px; height: 24px; translate: -50% -50%; }
 
 /* The chat's icon rail (T-0229, ui/rail.ts): one button an item, its groups between hairlines, the panel's button at

@@ -293,6 +293,10 @@ flow('a custom theme starts from a built-in one, and a colour picked by hand sho
   await app.until("!!document.querySelector('.cpick .cp-hex')", 'the colour picker');
   await typeInto(app, '.cpick .cp-hex', '#ff00aa');
   await app.until(`${accentOf} === '#ff00aa' && !!document.querySelector('#te [data-tok="accent"].ed')`, 'the typed colour on the preview');
+  // A press in the hex field's own menu is not one outside the picker.
+  await app.evaluate("const e = document.querySelector('.cpick .cp-hex'), r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 8, clientY: r.top + 8 })); document.querySelector('#ctxmenu [data-v=\"paste\"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return 1;");
+  assert.equal(await app.evaluate("return !!document.querySelector('.cpick') && !document.querySelector('#ctxmenu').hidden;"), true);
+  await app.key('Escape', 'Escape', 27);
   await app.evaluate("document.querySelector('.cpick [data-cp=\"h\"]').focus(); return true;");
   await app.key('ArrowRight', 'ArrowRight', 39);
   await app.until(`!['#ff00aa', ''].includes(${accentOf})`, 'the hue moved');

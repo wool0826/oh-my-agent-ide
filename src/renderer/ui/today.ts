@@ -180,7 +180,7 @@ function stateHtml(s: RowState) {
   return `<span class="ic tdy-st${kind}" data-st="${s}" role="img" aria-label="${esc(stateLabel(s))}" data-tip="${esc(stateLabel(s))}"><svg><use href="#${STATE_ICON[s]}"/></svg></span>`;
 }
 
-const prLink = (url: string) => `<a class="tdy-ref" role="link" tabindex="0" data-action="open-url" data-href="${esc(url)}" data-tip="${esc(url)}">#${esc(/\/pull\/(\d+)/.exec(url)?.[1] ?? '')}</a>`;
+const prLink = (url: string) => `<a class="tdy-ref" role="link" tabindex="0" data-action="open-url" data-href="${esc(url)}" data-tip="${esc(url)}">PR #${esc(/\/pull\/(\d+)/.exec(url)?.[1] ?? '')}</a>`;
 
 /** One task: its state, what it changes, where (area, repository when the card mixes them, main files), its chip and PR or commit. `bare`: the card's head says what already. */
 function rowHtml(x: Task, g: Group, mixed: boolean, bare: boolean) {

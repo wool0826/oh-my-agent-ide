@@ -263,6 +263,39 @@ flow('a popup closed by Escape gives the focus back to its button; a redraw keep
   await app.until("!document.querySelector('#sheet .acc-more .menu') && document.activeElement?.dataset.action === 'acc-menu' && !!document.querySelector('#sheet .snav-i')", 'the menu closed, the focus on its button, Settings open');
 });
 
+flow('a text field has Cut, Copy and Paste by the right button, and keeps its focus and selection; a dialog opens with no hint (T-0653)', { repos: ['web-app'] }, async (app) => {
+  const rows = "[...document.querySelectorAll('#ctxmenu:not([hidden]) .menu-item')].map((b) => b.dataset.v + (b.disabled ? ' off' : '')).join()";
+  const right = "const e = document.querySelector('#chat-input'), r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 8 })); return 1;";
+  await app.evaluate("document.querySelector('#chat-input').focus(); return 1;");
+  await app.cdp('Input.insertText', { text: 'some words' });
+  await app.evaluate(right);
+  await app.until(`${rows} === 'cut off,copy off,paste'`, 'the menu with nothing selected', undefined, rows);
+  await app.key('Escape', 'Escape', 27);
+  await app.evaluate("document.querySelector('#chat-input').select(); return 1;");
+  await app.evaluate(right);
+  await app.until(`${rows} === 'cut,copy,paste'`, 'the menu with the text selected', undefined, rows);
+  assert.deepEqual(await app.evaluate("const e = document.querySelector('#chat-input'); return [document.activeElement === e, e.selectionEnd - e.selectionStart];"), [true, 10]);
+  // The arrows mark an item and Enter picks it, the focus still in the field: nothing is sent.
+  const at = "(document.querySelector('#ctxmenu .menu-item[data-at]')?.dataset.v ?? '')";
+  await app.key('ArrowDown', 'ArrowDown', 40);
+  await app.key('ArrowDown', 'ArrowDown', 40);
+  await app.until(`${at} === 'copy' && document.activeElement.id === 'chat-input'`, 'Copy marked', undefined, at);
+  await app.key('Tab', 'Tab', 9);
+  await app.until("document.querySelector('#ctxmenu').hidden && document.activeElement.id === 'chat-input'", 'Tab closes only the menu');
+  await app.evaluate(right);
+  await app.key('Enter', 'Enter', 13);
+  await app.until("document.querySelector('#ctxmenu').hidden", 'Enter with nothing marked closes the menu');
+  assert.equal(await app.evaluate("return document.querySelector('#chat-input').value;"), 'some words');
+  // Typing on closes it.
+  await app.evaluate(right);
+  await app.cdp('Input.insertText', { text: 'x' });
+  await app.until("document.querySelector('#ctxmenu').hidden", 'the menu closed');
+  // The shortcuts, opened by their key: the first button has the focus, and no hint covers the title.
+  await app.key('Slash', '/', 191, process.platform === 'darwin' ? 4 : 2);
+  await app.until("!document.getElementById('dlg').hidden && document.getElementById('dlg').contains(document.activeElement)", 'the shortcuts');
+  assert.equal(await app.evaluate("!!document.querySelector('.tip')?.classList.contains('on')"), false);
+});
+
 flow('the tooltip and the decision tray have room around their text (T-0417)', { repos: ['web-app'] }, async (app) => {
   await app.size(1280, 800);
   await app.hover('#cmdk-btn');

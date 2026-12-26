@@ -1,21 +1,24 @@
 // The context menu (#ctxmenu): one menu for the whole window, opened by a right click, Shift+F10 or a ⋯ button.
 // It remembers the control it was opened from, through a redraw too.
 import { focusSelector } from '../../shared/focusKey';
+import { imeKey } from '../../shared/ime';
 import { menuPlace } from '../../shared/menu';
 import { queueMenuHtml } from './queue';
 import { rerunMenuHtml, rerunnable } from './rerun';
 import { addLayer } from './close';
-import { MENU_SEP, mrow, watchPop } from './popup';
+import { MENU_SEP, menuOpenedFrom, mrow, watchPop } from './popup';
 import { $, esc, t, ui, worker, workerTask } from './core';
 import type { Task, Worker as AgentWorker } from '../../shared/types';
-import { revealLabel, rowOpenItems } from './openWith';
+import { editMenu } from './editMenu';
+import { folderGone, folderThere, revealLabel, rowOpenItems } from './openWith';
 import { besideKey } from './split';
 import { canStop } from '../../shared/canStop';
 import { pauseAction } from '../../shared/pause';
+import { rovingIndex } from '../../shared/roving';
 
 /**
- * Shows the context menu and moves the focus into it; closing gives the focus back (L14). It goes at (x, y), each a
- * number or worked out from the menu's measured size, and stays inside the window.
+ * Shows the context menu and moves the focus into it (not with `enter` false); closing gives the focus back (L14). It
+ * goes at (x, y), each a number or worked out from the menu's measured size, and stays inside the window.
  */
 let ctxReturn: HTMLElement | null = null;
 /** How to find that control again when a draw made it anew (F18 of T-0384). */
@@ -26,11 +29,12 @@ let ctxWatch: (() => void) | null = null;
 /** The buttons that open the menu: a press on one is theirs to answer (it closes the menu it opened). */
 export const CTX_OWNERS = '#chat-ctx, #tm-shell, .osplit, [data-action="export-menu"], [data-action="queue-menu"], [data-action="res-menu"], [data-action="fv-more"], [data-fv="toc"]';
 type MenuAt = number | ((size: number) => number);
-export function openCtxMenu(x: MenuAt, y: MenuAt, back = document.activeElement as HTMLElement | null, anchor: Element | null = back) {
+export function openCtxMenu(x: MenuAt, y: MenuAt, back = document.activeElement as HTMLElement | null, anchor: Element | null = back, enter = true) {
   const menu = $('#ctxmenu');
   ctxReturn = back;
   ctxReturnKey = back ? focusSelector(back.tagName, back.dataset) ?? '' : '';
   ctxAnchor = anchor;
+  menuOpenedFrom(anchor);
   ctxWatch?.();
   // Some paths hide the menu themselves: then there is nothing left to close, only the watch to end.
   ctxWatch = watchPop(menu, () => ctxAnchor, () => { if (menu.hidden) { ctxWatch?.(); ctxWatch = null; ctxAnchor = null; } else closeCtxMenu(); }, (n) => !!n.closest(CTX_OWNERS));
@@ -42,7 +46,7 @@ export function openCtxMenu(x: MenuAt, y: MenuAt, back = document.activeElement 
   const p = menuPlace(typeof x === 'number' ? x : x(w), typeof y === 'number' ? y : y(h), w, h, innerWidth, innerHeight);
   menu.style.left = `${p.left}px`;
   menu.style.top = `${p.top}px`;
-  menu.querySelector<HTMLElement>('button')?.focus();
+  if (enter) menu.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
 }
 /** A queued task's menu (11B): start next, to the top, pin, cancel. */
 export function openQueueMenu(id: string, x: MenuAt, y: MenuAt, back = document.activeElement as HTMLElement | null) {
@@ -121,7 +125,86 @@ function pauseRow(w: AgentWorker, cur: Task | null) {
   return MENU_SEP + mrow({ label: t(p === 'pause' ? 'wk.pause' : 'wk.resume'), icon: p === 'pause' ? 'e-pause' : 's-play', action: `task-${p}`, attrs: ` data-id="${esc(cur.id)}"`, close: true });
 }
 
-/** A right click, the Menu key or Shift+F10: the menu of the link, file, row or card under it. */
+/** The rows and cards with a menu of their own. */
+const ROWS = '[data-ctx="aa"], [data-ctx="worker"], [data-ctx="queue"], [data-ctx="result"], [data-ctx="file"]';
+
+/** A Worker's menu, the same on its row in the sidebar and in the Workers list and on its card on the board. */
+function workerMenuHtml(id: string) {
+  const w = worker(id);
+  const cur = w ? workerTask(w) : null;
+  const wid = ` data-id="${esc(id)}"`;
+  return (w ? rowOpenItems(w) : '')
+    + mrow({ label: t('open.worker'), icon: 's-arrow', action: 'open-worker', attrs: wid, close: true })
+    + mrow({ label: t('pane.beside'), icon: 's-side-r', action: 'open-beside', attrs: wid, key: besideKey(), close: true })
+    + (w ? pauseRow(w, cur) : '')
+    + (w && canStop(w, cur) ? MENU_SEP + mrow({ label: t('wk.stop'), icon: 's-stop16', action: 'worker-stop', attrs: wid, danger: true, close: true }) : '');
+}
+
+function openWorkerMenu(el: HTMLElement, id: string, x: number, y: number) {
+  const menu = $('#ctxmenu');
+  const key = `worker:${id}`;
+  menu.dataset.for = key;
+  menu.innerHTML = workerMenuHtml(id);
+  openCtxMenu(x, y, undefined, el);
+  // The ways into its folder are off when it is gone; the menu does not wait for the disk.
+  const was = folderGone(id);
+  void folderThere(id).then(() => {
+    if (menu.hidden || menu.dataset.for !== key || folderGone(id) === was) return;
+    const at = [...menu.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
+    menu.innerHTML = workerMenuHtml(id);
+    if (at < 0) return;
+    const now = menu.querySelectorAll('button')[at];
+    (now && !now.disabled ? now : menu.querySelector<HTMLButtonElement>('button:not(:disabled)'))?.focus();
+  });
+}
+
+/** Opens the menu of the row or card `el` at (x, y). */
+function openRowMenu(el: HTMLElement, x: number, y: number) {
+  const menu = $('#ctxmenu');
+  const id = el.dataset.id!;
+  switch (el.dataset.ctx) {
+    case 'queue': openQueueMenu(id, x, y); return;
+    case 'file': openFileMenu(el, x, y); return;
+    case 'result': if (rerunnable(el.dataset.task)) openResultMenu(el.dataset.task!, x, y); else menu.hidden = true; return;
+    case 'worker': openWorkerMenu(el, id, x, y); return;
+  }
+  menu.dataset.for = 'aa';
+  menu.innerHTML = mrow({ label: `${t('aa.correct')}…`, icon: 's-pencil', action: 'aa-edit', attrs: ` data-id="${esc(id)}"` }) + mrow({ label: t('aa.viewMemory'), icon: 's-doc', action: 'view', attrs: ' data-v="memory"' });
+  openCtxMenu(x, y, undefined, el);
+}
+
+/** Shift+F10 on a row or card with a menu opens it there, on the Mac too. True when the key was used. */
+export function rowMenuKey(e: KeyboardEvent): boolean {
+  if (e.key !== 'F10' || !e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return false;
+  const at = e.target as HTMLElement;
+  const el = at.closest?.<HTMLElement>(ROWS);
+  // A link, a file or a field in the row has a menu of its own (windowMenu).
+  if (!el || at.closest('[data-action="open-url"], [data-ctx="att"], input, textarea')) return false;
+  e.preventDefault();
+  const r = el.getBoundingClientRect();
+  openRowMenu(el, r.left + 16, r.bottom);
+  return true;
+}
+
+/** The keys of a text field's open menu, before the field gets them. The focus is in the field: the item is only marked. */
+export function fieldMenuKeys(e: KeyboardEvent) {
+  const menu = $('#ctxmenu');
+  if (menu.hidden || menu.dataset.for !== 'edit' || imeKey(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+  const items = [...menu.querySelectorAll<HTMLElement>('.menu-item:not(:disabled)')];
+  const at = items.findIndex((x) => 'at' in x.dataset);
+  const to = rovingIndex(at, e.key, items.length, true);
+  const picks = e.key === 'Enter' || (e.key === ' ' && at >= 0);
+  if (to === null && !picks && e.key !== 'Escape' && e.key !== 'Tab') return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (to !== null) {
+    if (at >= 0) delete items[at].dataset.at;
+    items[to].dataset.at = '';
+  } else if (picks && at >= 0) items[at].click();
+  else closeCtxMenu();
+}
+
+/** A right click, the Menu key or Shift+F10: the menu of the text field, link, file, row or card under it. */
 export function windowMenu(e: MouseEvent) {
   const menu = $('#ctxmenu');
   // A link has its own menu, also inside a card that has one: open it, or copy its address.
@@ -142,30 +225,22 @@ export function windowMenu(e: MouseEvent) {
     openAttachMenu(att.dataset.path ?? '', e.clientX || r.left + 16, e.clientY || r.bottom, att);
     return;
   }
-  const el = (e.target as HTMLElement).closest<HTMLElement>('[data-ctx="aa"], [data-ctx="worker"], [data-ctx="queue"], [data-ctx="result"], [data-ctx="file"]');
-  if (!el) { menu.hidden = true; return; }
-  e.preventDefault();
-  const id = el.dataset.id!;
-  // Opened from the keyboard (the Menu key, Shift+F10), it shows at the row instead of at the pointer.
-  const r = el.getBoundingClientRect();
-  const x = e.clientX || r.left + 16, y = e.clientY || r.bottom;
-  if (el.dataset.ctx === 'queue') { openQueueMenu(id, x, y); return; }
-  if (el.dataset.ctx === 'file') { openFileMenu(el, x, y); return; }
-  if (el.dataset.ctx === 'result') { if (rerunnable(el.dataset.task)) openResultMenu(el.dataset.task!, x, y); else menu.hidden = true; return; }
-  if (el.dataset.ctx === 'worker') {
-    const w = worker(id);
-    const cur = w ? workerTask(w) : null;
-    menu.dataset.for = 'worker';
-    const wid = ` data-id="${esc(id)}"`;
-    menu.innerHTML = (w ? rowOpenItems(w) : '')
-      + mrow({ label: t('open.worker'), icon: 's-arrow', action: 'open-worker', attrs: wid, close: true })
-      + mrow({ label: t('pane.beside'), icon: 's-side-r', action: 'open-beside', attrs: wid, key: besideKey(), close: true })
-      + (w ? pauseRow(w, cur) : '')
-      + (w && canStop(w, cur) ? MENU_SEP + mrow({ label: t('wk.stop'), icon: 's-stop16', action: 'worker-stop', attrs: wid, danger: true, close: true }) : '');
-    openCtxMenu(x, y, undefined, el);
+  // A text field: cut, copy, paste. The focus stays in the field (it moving out would save what is half typed), so
+  // fieldMenuKeys has the menu's keys; typing on closes the menu.
+  const edit = editMenu(e.target as HTMLElement);
+  if (edit) {
+    e.preventDefault();
+    const r = edit.field.getBoundingClientRect();
+    menu.dataset.for = 'edit';
+    menu.innerHTML = edit.html;
+    openCtxMenu(e.clientX || r.left + 16, e.clientY || r.bottom, edit.field, edit.field, false);
+    edit.field.addEventListener('input', () => { if (menu.dataset.for === 'edit') closeCtxMenu(); }, { once: true });
     return;
   }
-  menu.dataset.for = 'aa';
-  menu.innerHTML = mrow({ label: `${t('aa.correct')}…`, icon: 's-pencil', action: 'aa-edit', attrs: ` data-id="${esc(id)}"` }) + mrow({ label: t('aa.viewMemory'), icon: 's-doc', action: 'view', attrs: ' data-v="memory"' });
-  openCtxMenu(x, y, undefined, el);
+  const el = (e.target as HTMLElement).closest<HTMLElement>(ROWS);
+  if (!el) { menu.hidden = true; return; }
+  e.preventDefault();
+  // Opened from the keyboard (the Menu key), it shows at the row instead of at the pointer.
+  const r = el.getBoundingClientRect();
+  openRowMenu(el, e.clientX || r.left + 16, e.clientY || r.bottom);
 }

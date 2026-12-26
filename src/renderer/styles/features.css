@@ -219,7 +219,8 @@ a[data-action]:focus-visible { outline: var(--focus-outline); outline-offset: 1p
 .mini.awm-row { gap: var(--space-2); }
 .awm-gh + .mini.awm-row { padding-top: var(--space-2); }
 .awm-row .awm-t { display: flex; align-items: center; gap: var(--space-6); min-width: 0; }
-.awm-row .awm-t b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-caption); font-weight: 500; }
+.awm-row .awm-t b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); font-weight: 500; }
+.awm-row .awm-t b.cmd { font-family: var(--font-mono); }
 .awm-row .awm-t .pill { font-style: normal; }
 .awm-row .awm-m { display: flex; gap: var(--space-8); font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .awm-row .awm-m > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

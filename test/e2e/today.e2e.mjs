@@ -59,7 +59,7 @@ flow('Today: the sidebar row opens the digest; results stand in until a summary 
   assert.deepEqual(await app.evaluate(`return [...document.querySelectorAll('${SEC} .tdy-task')].map((r) => [r.dataset.id, r.dataset.st, r.querySelector('.tdy-what b').textContent, r.querySelector('.tdy-files')?.textContent ?? '']);`),
     [['T-0003', 'done', 'T-0003 title', 'ci/run.ts'], ['T-0002', 'merged', 'T-0002 title', '']]);
   assert.deepEqual(await app.evaluate(`return [...document.querySelectorAll('${SEC} :is(.tdy-ref, .tref)')].map((a) => [a.textContent, a.dataset.action, a.dataset.id ?? a.dataset.href]);`),
-    [['T-0003', 'task-ref', 'T-0003'], ['T-0002', 'task-ref', 'T-0002'], ['#462', 'open-url', PR]]);
+    [['T-0003', 'task-ref', 'T-0003'], ['T-0002', 'task-ref', 'T-0002'], ['PR #462', 'open-url', PR]]);
   assert.equal(await app.evaluate(`return document.querySelector('${SEC} h3 .tdy-c[data-st="merged"]').getAttribute('aria-label');`), 'Merged 1');
   // The counts by repository: All, then one tile each.
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#today-main .tdy-tile')].map((b) => [b.querySelector('b').textContent, b.getAttribute('aria-pressed'), [...b.querySelectorAll('.tdy-c')].map((c) => c.getAttribute('aria-label')).join()]);"),

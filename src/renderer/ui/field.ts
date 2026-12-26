@@ -2,6 +2,9 @@
 import { sym } from './core';
 import { setTip } from './tip';
 
+/** A text field the user may be typing in. */
+export const TEXT_FIELD = 'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea, [contenteditable="true"], [contenteditable=""]';
+
 /** The fields that grew, each with its limit and the width it was measured at (0: hidden). */
 const grown = new Map<HTMLTextAreaElement, { max: number; width: number }>();
 

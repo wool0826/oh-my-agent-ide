@@ -257,7 +257,7 @@ flow('row 9.8: an "Allow for this task" outlives a restart of the app, listed un
   await app.evaluate(`await window.ide.call('worker:send', ${JSON.stringify(t.workerId)}, 'One more.\\n@fake ask Install the next one? | Yes | No\\n@fake permission npm install b\\n@fake result Installed again.', []); return 1;`);
   await app.until(`!!document.querySelector('${answer('Yes')}')`, 'the follow-up question');
   await app.click('button[data-v="worker"]');
-  await app.click(`#wk-list [data-id="${t.workerId}"]`);
+  await app.click(`#wk-list [data-action="select-worker"][data-id="${t.workerId}"]`);
   await app.until("[...document.querySelectorAll('[data-action=\"grant-revoke\"]')].some((b) => b.getAttribute('aria-label').endsWith('npm install'))", 'the allowance listed under the task');
   await app.click('button[data-v="chat"]');
   await app.click(answer('Yes'));

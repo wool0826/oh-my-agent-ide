@@ -833,7 +833,7 @@ flow('an allowance for a task is kept on the task and can be taken back', {}, as
   assert.deepEqual(t.grants, [{ key: 'bash:npm install', label: 'npm install' }]);
   // Taken back while the Worker is between the two installs: the second one asks again.
   await app.click('button[data-v="worker"]');
-  await app.click(`#wk-list [data-id="${t.workerId}"]`);
+  await app.click(`#wk-list [data-action="select-worker"][data-id="${t.workerId}"]`);
   await app.until("!!document.querySelector('[data-action=\"grant-revoke\"]')", 'the allowance in the Worker view');
   await app.click('[data-action="grant-revoke"]');
   s = await app.until("return (await window.ide.call('state')).decisions.some((d) => d.status === 'pending') && (await window.ide.call('state'));", 'the second permission asked again');

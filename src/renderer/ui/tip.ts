@@ -313,6 +313,13 @@ export function setTip(x: HTMLElement, text: string, key = '') {
   if (key) x.setAttribute('aria-keyshortcuts', tipAriaKey(key)); else x.removeAttribute('aria-keyshortcuts');
 }
 
+let quiet = false;
+/** Moves the focus without the hint of what gets it: a dialog that opens has not been asked what its first button does. */
+export function quietly(focus: () => void) {
+  quiet = true;
+  try { focus(); } finally { quiet = false; }
+}
+
 export function initTip() {
   el = document.getElementById('tip');
   if (!el) return;
@@ -321,7 +328,7 @@ export function initTip() {
   // The keyboard gets the hint at once; a click's focus is not a request for it.
   document.addEventListener('focusin', (e) => {
     const x = htmlOf(e.target);
-    if (!x || performance.now() - pressedAt < 100 || !x.matches(':focus-visible')) return;
+    if (!x || quiet || performance.now() - pressedAt < 100 || !x.matches(':focus-visible')) return;
     const hit = read(x, true);
     if (hit) show(hit, true);
   });

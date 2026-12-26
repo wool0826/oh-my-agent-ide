@@ -136,10 +136,10 @@ export function prBadges(x: Task) {
   return b.length ? `<span class="prst">${b.join('')}</span>` : '';
 }
 
-/** A link a report names, by its short name with ↗: "PR #158 ↗", an artifact's title, a page's host. */
+/** A link a report names, by its short name: "PR #158" as everywhere else, an artifact's title or a page's host with ↗. */
 export function reportLinkHtml(l: ReportLink) {
   const name = l.kind === 'pr' ? `PR #${l.name}` : l.name || t('link.artifact');
-  return `<a tabindex="0" role="link" data-action="open-url" data-href="${esc(l.url)}" data-tip="${esc(l.url)}">${esc(name)} ↗</a>`;
+  return `<a tabindex="0" role="link" data-action="open-url" data-href="${esc(l.url)}" data-tip="${esc(l.url)}">${esc(name)}${l.kind === 'pr' ? '' : ' ↗'}</a>`;
 }
 
 /** A report's text with its URLs as links, in the same color as the card's link row. */

@@ -21,7 +21,7 @@ import { workerPort } from '../../shared/runEnv';
 import type { Checkpoint } from '../../shared/checkpoints';
 import { groupTasks, taskGlyph, type TaskGroup } from '../../shared/taskList';
 import { notChips, taskPrs } from '../../shared/taskPrs';
-import { openSplitHtml } from './openWith';
+import { lookAgain, openSplitHtml } from './openWith';
 import { composerAnswers, workerDecisions } from '../../shared/inbox';
 import { canStop } from '../../shared/canStop';
 import { WORKER_COMPACT_AT } from '../../shared/context';
@@ -46,6 +46,8 @@ import { markBtnHtml } from './marks';
 import { lineHash, userBookmarkText } from '../../shared/bookmarks';
 import { panesShown, renderPair } from './split';
 import { setTray } from './tray';
+import { focusAfter } from '../../shared/insPanes';
+import { focusFirst, focusLost } from './layer';
 import { revertReason, startRevert } from './revert';
 import { following } from '../../shared/trayRoom';
 import { workerTone } from '../../shared/taskTone';
@@ -142,17 +144,17 @@ export function renderWorkerList() {
     // The second line is the most useful sentence for the state: what it asks, the step it is on, why it stopped, what
     // starts it, or what it reported. A state with no news shows the repository and model.
     const line = workerLine(t, w, x, { ask: dec ? oneLine(askLine(dec), 140) : null, queue: st === 'queued' && x ? queueLine(t, x, qctx)?.text : null, about });
-    // "W-id · repository · state", as the sidebar and the chat write it.
+    // "repository · state": the Worker's id is in the line above.
     // A finished result names the links its report gave, by their short names: the row is a button and holds no links.
     const extra = (st === 'pr' || st === 'done') ? (x?.links ?? []).filter((l) => !line.text.includes(linkUrl(l))) : [];
     const said = extra.length ? `${line.text} · ${extra.join(' ')}` : line.text;
-    const text = said === about ? `${w.id} · ${about}` : [w.id, w.repo ?? t('general'), said].filter(Boolean).join(' · ');
+    const text = said === about ? about : [w.repo ?? t('general'), said].filter(Boolean).join(' · ');
     // The context is shown once it matters: from half the Worker window, and in orange as it nears a compaction mid-task.
     const ctx = st !== 'archived' && w.contextTokens >= WORKER_COMPACT_AT / 2
       ? `<span class="ctxm${w.contextTokens >= WORKER_COMPACT_AT * 0.8 ? ' warn' : ''}" data-tip="${esc(`${t('kv.context')} ${k(w.contextTokens)} / ${k(WORKER_COMPACT_AT)}`)}">${ring(w.contextTokens / WORKER_COMPACT_AT)}${k(w.contextTokens)}</span>` : '';
     // The row's own button and Continue are side by side, not one inside the other (L14).
     const more = st === 'failed' ? `<button type="button" class="btn" data-action="worker-continue" data-id="${esc(w.id)}" aria-label="${esc(t('wk.continueWho', { id: w.id }))}">${t('wk.continue')}</button>` : '';
-    return `<div class="li wrow${ui.wSel === w.id ? ' sel' : ''}${st === 'archived' ? ' dim' : ''}" data-key="${esc(w.id)}"><div tabindex="0" role="button" class="li-main" data-action="select-worker" data-id="${w.id}">${workerIcon(w)}
+    return `<div class="li wrow${ui.wSel === w.id ? ' sel' : ''}${st === 'archived' ? ' dim' : ''}" data-key="${esc(w.id)}" data-ctx="worker" data-id="${esc(w.id)}"><div tabindex="0" role="button" class="li-main" data-action="select-worker" data-id="${w.id}">${workerIcon(w)}
       <span class="m"><b>${esc(w.id)} ${esc(x?.title ?? w.title)}</b><span class="l2${st === 'failed' ? ' err' : ''}">${line.steps ? pipsHtml(line.steps, st === 'failed' ? 'err' : st === 'run' ? '' : 'still') : ''}<span class="tx">${refsHtml(esc(oneLine(shortUrls(text, t('link.artifact')), 200)), { inert: true })}</span></span></span>
       <span class="r">${ctx}${statusPill(w)}</span></div>${more}</div>`;
   };
@@ -239,13 +241,18 @@ export function logItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem 
   }
 }
 
+/** The Workers whose conversation could not be read when it was last asked for. */
+export const logFail = new Set<string>();
+
 /**
  * A Worker's conversation as loaded: a time stamp after a pause, "new from here" at `seen`, and what it is doing now
  * while it runs. The pane beside the selected one draws its Worker's with it too (ui/panes.ts). One piece per message,
  * so a draw patches only what changed (core.ts setThread, F4 of T-0384): a new tool call changes only the status line,
  * and the messages above keep their elements.
  */
-export function logPieces(w: Worker, log: WorkerLogItem[], seen = -1, start = -1): string[] {
+export function logPieces(w: Worker, log: WorkerLogItem[] | undefined, seen = -1, start = -1): string[] {
+  // Not there yet: it is being read, or it could not be.
+  if (!log) return [emptyLine(t(logFail.has(w.id) ? 'ws.readFailed' : 'page.loading')), typingHtml(w)];
   if (!log.length) return [emptyLine(t('ws.empty')), typingHtml(w)];
   const out: string[] = [];
   let last = 0;
@@ -301,7 +308,7 @@ export function renderSession(force = false, older = false) {
   const x = workerTask(w);
   $('#ws-title').textContent = `${w.id} ${x?.title ?? w.title}`;
   $('#ws-sub').textContent = [w.repo ?? t('general'), x?.branch, modelLabel(w.model)].filter(Boolean).join(' · ');
-  const split = openSplitHtml(w);
+  const split = openSplitHtml(w, () => renderSession());
   if ($('#ws-open').innerHTML !== split) $('#ws-open').innerHTML = split;
   $('#ws-more').dataset.id = w.id;
   const tabs = wTabsOf(w);
@@ -312,7 +319,8 @@ export function renderSession(force = false, older = false) {
   $('#ws-thread').hidden = ui.wTab !== 'chat';
   $('#ws-diff').hidden = ui.wTab !== 'changes';
   if (ui.wTab === 'changes') { if (force || !ui.diffs.has(w.id)) renderDiff(w); return; }
-  const log = ui.logs.get(w.id) ?? [];
+  const loaded = ui.logs.get(w.id);
+  const log = loaded ?? [];
   const th = $('#ws-thread');
   const nearBottom = following(threadView(th));
   // Following the end, a conversation grown past two pages goes back to its last page; scrolling up loads the rest again.
@@ -320,12 +328,12 @@ export function renderSession(force = false, older = false) {
   if (cut) { log.splice(0, cut); ui.logFrom.set(w.id, (ui.logFrom.get(w.id) ?? 0) + cut); }
   const start = ui.logFrom.get(w.id) ?? 0;
   const loading = ui.loadingOlder.has(w.id);
-  const key = `${lang()}:${w.id}:${start}:${log.length}:${loading}:${w.status}:${w.statusText}`;
+  const key = `${lang()}:${w.id}:${start}:${loaded ? log.length : logFail.has(w.id) ? 'fail' : 'wait'}:${loading}:${w.status}:${w.statusText}`;
   if (!force && !older && key === ui.lastLogKey) return;
   ui.lastLogKey = key;
   const seen = !older && ui.logSeen?.wid === w.id ? ui.logSeen.n - start : -1;
-  const html = [start > 0 && log.length ? olderBtn('log', loading) : '', ...logPieces(w, log, seen, start)];
-  ui.logSeen = { wid: w.id, n: start + log.length };
+  const html = [start > 0 && log.length ? olderBtn('log', loading) : '', ...logPieces(w, loaded, seen, start)];
+  ui.logSeen = loaded ? { wid: w.id, n: start + log.length } : null;
   const jf = jumpHasFocus(th);
   setThread(th, html, nearBottom || force, older);
   jumpAfterDraw(th, w.id, seen >= 0 ? log.length - seen : 0, nearBottom || force, jf);
@@ -428,9 +436,10 @@ export async function loadDiff(id: string) {
 
 /** A Worker's conversation opens on its last page. */
 export function loadLog(id: string): Promise<void> {
+  logFail.delete(id);
   const p = (async () => {
     const r = await call<LogPage>('worker:log', id, { limit: PAGE.log });
-    if (r) { ui.logs.set(id, r.items); ui.logFrom.set(id, r.start); }
+    if (r) { ui.logs.set(id, r.items); ui.logFrom.set(id, r.start); } else logFail.add(id);
     renderSession(true);
   })().finally(() => { if (loading.get(id) === p) loading.delete(id); });
   loading.set(id, p);
@@ -742,8 +751,17 @@ export async function archiveWorker(id: string, asked = false) {
     askConfirm({ title: t('arch.title', { id: w.id }), body: `<p>${esc(t('arch.body', { folder: base(w.cwd) }))}</p>`, ok: t('wk.archive'), action: 'archive', id });
     return;
   }
+  const next = focusAfter([...document.querySelectorAll<HTMLElement>('#wk-list .wrow')].map((x) => x.dataset.key ?? ''), id);
   const r = await call<{ kept: 'task' | 'dirty' | null }>('worker:archive', id);
-  if (r?.kept === 'dirty') toast(t('arch.keptDirty'));
+  if (!r) return;
+  // A draw while the folder was being removed still found it.
+  lookAgain(id);
+  renderSession();
+  toast(r.kept === 'dirty' ? t('arch.keptDirty') : t('arch.done', { id }));
+  // Its Archive button is gone: on to the next Worker of the list, or to its conversation.
+  if (focusLost() || document.activeElement!.matches('[data-action="worker-archive"]')) {
+    focusFirst(...(next ? [`#wk-list .wrow[data-key="${CSS.escape(next)}"] .li-main`] : []), '#ws-input', '[data-action="worker-unarchive"]');
+  }
 }
 
 /** Start a new Dispatcher conversation: its context is gone for good. */

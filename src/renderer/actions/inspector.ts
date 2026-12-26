@@ -11,6 +11,7 @@ import { startTry, stopTry } from '../ui/tryBranch';
 import { revertAsk } from '../ui/revert';
 import { $, call, S, shownOf, swapIn, t, toast, tryCall, ui } from '../ui/core';
 import { go } from '../ui/history';
+import { focusFirst } from '../ui/layer';
 import { recheckFiles } from '../ui/files';
 import { openMark, removeMark, toggleMark } from '../ui/marks';
 import { scrollMotion } from '../ui/motion';
@@ -55,6 +56,8 @@ async function pick(el: HTMLElement, e: Event) {
   } else return;
   ui.memoDel = null;
   renderChatInspector();
+  // "New script" opens its form in the place of the row that was pressed.
+  if (id === 'new' && el.dataset.tab === 'script' && focusFirst('#chat-ins [data-keep="script-name-new"]')) return;
   const slot = document.querySelector<HTMLElement>(`#chat-ins .pk[data-pick="${CSS.escape(id)}"]`);
   const card = slot?.querySelector<HTMLElement>(':scope > .pk-c');
   (row ? slot?.querySelector<HTMLElement>(':scope > .li') : card?.querySelector<HTMLElement>('textarea, input, button, a'))?.focus({ preventScroll: !row });

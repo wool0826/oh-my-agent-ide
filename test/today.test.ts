@@ -155,8 +155,10 @@ test('today: a topic with no result yet is not sent; force sends every one with 
 test('today: only the topic\'s own ids and PR numbers become links', () => {
   const d = dayDigest([task('T-0441', { topic: 'A', prUrl: `${PR}462` })], TODAY, NOW);
   assert.deepEqual(noteParts('Gone #462 and #9 by T-0441, not T-0001.', d.topics[0]), [
-    { text: 'Gone ' }, { pr: `${PR}462`, text: '#462' }, { text: ' and #9 by ' }, { task: 'T-0441', text: 'T-0441' }, { text: ', not T-0001.' },
+    { text: 'Gone ' }, { pr: `${PR}462`, text: 'PR #462' }, { text: ' and #9 by ' }, { task: 'T-0441', text: 'T-0441' }, { text: ', not T-0001.' },
   ]);
+  // Written "PR #462", it does not say PR twice.
+  assert.deepEqual(noteParts('Gone (PR #462).', d.topics[0]), [{ text: 'Gone (' }, { pr: `${PR}462`, text: 'PR #462' }, { text: ').' }]);
 });
 
 test('today: the prompt names each topic by key with its tasks\' results cut short', () => {

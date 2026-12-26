@@ -712,11 +712,11 @@ function loadPane(id: Pane) {
 const settingsAsk = () => (ui.accRemove || ui.accRename ? 'account' : telegramAsking() ? 'telegram' : ui.restartAsk ? 'restart' : te.del && ui.pane === 'display' ? 'theme' : null);
 
 /** Closes what asks inside Settings (an account's, the Telegram warning, the restart, a theme's delete), one at a time; Settings stays. */
-function closeSettingsAsk() {
-  // The focus goes back to what asked: the switch, or the theme's delete button.
+export function closeSettingsAsk() {
+  // The focus goes back to what asked: the account's ⋯, the switch, or the theme's delete button.
   let back = '';
   switch (settingsAsk()) {
-    case 'account': ui.accRemove = ui.accRename = null; break;
+    case 'account': back = `[data-action="acc-menu"][data-id="${CSS.escape(ui.accRemove ?? ui.accRename ?? '')}"]`; ui.accRemove = ui.accRename = null; break;
     case 'telegram': telegramClosed(); back = '#tg-on'; break;
     case 'restart': ui.restartAsk = false; break;
     case 'theme': back = `[data-te="del"][data-id="${CSS.escape(te.del)}"]`; te.del = ''; break;

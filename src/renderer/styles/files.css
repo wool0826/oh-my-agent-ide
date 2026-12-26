@@ -2,7 +2,7 @@
    Kept here in the cascade, at the end: a decision card's own box (.dec, .dec + .dec) and the flash of a card gone
    to (.dec.flash, .res.flash, .group.flash), which belong to cards.css.
    Loaded in the order of index.css (T-0586). */
-/* The Files tab (ui/files.ts): the search and the count, then a row a file. Its buttons show on hover or focus. */
+/* The Files tab (ui/files.ts): the search, then a row a file. Its buttons show on hover or focus. */
 .files-h { display: flex; flex-direction: column; gap: var(--space-8); }
 .files-h .ssearch { margin-bottom: 0; }
 .li.frow { cursor: default; }
@@ -22,7 +22,7 @@
 /* Folded days are a close list of headings. */
 .fdays:not(:has(> .fday-in)) + .fdays { margin-top: calc(-1 * var(--space-10)); }
 .fday-in { display: flex; flex-direction: column; gap: var(--space-16); }
-.fday { position: sticky; top: calc(-1 * var(--space-2)); z-index: 3; container-type: scroll-state; margin-inline: calc(-1 * var(--space-10)); padding: var(--space-6) calc(var(--space-16) - var(--space-2)); }
+.fday { position: sticky; top: calc(-1 * var(--space-2)); z-index: 3; container-type: scroll-state; margin-inline: calc(-1 * var(--space-10)) calc(-1 * var(--space-4)); padding: var(--space-6) var(--space-8) var(--space-6) calc(var(--space-16) - var(--space-2)); }
 /* On the panel's own glass in the list; a surface of its own, close to the glass there, only while files are under it. */
 .fday::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--surface-sheen), linear-gradient(var(--surface-sheen-color), var(--surface-sheen-color)), var(--surface-panel-solid); box-shadow: 0 1px 0 var(--border-subtle); opacity: 0; }
 @container scroll-state(stuck: top) { .fday::before { opacity: 1; } }
@@ -86,7 +86,7 @@
 /* The file viewer (T-0502, ui/fileView.ts): a reported Markdown or HTML file in place of the Files tab's list. Its
    text reflows to the sidebar's width (no max width); a narrow viewer puts its file buttons in a … menu and its
    outline in a menu, a wide one shows the outline as a column. */
-#chat-ins > .ins-body:has(.fv) { overflow: hidden; padding-block: 0; }
+#chat-ins > .ins-body:has(.fv) { overflow: hidden; scrollbar-gutter: auto; padding-block: 0; padding-right: var(--space-12); }
 #chat-ins > .ins-body:has(.fv) :is(.ins-cols, .ins-list) { flex: 1 1 auto; min-height: 0; }
 .fv { container-type: inline-size; flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; margin-inline: calc(-1 * var(--space-12)); }
 .fv-hd { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-4) var(--space-8); border-bottom: .5px solid var(--border-subtle); }

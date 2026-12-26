@@ -11,6 +11,7 @@ import { alreadySaved, cleanDecisionFile } from '../shared/decisionMemory';
 import { TASK_HITS_MAX, botDigest, dispatcherDigest, memoryBudget, rankHits, workerDigest } from '../shared/memoryBudget';
 import { archivedBotMemoryFile, botMemoryFile } from '../shared/bots';
 import { memoryPathOk } from '../shared/memoryPath';
+import { searchWords } from '../shared/searchWords';
 import { keepAdded, nearEntry, removeEntry, replaceEntry, sameEntry, withdrawnLines, type Miss } from '../shared/memoryEdit';
 import type { MemoryFile, MemoryHit, MemoryHits, MemorySync } from '../shared/types';
 
@@ -324,9 +325,6 @@ export function writeMemory(rel: string, content: string, base?: string): string
   return text;
 }
 
-function terms(q: string) {
-  return q.toLowerCase().split(/[\s,.;:!?()"'`[\]{}]+/).filter((x) => x.length >= 2);
-}
 
 /** An agent's recall: newer lines first among equal matches, and at most TASK_HITS_MAX task summaries ahead of other files. */
 export function searchMemory(query: string, limit = 8): MemoryHit[] {
@@ -340,7 +338,7 @@ export function searchMemoryPage(query: string, offset: number, limit: number): 
 }
 
 function scoredHits(query: string): MemoryHit[] {
-  const ts = terms(query);
+  const ts = searchWords(query);
   if (!ts.length || !fs.existsSync(root())) return [];
   const hits: MemoryHit[] = [];
   for (const p of walk(root())) {

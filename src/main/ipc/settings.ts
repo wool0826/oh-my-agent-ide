@@ -21,6 +21,7 @@ import { fakeMode } from '../fake';
 import { e2eOpened } from './e2e';
 import type { AccountPlan, ClaudeInfo, SettingsView } from '../../shared/types';
 import { THEME_FILE_MAX } from '../../shared/vsTheme';
+import { EDIT_CMDS, type EditCmd } from '../../shared/editMenu';
 import { importPack, listPacks, removePack } from '../mascots';
 import { e2eMascot } from './e2e';
 
@@ -32,6 +33,8 @@ export function registerSettingsIpc(ctx: IpcContext) {
   handle('window:zoom', () => ctx.applyTheme());
   // The main process's clipboard: it takes text without the window being focused, unlike navigator.clipboard.
   handle('clipboard:write', async (text: string) => { await clipboard.writeText(String(text)); });
+  // Cut, copy or paste in the field with the focus, for a field's right-click menu (shared/editMenu.ts).
+  handle('edit:do', (cmd: EditCmd) => { if (EDIT_CMDS.includes(cmd)) ctx.win()?.webContents[cmd](); });
   handle('settings:save', (patch: Partial<SettingsView>) => {
     const before = loadSettings();
     // Compared with the folder in use: changing it and back again needs no restart.

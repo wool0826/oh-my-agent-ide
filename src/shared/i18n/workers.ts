@@ -29,6 +29,7 @@ export const en = {
   'wk.nQueued': '{n} queued',
   'wk.nDone': '{n} done',
   'ws.empty': 'No messages',
+  'ws.readFailed': 'Messages could not be read',
   'ws.back': 'Worker list',
   // Opening a Worker's folder (item 3A)
   'open.label': 'Open',
@@ -279,6 +280,7 @@ export const ko: Record<keyof typeof en, string> = {
   'wk.nQueued': '대기 {n}',
   'wk.nDone': '끝남 {n}',
   'ws.empty': '메시지 없음',
+  'ws.readFailed': '메시지를 읽지 못했어요',
   'ws.back': 'Worker 목록',
   'open.label': '열기',
   'open.in': '{name}로 열기',
