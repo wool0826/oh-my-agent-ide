@@ -2,6 +2,7 @@ import { t } from '../../i18n';
 import { store } from '../../store';
 import { addTold, partsLine, dispatcherMergedNote, dispatcherOverlapNote, earlierOf, mergedOverlapNote, newOverlaps, uiOverlaps, workerOverlapNote } from '../../../shared/uiOverlap';
 import { inProgress } from '../../../shared/overlap';
+import { isLocalRepo } from '../../../shared/localRepo';
 import type { Task } from '../../../shared/types';
 import type { WorkerManager } from '../workers';
 import { post } from './messages';
@@ -25,29 +26,33 @@ function tellWorker(m: WorkerManager, task: Task, text: string): boolean {
  */
 export function checkUiOverlap(m: WorkerManager, task: Task) {
   const fresh = newOverlaps(task.uiOverlaps, uiOverlaps(task, store.data.tasks));
+  const local = isLocalRepo(task.repo ? store.repo(task.repo) : null);
   for (const o of fresh) {
     const other = store.task(o.taskId);
     if (!other) continue;
     task.uiOverlaps = addTold(task.uiOverlaps, [o]);
     other.uiOverlaps = addTold(other.uiOverlaps, [{ taskId: task.id, parts: o.parts }]);
     const first = earlierOf(task, other);
-    tellWorker(m, task, workerOverlapNote(other, o.parts, first === other));
-    tellWorker(m, other, workerOverlapNote(task, o.parts, first === task));
+    tellWorker(m, task, workerOverlapNote(other, o.parts, first === other, local));
+    tellWorker(m, other, workerOverlapNote(task, o.parts, first === task, local));
     const later = first === task ? other : task;
-    store.pushUpdate(dispatcherOverlapNote(first, later, o.parts));
+    store.pushUpdate(dispatcherOverlapNote(first, later, o.parts, local));
     store.event(t('ev.uiOverlap', { later: later.id, first: first.id, parts: partsLine(o.parts) }), { k: 'uiOverlap', task: later.id, worker: later.workerId ?? undefined, title: later.title });
   }
   if (fresh.length) store.changed();
 }
 
 /**
- * A task's PR merged: each task still in progress that shares UI parts with it rebases on it now. Its Worker is told
- * while it works on it; otherwise the Dispatcher is woken to pass it on.
+ * The tasks of one merge (a PR, or a local-only branch): each task still in progress that shares UI parts with them
+ * rebases on it now, and hears it once. Its Worker is told while it works on it; otherwise the Dispatcher is woken to
+ * pass it on.
  */
-export function uiMerged(m: WorkerManager, merged: Task) {
-  for (const o of merged.uiOverlaps ?? []) {
+export function uiMerged(m: WorkerManager, tasks: readonly Task[]) {
+  const heard = new Set(tasks.map((x) => x.id));
+  for (const [merged, o] of tasks.flatMap((x) => (x.uiOverlaps ?? []).map((o) => [x, o] as const))) {
     const later = store.task(o.taskId);
-    if (!later || later.repo !== merged.repo || !inProgress(later)) continue;
+    if (!later || later.repo !== merged.repo || !inProgress(later) || heard.has(later.id)) continue;
+    heard.add(later.id);
     const told = tellWorker(m, later, mergedOverlapNote(merged, o.parts));
     // Waiting for its PR, no one would act on it: the Dispatcher is woken. A task waiting on an answer or a slot
     // has the Dispatcher's attention already.

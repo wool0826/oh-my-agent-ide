@@ -3,7 +3,7 @@ import { log } from './log';
 import { nowIso, uid } from './util';
 import { t } from './i18n';
 import { atLimit, autoTitle, automationMessage, clampPerDay, countRun, editedAutomation, eventContext, isDue, matchesEvent, nextRun, normalizeTrigger, type AutoEvent } from '../shared/automations';
-import type { Automation, AutoTrigger, Task } from '../shared/types';
+import type { Automation, AutoTrigger } from '../shared/types';
 
 type Input = { prompt: string; title?: string; trigger: AutoTrigger; maxPerDay?: number | null; botId?: string };
 
@@ -92,13 +92,7 @@ class Automations {
     this.fire(a, '', new Date(), false, prompt);
   }
 
-  /** A task's PR was merged: every automation waiting for that fires, told which PR it was. */
-  onMerged(task: Pick<Task, 'title' | 'prUrl' | 'repo'>, base?: string) {
-    const repo = task.repo ?? '';
-    this.onEvent({ kind: 'merged', repo, id: task.prUrl ?? '', branch: base ?? store.repo(repo)?.defaultBranch, title: task.title, url: task.prUrl ?? undefined });
-  }
-
-  /** Something happened on GitHub: every automation switched on and waiting for it fires, under its limit. */
+  /** Something happened on GitHub, or a task's work was merged (main/taskMerged.ts): every automation switched on and waiting for it fires, under its limit. */
   onEvent(ev: AutoEvent, now = new Date()) {
     for (const a of this.list()) {
       if (!a.enabled || !matchesEvent(a.trigger, ev) || this.held(a)) continue;

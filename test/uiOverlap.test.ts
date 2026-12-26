@@ -124,6 +124,14 @@ test('uiOverlap: the notes name the other task, the parts, and the order', () =>
   assert.match(mergedOverlapNote(first, ['screen:chat']), /PR of T-1 was merged .*Rebase on the default branch now/);
 });
 
+test('uiOverlap: in a repository without PRs the notes speak of the branch, and of no push', () => {
+  const [a, b] = [{ id: 'T-1', workerId: 'W-01', prUrl: null }, { id: 'T-2', workerId: 'W-02', prUrl: null }];
+  const parts = ['screen:chat'];
+  const notes = [workerOverlapNote(a, parts, true, true), workerOverlapNote(b, parts, false, true), dispatcherOverlapNote(a, b, parts, true), mergedOverlapNote(a, parts)];
+  for (const n of notes) assert.doesNotMatch(n, /\bPR\b|push/);
+  assert.match(notes[3], /The branch of T-1 was merged .*Rebase on the default branch now/);
+});
+
 test('uiOverlap: the Workers view line lists the overlaps with tasks still in progress', () => {
   const me = task('T-2', ['screen:chat'], { uiOverlaps: [{ taskId: 'T-1', parts: ['css:s.css#toolbar', 'screen:chat'] }, { taskId: 'T-3', parts: ['screen:board'] }] });
   const tasks = [me, task('T-1', ['screen:chat']), task('T-3', ['screen:board'], { status: 'pr_open', prState: 'MERGED' })];

@@ -1,6 +1,6 @@
 import { run } from './util';
 import { ghEnv } from './repos';
-import { isLocalRepo } from '../shared/localRepo';
+import { baseRef, baseRefFull, isLocalRepo } from '../shared/localRepo';
 import { ranCheck } from '../shared/checkResult';
 import { agentBranches, branchTask, COMMITS_SHOWN, LOG_FORMAT, branchMerged, parseCommits, parseCounts, repoStatusText, type BranchState, type OpenPr, type RepoStatusView } from '../shared/repoStatus';
 import { recordedBranches } from '../shared/taskBranch';
@@ -25,16 +25,16 @@ export async function repoStatus(repo: Repo, tasks: readonly Task[]): Promise<st
     const f = await git(['fetch', '-q', 'origin'], 60_000);
     if (f.code !== 0) fetchError = firstLine(f.stderr || f.stdout) || `git fetch exited with ${f.code}`;
   }
-  const baseRef = local ? `refs/heads/${def}` : `refs/remotes/origin/${def}`;
-  const base = local ? def : `origin/${def}`;
+  const baseFull = baseRefFull(repo);
+  const base = baseRef(repo);
   // What git could not read is named with its reason (T-0572), never answered as "none".
   const why = (what: string, r: Awaited<ReturnType<typeof git>>) => { const c = ranCheck(what, r); return c.kind === 'failed' ? c.reason : null; };
   const counts = async (ref: string) => {
-    const r = await git(['rev-list', '--left-right', '--count', `${baseRef}...${ref}`]);
+    const r = await git(['rev-list', '--left-right', '--count', `${baseFull}...${ref}`]);
     const n = r.code === 0 ? parseCounts(r.stdout) : null;
     return n ?? { error: why('git rev-list', r) ?? 'git rev-list gave no counts' };
   };
-  const log = await git(['log', `-n${COMMITS_SHOWN}`, `--format=${LOG_FORMAT}`, baseRef]);
+  const log = await git(['log', `-n${COMMITS_SHOWN}`, `--format=${LOG_FORMAT}`, baseFull]);
   const commitsError = why('git log', log);
   const commits = commitsError ? [] : parseCommits(log.stdout);
   // A clone with no local default branch is nothing to compare, not a failure.

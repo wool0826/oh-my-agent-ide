@@ -186,25 +186,29 @@ export function uiOverlapLine(task: Pick<Task, 'status' | 'uiOverlaps'>, tasks: 
   };
 }
 
-/** What a Worker is told when its task and another change the same part of the look. */
-export function workerOverlapNote(other: Named, parts: readonly string[], otherFirst: boolean): string {
+/** What a Worker is told when its task and another change the same part of the look. `local`: their repository has no PRs. */
+export function workerOverlapNote(other: Named, parts: readonly string[], otherFirst: boolean, local = false): string {
   const list = partsLine(parts);
+  const it = local ? 'branch' : 'PR';
   return otherFirst
-    ? `[Overlap] ${who(other)} already changes the same UI as your task: ${list}. Go on; once its PR merges you will be told to rebase on the default branch, keep both changes in those parts, and regenerate the visual baselines of the screens you change.`
-    : `[Overlap] ${who(other)} also changes the same UI as your task: ${list}. Keep your changes there to what your task needs; it rebases after your PR merges.`;
+    ? `[Overlap] ${who(other)} already changes the same UI as your task: ${list}. Go on; once its ${it} merges you will be told to rebase on the default branch, keep both changes in those parts, and regenerate the visual baselines of the screens you change.`
+    : `[Overlap] ${who(other)} also changes the same UI as your task: ${list}. Keep your changes there to what your task needs; it rebases after your ${it} merges.`;
 }
 
 /** What the Dispatcher hears of an overlap, with the order it suggests. */
-export function dispatcherOverlapNote(first: Named, later: Named, parts: readonly string[]): string {
-  return `UI overlap: ${later.id} and ${first.id} both change ${partsLine(parts)}. Suggested: ${later.id} rebases after the PR of ${first.id} merges and regenerates its visual baselines; give new work on these parts after_task_id "${first.id}".`;
+export function dispatcherOverlapNote(first: Named, later: Named, parts: readonly string[], local = false): string {
+  return `UI overlap: ${later.id} and ${first.id} both change ${partsLine(parts)}. Suggested: ${later.id} rebases after the ${local ? 'branch' : 'PR'} of ${first.id} merges and regenerates its visual baselines; give new work on these parts after_task_id "${first.id}".`;
 }
 
-/** What the later task's Worker is told once the earlier PR merged. */
+/** What was merged: the task's PR, or its branch in a local-only repository. */
+const mergedWhat = (t: Named) => `The ${t.prUrl ? 'PR' : 'branch'} of ${t.id}`;
+
+/** What the later task's Worker is told once the earlier one was merged. */
 export function mergedOverlapNote(merged: Named, parts: readonly string[]): string {
-  return `[Overlap] The PR of ${merged.id} was merged with changes to the same UI as your task: ${partsLine(parts)}. Rebase on the default branch now, keep both changes in those parts, regenerate the visual baselines of the screens you change, run the checks, and push.`;
+  return `[Overlap] ${mergedWhat(merged)} was merged with changes to the same UI as your task: ${partsLine(parts)}. Rebase on the default branch now, keep both changes in those parts, regenerate the visual baselines of the screens you change, run the checks, and ${merged.prUrl ? 'push' : 'commit'}.`;
 }
 
-/** What the Dispatcher hears once the earlier PR merged, for each later task that shares its parts. */
+/** What the Dispatcher hears once the earlier one was merged, for each later task that shares its parts. */
 export function dispatcherMergedNote(merged: Named, later: Named, parts: readonly string[], told: boolean): string {
-  return `The PR of ${merged.id} merged changes ${who(later)} also makes (${partsLine(parts)}). ${told ? `${later.workerId} was told to rebase and regenerate its visual baselines.` : `Ask ${later.workerId ?? 'its Worker'} to rebase on the default branch and regenerate its visual baselines (send_to_worker).`}`;
+  return `${mergedWhat(merged)} merged changes ${who(later)} also makes (${partsLine(parts)}). ${told ? `${later.workerId} was told to rebase and regenerate its visual baselines.` : `Ask ${later.workerId ?? 'its Worker'} to rebase on the default branch and regenerate its visual baselines (send_to_worker).`}`;
 }

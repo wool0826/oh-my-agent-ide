@@ -179,9 +179,10 @@ export function newsMessage(say: Say, n: RemoteNews, level: RemoteLevel, answers
       };
     }
     case 'pr': {
-      const pr = prLabel(say, n.prUrl) ?? 'PR';
+      // No PR: a local-only repository's branch (T-0641).
+      const pr = n.prUrl ? `${prLabel(say, n.prUrl) ?? 'PR'} ` : '';
       return {
-        text: card({ icon: n.merged ? '🟣' : '⚪', title: line(n.title), meta: [`${pr} ${say(n.merged ? 'tg.k.merged' : 'tg.k.closed')}`, tag(n.task)] }),
+        text: card({ icon: n.merged ? '🟣' : '⚪', title: line(n.title), meta: [`${pr}${say(n.merged ? 'tg.k.merged' : 'tg.k.closed')}`, tag(n.task)] }),
         buttons: full ? linkParts(say, [n.prUrl]).buttons : [],
         quiet: !n.merged,
       };
