@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DOT_NOW_MIN, DOT_SOON_MIN, SIDE_ROWS, botsBadge, dotStage, draftRows, failLine, failReason, landingTab, minutesUntil, nextRun, runsToday, sideCap, sideOrder, sideRows, timeLeft, worstState } from '../src/shared/botSide';
-import type { BotState } from '../src/shared/bots';
+import { DOT_NOW_MIN, DOT_SOON_MIN, SIDE_ROWS, botsBadge, dotStage, draftRows, failLine, failReason, landingTab, minutesUntil, nextRun, planRows, runsToday, sideCap, sideOrder, sideRows, timeLeft, worstState } from '../src/shared/botSide';
+import type { BotState, PlannedRow } from '../src/shared/bots';
 import type { WatchRun } from '../src/shared/botWatch';
 
 const watch = { version: 1, sha256: 'x', nextRunAt: '2026-12-10T05:30:00.000Z' };
@@ -48,6 +48,20 @@ test('botSide: the next run is the earlier of the script and the triggers, none 
   assert.equal(nextRun({ paused: false, watch: { ...watch, blocked: true } }, []), null);
   assert.equal(nextRun({ paused: true, watch }, planned), null);
   assert.equal(nextRun({ paused: false }, []), null);
+});
+
+test('botSide: Planned lists the script\'s own run among the schedules, soonest first', () => {
+  const early = { at: '2026-12-10T04:00:00.000Z', auto: { id: 'a' } } as unknown as PlannedRow;
+  const late = { at: '2026-12-10T09:00:00.000Z', auto: { id: 'b' } } as unknown as PlannedRow;
+  const own = { ...watch, every: 15 };
+  assert.deepEqual(planRows({ paused: false, watch: own }, [early, late]), [early, { auto: null, at: watch.nextRunAt, every: 15 }, late]);
+  assert.deepEqual(planRows({ paused: false }, [early]), [early]);
+});
+
+test('botSide: Planned leaves the script out while it does not run by itself', () => {
+  const own = { ...watch, every: 15 };
+  assert.deepEqual(planRows({ paused: true, watch: own }, []), []);
+  for (const held of [{ blocked: true }, { missing: ['TOKEN'] }, { noCli: ['sentry-cli'] }]) assert.deepEqual(planRows({ paused: false, watch: { ...own, ...held } }, []), []);
 });
 
 test('botSide: a run within the hour is counted in minutes, a later one is not', () => {

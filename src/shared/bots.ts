@@ -380,8 +380,8 @@ export function botHome(bot: Pick<Bot, 'id' | 'paused'>, tasks: readonly Task[],
 }
 
 /**
- * The bot at a glance, as its dot shows it: paused, its watch's files need approving again, a secret has no value
- * (T-0339) or its watch keeps failing (T-0312), needs the user, its run waits for a usage limit (T-0339), at work,
+ * The bot at a glance, as its dot shows it: paused, its watch's files need approving again, a secret or a program
+ * is missing (T-0339, T-0647) or its watch keeps failing (T-0312), needs the user, its run waits for a usage limit (T-0339), at work,
  * waiting, or idle.
  */
 export type BotState = 'paused' | 'approval' | 'setup' | 'error' | 'needs' | 'limit' | 'working' | 'waiting' | 'idle';

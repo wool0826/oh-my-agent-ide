@@ -4,7 +4,7 @@ import { normalizeQuickKey } from '../../shared/quickKey';
 import { cleanTime, typedTime } from '../../shared/notifyRules';
 import { hostOnly } from '../../shared/settingsRow';
 import { renderChatInspector } from './chat';
-import { setNightly as setMemNightly, setMcpTool } from './botTabs';
+import { askReady, setNightly as setMemNightly, setMcpTool } from './botTabs';
 import { botNameTyped } from './bots';
 import { closePop, markFont, openFontPicker, pop, stepValue, syncStep } from './controls';
 import { $, call, markBad, S, t, toast, tryCall, ui, worker } from './core';
@@ -106,7 +106,7 @@ export function windowInput(e: Event) {
   if (el.classList.contains('step-v')) syncStep(el, false);
   if (el.id === 'set-fsize') previewFont();
   if (el.id === 'dnote-in') { const d = ui.diffDraft.get(el.dataset.wid ?? ''); if (d) d.text = el.value; }
-  if (el.id === 'bh-ask') autosize(el as unknown as HTMLTextAreaElement);
+  if (el.id === 'bh-ask') { autosize(el as unknown as HTMLTextAreaElement); askReady(el as unknown as HTMLTextAreaElement); }
   if (el.id === 'bd-name') botNameTyped(el.value);
   if (el.id === 'set-font') { markFont(el); previewFont(); void openFontPicker(el, false); }
   if (el.id === 'set-q') { ui.setQ = el.value; filterPanes(); return; }

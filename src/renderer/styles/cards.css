@@ -147,6 +147,10 @@
 :is(.dec, .bot-home) .bc-diff .del i { color: var(--diff-del-text); }
 :is(.dec, .bot-home) .bc-diff .bc-gap { background: var(--diff-hunk-bg); color: var(--text-tertiary); }
 :is(.dec, .bot-home) .bc-trial { display: flex; flex-direction: column; gap: var(--space-6); }
+/* Scrolled into view when its result comes (T-0647), clear of the answer row over the tray's foot; that row has the outcome too. */
+.dtray .dec .bc-trial { scroll-margin-bottom: calc(var(--control-lg) + var(--space-20)); }
+.dec .bc-sum { display: inline-flex; min-width: 0; max-width: 100%; }
+.dec .bc-sum .pill { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dec .bc-btns { justify-content: flex-start; align-items: center; flex-wrap: wrap; }
 .dec .bc-btns .gap { flex: 1; }
 .dec.botp:not(.sel, .full):not(#sec-dec .pk:only-child .dec) > .bc-body { display: none; }
@@ -162,7 +166,7 @@
    wraps, or a larger text size, makes the button taller instead of spilling out of it. */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-4); min-height: var(--control-md); padding: var(--space-2) var(--space-12); border: 0; border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-caption); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast) var(--ease-standard), filter var(--dur-fast) var(--ease-standard), scale var(--dur-instant) var(--ease-out); }
 .btn:hover:not(:disabled) { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
-.btn:disabled { opacity: .45; cursor: default; }
+.btn:disabled, .btn-icon[aria-disabled="true"] { opacity: .45; cursor: default; }
 .btn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .btn svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 .btn-sm { min-height: var(--ctl-row); padding: var(--space-2) var(--space-10); }

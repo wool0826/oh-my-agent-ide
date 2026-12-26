@@ -7,7 +7,11 @@ export interface ClockOpts {
   /** IANA zone; the system's when left out (what the window and notifications use). */
   timeZone?: string;
   now?: number;
+  /** 24-hour time whatever the locale (T-0647). */
+  h24?: boolean;
 }
+
+const cycle = (o: ClockOpts) => (o.h24 ? { hourCycle: 'h23' } as const : {});
 
 const DAY = 86_400_000;
 
@@ -28,7 +32,7 @@ export function clockText(at: number | string, o: ClockOpts): string {
   const ms = typeof at === 'string' ? Date.parse(at) : at;
   if (!Number.isFinite(ms)) return '';
   const { locale, timeZone } = o;
-  const time = new Intl.DateTimeFormat(locale, { timeZone, hour: 'numeric', minute: '2-digit' }).format(ms);
+  const time = new Intl.DateTimeFormat(locale, { timeZone, hour: 'numeric', minute: '2-digit', ...cycle(o) }).format(ms);
   const days = daysAhead(ms, o);
   if (days === 0) return time;
   const day = days > 0 && days < 7
@@ -42,6 +46,6 @@ export function fullClockText(at: number | string, o: Omit<ClockOpts, 'now'>): s
   const ms = typeof at === 'string' ? Date.parse(at) : at;
   if (!Number.isFinite(ms)) return '';
   return new Intl.DateTimeFormat(o.locale, {
-    timeZone: o.timeZone, weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'shortOffset',
+    timeZone: o.timeZone, weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'shortOffset', ...cycle(o),
   }).format(ms);
 }

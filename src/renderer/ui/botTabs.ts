@@ -700,6 +700,11 @@ export async function saveSecret(id: string, name: string | undefined, clear = f
   redraw();
 }
 
+/** Send in Ask <bot> is off while nothing is typed, as in the chat (T-0647). */
+export function askReady(box: HTMLTextAreaElement) {
+  box.parentElement!.querySelector<HTMLButtonElement>('.send')!.disabled = !box.value.trim();
+}
+
 /** What is typed in Ask <bot> (T-0347), its caret, height and focus: put back into the same bot's box after a redraw. */
 function keepAsk(root: HTMLElement): () => void {
   const box = root.querySelector<HTMLTextAreaElement>('#bh-ask');
@@ -713,6 +718,7 @@ function keepAsk(root: HTMLElement): () => void {
     if (!again || again.dataset.id !== id) return;
     again.value = value;
     again.style.height = height;
+    askReady(again);
     if (focused) again.focus({ preventScroll: true });
     again.setSelectionRange(selectionStart, selectionEnd);
   };

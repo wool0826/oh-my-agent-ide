@@ -2,16 +2,10 @@
 import { openCardFiles, pickCardFile, trialFromCard } from '../ui/botCard';
 import { applyTidy, rejectTidy, tidyMemory, checkClis, closeRun, cancelSecret, editSecret, refreshMcp, rerunTrigger, openFolder as openBotFolder, pickFile, pickRun, pickTab, retryRead, rollback, saveSecret, setSecretFrom, setRunFilter, showFailedRun, setRunView, toggleCompare, trialBot } from '../ui/botTabs';
 import { addBotTrigger, askBot, botDlgOutside, copyBotCli, closeBotDialog, dropBotTrigger, newBotMenu, openBot, openBotDialog, openBuilderFor, pickBotModel, pickBotRepo, pickBotTemplate, removeBot, renderBots, runBot, saveBot, trigMenu } from '../ui/bots';
-import { call, S, store, ui } from '../ui/core';
+import { call, store, ui } from '../ui/core';
 import { go } from '../ui/history';
 import { renderSidebar } from '../ui/sidebar';
 import { renderAll } from '../ui/draw';
-
-/** A planned run on Bot Home: its bot's settings, where its triggers are added and removed (T-0421). */
-function openAutoEdit(id: string) {
-  const botId = S!.automations.find((a) => a.id === id)?.botId;
-  if (botId) openBotDialog(botId);
-}
 
 export async function botsAct(a: string, el: HTMLElement, e: Event, pass: () => void) {
   const id = el.dataset.id ?? '';
@@ -28,7 +22,6 @@ export async function botsAct(a: string, el: HTMLElement, e: Event, pass: () => 
     case 'bot-cli-copy': copyBotCli(el); break;
     case 'bot-pause': if (id) await call('bot:pause', id, el.dataset.v === '1'); break;
     case 'bot-memory': if (id) go({ view: 'memory', memSel: id }); break;
-    case 'bot-auto': if (id) openAutoEdit(id); break;
     case 'bot-trig-menu': trigMenu(el); break;
     case 'bot-dlg-close': closeBotDialog(); break;
     case 'bot-dlg-out': botDlgOutside(); break;

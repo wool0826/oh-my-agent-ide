@@ -34,14 +34,20 @@ export function diffHtml(before: string | null, after: string): string {
 /** "sentry-cli · Not found" (T-0340): a program the package requires that is not on the PATH. */
 const cliPill = (name: string) => `<span class="pill" data-tone="warning">${sym('s-term')}${esc(t('bot.cliMissing', { name }))}</span>`;
 
-export function trialHtml(r: Trial | undefined): string {
-  if (!r) return '';
-  if (r === 'running') return `<div class="bc-trial"><div class="bc-pills"><span class="pill" aria-busy="true">${sym('s-play')}${esc(t('bot.trial'))} …</span></div></div>`;
-  if ('error' in r) return `<div class="bc-trial"><span class="pill" data-tone="danger">${sym('s-alert')}${esc(r.error)}</span></div>`;
+/** How the dry run went, as a pill: running, its error, or its exit. */
+function trialPill(r: Trial): string {
+  if (r === 'running') return `<span class="pill" aria-busy="true">${sym('s-play')}${esc(t('bot.trial'))} …</span>`;
+  if ('error' in r) return `<span class="pill" data-tone="danger">${sym('s-alert')}${esc(r.error)}</span>`;
   const ok = !r.timedOut && r.exit === 0 && !r.spawnError;
   const state = r.timedOut ? t('bot.timedOut') : t('bot.exit', { code: r.exit ?? '–' });
+  return `<span class="pill" data-tone="${ok ? 'success' : 'danger'}">${sym(ok ? 's-check' : 's-alert')}${esc(state)}</span>`;
+}
+
+export function trialHtml(r: Trial | undefined): string {
+  if (!r) return '';
+  if (r === 'running' || 'error' in r) return `<div class="bc-trial"><div class="bc-pills">${trialPill(r)}</div></div>`;
   const pills = [
-    `<span class="pill" data-tone="${ok ? 'success' : 'danger'}">${sym(ok ? 's-check' : 's-alert')}${esc(state)}</span>`,
+    trialPill(r),
     `<span class="pill">${runSecs(r.ms)}</span>`,
     `<span class="pill">${byteSize(r.bytes)}</span>`,
     ...r.missing.map((n) => `<span class="pill" data-tone="warning">${sym('s-key')}${esc(n)}</span>`),
@@ -81,6 +87,9 @@ export function botCardHtml(d: Decision, p: { cls: string; id: string; card: str
   const f = b.files.find((x) => x.name === cur);
   const code = f ? `<pre class="bc-diff">${diffHtml(f.before, f.after)}</pre>` : '';
   const tools = `${icon('bot-card-trial', 's-term', t('bot.trial'), d.id, trials.get(d.id) === 'running' ? ' disabled' : '')}${icon('bot-card-files', 's-folder', t('bot.openFiles'), d.id)}`;
+  const trial = trials.get(d.id);
+  // The answer row stays in view while the card scrolls, so the dry run's outcome is there too (T-0647).
+  const outcome = trial ? `<span class="bc-sum">${trialPill(trial)}</span>` : '';
   return `<div class="dec botp${p.cls}" id="${p.id}"${p.card}>
     ${p.head}
     ${head}
@@ -90,10 +99,10 @@ export function botCardHtml(d: Decision, p: { cls: string; id: string; card: str
       ${secrets}
       ${seg}
       ${code}
-      ${trialHtml(trials.get(d.id))}
+      ${trialHtml(trial)}
     </div>
     ${p.hold}
-    <div class="btns bc-btns">${p.approve}${p.reject}<span class="gap"></span>${tools}${p.reply}</div>
+    <div class="btns bc-btns">${p.approve}${p.reject}<span class="gap"></span>${outcome}${tools}${p.reply}</div>
     ${p.custom}
   </div>`;
 }
@@ -103,7 +112,7 @@ export function pickCardFile(id: string, name: string | undefined) {
   if (name) fileSel.set(id, name);
 }
 
-/** A dry run of the proposed files from the card; `redraw` shows it running and then its result. */
+/** A dry run of the proposed files from the card; `redraw` shows it running and then its result, which comes into view. */
 export async function trialFromCard(id: string, redraw: () => void) {
   if (trials.get(id) === 'running') return;
   trials.set(id, 'running');
@@ -111,6 +120,9 @@ export async function trialFromCard(id: string, redraw: () => void) {
   const r = await tryCall<Trial>('bot:proposalTrial', id);
   trials.set(id, r.ok ? r.v : { error: r.error });
   redraw();
+  for (const b of document.querySelectorAll<HTMLElement>('.dec.botp [data-action="bot-card-trial"]')) {
+    if (b.dataset.id === id) b.closest('.dec')!.querySelector('.bc-trial')?.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 /** The proposed files in the file manager. */

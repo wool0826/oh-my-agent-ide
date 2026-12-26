@@ -5,7 +5,7 @@ import type { Bot, BotWait, Decision } from './types';
 import type { BotState, PlannedRow } from './bots';
 import { runResult, type BotTab, type RunResult } from './botRuns';
 import { daysAhead } from './clockText';
-import type { WatchRun } from './botWatch';
+import { needsSetup, type WatchRun } from './botWatch';
 
 /** Bot rows the open section shows; the rest are one "N more" row that opens the Bots view. */
 export const SIDE_ROWS = 5;
@@ -31,7 +31,7 @@ export function worstState(states: readonly BotState[]): BotState | null {
 }
 
 /**
- * The count on the rail's Bots button: the bots that wait for the user (a failing or changed script, a secret to set,
+ * The count on the rail's Bots button: the bots that wait for the user (a failing or changed script, one to set up,
  * a decision). Red while a script is in trouble, orange while only decisions and setup wait; none at zero.
  */
 export function botsBadge(states: readonly BotState[], pausedNeeds = 0): { n: number; tone: 'err' | 'ask' } | null {
@@ -43,20 +43,37 @@ export function botsBadge(states: readonly BotState[], pausedNeeds = 0): { n: nu
 
 /**
  * The Bot Home tab a sidebar row opens: the runs of a failing script, the script that changed, the tools while a
- * secret has no value (T-0343), else the overview.
+ * secret has no value (T-0343) or a program is missing (T-0647), else the overview.
  */
 export function landingTab(state: BotState, bot: Pick<Bot, 'watch'>): BotTab {
   if (!bot.watch) return 'overview';
   return state === 'error' ? 'runs' : state === 'approval' ? 'script' : state === 'setup' ? 'tools' : 'overview';
 }
 
+/** The script's own next run, by its interval; none while the bot is paused, the script is blocked or it needs setting up. */
+function scriptRun(bot: Pick<Bot, 'paused' | 'watch'>): string | null {
+  const w = bot.watch;
+  return w && !bot.paused && !w.blocked && !needsSetup(w) && w.nextRunAt && Number.isFinite(Date.parse(w.nextRunAt)) ? w.nextRunAt : null;
+}
+
+/** A row of the overview's Planned: a schedule's next run, or (`auto` null) the script's, which runs every `every` minutes. */
+export type PlanRow = { at: string } & ({ auto: PlannedRow['auto'] } | { auto: null; every: number });
+
+/** What Planned lists (T-0647): the schedules' next runs with the script's among them, soonest first. */
+export function planRows(bot: Pick<Bot, 'paused' | 'watch'>, planned: readonly PlannedRow[]): PlanRow[] {
+  const at = scriptRun(bot);
+  const every = bot.watch?.every;
+  const own: PlanRow[] = at && every ? [{ auto: null, at, every }] : [];
+  return [...own, ...planned].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+}
+
 /**
  * When the bot runs next: its script's next run or its first planned trigger, whichever comes first; none while paused,
- * and not the script's while it is blocked or a secret has no value.
+ * and not the script's while it is blocked or needs setting up.
  */
 export function nextRun(bot: Pick<Bot, 'paused' | 'watch'>, planned: readonly Pick<PlannedRow, 'at'>[]): string | null {
   if (bot.paused) return null;
-  const at = [bot.watch && !bot.watch.blocked && !bot.watch.missing?.length ? bot.watch.nextRunAt : null, ...planned.map((p) => p.at)]
+  const at = [scriptRun(bot), ...planned.map((p) => p.at)]
     .filter((x): x is string => !!x && Number.isFinite(Date.parse(x)));
   return at.length ? at.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a)) : null;
 }
@@ -73,7 +90,7 @@ export const DOT_NOW_MIN = 5;
 
 /**
  * What a folded bot's dot shows (T-0408): `run` while the bot works (it pulses), `err` while its script keeps failing,
- * `user` while it waits for the user (a decision, a changed script, a secret), `held` while a limit holds its run,
+ * `user` while it waits for the user (a decision, a changed script, a secret or program missing), `held` while a limit holds its run,
  * `off` while paused; else how near its next run is: `now`, `soon` or `far` (also with no run planned).
  */
 export type DotStage = 'run' | 'err' | 'user' | 'held' | 'off' | 'now' | 'soon' | 'far';

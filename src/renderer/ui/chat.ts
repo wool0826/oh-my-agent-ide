@@ -1506,10 +1506,10 @@ export function triggerLabel(a: Pick<Automation, 'trigger'>) {
   return narrow ? `${name} · ${narrow}` : name;
 }
 
-/** When a run happens, in words: "Today 9:00 AM", "Tomorrow 9:00 AM", "Mon 9:00 AM", "Nov 30 9:00 AM"; short, no time after today. */
+/** When a run happens, in words: "Today 09:00", "Tomorrow 09:00", "Mon 09:00", "Nov 30 09:00"; short, no time after today. */
 export function runWords(iso: string, short = false) {
   const d = new Date(iso);
-  const time = d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
+  const time = d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit', hourCycle: 'h23' });
   const w = dayWord(d, new Date());
   if (w === 'today') return short ? time : t('time.today', { t: time });
   if (w === 'tomorrow' || w === 'yesterday') return t(`day.${w}${short ? 'Short' : ''}` as Key, { t: time });

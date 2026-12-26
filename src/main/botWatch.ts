@@ -132,7 +132,7 @@ class BotWatches {
   start(hooks: WatchHooks) {
     this.hooks = hooks;
     // Which secrets have no value, as the window shows it (T-0339); a value kept or lost since is read now.
-    for (const b of store.data.bots ?? []) this.syncMissing(b);
+    for (const b of store.data.bots ?? []) this.syncSetup(b);
     this.timer ??= setInterval(() => this.tick(), 30_000);
     setTimeout(() => this.tick(), 8_000);
   }
@@ -145,6 +145,8 @@ class BotWatches {
 
   /** Starts each watch that is due in the free slots (shared/botWatch.ts dueWatches). */
   tick(now = new Date()) {
+    // A program installed meanwhile: its bot runs again with nothing pressed (T-0647).
+    for (const b of store.data.bots ?? []) if (b.watch?.noCli?.length) this.syncSetup(b);
     for (const id of dueWatches(store.data.bots ?? [], now, this.running, this.free())) void this.run(id, now);
   }
 
@@ -216,7 +218,7 @@ class BotWatches {
     const keep = <T>(o: Record<string, T> | undefined) => Object.fromEntries(Object.entries(o ?? {}).filter(([n]) => same(n)));
     b.watch.mcp = keep(b.watch.mcp);
     b.watch.mcpTools = keep(b.watch.mcpTools);
-    this.syncMissing(b, pkg.manifest.secrets);
+    this.syncSetup(b, pkg.manifest);
     store.changed();
     // After the caller is done with the bot (a new one gets its id on the card first).
     setImmediate(() => this.tick());
@@ -265,7 +267,8 @@ class BotWatches {
     if (!b?.watch) return [];
     const d = this.draft(this.verDir(b.name, b.watch.version));
     if ('error' in d) throw new Error(d.error);
-    const missing = new Set(missingClis(d.manifest.requires, process.env));
+    this.syncSetup(b, d.manifest);
+    const missing = new Set(b.watch.noCli);
     return d.manifest.requires.map((name) => ({ name, found: !missing.has(name) }));
   }
 
@@ -445,7 +448,7 @@ class BotWatches {
     if (!Object.keys(mine).length) delete all[id];
     this.saveSecrets(all);
     const b = (store.data.bots ?? []).find((x) => x.id === id);
-    if (b) this.syncMissing(b);
+    if (b) this.syncSetup(b);
     // The servers that use it are listed again with it: their status on the Tools tab follows (T-0344).
     for (const [server, def] of Object.entries(this.approved(id)?.manifest.mcpServers ?? {})) {
       if (serverSecrets(def).includes(name)) void this.refreshMcp(id, server, true).catch(() => undefined);
@@ -453,23 +456,29 @@ class BotWatches {
   }
 
   /**
-   * Keeps which of the manifest's secrets (`names`, else read from the version in use) have no value (T-0339). With
-   * all of them set again, a run that was due goes at the next tick.
+   * Keeps what the window shows of the manifest (`from`, else read from the version in use): the secrets with no value
+   * (T-0339), the required programs not on the PATH and the interval (T-0647). With all of it set up again, a run that
+   * was due goes at the next tick; one put off because a program was missing goes then too.
    */
-  private syncMissing(b: Bot, names?: readonly string[]) {
+  private syncSetup(b: Bot, from?: Pick<BotManifest, 'secrets' | 'requires' | 'every'>) {
     const w = b.watch;
     if (!w) return;
-    let want = names;
-    if (!want) {
+    let m = from;
+    if (!m) {
       const pkg = readPackage(this.verDir(b.name, w.version));
-      // An unreadable version says nothing about its secrets: what was known stays.
+      // An unreadable version says nothing about what it needs: what was known stays.
       if ('error' in pkg) return;
-      want = pkg.manifest.secrets;
+      m = pkg.manifest;
     }
-    const miss = missingSecrets(want, Object.keys(this.storedValues(b.id, want)));
-    if (miss.join('|') === (w.missing ?? []).join('|')) return;
+    const miss = missingSecrets(m.secrets, Object.keys(this.storedValues(b.id, m.secrets)));
+    const noCli = missingClis(m.requires, process.env);
+    if (miss.join('|') === (w.missing ?? []).join('|') && noCli.join('|') === (w.noCli ?? []).join('|') && w.every === m.every) return;
+    if (w.noCli?.length && !noCli.length) w.nextRunAt = new Date().toISOString();
     if (miss.length) w.missing = miss;
     else delete w.missing;
+    if (noCli.length) w.noCli = noCli;
+    else delete w.noCli;
+    w.every = m.every;
     store.changed();
   }
 
@@ -685,7 +694,7 @@ class BotWatches {
     if (w.blocked) w.blocked = false;
     const m = pkg.manifest;
     const sec = this.secretValues(b.id, m.secrets);
-    this.syncMissing(b, m.secrets);
+    this.syncSetup(b, m);
     if ('missing' in sec) return this.failed(w, m, now, line({ error: 'secret', stderr: `No value for the secret ${sec.missing}.` }));
     // A program it calls is not installed: the run would only fail inside the script, less clearly (T-0340).
     const cli = missingClis(m.requires, process.env);
