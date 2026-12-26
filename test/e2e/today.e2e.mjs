@@ -159,6 +159,7 @@ flow('Today: open PRs and failed tasks are counted, a card of one task says its 
   await app.size(760);
   await app.until("const h = document.querySelector('#today-main .vhead'), c = document.querySelector('#today-main .tdy-cards').getBoundingClientRect(); return Math.abs(h.firstElementChild.getBoundingClientRect().left - c.left) < 1 && Math.abs(h.lastElementChild.getBoundingClientRect().right - c.right) < 1;", "the cards on the head's line");
   await app.until("const rows = {}; for (const b of document.querySelectorAll('#today-main .tdy-tile')) { const y = Math.round(b.getBoundingClientRect().top); rows[y] = (rows[y] ?? 0) + 1; } return Object.values(rows).join() === '3,2';", 'five tiles as three and two');
+  assert.equal(await app.evaluate("const s = document.querySelector('#today-main .tdy-scroll'); return s.scrollWidth <= s.clientWidth;"), true, 'no sideways scroll');
 });
 
 flow('Today: an empty day says so, with no refresh button', { repos: ['demo'] }, async (app) => {
