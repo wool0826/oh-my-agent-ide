@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { isDeepStrictEqual } from 'node:util';
-import { writeJsonAtomic, debounce, nowIso, ensureDir, uid, month } from './util';
+import { writeJsonAtomic, debounce, nowIso, ensureDir, renameFile, uid, month } from './util';
 import { backupDay, backupName, backupsNewestFirst, backupsToDrop, stateText, type BackupPart } from '../shared/backup';
 import { SEARCH_MIN, searchItems, type TextHit } from '../shared/textSearch';
 import { chatTask } from '../shared/historySearch';
@@ -82,7 +82,7 @@ export interface Data {
    * tells of them, or the start that took a backup's state, which has lost what was told since (startMergeNews).
    */
   mergeNewsFrom?: string;
-  /** The merge policy's CI waivers in force (shared/mergePolicy.ts, T-0424). Unset before it existed. */
+  /** The merge policy in force (shared/mergePolicy.ts): CI waivers (T-0424), and where the merge queue is build only (T-0659). Unset before it existed. */
   mergePolicy?: MergePolicy[];
   /** Main's red spells already offered for repair, by repository (main/ciGate.ts): the cause commit and its card. */
   mainRed?: Record<string, { sha: string; known?: boolean; card: string; at: string }>;
@@ -340,7 +340,7 @@ class Store extends EventEmitter {
       files.forEach((f, i) => {
         const was = readIn ? aside[i] : null;
         try {
-          if (was) fs.renameSync(was, f);
+          if (was) renameFile(was, f);
           else fs.rmSync(f, { force: true });
         } catch { /* the file was never replaced, so it is still the one that was read */ }
       });
@@ -418,7 +418,7 @@ class Store extends EventEmitter {
             if (stateText(text) !== 'ok') continue; // never keep a copy of a file that cannot be read
             fs.writeFileSync(tmp, text);
           } else fs.copyFileSync(file, tmp);
-          fs.renameSync(tmp, target);
+          renameFile(tmp, target);
           made = true;
         } catch {
           /* no such file yet */

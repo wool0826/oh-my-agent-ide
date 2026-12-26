@@ -15,18 +15,21 @@ export function planConflictFix(task: { conflictSeen?: string }, conflicts: bool
   return true;
 }
 
+/** What a Worker runs before it asks for its merge again: without the tests while the merge policy is build only (T-0659). */
+export const ownChecks = (buildOnly = false) => (buildOnly ? 'typecheck, lint and the build (tests are not run at the merge now)' : 'the tests and the build');
+
 /**
  * What the Worker is told to do about a conflict, of its PR or of its local-only branch in the merge queue (`local`).
  * Merging the base in keeps the branch's history, so no force-push.
  */
-export function conflictBody(base: string, local = false): string {
+export function conflictBody(base: string, local = false, buildOnly = false): string {
   return [
     ...(local ? [`[Merge queue] Your branch conflicts with ${base}, so it was not merged.`] : []),
     local
       ? `Merge \`${base}\` into your branch. Do not rebase.`
       : `Run \`git fetch origin\` and merge \`origin/${base}\` into the branch. Do not rebase and do not force-push.`,
     'Resolve each conflict so that both changes keep working: read what the other side changed and why before choosing.',
-    `Run the tests and the build, commit the merge, and ${local ? 'call request_merge again' : 'push'}.`,
+    `Run ${ownChecks(buildOnly)}, commit the merge, and ${local ? 'call request_merge again' : 'push'}.`,
     'If a conflict needs a decision about which behaviour wins, ask instead of guessing.',
   ].join('\n');
 }

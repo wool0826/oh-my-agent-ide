@@ -15,6 +15,7 @@ import type { Repo } from '../shared/types';
 import { ghRepoRef, parseIssues, type Issue } from '../shared/issues';
 import { baseRef, pickLocalDefault } from '../shared/localRepo';
 import { protectedBranchWhy } from '../shared/taskBranch';
+import { forgetRepo } from '../shared/mergePolicy';
 
 /** Point gh at the company GitHub host via GH_HOST. */
 export function ghEnv(): NodeJS.ProcessEnv {
@@ -49,7 +50,7 @@ export const repoEvents = new EventEmitter();
 let adding: { name: string; progress: string; child: ChildProcess | null; cancelled: boolean; abort: AbortController; onKilled?: () => void } | null = null;
 
 /**
- * The environment for git while adding a repository: it never waits for an answer nobody can give (a password or
+ * The environment for the app's own git: it never waits for an answer nobody can give (a password or
  * username prompt, Git Credential Manager's window), so a missing credential fails at once. Stored credentials and
  * the user's own ssh command (core.sshCommand, GIT_SSH) still work; ssh has no terminal to ask on (stdin is closed,
  * the window hidden), and the clone's stall timer ends one that waits anyway.
@@ -292,6 +293,7 @@ export async function registerRepo(input: { url: string; name?: string; descript
 
 export function removeRepo(name: string) {
   store.data.repos = store.data.repos.filter((r) => r.name !== name);
+  store.data.mergePolicy = forgetRepo(store.data.mergePolicy, name);
   store.changed();
 }
 

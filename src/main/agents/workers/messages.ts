@@ -7,7 +7,7 @@ import { store } from '../../store';
 import { nowIso, oneLine } from '../../util';
 import { selfReviewLine } from '../selfReview';
 import { policies } from '../../ciGate';
-import { workerPolicyLine } from '../../../shared/mergePolicy';
+import { localPolicyLine, workerPolicyLine } from '../../../shared/mergePolicy';
 import { STEPS_TASK_LINE, followUpStepsLine } from '../stepsReminder';
 import { needsPlan, taskStarted } from '../workerPrompt';
 import { LIMIT_RESET_MSG, QUESTION_TAG, RESUME_MSG, SLOT_FREE_MSG, planFormatRule, planSummaryRule } from '../workerText';
@@ -52,7 +52,8 @@ export function taskMessage(m: WorkerManager, w: Worker, task: Task) {
     const review = selfReviewLine(loadSettings().selfReview, repo.defaultBranch, isLocalRepo(repo));
     if (review) head.push(review);
     // What it may merge, from the app's merge policy rather than words in the prompt (T-0424).
-    if (!isLocalRepo(repo)) head.push(workerPolicyLine(policies(), task.id));
+    const policy = isLocalRepo(repo) ? localPolicyLine(policies(), repo.name) : workerPolicyLine(policies(), task.id, repo.name);
+    if (policy) head.push(policy);
   } else if (task.readOnly) {
     // T-0345: its tools refuse every write (shared/readOnly.ts), so it is told what it may do instead of an output folder.
     head.push(`Report only: this task's bot may only read. Read files, git history and GitHub (git log/diff/show, gh pr/issue/run view and list, gh api GET), then give your findings in your final message. Every write is refused: no file edits, branch, commit, push, PR, comment or label, and no FILE lines.${repo ? ` Repository: ${repo.name}.` : ''}`);

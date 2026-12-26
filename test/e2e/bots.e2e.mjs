@@ -739,6 +739,18 @@ flow('a bot\'s Script tab dry run refuses files changed after approval, and its 
   await app.until("document.querySelector('#bots-main [data-action=\"bot-trial\"]')?.disabled === true", 'the Dry run button off');
 });
 
+flow('a dry run on a bot card writes a large output in MB, as the list of runs does (T-0643)', { repos: ['demo'] }, async (app) => {
+  const dir = packIn(app, 'draft', { script: 'collect.js', every: 15 }, "process.stdout.write('x'.repeat(5 * 1024 * 1024));\n");
+  assert.match(await app.evaluate(`return await window.ide.call('e2e:botPropose', ${JSON.stringify(dir)}, { name: 'status', repo: 'demo', job: 'Watch the status page.' });`), /^Proposed status v1 /);
+  await app.until(`!!document.querySelector('${CARD}')`, 'the bot card');
+  await openCard(app);
+  await app.click(`${CARD} [data-action="bot-card-trial"]`);
+  await app.until(`document.querySelectorAll('${CARD} .bc-trial .pill').length >= 3`, 'the dry run ended');
+  const pills = await app.evaluate(`return [...document.querySelectorAll('${CARD} .bc-trial .pill')].map((x) => x.textContent.trim());`);
+  assert.match(pills[1], /^(\d\.\ds|\d{2,}s)$/);
+  assert.equal(pills[2], '5.0 MB');
+});
+
 flow('a bot proposal installs only the files its card showed: a changed staged copy is refused, and a file too long for the card is not proposed', { repos: ['demo'] }, async (app) => {
   const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
   const big = packIn(app, 'big', { script: 'collect.js', every: 15 }, `// ${'x'.repeat(20_001)}\nconsole.log(1);\n`);

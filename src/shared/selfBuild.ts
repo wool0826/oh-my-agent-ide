@@ -10,7 +10,7 @@ export type BuildStep = typeof BUILD_STEPS[number];
 /** The longest a whole build may take before it is stopped. */
 export const BUILD_MAX_MS = 40 * 60_000;
 
-/** Run `npm ci` again: no packages yet, or package-lock.json changed since the last install. */
+/** Run `npm ci` again: no packages yet, or what package-lock.json installs changed since the last install. */
 export const needsInstall = (lockHash: string, installedHash: string | null, hasModules: boolean) => !hasModules || lockHash !== installedHash;
 
 /** electron-builder arguments for a main build: its version and commit go into the packaged package.json. */

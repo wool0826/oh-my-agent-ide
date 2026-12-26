@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { gitEnv } from './repos';
 import { run, type RunResult } from './util';
 
 /**
@@ -24,9 +25,9 @@ const GIT_ID = ['-c', 'user.name=Oh My Agent IDE', '-c', 'user.email=ide@localho
 const ATTRIBUTES = '*.md merge=union\n';
 const NET_TIMEOUT = 60_000;
 
-/** git never stops to ask for a password: without stored credentials it fails, and the failure is shown. */
+/** git never stops to ask for a password, in a terminal or a window: without stored credentials it fails, and the failure is shown. */
 const git = (cwd: string, args: string[], timeoutMs?: number): Promise<RunResult> =>
-  run('git', args, { cwd, timeoutMs, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+  run('git', args, { cwd, timeoutMs, env: gitEnv() });
 
 const firstLine = (r: RunResult) => (r.stderr || r.stdout).split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 2).join(' ').slice(0, 300) || `git exited with ${r.code}`;
 const count = async (cwd: string, range: string) => Number((await git(cwd, ['rev-list', '--count', range])).stdout.trim()) || 0;

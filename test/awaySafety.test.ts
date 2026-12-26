@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  AwayFlights, awayAnswerText, awayLock, awayPathWords, awayVerdict, fenceUntrusted, guardedPath, lateJudgment, mergesTaskPr, readJudgment,
+  AwayFlights, answerForWorker, awayLock, awayPathWords, awayVerdict, fenceUntrusted, guardedPath, lateAnswer, lateJudgment, mergesTaskPr, readJudgment,
   runsCode, type AwayAct, type AwayInput,
 } from '../src/shared/awayMode';
 import { alwaysAskMatches, alwaysAskRule } from '../src/main/agents/permissions';
@@ -201,10 +201,22 @@ test('awaySafety: the judgement is read strictly', () => {
 });
 
 test("awaySafety: the Dispatcher's answer reaches the Worker as the Dispatcher's", () => {
-  const s = awayAnswerText('Keep it', 'the task says so');
+  const s = answerForWorker('Keep it', { by: 'dispatcher', reason: 'the task says so' });
   assert.match(s, /Dispatcher/);
   assert.match(s, /not by the user/);
   assert.ok(s.endsWith('Keep it'));
+  assert.equal(answerForWorker('Keep it', null), 'Keep it');
+});
+
+test("awaySafety: an answer that comes after a restart is the user's only when the user gave it (T-0643)", () => {
+  const d = { title: 'Drop the table?', answer: 'Keep it' };
+  assert.deepEqual(lateAnswer(d), { from: 'user', text: '[User answer] Question: Drop the table?\nAnswer: Keep it' });
+  const judged = lateAnswer({ ...d, away: { by: 'dispatcher', reason: 'the task says so' } });
+  assert.equal(judged.from, 'dispatcher');
+  assert.match(judged.text, /^\[Answer\] Question: Drop the table\?\nAnswer: \(Answered by the Dispatcher .*not by the user; its reason: the task says so\.\) Keep it$/);
+  const rule = lateAnswer({ ...d, away: { by: 'rule', reason: null } });
+  assert.equal(rule.from, 'dispatcher');
+  assert.match(rule.text, /Away rules while the user is away, not by the user\.\) Keep it$/);
 });
 
 test('awaySafety: one judge at a time for a decision, and a late one is dropped', () => {

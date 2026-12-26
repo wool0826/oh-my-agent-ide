@@ -9,10 +9,11 @@ export interface LineOpts {
   /** Stops the run (its whole process tree). */
   signal?: AbortSignal;
   /**
-   * The signal comes as the app quits, so stopping is waited for (T-0606): Windows ends the app's own children with it,
-   * the shell and a taskkill still at work among them, and what the shell had started would go on.
+   * The signal that comes as the app quits: stopping is waited for then (T-0606), as Windows ends the app's own children
+   * with it, the shell and a taskkill still at work among them, and what the shell had started would go on. Stopped by
+   * `signal` alone, the app goes on and nothing waits.
    */
-  atQuit?: boolean;
+  atQuit?: AbortSignal;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -42,7 +43,7 @@ export function runLine(line: string, cwd: string, ms: number, o: LineOpts = {})
       // Once the shell is over, its id may be another program's.
       if (win && exited) return;
       const tree = ['/pid', String(p.pid), '/T', '/F'];
-      if (win && o.atQuit && o.signal?.aborted) spawnSync('taskkill', tree, { windowsHide: true, stdio: 'ignore', timeout: 5000 });
+      if (win && o.atQuit?.aborted) spawnSync('taskkill', tree, { windowsHide: true, stdio: 'ignore', timeout: 5000 });
       else if (win) spawn('taskkill', tree, { windowsHide: true }).on('error', () => {});
       else try { process.kill(-p.pid!, 'SIGKILL'); } catch { /* already gone */ }
     };

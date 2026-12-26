@@ -14,7 +14,7 @@ import { runLine } from '../src/main/cmdLine';
 if (process.env.OMA_TEST_QUIT_DIR) {
   const dir = process.env.OMA_TEST_QUIT_DIR;
   const quit = new AbortController();
-  void runLine('node s.js', dir, 60_000, { signal: quit.signal, atQuit: true });
+  void runLine('node s.js', dir, 60_000, { signal: quit.signal, atQuit: quit.signal });
   setInterval(() => { if (fs.existsSync(path.join(dir, 'pid'))) { quit.abort(); process.exit(0); } }, 25);
   await new Promise(() => {});
 }

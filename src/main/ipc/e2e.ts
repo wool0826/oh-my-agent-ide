@@ -20,7 +20,7 @@ import { runFromLaunch } from '../botCli';
 import { resources } from '../resources';
 import { chargeTurn } from '../agents/workers/spend';
 import { captureAppScreen } from '../appScreen';
-import { waiveCi } from '../ciGate';
+import { setMergeChecks, waiveCi } from '../ciGate';
 import { fakeToday } from '../today';
 import { fakeApplied, fakeChecked } from '../update';
 import { fixOldSpend } from '../spendFix';
@@ -61,6 +61,8 @@ export function registerE2eIpc(awake: { readonly held: boolean }, pushWhole: () 
   handle('pr:check', () => checkPrs({ full: true }));
   // The merge policy's CI waiver, as the Dispatcher's set_merge_policy sets it (T-0424).
   handle('e2e:waive', (scope: string, taskId?: string) => waiveCi(scope === 'task' ? 'task' : 'today', taskId ? String(taskId) : undefined, 'dispatcher'));
+  // What the merge queue runs, for one repository or all (null), as the same tool sets it (T-0659).
+  handle('e2e:mergeChecks', (checks: string, repo?: string | null) => setMergeChecks(checks === 'build' ? 'build' : 'full', repo ? String(repo) : null, 'dispatcher'));
   // The half-minute checks run as if `ms` had passed: a slot given up after a long wait, a daily automation's time.
   handle('e2e:autoPoll', () => pollAutomationEvents());
   // The topics each fake Today summary pass was asked for, and the next passes made to fail (T-0444).

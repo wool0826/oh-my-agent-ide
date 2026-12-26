@@ -11,6 +11,7 @@ import { runLine } from './cmdLine';
 import { paths } from './paths';
 import { log } from './log';
 import { run } from './util';
+import { lockContent } from '../shared/lockfile';
 import { REPO_GIT, mainVersion } from '../shared/update';
 import { BUILD_MAX_MS, BUILD_STEPS, buildProblem, builderArgs, extraInstallers, feedFrom, needsInstall, served, type BuildStep, type Feed } from '../shared/selfBuild';
 
@@ -74,7 +75,7 @@ export async function buildMain(running: string, onStep: (step: number) => void)
     write(`version ${version} (${sha})\n`);
 
     enter('install');
-    const lock = crypto.createHash('sha256').update(fs.readFileSync(path.join(srcDir(), 'package-lock.json'))).digest('hex');
+    const lock = crypto.createHash('sha256').update(lockContent(fs.readFileSync(path.join(srcDir(), 'package-lock.json'), 'utf8'))).digest('hex');
     const had = fs.existsSync(lockStamp()) ? fs.readFileSync(lockStamp(), 'utf8').trim() : null;
     if (needsInstall(lock, had, fs.existsSync(path.join(srcDir(), 'node_modules')))) {
       fs.rmSync(lockStamp(), { force: true });
