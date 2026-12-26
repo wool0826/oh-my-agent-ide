@@ -10,6 +10,7 @@ import { log } from './log';
 import { kill, whenEnded } from './procs';
 import { run, runOk } from './util';
 import { isAppRepo, overlaps, previewEnv, previewSettings, tryRef, type TryRef, type TryView } from '../shared/tryBranch';
+import { lockContent } from '../shared/lockfile';
 import type { Repo } from '../shared/types';
 
 /**
@@ -140,16 +141,17 @@ class Tries {
 
   /**
    * The checkout's packages: linked from the clone, the task's worktree or another worktree of the repository whose
-   * lockfile is the same (a junction on Windows), else installed with `npm ci`. The clone comes first: a Worker's
+   * lockfile installs the same (a junction on Windows), else installed with `npm ci`. The clone comes first: a Worker's
    * worktree goes when it is archived.
    */
   private async packages(repo: Repo, workerId: string | null, app: string, signal: AbortSignal) {
-    const lock = read(path.join(app, 'package-lock.json'));
+    const lockOf = (dir: string) => { const s = read(path.join(dir, 'package-lock.json')); return s === null ? null : lockContent(s); };
+    const lock = lockOf(app);
     const w = workerId ? store.worker(workerId) : null;
     const base = path.join(paths().worktrees, repo.name);
     let others: string[] = [];
     try { others = fs.readdirSync(base).filter((n) => n !== '.try').map((n) => path.join(base, n)); } catch { /* none yet */ }
-    const from = [repo.path, ...(w?.cwd ? [w.cwd] : []), ...others].find((dir) => electronIn(dir) && lock !== null && read(path.join(dir, 'package-lock.json')) === lock);
+    const from = [repo.path, ...(w?.cwd ? [w.cwd] : []), ...others].find((dir) => electronIn(dir) && lock !== null && lockOf(dir) === lock);
     if (from) {
       fs.symlinkSync(path.join(from, 'node_modules'), path.join(app, 'node_modules'), 'junction');
       return;

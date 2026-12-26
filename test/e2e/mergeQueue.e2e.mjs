@@ -389,3 +389,38 @@ flow('the e2e files of what a PR changes run on what would merge: a failing flow
   assert.equal(cards().length, 0);
   assert.equal(app.gh().prs[pr(1)].state, 'OPEN');
 });
+
+flow('build only: a PR merges without its tests and e2e files, a failing build still goes to its Worker, and full runs the tests again', {
+  repos: ['demo'],
+  gh: { prs: { [pr(1)]: open({ head: 'bo-1', files: ['src/main/x.ts'] }), [pr(2)]: open({ head: 'bo-2', files: ['src/main/x.ts'] }) } },
+}, async (app) => {
+  // Every script fails but the build, which fails only on the second branch (T-0659).
+  const pkg = JSON.stringify({ name: 'demo', scripts: { test: 'node no.js', 'e2e:affected': 'node no.js', build: 'node build.js' } });
+  fs.writeFileSync(path.join(app.dir, 'repos', 'demo', 'package.json'), pkg);
+  const files = (code) => ({ 'package.json': pkg, 'no.js': 'process.exit(1);\n', 'build.js': `process.exit(${code});\n` });
+  await app.ghPr(pr(1), { headOid: visualBranch(app, 'bo-1', files(0)) });
+  // The base is taken into the second after the first merged: a real commit again.
+  await app.ghPr(pr(2), { headOid: visualBranch(app, 'bo-2', files(1)), afterUpdate: { headOid: visualBranch(app, 'bo-2-updated', { ...files(1), 'base.txt': 'taken in' }) } });
+  const left = async (n) => (await app.state()).mergeQueue.find((e) => e.prUrl === pr(n))?.left;
+  const queued = "return (await window.ide.call('state')).mergeQueue";
+  /** Back in line as its row's button does it, once its Worker's turn on the failure is over. */
+  const again = async (n) => {
+    const id = task(await app.state(), `Change ${n}`).id;
+    await app.until(`await window.ide.call('mq:add', ['${id}']); return !(await window.ide.call('state')).mergeQueue.find((e) => e.taskId === '${id}')?.left;`, `#${n} back in line`);
+  };
+  // By default the failing tests hold both.
+  await queueAll(app, 2);
+  await app.until(`${queued}.filter((e) => e.left?.why === 'tests').length === 2`, 'both held by their tests');
+  await app.evaluate("await window.ide.call('e2e:mergeChecks', 'build', null); return 1;");
+  await again(1);
+  await again(2);
+  await app.until(mergedCount(1), 'the first PR merged on its build');
+  await app.until(`${queued}.some((e) => e.left?.why === 'build')`, 'the second held by its build');
+  assert.deepEqual([(await left(2))?.why, (await left(2))?.detail], ['build', 'npm run build']);
+  const told = await app.evaluate("return await window.ide.call('e2e:updates')");
+  assert.ok(told.some((u) => /Change 1" was merged; its tests, e2e files and screens were not checked on what merged/.test(u)), told.join('\n'));
+  // Back to full: the tests hold it again.
+  await app.evaluate("await window.ide.call('e2e:mergeChecks', 'full', null); return 1;");
+  await again(2);
+  await app.until(`${queued}.some((e) => e.left?.why === 'tests')`, 'the second held by its tests again');
+});

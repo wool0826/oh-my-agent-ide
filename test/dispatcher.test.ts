@@ -1197,3 +1197,35 @@ test('create_task: with the hold off the same forecast holds nothing and the res
   assert.doesNotMatch(r.text, /held near the usage limit/);
   assert.equal(store.data.tasks.at(-1)!.status, 'running');
 });
+
+test('set_merge_policy: build only is refused without the user\'s word, holds until full is set, and needs a repository (T-0659)', async () => {
+  const at = new Date().toISOString();
+  store.data.repos.push({ name: 'solo', url: tmp, path: tmp, description: '', defaultBranch: 'main', addedAt: at, local: true });
+  const had = store.data.mergePolicy;
+  store.data.mergePolicy = [];
+  const auto = (on: boolean) => { (dispatcher as unknown as { auto: boolean }).auto = on; };
+  try {
+    auto(true);
+    const no = await callTool('set_merge_policy', { checks: 'build', repo: '*' });
+    assert.equal(no.error, true);
+    assert.match(no.text, /^Not set: the merge policy changes only on the user's word/);
+    assert.equal((await callTool('set_merge_policy', { checks: 'build', repo: '*', user_said: 'merge with the build only' })).error, true, 'words the user never wrote');
+    assert.deepEqual(store.data.mergePolicy, []);
+    store.chat('user', 'For this batch, merge with the build only.');
+    const yes = await callTool('set_merge_policy', { checks: 'build', repo: '*', user_said: 'merge with the build only' });
+    assert.equal(yes.error, false);
+    assert.match(yes.text, /^\[Merge policy\] The merge queue is BUILD ONLY for every repository/);
+    auto(false);
+    const back = await callTool('set_merge_policy', { checks: 'full', repo: '*' });
+    assert.match(back.text, /The merge queue runs every check of its own/);
+    assert.deepEqual(store.data.mergePolicy, []);
+    // One repository, by its registered name.
+    assert.match((await callTool('set_merge_policy', { checks: 'build', repo: 'solo' })).text, /BUILD ONLY for solo \(since/);
+    assert.match((await callTool('set_merge_policy', { checks: 'build', repo: 'nope' })).text, /^No such repository: nope/);
+    for (const half of [{}, { checks: 'build' }, { repo: '*' }, { waive: true }, { scope: 'today' }]) assert.equal((await callTool('set_merge_policy', half)).error, true, JSON.stringify(half));
+  } finally {
+    auto(false);
+    store.data.mergePolicy = had;
+    store.data.repos = store.data.repos.filter((r) => r.name !== 'solo');
+  }
+});

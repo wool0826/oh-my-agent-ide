@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { E2E_COMMAND, E2E_MS, MERGE_QUEUE, MERGE_SENT_MS, checkCommands, e2eEnd, enqueue, installsPackages, headEntry, heldInTurn, releaseHeld, leftDetail, handBackBody, localStep, mergeRefusal, ownMergeTarget, selfMergeRefusal, turnOn, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, queuePlace, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
+import { keptOutput, leftOnTests, putBackNote, runMode, E2E_COMMAND, E2E_MS, MERGE_QUEUE, MERGE_SENT_MS, checkCommands, e2eEnd, enqueue, installsPackages, headEntry, heldInTurn, releaseHeld, leftDetail, handBackBody, localStep, mergeRefusal, ownMergeTarget, selfMergeRefusal, turnOn, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, queuePlace, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
 import { tr } from '../src/shared/i18n';
 import type { MergeQueueEntry, PrChecks, Task } from '../src/shared/types';
 
@@ -541,7 +541,7 @@ test('mergeQueue: the e2e files of the change run last, when the repository has 
   const scripts = { build: 'node build.mjs', test: 'node --test', e2e: 'x', 'e2e:affected': 'node test/e2e/affected.mjs' };
   assert.deepEqual(checkCommands(scripts), ['npm test', 'npm run build', 'npm run e2e:affected']);
   // The user said to merge without them: the tests and the build only.
-  assert.deepEqual(checkCommands(scripts, false), ['npm test', 'npm run build']);
+  assert.deepEqual(checkCommands(scripts, 'noE2e'), ['npm test', 'npm run build']);
   assert.deepEqual(checkCommands({ 'e2e:affected': ' ' }), []);
   assert.equal(E2E_COMMAND, 'npm run e2e:affected');
   // 0: passed or nothing to run; 1: a flow failed (to the Worker); anything else, or no end in time: it could not run.
@@ -552,4 +552,55 @@ test('mergeQueue: the e2e files of the change run last, when the repository has 
   assert.equal(e2eEnd({ code: null, timedOut: false }), 'error');
   assert.ok(E2E_MS >= 10 * 60_000 && E2E_MS <= 20 * 60_000);
   assert.match(leftNote({ id: 'T-1', title: 'Change', prUrl: 'https://github.com/o/demo/pull/1' }, 'e2eError', 'the build failed'), /e2e files of what it changes could not be run.*a card asks the user.*\(the build failed\)/);
+});
+
+// ── build only (T-0659) ──
+
+test('mergeQueue: build only skips npm test, the e2e files and nothing else of the repository\'s commands', () => {
+  const scripts = { typecheck: 'tsc', lint: 'eslint .', test: 'node --test', build: 'node build.mjs', 'e2e:affected': 'node affected.mjs' };
+  const full = checkCommands(scripts);
+  const build = checkCommands(scripts, 'build');
+  assert.deepEqual(full.filter((c) => !build.includes(c)), ['npm test', E2E_COMMAND]);
+  assert.deepEqual(build, ['npm run typecheck', 'npm run lint', 'npm run build']);
+  // None of the kept scripts: nothing to run.
+  assert.deepEqual(checkCommands({ test: 'node --test', 'e2e:affected': 'x' }, 'build'), []);
+  // Only what runs decides whether the checkout gets the linked node_modules.
+  assert.equal(installsPackages({ pretest: 'npm ci', test: 'x', build: 'y' }), true);
+  assert.equal(installsPackages({ pretest: 'npm ci', test: 'x', build: 'y' }, 'build'), false);
+  assert.deepEqual([runMode({}, false), runMode({ noE2e: true }, false), runMode({ noE2e: true }, true)], ['full', 'noE2e', 'build']);
+});
+
+test('mergeQueue: a build-only run has its own phase and reasons, and its texts name no tests', () => {
+  const step = (state: 'todo' | 'running' | 'fail' | 'error' | 'pass') => nextStep(entry(), facts({ tests: { state, buildOnly: true } }), at(0));
+  assert.deepEqual(step('todo'), { do: 'test' });
+  assert.deepEqual(step('running'), { do: 'wait', phase: 'building' });
+  assert.deepEqual(step('fail'), { do: 'leave', why: 'build' });
+  assert.deepEqual(step('error'), { do: 'leave', why: 'buildError' });
+  assert.deepEqual(step('pass'), { do: 'merge' });
+  assert.deepEqual(localStep({ merged: false, busy: false, tests: { state: 'fail', buildOnly: true } }), { do: 'leave', why: 'build' });
+  assert.deepEqual(nextStep(entry(), facts({ tests: { state: 'fail' } }), at(0)), { do: 'leave', why: 'tests' });
+  assert.deepEqual(nextStep(entry(), facts({ tests: { state: 'running' } }), at(0)), { do: 'wait', phase: 'testing' });
+  for (const why of ['build', 'buildError'] as const) {
+    assert.doesNotMatch(leftNote({ id: 'T-1', title: 'Change', prUrl: pr(1) }, why), /tests/);
+    assert.doesNotMatch(tr('en', leftKey(why)), /tests/);
+  }
+  assert.doesNotMatch(tr('en', phaseKey('building')), /tests/i);
+  assert.match(testsBody({ cmd: 'npm run build', tail: 'x', base: 'main', local: false, buildOnly: true }), /run typecheck, lint and the build \(tests are not run at the merge now\), push/);
+  assert.match(requestedText({ pos: 1, of: 1, local: false, base: 'main', buildOnly: true }), /typecheck, lint and build \(no tests: the merge policy is build only\)/);
+});
+
+test('mergeQueue: what left on a check that build only skips can be put back, and is named', () => {
+  const left = (why: 'tests' | 'testsError' | 'visual' | 'visualError' | 'e2eError' | 'conflict' | 'ciFailed', detail?: string) => entry({ left: { why, at: NOW, ...(detail ? { detail } : {}) } });
+  for (const e of [left('tests', 'npm test'), left('tests', E2E_COMMAND), left('testsError', 'npm test did not finish in 20 minutes'), left('visual'), left('visualError'), left('e2eError')]) assert.equal(leftOnTests(e), true, e.left!.why);
+  for (const e of [entry(), left('tests', 'npm run build'), left('testsError', 'worktree not made'), left('conflict'), left('ciFailed')]) assert.equal(leftOnTests(e), false, e.left?.why ?? 'in line');
+  const q = [left('tests', 'npm test'), { ...left('visual'), taskId: 'T-2', prUrl: pr(2) }, { ...left('conflict'), taskId: 'T-3', prUrl: pr(3) }];
+  assert.match(putBackNote(q, tasks, () => true)!, /skipped now: T-1 "Change 1", T-2 "Change 2"\. /);
+  assert.equal(putBackNote(q, tasks, () => false), null);
+});
+
+test('mergeQueue: the output of a failure that was not sent to its Worker is kept for the Dispatcher', () => {
+  const r = { state: 'error', detail: 'npm test failed, and its dependencies differ from the main checkout\'s node_modules', tail: 'not ok 3 - x' };
+  assert.match(keptOutput(task(1), r)!, /^T-1: npm test failed, and its dependencies differ.*not sent to W-1.*\nnot ok 3 - x$/s);
+  assert.equal(keptOutput(task(1), { state: 'error', detail: 'worktree not made' }), null);
+  assert.equal(keptOutput(task(1), { state: 'fail', cmd: 'npm test', tail: 'x' }), null);
 });

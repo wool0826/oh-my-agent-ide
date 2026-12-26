@@ -178,7 +178,7 @@ export function push(disp: Dispatcher, s: AgentSession | CodexSession | FakeSess
   const here = !bot && disp.userHere;
   if (!bot) disp.userHere = false;
   const away = awayNote(store.data.away?.on, accounts.allLimited(), here);
-  // A CI waiver in force is said under every turn, as state, not as a rule in chat (T-0424).
+  // A CI waiver in force, or a merge queue that is build only, is said under every turn, as state, not as a rule in chat (T-0424).
   const policy = dispatcherPolicyNote(policies(), store.data.tasks);
   s.send(prefix + parts.join('\n\n') + (away ? `\n\n${away}` : '') + (policy ? `\n\n${policy}` : ''));
   store.changed();

@@ -322,16 +322,18 @@ export interface UiOverlap {
 
 /**
  * Where a PR is in the merge queue (shared/mergeQueue.ts): in line, taking the base, waiting for its checks, running
- * the repository's tests and build on what would merge (T-0522), being merged.
+ * the repository's tests and build on what would merge (T-0522; building: without the tests, the merge policy is build
+ * only, T-0659), being merged.
  */
-export type MergeQueuePhase = 'waiting' | 'updating' | 'checks' | 'testing' | 'visual' | 'merging';
+export type MergeQueuePhase = 'waiting' | 'updating' | 'checks' | 'testing' | 'building' | 'visual' | 'merging';
 
 /**
  * Why a PR left the merge queue without being merged. tests: they failed on what would merge; testsError: they could
  * not run; visualError: its screens could not be compared, and the user is asked (T-0569); e2eError: the e2e files of
- * what it changes could not be run, and the user is asked (T-0570).
+ * what it changes could not be run, and the user is asked (T-0570); build, buildError: the same as tests and testsError
+ * for a run without tests (the merge policy is build only, T-0659).
  */
-export type MergeQueueLeft = 'ciFailed' | 'conflict' | 'changes' | 'review' | 'worker' | 'timeout' | 'baseMoved' | 'updateFailed' | 'mergeFailed' | 'visual' | 'visualError' | 'tests' | 'testsError' | 'e2eError';
+export type MergeQueueLeft = 'ciFailed' | 'conflict' | 'changes' | 'review' | 'worker' | 'timeout' | 'baseMoved' | 'updateFailed' | 'mergeFailed' | 'visual' | 'visualError' | 'tests' | 'testsError' | 'e2eError' | 'build' | 'buildError';
 
 /**
  * A card that asks whether to merge a PR held because a check of it could not run (shared/mergeHold.ts): its screens
@@ -363,8 +365,11 @@ export interface MergeQueueEntry {
   expectNames?: string[];
   /** Times in a row GitHub refused to take the base in for a reason other than a conflict. */
   fails?: number;
-  /** A local-only branch: the commit its default branch is being moved to, and since when (shared/queueRecovery.ts). */
-  moving?: { commit: string; at: string } | null;
+  /**
+   * A local-only branch: the commit its default branch is being moved to, and since when (shared/queueRecovery.ts).
+   * buildOnly: that commit was checked without tests (the merge policy was build only, T-0659).
+   */
+  moving?: { commit: string; at: string; buildOnly?: boolean } | null;
   /** The user said to merge it though its screens could not be compared (T-0569): no screen check for this entry. */
   noVisual?: boolean;
   /** The user said to merge it though its e2e files could not be run (T-0570): its tests and build run without them. */
@@ -415,8 +420,26 @@ export interface PrChecks {
   waived?: 'task' | 'today';
 }
 
+/**
+ * What the merge queue runs on what would merge (shared/mergePolicy.ts, T-0659): full (typecheck, lint, tests, build,
+ * the e2e files of the change, the screen comparison), or build only (typecheck, lint, build).
+ */
+export type MergeChecks = 'full' | 'build';
+
+/** The merge policy's checks of one repository, or of all (`repo` null). Without an end: it holds until it is set back. */
+export interface ChecksPolicy {
+  scope: 'checks';
+  repo: string | null;
+  checks: MergeChecks;
+  by: 'user' | 'dispatcher';
+  at: string;
+}
+
+/** One entry of the merge policy: a CI waiver, or which checks the merge queue runs. */
+export type MergePolicy = CiWaiver | ChecksPolicy;
+
 /** A CI waiver of the merge policy (shared/mergePolicy.ts, T-0424). */
-export interface MergePolicy {
+export interface CiWaiver {
   /** task: the PR of one task (also one opened later); today: every PR until the end of the day. */
   scope: 'task' | 'today';
   taskId?: string;
@@ -1019,7 +1042,7 @@ export interface AppState {
   /** The merge queue, in order, with the PRs that left it (shared/mergeQueue.ts). */
   mergeQueue: MergeQueueEntry[];
   /** The merge policy's CI waivers in force (shared/mergePolicy.ts). */
-  mergePolicy: MergePolicy[];
+  mergePolicy: CiWaiver[];
   decisions: Decision[];
   autoAnswers: AutoAnswer[];
   /** Pending only. */
