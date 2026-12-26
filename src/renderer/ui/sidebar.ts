@@ -36,6 +36,7 @@ import { drawUpdateChip } from './updateChip';
 import { tipLeave } from '../../shared/tip';
 import { runCard } from '../../shared/runCard';
 import { runCardHtml } from './runCard';
+import { syncBell } from './rail';
 import { closePop, openPop, pop, whenPopClosed } from './controls';
 import { anchoredPop, dropUnder } from './popup';
 import { ms, scrollMotion, slideFrom, still } from './motion';
@@ -880,6 +881,7 @@ export function applyPanels() {
   setTip(next, t('next.tip'), isMac ? '⌘I' : 'Ctrl+I');
   next.setAttribute('aria-label', `${t('next.tip')} ${n}`);
   syncBadge(n);
+  syncBell();
 }
 
 let fitQueued = false;

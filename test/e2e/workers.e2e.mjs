@@ -360,6 +360,24 @@ flow('a paused task shows the pause icon and Paused in the sidebar, the Workers 
   assert.doesNotMatch(await app.evaluate(`return document.querySelector('${row}').innerText;`), /Idle/);
 });
 
+const waitingState = () => {
+  const s = JSON.parse(pausedState());
+  s.counters.task = 2;
+  s.tasks.push({ ...s.tasks[0], id: 'T-0002', title: 'Next work', workerId: null, status: 'blocked', steps: [], afterTaskId: 'T-0001' });
+  s.chat.push({ ...s.chat[0], id: 'c2', ref: 'T-0002', text: 'T-0002 waits' });
+  return JSON.stringify(s);
+};
+
+flow('a hand-out that waits for a Worker names its repository and opens its place in the queue (T-0644)', { repos: ['demo'], files: { get 'data/state.json'() { return waitingState(); } } }, async (app) => {
+  const row = '#chat-thread .hrow[data-id="T-0002"]';
+  await app.until("!!document.querySelector('#chat-thread .hand')", 'the hand-out');
+  if (await app.evaluate("return document.querySelector('#chat-thread .hand-h').getAttribute('aria-expanded') !== 'true'")) await app.click('#chat-thread .hand-h');
+  await app.until(`!!document.querySelector('${row}')`, 'its row');
+  assert.match(await app.evaluate(`return document.querySelector('${row} small').textContent;`), /^demo/);
+  await app.click(row);
+  await app.until("document.querySelector('#views [data-v=\"worker\"]').getAttribute('aria-selected') === 'true' && document.querySelector('#wk-ins').textContent.includes('Next work')", 'the task in the queue');
+});
+
 flow('the hand-outs of one turn fold into one block with a row per task', {}, async (app) => {
   await app.say('@fake task - One\n@@fake result One.\n@fake task - Two\n@@fake permission npm run two\n@@fake result Two.');
   await app.until("document.querySelectorAll('#chat-thread .hand .hrow').length === 2", 'one block with two rows');

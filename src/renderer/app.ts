@@ -30,6 +30,7 @@ import { bindPanes, renderPair } from './ui/split';
 import { bindDiffKeys, watchDiffWidth } from './ui/diffView';
 import { bindRove } from './ui/rove';
 import { applyPanels, bindSideRail, closeDrawer, pingDecisions, renderSidebar, renderUsage, toggleUsagePin, usagePop } from './ui/sidebar';
+import { syncBell } from './ui/rail';
 import { initResize } from './ui/resize';
 import { initTraySize } from './ui/tray';
 import { initDecisionLock } from './ui/decisionLock';
@@ -302,6 +303,7 @@ function init() {
   });
   // The state is drawn as it arrives, focused or not: coming back only moves the clocks on (F19 of T-0384).
   window.addEventListener('focus', () => { checkAway(); tickAges(); tickDecisions(); });
+  document.addEventListener('visibilitychange', syncBell);
   // Looking away starts the clock; while the window has the focus it is kept current.
   window.addEventListener('blur', markSeen);
   setInterval(() => { if (document.hasFocus()) markSeen(); }, 60_000);

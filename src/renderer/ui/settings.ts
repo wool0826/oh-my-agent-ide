@@ -14,6 +14,8 @@ import { midPath } from '../../shared/pathText';
 import { NO_BLOCKERS, checkFailed, mayApply, type ApplyBlockers } from '../../shared/update';
 import { updateStatus } from './updateChip';
 import { closeColorPick } from './colorPick';
+import { refitFields } from './field';
+import { syncBell } from './rail';
 import { addLayer } from './close';
 import { layerClose, layerFocus, layerOpen } from './layer';
 import { glideSoon, segc, syncSegs } from './segments';
@@ -46,6 +48,7 @@ export function applyFont(family: string, size: number) {
   root.setProperty('--font', font);
   root.setProperty('--ui-font-size', px);
   glideSoon(false);
+  refitFields();
 }
 
 export function previewFont() {
@@ -721,6 +724,7 @@ export function closeSettings() {
   if (d) { sheet.classList.add('closing'); sheetTimer = window.setTimeout(gone, d); } else gone();
   document.body.classList.remove('modal');
   layerClose('settings');
+  syncBell(); // the inbox under it is on screen again
   if (S) applyFont(S.settings.fontFamily, S.settings.fontSize);
   syncMascot();
 }
