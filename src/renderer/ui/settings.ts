@@ -14,6 +14,7 @@ import { midPath } from '../../shared/pathText';
 import { NO_BLOCKERS, checkFailed, mayApply, type ApplyBlockers } from '../../shared/update';
 import { updateStatus } from './updateChip';
 import { closeColorPick } from './colorPick';
+import { refitFields } from './field';
 import { addLayer } from './close';
 import { layerClose, layerFocus, layerOpen } from './layer';
 import { glideSoon, segc, syncSegs } from './segments';
@@ -46,6 +47,7 @@ export function applyFont(family: string, size: number) {
   root.setProperty('--font', font);
   root.setProperty('--ui-font-size', px);
   glideSoon(false);
+  refitFields();
 }
 
 export function previewFont() {

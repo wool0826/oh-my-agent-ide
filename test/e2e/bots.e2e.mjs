@@ -277,6 +277,24 @@ flow('a question asked under a bot\'s home is a turn of its own: the chat opens 
   assert.equal(await app.evaluate("const h = document.querySelector('#bots-main .bot-home').getBoundingClientRect(); const a = document.querySelector('#bh-ask').closest('.bh-ask').getBoundingClientRect(); return a.bottom <= h.bottom + 1 && a.top >= h.top;"), true);
 });
 
+flow('what is typed in Ask <bot> waits for that bot while another one is open (T-0644)', { repos: ['demo'] }, async (app) => {
+  for (const name of ['release', 'triage']) await app.evaluate(`await window.ide.call('bot:add', { name: '${name}', repo: 'demo', job: '@fake say Ok.', permission: 'auto', telegram: false, triggers: [{ trigger: { kind: 'daily', time: '09:00', weekdays: false }, prompt: 'Look.', maxPerDay: null }] }); return 1;`);
+  const ids = Object.fromEntries((await state(app)).bots.map((b) => [b.name, b.id]));
+  await app.click('#views [data-v="bots"]');
+  const open = async (name) => {
+    // In the sidebar or in the view's own list, whichever shows.
+    await app.evaluate(`[...document.querySelectorAll('[data-action="bot-open"][data-id="${ids[name]}"]')].find((x) => x.getClientRects().length).click(); return 1;`);
+    await app.until(`document.querySelector('#bh-ask')?.dataset.id === '${ids[name]}'`, `Ask ${name}`);
+  };
+  await open('release');
+  await app.evaluate("document.querySelector('#bh-ask').focus(); return 1;");
+  await app.cdp('Input.insertText', { text: 'Which tag is next?' });
+  await open('triage');
+  assert.equal(await app.evaluate("return document.querySelector('#bh-ask').value;"), '');
+  await open('release');
+  assert.equal(await app.evaluate("return document.querySelector('#bh-ask').value;"), 'Which tag is next?');
+});
+
 flow('a bot runs from the command line with --bot-run <name>, its line and Telegram in the dialog\'s Run from; a name it does not know is said in the chat (T-0347)', { repos: ['demo'] }, async (app) => {
   await app.evaluate(`await window.ide.call('bot:add', { name: 'ci-watch', repo: 'demo', job: '@fake say Watching CI.', permission: 'auto', telegram: false, triggers: [{ trigger: { kind: 'daily', time: '09:00', weekdays: false }, prompt: 'Look at CI.', maxPerDay: null }] }); return 1;`);
   await app.click('#views [data-v="bots"]');

@@ -114,7 +114,7 @@ kbd { font: inherit; font-size: var(--fs-caption2); font-weight: var(--fw-semibo
 .thread { display: flex; flex-direction: column; gap: var(--space-8); }
 .stamp { align-self: center; margin: var(--space-6) 0 var(--space-2); font-size: var(--fs-caption2); font-weight: var(--fw-medium); color: var(--text-tertiary); }
 .who { align-self: flex-start; margin: var(--space-4) 0 calc(-1 * var(--space-4)) var(--space-12); font-size: var(--fs-caption2); color: var(--text-secondary); }
-.bubble { max-width: 78%; padding: var(--space-8) var(--space-12); border-radius: var(--radius-xl); line-height: var(--lh-body); overflow-wrap: anywhere; user-select: text; }
+.bubble { max-width: min(78%, var(--read-max)); padding: var(--space-8) var(--space-12); border-radius: var(--radius-xl); line-height: var(--lh-body); overflow-wrap: anywhere; user-select: text; }
 .bubble p + p { margin-top: var(--space-6); }
 .bubble-me { align-self: flex-end; background: var(--accent-fill); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22); color: var(--text-on-accent); white-space: pre-wrap; }
 .bubble-me a { color: inherit; text-decoration: underline; }
@@ -730,7 +730,7 @@ table.t td code { white-space: nowrap; }
         <p class="note" style="margin-top:8px">The plan badge (Team / Enterprise), diff file status letters and the decision count were separate hard-coded colors; they are now pill tones and <code>--danger-solid</code>.</p></div>
 
       <h3>Chat</h3>
-      <div class="comp"><div class="comp-h"><h4>Bubbles, events, result card</h4><span>bubble radius 20 · padding 8/12 · 13/1.5 · max 78% · me = accent fill + white (≥4.6:1)</span></div>
+      <div class="comp"><div class="comp-h"><h4>Bubbles, events, result card</h4><span>bubble radius 20 · padding 8/12 · 13/1.5 · max 78%, 720px · me = accent fill + white (≥4.6:1)</span></div>
         <div class="stage" style="background:var(--bg-backdrop)"><div class="thread" lang="en" id="chat-gallery">
           <span class="stamp" data-i18n="chat.stamp">Today 1:32 PM</span>
           <div class="bubble bubble-me" data-i18n="chat.me1">Split the login refactor into two PRs.</div>

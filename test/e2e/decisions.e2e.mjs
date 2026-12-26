@@ -215,9 +215,9 @@ flow('the tray\'s handle sets its height, the card follows it and its long value
 const LOOK = `(() => { const th = document.querySelector('#chat-thread'), r = th.getBoundingClientRect(), last = [...th.querySelectorAll('[data-msg]')].pop();
   return [r.top, r.left, r.width, r.height, th.scrollTop, th.scrollHeight, th.clientHeight, last.getBoundingClientRect().bottom].map(Math.round).join(); })()`;
 const lookOf = (l) => { const [top, left, width, height, st, sh, ch, last] = l.split(',').map(Number); return { box: [top, left, width, height].join(), st, toEnd: sh - st - ch, last }; };
-// The thread's bottom padding past the composer's own room (+30px): the room it keeps for the tray. (No `return` in
+// The thread's bottom padding past the composer's own room (+38px): the room it keeps for the tray. (No `return` in
 // these: `until` runs an expression with one as a function body.)
-const ROOM = "((th) => Math.round(parseFloat(getComputedStyle(th).paddingBottom) - parseFloat(th.parentElement.style.getPropertyValue('--composer-h')) - 30))(document.querySelector('#chat-thread'))";
+const ROOM = "((th) => Math.round(parseFloat(getComputedStyle(th).paddingBottom) - parseFloat(th.parentElement.style.getPropertyValue('--composer-h')) - 38))(document.querySelector('#chat-thread'))";
 // How far the tray reaches above the composer, gap included.
 const REACH = "((t) => t.hidden ? 0 : Math.round(document.querySelector('#chat-form').getBoundingClientRect().top - t.getBoundingClientRect().top))(document.querySelector('#chat-tray'))";
 const longChat = (app) => app.say([...Array.from({ length: 12 }, (_, i) => `@fake say Answer ${i + 1}: ${'a long line of text that takes room. '.repeat(6)}`),

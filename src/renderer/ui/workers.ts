@@ -266,7 +266,7 @@ export function logPieces(w: Worker, log: WorkerLogItem[], seen = -1, start = -1
 }
 
 /** What a running Worker is doing: one element by key, so a new status changes its text and its dots keep their beat. */
-const typingHtml = (w: Worker) => (w.status === 'running' || w.status === 'starting' ? `<div class="typing" data-key="typing"><span class="dots"><i></i><i></i><i></i></span>${esc(oneLine(w.statusText, 90))}</div>` : '');
+const typingHtml = (w: Worker) => (w.status === 'running' || w.status === 'starting' ? `<div class="typing" data-key="typing"><span class="dots"><i></i><i></i><i></i></span><span class="what">${esc(oneLine(w.statusText, 90))}</span></div>` : '');
 
 /** The Worker's tabs: Chat, and Changes with a repository. Two panes side by side say "Changes" short (15A). */
 export function wTabsOf(w: Worker) {

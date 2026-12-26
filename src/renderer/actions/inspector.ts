@@ -16,6 +16,7 @@ import { openMark, removeMark, toggleMark } from '../ui/marks';
 import { scrollMotion } from '../ui/motion';
 import { togglePanel } from '../ui/sidebar';
 import { copyText } from '../ui/copy';
+import { dropDraft } from '../ui/fieldDrafts';
 import { cancelScriptEdit, editScript, pickScriptFolder, runScript, saveScript } from '../ui/scripts';
 import { navItem, navItems } from '../ui/panes';
 import { askConfirm } from '../ui/workers';
@@ -87,7 +88,7 @@ export async function inspectorAct(a: string, el: HTMLElement, e: Event, pass: (
     // An item on the rail opens on one press, with the panel put away too (T-0229).
     // The open item's button again puts the sidebar away; another item's switches to it, open (T-0256).
     case 'ins-tab': if (!ui.insMin && ui.insTab === insTabOf(el.dataset.v)) { togglePanel('ins'); break; }
-      ui.insTab = insTabOf(el.dataset.v); if (ui.insTab === 'files') recheckFiles(); ui.memoEdit = null; cancelScriptEdit(); ui.memoDel = null; if (ui.insMin) togglePanel('ins'); renderChatInspector(); swapIn($('#chat-ins')); break;
+      ui.insTab = insTabOf(el.dataset.v); if (ui.insTab === 'files') recheckFiles(); ui.memoDel = null; if (ui.insMin) togglePanel('ins'); renderChatInspector(); swapIn($('#chat-ins')); break;
     case 'form-err-x': if (id === 'memo' || id === 'script') { ui.formErr[id] = ''; renderChatInspector(); } break;
     case 'memo-add': await addMemo(); break;
     case 'pick': await pick(el, e); break;
@@ -110,7 +111,7 @@ export async function inspectorAct(a: string, el: HTMLElement, e: Event, pass: (
     case 'script-remove': if (ui.memoDel === id) { askMemoDel(null); await call('script:remove', id); } else askMemoDel(id ?? null); break;
     case 'memo-share': { const m = S!.memos.find((x) => x.id === id); if (m) await call('memo:update', id, { shared: !m.shared }); break; }
     case 'memo-edit': ui.memoEdit = id; ui.memoSel = id; ui.memoDel = null; renderChatInspector(); document.querySelector<HTMLTextAreaElement>(`[data-keep="memo-${id}"]`)?.focus(); break;
-    case 'memo-edit-cancel': ui.memoEdit = null; renderChatInspector(); break;
+    case 'memo-edit-cancel': dropDraft(`memo-${ui.memoEdit}`); ui.memoEdit = null; renderChatInspector(); break;
     case 'memo-save': {
       const field = document.querySelector<HTMLTextAreaElement>(`[data-keep="memo-${id}"]`);
       const text = field?.value ?? '';
@@ -119,6 +120,7 @@ export async function inspectorAct(a: string, el: HTMLElement, e: Event, pass: (
       const r = await tryCall('memo:update', id, { text });
       // Not saved: the memo stays open with what was typed.
       if (!r.ok) { toast(r.error, true); break; }
+      dropDraft(`memo-${id}`);
       if (ui.memoEdit === id) ui.memoEdit = null;
       renderChatInspector();
       break;

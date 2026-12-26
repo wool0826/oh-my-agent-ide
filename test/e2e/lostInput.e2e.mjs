@@ -211,3 +211,38 @@ flow('the "@" list: the row chosen with the arrows stays chosen when the tasks c
   await app.until("document.querySelectorAll('#chat-preset .mchip').length === 1", 'its chip');
   assert.match(await app.evaluate("return document.querySelector('#chat-preset .mchip').textContent;"), new RegExp(/T-\d+/.exec(chosen)[0]));
 });
+
+flow('a note, an open edit and a new script keep what was typed while another tab is open (T-0644)', {}, async (app) => {
+  const value = (sel) => app.evaluate(`return document.querySelector(${JSON.stringify(sel)})?.value ?? null;`);
+  const tab = async (v) => {
+    await app.click(`#ins-tab-${v}`);
+    await app.until(`document.querySelector('#ins-panel')?.getAttribute('aria-labelledby') === 'ins-tab-${v}'`, `the ${v} tab`);
+  };
+  await app.evaluate("await window.ide.call('memo:add', 'Saved note'); return 1;");
+  await tab('memo');
+  await type(app, '#memo-new', 'Half a note');
+  await app.until("!!document.querySelector('#chat-ins .memo[data-memo]')", 'the saved note');
+  if (!await app.evaluate("return !!document.querySelector('#chat-ins [data-action=\"memo-edit\"]');")) await app.click('#chat-ins .memo[data-memo]');
+  await app.click('#chat-ins [data-action="memo-edit"]');
+  const edit = '#chat-ins textarea[data-keep^="memo-"]:not(#memo-new)';
+  await type(app, edit, 'Changed note');
+  await tab('script');
+  await type(app, '#chat-ins [data-keep="script-name-new"]', 'Build');
+  await type(app, '#chat-ins [data-keep="script-cmd-new"]', 'npm run build');
+  await tab('memo');
+  assert.deepEqual([await value('#memo-new'), await value(edit)], ['Half a note', 'Changed note']);
+  await tab('script');
+  assert.deepEqual([await value('#chat-ins [data-keep="script-name-new"]'), await value('#chat-ins [data-keep="script-cmd-new"]')], ['Build', 'npm run build']);
+  // Added, or cancelled: nothing is kept.
+  await app.click('#chat-ins [data-action="script-save"][data-id="new"]');
+  await app.until("return (await window.ide.call('state')).scripts.length === 1;", 'the script saved');
+  await tab('memo');
+  await app.click('#chat-ins [data-action="memo-edit-cancel"]');
+  await app.click('#chat-ins [data-action="memo-edit"]');
+  assert.equal(await value(edit), 'Saved note');
+  await app.click('#chat-ins [data-action="memo-add"]');
+  await app.until("document.querySelector('#memo-new').value === '' && document.querySelectorAll('#chat-ins .memo[data-memo]').length >= 1", 'the note added');
+  await tab('script');
+  await tab('memo');
+  assert.equal(await value('#memo-new'), '');
+});

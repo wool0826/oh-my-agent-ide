@@ -79,7 +79,7 @@
 .fchip:is(.more, .refs-more) { border: 0; font: inherit; font-size: var(--fs-caption); color: var(--text-secondary); cursor: pointer; }
 .fchip:is(.more, .refs-more):hover { color: var(--text-primary); }
 /* A sent message's chips, in a row over its bubble. */
-.sent-chips { align-self: flex-end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-4); max-width: 78%; margin-bottom: calc(var(--space-4) - var(--space-8)); }
+.sent-chips { align-self: flex-end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-4); max-width: min(78%, var(--read-max)); margin-bottom: calc(var(--space-4) - var(--space-8)); }
 .br-r:has(> .sent-chips) { flex-wrap: wrap; }
 .br-r > .sent-chips { flex-basis: 100%; max-width: none; justify-content: flex-start; margin-bottom: var(--space-4); }
 /* The picture is rounded, not the button clipped: the button's click reaches 3px past it (T-0396, audit H16). */
