@@ -88,13 +88,13 @@ function runCard(w: Worker): Card {
   const v = stepView(x);
   const r = S!.runs.find((y) => y.workerId === w.id && y.running && y.port);
   const parts = [`<span>${esc(w.id)}</span>`];
-  // What holds it, in words: a decision is blue as everywhere (its card is in Waiting on me), the Dispatcher's answer orange (T-0352).
+  // What holds it, in words: a decision is blue as everywhere (its card is in Needs your decision), the Dispatcher's answer orange (T-0352).
   // A paused task (T-0494) says so first: nothing else moves it until it is resumed.
   if (isPaused(x)) parts.push(`<span class="warn">${esc(taskStatus('paused'))}</span>`);
   else if (w.status === 'waiting') parts.push(`<span class="ask">${esc(t('st.waitingMe'))}</span>`);
   else if (workerState(w, x) === 'asked') parts.push(`<span class="warn">${esc(t('st.awaitDispatcher'))}</span>`);
   else if (shownStalled(w)) parts.push(`<span class="warn">${esc(t('st.stalled'))}</span>`);
-  if (v) parts.push(`<span>${v.allDone ? v.total : v.at + 1}/${v.total}</span>`);
+  if (v) parts.push(`<span>${v.done}/${v.total}</span>`);
   if (r) parts.push(`<span class="bport" aria-label="${esc(`${t('kv.port')} ${r.port}`)}">${sym('s-box')}${r.port}</span>`);
   // The steps as the sidebar's row draws them (T-0381): a window on the plan, coloured by the state.
   const state = x ? stepState(w, x) : null;

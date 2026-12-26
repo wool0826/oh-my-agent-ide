@@ -6,6 +6,7 @@
 
 import { prSettled } from './taskStatus';
 import { localDay } from './budget';
+import { hourMinute } from './clockText';
 import type { ChecksPolicy, CiWaiver, MergeChecks, MergePolicy, PrChecks, Task } from './types';
 
 export type { MergePolicy };
@@ -96,15 +97,9 @@ export function withWaiver(c: PrChecks, waived: 'task' | 'today' | null): PrChec
   return waived ? { ...rest, waived } : rest;
 }
 
-/** A policy's end as the local clock shows it (HH:MM). */
-export const clock = (iso: string) => {
-  const d = new Date(iso);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-};
-
 /** The queue line's chip of a policy: today's end, or the task's PR number (its task id before it has a PR). */
 export function policyChip(p: CiWaiver, tasks: readonly Pick<Task, 'id' | 'prUrl'>[]): { scope: 'task' | 'today'; taskId: string; label: string } {
-  if (p.scope === 'today') return { scope: 'today', taskId: '', label: clock(p.until) };
+  if (p.scope === 'today') return { scope: 'today', taskId: '', label: hourMinute(p.until) };
   const num = tasks.find((x) => x.id === p.taskId)?.prUrl?.match(/\/pull\/(\d+)/)?.[1];
   return { scope: 'task', taskId: p.taskId ?? '', label: num ? `#${num}` : p.taskId ?? '' };
 }
@@ -127,7 +122,7 @@ export function workerPolicyLine(ps: readonly MergePolicy[], taskId: string, rep
   const tail = `${NO_CHECKS(ready)}${build ? ` ${BUILD_ONLY}` : ''}`;
   const w = waiverFor(ps, taskId);
   const today = ps.find((p): p is CiWaiver => p.scope === 'today');
-  if (w) return `Merge policy (app state; it overrides any CI wording in this message): CI is waived for ${w === 'task' || !today ? 'this task\'s PR until it is merged' : `every PR until ${clock(today.until)} today`}. When this message says to merge, do not merge yourself: call request_merge once ${ready}, even with failing or pending checks, and list the failing checks in your report.${tail}`;
+  if (w) return `Merge policy (app state; it overrides any CI wording in this message): CI is waived for ${w === 'task' || !today ? 'this task\'s PR until it is merged' : `every PR until ${hourMinute(today.until)} today`}. When this message says to merge, do not merge yourself: call request_merge once ${ready}, even with failing or pending checks, and list the failing checks in your report.${tail}`;
   return `Merge policy (app state; it overrides any CI wording in this message): CI is not waived. When this message says to merge, do not merge yourself: call request_merge once ${ready}. The app's merge queue merges the PR only with every check passed, or failing only where the default branch fails too; list failing checks in your report and say which also fail on the default branch.${tail}`;
 }
 
@@ -154,7 +149,7 @@ export function dispatcherPolicyNote(ps: readonly MergePolicy[], tasks: readonly
   const waived = ciWaivers(ps);
   if (!waived.length) return checks && `[Merge policy] ${checks} Workers are told so in their task messages.`;
   const parts = waived.map((p) => (p.scope === 'today'
-    ? `every PR until ${clock(p.until)} today`
+    ? `every PR until ${hourMinute(p.until)} today`
     : `${p.taskId}${tasks.find((x) => x.id === p.taskId)?.prUrl ? ` (${tasks.find((x) => x.id === p.taskId)!.prUrl})` : ''}`));
   return `[Merge policy] CI is waived for ${parts.join('; ')}.${checks ? ` ${checks}` : ''} Workers are told so in their task messages; do not repeat CI rules in prompts.`;
 }

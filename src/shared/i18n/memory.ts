@@ -42,7 +42,7 @@ export const ko: Record<keyof typeof en, string> = {
   'mem.changed': '그사이 파일이 바뀌었어요. 저장하면 편집 칸 내용으로 덮어써요',
   'mem.savedMerged': '그사이 바뀐 내용과 함께 저장했어요',
   'mem.prefTitle': '선호와 원칙',
-  'mem.prefIntro': '사용자가 밝힌 선호, 반복해서 쓰는 원칙을 적습니다. Dispatcher가 대신 답할 때 근거로 씁니다.',
+  'mem.prefIntro': '사용자가 밝힌 선호와 반복해서 쓰는 원칙을 적어요. Dispatcher가 대신 답할 때 근거로 써요.',
   'mem.repoTitle': '{name} 저장소',
   'mem.decTitle': '{month} 결정',
   'mem.taskTitle': '{month} 작업',

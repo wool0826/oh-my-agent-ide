@@ -2,6 +2,7 @@
 // the publish dialog with its parts, what was hidden and a preview. The text is written by shared/exportMd.ts; main
 // gathers the data, saves the file and publishes (main/exportMd.ts).
 import { EXPORT_DEFAULT, EXPORT_PARTS, exportCounts, exportFileName, exportMarkdown, previewLines, type ExportPart, type ExportSource, type ExportWords } from '../../shared/exportMd';
+import { hourMinute } from '../../shared/clockText';
 import { $, call, errLine, esc, isMac, locale, spinner, sym, t, toast, checkHtml } from './core';
 import { closeDlg, dlgHead, dlgOpen, drawDlg, mrow, openDlg, tile } from './popup';
 
@@ -16,7 +17,7 @@ function words(): ExportWords {
     who: { user: t('export.you'), worker: 'Worker', dispatcher: 'Dispatcher', auto: t('export.auto') },
     ci: { passing: t('export.ciPassing'), failing: t('export.ciFailing'), pending: t('export.ciPending'), none: t('export.ciNone'), merged: t('export.merged'), closed: t('export.closed') },
     mask: t('export.mask'),
-    time: (iso) => new Date(iso).toLocaleString(locale(), { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
+    time: (iso) => `${new Date(iso).toLocaleDateString(locale(), { year: 'numeric', month: '2-digit', day: '2-digit' })} ${hourMinute(iso)}`,
     more: (n) => t('export.more', { n }),
     diffFailed: (why) => (why === 'missing' ? t('diff.missing') : `${t('diff.readFailed')}: ${why}`),
   };

@@ -20,15 +20,13 @@ import { openOnScreen } from '../notify';
 import { automations } from '../automations';
 import { bots } from '../bots';
 import { TG_FILE_MAX } from '../../shared/remoteFile';
+import { hourMinute } from '../../shared/clockText';
 import { paths } from '../paths';
 import { dropRemoteFiles, saveRemoteFile } from './files';
 
 /** Update ids kept: as many as the poller remembers (remote.ts Seen). */
 const SEEN_MAX = 200;
 
-
-/** The computer's clock as "14:10", the time a /status card was made. */
-const clock = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 export function wireRemote() {
   const remote = () => (store.data.remote ??= {});
   const waiting = () => store.data.decisions.filter((d) => d.status === 'pending').length;
@@ -65,7 +63,7 @@ export function wireRemote() {
     ack: (id, text) => { void telegram.ack(id, text); },
     clearButtons: (id) => outbox.clearButtons(id),
     refOf: (id) => outbox.sent.get(id),
-    statusText: () => statusText(t, { dispatcherBusy: dispatcher.busy, workers: store.data.workers, tasks: store.data.tasks, decisions: store.data.decisions, at: clock(new Date()) }),
+    statusText: () => statusText(t, { dispatcherBusy: dispatcher.busy, workers: store.data.workers, tasks: store.data.tasks, decisions: store.data.decisions, at: hourMinute(new Date()) }),
     statusButtons: () => statusButtons(t, { waiting: waiting(), busy: dispatcher.busy }),
     redraw: (id, text, buttons) => { outbox.redraw(id, text, buttons); },
     inboxButtons: () => inboxButtons(t, store.data.decisions),

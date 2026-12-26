@@ -24,7 +24,7 @@ test('runCard: a long title is kept whole, with no branch, PR or steps', () => {
   const c = runCard(T({ title: `  ${title} ` }), W());
   assert.equal(c.title, title);
   assert.equal(c.since, AT);
-  assert.deepEqual([c.at, c.total, c.steps, c.now, c.branch, c.pr, c.err], [0, 0, [], '', '', '', false]);
+  assert.deepEqual([c.done, c.total, c.steps, c.now, c.branch, c.pr, c.err], [0, 0, [], '', '', '', false]);
 });
 
 test('runCard: stopped by an error, it says what stopped it at the current step', () => {
@@ -36,7 +36,7 @@ test('runCard: stopped by an error, it says what stopped it at the current step'
 
 test('runCard: all steps done counts every one done', () => {
   const c = runCard(T({ steps: steps(['A', 'B'], 2) }), W());
-  assert.deepEqual([c.at, c.total], [2, 2]);
+  assert.deepEqual([c.done, c.total], [2, 2]);
   assert.ok(c.steps.every((s) => s.state === 'done'));
 });
 

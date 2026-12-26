@@ -95,7 +95,7 @@ flow('Today: the sidebar row opens the digest; results stand in until a summary 
   await app.until(`${text('#today-main .tdy-card[data-topic="a:demo|ci removal"] .tdy-name')} === 'CI removal'`, 'the cards by area');
   await app.click('#today-main [data-action="today-group"][data-v="topic"]');
   await app.until(`!!document.querySelector('${SEC}')`, 'the cards by topic again');
-  assert.match(await app.evaluate(text('#today-main .tdy-at')), /^\d{1,2}:\d\d [AP]M$/);
+  assert.match(await app.evaluate(text('#today-main .tdy-at')), /^\d\d:\d\d$/);
 
   // From another view, Ctrl/Cmd+8 comes back to Today.
   await app.key('Digit1', '1', 49, MOD);

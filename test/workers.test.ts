@@ -578,7 +578,7 @@ test('cancelling a task waiting for a merge cancels the tasks waiting on it, and
   const pr = addTask(addWorker(), { status: 'pr_open', prUrl: 'https://github.com/o/r/pull/1', prState: 'OPEN', finishedAt: now });
   const blocked = addTask(null, { status: 'blocked', afterTaskId: pr.id, startedAt: null });
   const next = addTask(null, { status: 'blocked', afterTaskId: blocked.id, startedAt: null });
-  await assert.rejects(async () => workers.cancelTask(run.id, 'user'), /is not waiting in the queue \(In progress\)/);
+  await assert.rejects(async () => workers.cancelTask(run.id, 'user'), /is not waiting in the queue \(Running\)/);
   await assert.rejects(async () => workers.cancelTask(pr.id, 'user'), /is not waiting in the queue/);
   const rs = await workers.cancelTask(blocked.id, 'user');
   assert.deepEqual(rs.map((r) => [r.id, r.followerOf]), [[blocked.id, null], [next.id, blocked.id]]);

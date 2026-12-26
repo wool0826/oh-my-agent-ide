@@ -1,17 +1,22 @@
-// How a moment shows next to a usage figure, a limit or a notification (T-0207): in the local time zone, the time
-// alone today, with the weekday within the week ahead, with the date otherwise; the full form names the zone.
+// The one place that writes a time of day (T-0654): "09:05", 24-hour in every language (test/uiTone.test.ts). Next to a
+// usage figure, a limit or a notification (T-0207) a moment is the time alone today, with the weekday within the week
+// ahead, with the date otherwise; the full form names the zone.
 
 export interface ClockOpts {
-  /** BCP 47 locale ('en-US', 'ko-KR'); it also picks 12h or 24h. */
+  /** BCP 47 locale ('en-US', 'ko-KR'); it picks the words of the day, never the clock. */
   locale: string;
   /** IANA zone; the system's when left out (what the window and notifications use). */
   timeZone?: string;
   now?: number;
-  /** 24-hour time whatever the locale (T-0647). */
-  h24?: boolean;
 }
 
-const cycle = (o: ClockOpts) => (o.h24 ? { hourCycle: 'h23' } as const : {});
+/** A time of day as "09:05", in the system's zone unless one is named; '' for an unreadable time. */
+export function hourMinute(at: number | string | Date, timeZone?: string): string {
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return '';
+  if (timeZone) return new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
 
 const DAY = 86_400_000;
 
@@ -27,12 +32,12 @@ export function daysAhead(ms: number, o: ClockOpts): number {
   return dayNumber(ms, o.timeZone) - dayNumber(o.now ?? Date.now(), o.timeZone);
 }
 
-/** "5:00 PM" today, "Wed 5:00 PM" in the next six days, "Dec 2 5:00 PM" otherwise (also for past days). */
+/** "17:00" today, "Wed 17:00" in the next six days, "Dec 2 17:00" otherwise (also for past days). */
 export function clockText(at: number | string, o: ClockOpts): string {
   const ms = typeof at === 'string' ? Date.parse(at) : at;
   if (!Number.isFinite(ms)) return '';
   const { locale, timeZone } = o;
-  const time = new Intl.DateTimeFormat(locale, { timeZone, hour: 'numeric', minute: '2-digit', ...cycle(o) }).format(ms);
+  const time = hourMinute(ms, timeZone);
   const days = daysAhead(ms, o);
   if (days === 0) return time;
   const day = days > 0 && days < 7
@@ -41,11 +46,11 @@ export function clockText(at: number | string, o: ClockOpts): string {
   return `${day} ${time}`;
 }
 
-/** "Wed, Dec 2, 2026, 5:00 PM GMT+9": the whole moment with its zone, for a tooltip. */
+/** "Wed, Dec 2, 2026, 17:00 GMT+9": the whole moment with its zone, for a tooltip. */
 export function fullClockText(at: number | string, o: Omit<ClockOpts, 'now'>): string {
   const ms = typeof at === 'string' ? Date.parse(at) : at;
   if (!Number.isFinite(ms)) return '';
   return new Intl.DateTimeFormat(o.locale, {
-    timeZone: o.timeZone, weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'shortOffset', ...cycle(o),
+    timeZone: o.timeZone, weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'shortOffset',
   }).format(ms);
 }

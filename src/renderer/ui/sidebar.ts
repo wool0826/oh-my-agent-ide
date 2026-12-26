@@ -423,12 +423,12 @@ export function usageTip(a: AccountView) {
   return parts.join('. ');
 }
 
-/** An account switched off: "Off", or "Off until 3:00 PM" for an hour's pause. */
+/** An account switched off: "Off", or "Off until 15:00" for an hour's pause. */
 export function offText(a: Pick<AccountView, 'pausedUntil'>) {
   return a.pausedUntil ? t('acc.offUntil', { t: untilText(a.pausedUntil) }) : t('acc.offPill');
 }
 
-/** "7d limit · until Tue 2:30 PM": which window holds a limited account and until when ("Limited until …" when unknown). */
+/** "7d limit · until Tue 14:30": which window holds a limited account and until when ("Limited until …" when unknown). */
 export function limitText(a: AccountView) {
   const win = a.provider === 'chatgpt' ? null : limitWindow(a);
   if (!a.limitedUntil) return t('usage.limited');
@@ -436,18 +436,18 @@ export function limitText(a: AccountView) {
   return win ? t('usage.limitWinUntil', { w: win, t: until }) : t('usage.limitedShort', { t: until });
 }
 
-/** A time to come in local time: "2:30 PM" today, "Tue 2:30 PM" within the week, a date after that (shared/clockText.ts). */
+/** A time to come in local time: "14:30" today, "Tue 14:30" within the week, a date after that (shared/clockText.ts). */
 export function untilText(iso: string) {
   return clockText(iso, { locale: locale() });
 }
 
-/** The whole moment with its zone, "Wed, Dec 2, 2026, 5:00 PM GMT+9": the tooltip of a shown time. */
+/** The whole moment with its zone, "Wed, Dec 2, 2026, 17:00 GMT+9": the tooltip of a shown time. */
 export const fullClock = (at: string | number) => fullClockText(at, { locale: locale() });
 
 /** The time left until `iso`, "2h 10m"; undefined when unknown or past. */
 export const leftText = (iso: string | null) => untilReset(iso)?.map((p) => t(p.unit === 'd' ? 'time.day' : p.unit === 'h' ? 'time.hour' : 'time.min', { n: p.n })).join(' ');
 
-/** A clock time, "2:14 PM", with the weekday or date when not today. */
+/** A clock time, "14:14", with the weekday or date when not today. */
 export const clock = (at: string | number) => clockText(at, { locale: locale() });
 
 /** One account in the usage popover: its rings and name, a bar per window with the time to its reset, and how fresh the numbers are. */
@@ -478,7 +478,7 @@ export function usageCard(a: AccountView) {
   const fresh = a.usageUpdatedAt
     ? a.kind === 'login' && a.provider === 'claude' ? t('usage.fromSessions', { t: when(a.usageUpdatedAt) }) : t('usage.asOf', { t: when(a.usageUpdatedAt) })
     : '';
-  // A limited account says so as the toolbar's chip does ("Limit · Mon 9:20 PM"), the window in its tooltip. Only old
+  // A limited account says so as the toolbar's chip does ("Limit · Mon 21:20"), the window in its tooltip. Only old
   // figures show their time, with a mark; when fresh ones were read is the name's tooltip and the foot's line (T-0352).
   const state = a.limited
     ? `<span class="pill" data-tone="danger" tabindex="0" data-tip="${esc(limitText(a))}">${esc(a.limitedUntil ? t('usage.limitAt', { t: untilText(a.limitedUntil) }) : t('usage.limited'))}</span>`
@@ -492,7 +492,7 @@ export function usageCard(a: AccountView) {
   return `<section class="${cls}" data-id="${esc(a.id)}"><header>${ringsSvg(a)}<span class="who"${fresh ? ` data-tip="${esc(fresh)}"` : ''}><b>${esc(a.label)}</b><small>${esc(planName(a) + how)}</small></span>${state}</header>${bare ? '' : `<div class="uws">${rows}</div>`}${note}</section>`;
 }
 
-/** A window's forecast under its bar: the basis icon and "Runs out Wed 9:48 PM", or a tick when it lasts to its reset. */
+/** A window's forecast under its bar: the basis icon and "Runs out Wed 21:48", or a tick when it lasts to its reset. */
 function forecastHtml(f: ReturnType<typeof forecastLines>[number] | undefined, hot: boolean) {
   if (!f) return '';
   const basis = t(f.basis === 'recent' ? 'usage.basis.recent' : 'usage.basis.window');

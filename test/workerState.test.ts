@@ -71,7 +71,7 @@ test('plainStatus drops the report protocol and keeps what was said', () => {
 
 test('a running Worker shows the step it is on, or what it is doing', () => {
   const line = workerLine(en, w('running', { statusText: '$ npm test' }), x('running', { steps: plan(1) }), {});
-  assert.equal(line.text, '2/3 · Write tests');
+  assert.equal(line.text, '1/3 · Write tests');
   assert.equal(line.steps?.at, 1);
   assert.equal(workerLine(en, w('running', { statusText: '$ npm test' }), x('running'), {}).text, '$ npm test');
   // Every step done: the plan has no news, so its last words do.
@@ -81,7 +81,7 @@ test('a running Worker shows the step it is on, or what it is doing', () => {
 
 test('a failed Worker says where it stopped and why', () => {
   const line = workerLine(en, w('idle'), x('failed', { summary: 'npm test exited with 1', steps: plan(1) }), {});
-  assert.equal(line.text, 'Stopped at 2/3 · Write tests · npm test exited with 1');
+  assert.equal(line.text, 'Stopped at 1/3 · Write tests · npm test exited with 1');
   assert.equal(line.steps?.at, 1);
   // Without a plan, the error alone; without either, the state's name.
   assert.deepEqual(workerLine(en, w('idle'), x('failed', { summary: 'Out of memory' }), {}), { text: 'Out of memory', steps: null });
@@ -132,7 +132,7 @@ test('decisionName: a command by its first line without its secrets, everything 
 test('a Worker flagged as stalled says so while it sits idle on its open task, with the step it is on', () => {
   const stalled = w('idle', { stalledAt: '2026-11-22T12:00:00Z', statusText: 'Waiting for the subagent' });
   assert.equal(workerState(stalled, x('running')), 'stalled');
-  assert.equal(workerLine(en, stalled, x('running', { steps: plan(1) }), {}).text, '2/3 · Write tests');
+  assert.equal(workerLine(en, stalled, x('running', { steps: plan(1) }), {}).text, '1/3 · Write tests');
   assert.equal(workerLine(en, stalled, x('running'), {}).text, 'Waiting for the subagent');
   // Once it runs again the flag no longer shows.
   assert.equal(workerState(w('running', { stalledAt: '2026-11-22T12:00:00Z' }), x('running')), 'run');
@@ -144,7 +144,7 @@ test('T-0337: a Worker idle between two turns of its running task keeps running 
   const between = w('idle', { statusText: 'Compacting the conversation…' });
   assert.equal(workerState(between, x('running')), 'run');
   const line = workerLine(en, between, x('running', { steps: plan(1) }), {});
-  assert.equal(line.text, '2/3 · Write tests');
+  assert.equal(line.text, '1/3 · Write tests');
   assert.equal(line.steps?.done, 1);
   // An error still reads as failed.
   assert.equal(workerState(w('error'), x('running')), 'failed');
@@ -153,8 +153,8 @@ test('T-0337: a Worker idle between two turns of its running task keeps running 
 test('every screen writes a plan the same way: the step on, where it stopped, or all done', () => {
   const ko: Say = (k, v) => tr('ko', k, v);
   const v = { done: 1, total: 3, at: 1, current: 'Review', allDone: false };
-  assert.equal(stepText(en, v), '2/3 · Review');
-  assert.equal(stepText(en, v, true), 'Stopped at 2/3 · Review');
-  assert.equal(stepText(ko, v, true), '2/3 Review에서 멈춤');
+  assert.equal(stepText(en, v), '1/3 · Review');
+  assert.equal(stepText(en, v, true), 'Stopped at 1/3 · Review');
+  assert.equal(stepText(ko, v, true), '1/3 Review에서 멈춤');
   assert.equal(stepText(en, { ...v, done: 3, at: 3, allDone: true }), 'All 3 steps done');
 });

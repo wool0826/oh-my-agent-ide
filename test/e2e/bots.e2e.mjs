@@ -905,7 +905,7 @@ flow('a bot with a script has Overview, Runs and Script tabs: its runs and a cha
   await app.until("/^Exit 1 ×3 · /.test(document.querySelector('#side-sec-bots .bot-row small.err')?.textContent ?? '')", 'the reason on the row');
   assert.equal(await app.evaluate("return document.querySelector('#side-tabs .rail-btn[data-v=\"bots\"] .n.err')?.textContent;"), '1');
   // A screen reader hears that count too (T-0321).
-  assert.equal(await app.evaluate("return document.querySelector('#side-tabs .rail-btn[data-v=\"bots\"]').getAttribute('aria-label');"), 'Bots 1, Needs you 1');
+  assert.equal(await app.evaluate("return document.querySelector('#side-tabs .rail-btn[data-v=\"bots\"]').getAttribute('aria-label');"), 'Bots 1, Needs your decision 1');
   await app.hover('#side-sec-bots .bot-row .row-main b');
   await app.until("/Runs 3/.test(document.querySelector('.tip.card.on .bsc-dl')?.textContent ?? '') && /Exit 1 ×3/.test(document.querySelector('.tip.card.on .bsc-dl dd.err')?.textContent ?? '')", 'the card with the runs of the day and the error');
   await app.hover({ x: 3, y: 3 });
@@ -1527,7 +1527,7 @@ flow('the folded Bots dots: colour by time to the next run, a pulse only while a
   assert.deepEqual(colours.slice(4), ['rgba(0, 0, 0, 0)', 'pulse', 'none']);
   // Each dot is a button that names its bot and its time left; the tip says the same, and the heading keeps its size.
   assert.deepEqual(await app.evaluate("return ['b-near', 'b-far', 'b-off', 'b-busy', 'b-broken'].map((id) => document.querySelector(`#side-sec-bots .bot-fdot[data-id=\"${id}\"]`).getAttribute('aria-label').replace(/[0-9]+/g, 'N'));"),
-    ['near · Nm', 'far · Nh Nm', 'paused · Paused', 'busy · Working', 'broken · Script failing']);
+    ['near · Nm', 'far · Nh Nm', 'paused · Paused', 'busy · Running', 'broken · Script failing']);
   const box = "const r = document.getElementById('side-sec-bots').getBoundingClientRect(); const d = document.querySelector('#side-sec-bots .bot-fdots').getBoundingClientRect(); return [r.width, r.height, d.left, d.width].map((v) => Math.round(v * 10)).join();";
   const before = await app.evaluate(box);
   await app.hover('#side-sec-bots .bot-fdot[data-id="b-soon"]');

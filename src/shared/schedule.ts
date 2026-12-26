@@ -1,3 +1,4 @@
+import { hourMinute } from './clockText';
 import { isQueued } from './queue';
 import type { Task } from './types';
 
@@ -76,7 +77,7 @@ export function nextScheduleIn(tasks: readonly Sched[], now: number): number | n
 export function localStamp(iso: string): string {
   const d = new Date(iso);
   const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${hourMinute(d)}`;
 }
 
 /** Why schedule_task may not set or clear a start now (the hold rules of start_task, shared/queue.ts), or null. */

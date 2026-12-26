@@ -42,7 +42,7 @@ export const ko: Record<keyof typeof en, string> = {
   'today.noArea': '기타',
   'today.st.merged': '머지됨',
   'today.st.review': '리뷰 대기',
-  'today.st.running': '진행 중',
+  'today.st.running': '실행 중',
   'today.st.ask': '결정 필요',
   'today.st.paused': '일시정지됨',
   'today.st.queued': '대기',

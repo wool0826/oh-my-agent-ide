@@ -58,12 +58,12 @@ export function statusWord(w: Pick<Worker, 'status' | 'request' | 'stalledAt'>, 
 }
 
 /**
- * How far a plan is, in the one wording every screen uses: "2/3 · Review" while it runs, "Stopped at 2/3 · Review"
- * where it failed, and "All 3 steps done" at the end. The count is the step being worked on, not the steps done.
+ * How far a plan is, in the one wording every screen uses: "1/3 · Review" while it runs, "Stopped at 1/3 · Review"
+ * where it failed, and "All 3 steps done" at the end. The count is the steps done, here and on every screen (T-0654).
  */
 export function stepText(say: Say, v: StepView, failed = false): string {
   if (v.allDone) return say('side.stepsDone', { total: v.total });
-  return failed ? say('wk.stoppedAt', { n: v.at + 1, total: v.total, title: v.current }) : `${v.at + 1}/${v.total} · ${v.current}`;
+  return failed ? say('wk.stoppedAt', { n: v.done, total: v.total, title: v.current }) : `${v.done}/${v.total} · ${v.current}`;
 }
 
 const PROTOCOL = /^(RESULT|PR|FILE|BLOCKED):/;

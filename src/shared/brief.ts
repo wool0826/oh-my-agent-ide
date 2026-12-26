@@ -275,7 +275,7 @@ export function permissionBrief(say: Say, a: {
   const sh = runsCommand(a.tool, a.input) ? shellBrief(say, a.tool, a.input) : { what: briefLine(toolAction(say, a.tool, a.input)), tags: toolTags(a.tool) };
   const steps = a.steps ?? [];
   const at = steps.findIndex((s) => !s.doneAt);
-  const step = at >= 0 && steps[at].title.trim() ? say('brief.step', { n: at + 1, total: steps.length, step: steps[at].title.trim() }) : '';
+  const step = at >= 0 && steps[at].title.trim() ? say('brief.step', { n: steps.filter((s) => s.doneAt).length, total: steps.length, step: steps[at].title.trim() }) : '';
   const parts = descParts((a.input as any)?.description);
   const why = parts?.why || briefText(a.reason) || lastWords(a.said);
   const tags: DecisionBrief['tags'] = sortTags(a.rule ? ['rule', ...sh.tags] : sh.tags).map((kind) => (kind === 'rule' && a.rule ? { kind, label: say(a.rule), tip: ruleRisk(say, a.rule) || undefined } : { kind }));

@@ -26,7 +26,7 @@ const TABLE: Row[] = [
   ['PR open, a CI question pending', { status: 'pr_open', prUrl: 'https://github.com/o/r/pull/1', prState: 'OPEN' }, true, 'ask', null, 'ask', null],
   ['queued, a decision pending', { status: 'queued' }, true, 'ask', null, 'ask', null],
   ['waiting for the user', { status: 'waiting' }, false, 'ask', 'ask', 'ask', 'ask'],
-  ['waiting for the Dispatcher', { status: 'waiting', waitingOn: 'dispatcher' }, false, 'asked', 'running', 'run', 'wait'],
+  ['waiting for the Dispatcher', { status: 'waiting', waitingOn: 'dispatcher' }, false, 'asked', 'running', 'asked', 'wait'],
   ['paused', { status: 'paused' }, false, 'paused', 'paused', 'paused', 'pause'],
   ['queued', { status: 'queued' }, false, 'queued', 'queued', 'queued', 'wait'],
   ['after a merge', { status: 'blocked' }, false, 'queued', 'queued', 'queued', 'wait'],

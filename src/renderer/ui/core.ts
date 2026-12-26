@@ -1,5 +1,6 @@
 // What every screen shares: the state the window holds, the bridge to the main process, text, small HTML helpers, scrolling, paging and sound.
 /* eslint-disable @typescript-eslint/no-explicit-any -- IPC answers are typed by the caller (call<T>), any by default. */
+import { hourMinute } from '../../shared/clockText';
 import { nameParts } from '../../shared/middleName';
 import { NOTES } from '../../shared/sounds';
 import { toastLife, toastSpot } from '../../shared/popup';
@@ -557,13 +558,13 @@ export const locale = () => (lang() === 'ko' ? 'ko-KR' : 'en-US');
 export function when(iso: string) {
   const d = new Date(iso);
   return d.toDateString() === new Date().toDateString()
-    ? d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })
+    ? hourMinute(d)
     : d.toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
 }
 
 export function hhmm(iso: string) {
   const d = new Date(iso);
-  const time = d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
+  const time = hourMinute(d);
   if (d.toDateString() === new Date().toDateString()) return t('time.today', { t: time });
   return `${d.toLocaleDateString(locale(), { month: 'short', day: 'numeric' })} ${time}`;
 }
