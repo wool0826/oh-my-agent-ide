@@ -13,6 +13,7 @@ change of window size, and Away's popover is kept inside the window and moves in
    - "Follows a change of window size" is read this way because it closed on a resize already, through a line in `app.ts`.
    - The strip fits its parts over the frames after a resize, so the popover is placed until the rings have been at rest
      for 4 frames. If the rings leave the screen, it closes.
+   - The interval's list on it closes like every list; the focus goes back to its chip, so the popover stays open.
    - The other five close on a resize, as before.
 3. **Away's popover is placed by the rule of the other two (`dropPlace`), on both axes, and again when its content changes.**
    - Before, only its right edge was kept inside.

@@ -196,6 +196,12 @@ flow('a resize moves the usage popover with its rings and closes the other popup
     assert.notEqual(o['#usage-pop'].left, left, `moved at ${w}`);
     left = o['#usage-pop'].left;
   }
+  // The interval's list closes on a resize; the focus goes back to its chip and the popover goes on.
+  await app.click('#usage-pop .uevery');
+  await app.until("!!document.querySelector('.menu.pop')", "the interval's list");
+  await app.size(1100, 760);
+  await app.until("!document.querySelector('.menu.pop') && !!document.activeElement?.matches('#usage-pop .uevery')", "the interval's list closed, the focus on its chip");
+  await app.until(`${shown('usage-pop')} && (() => { ${atRings} })()`, 'the popover still open under its rings');
   await app.key('Escape', 'Escape', 27);
   await app.until(`!(${shown('usage-pop')}) && document.activeElement?.id === 'usage'`, 'closed by Escape, the focus on the rings');
 
@@ -203,10 +209,11 @@ flow('a resize moves the usage popover with its rings and closes the other popup
   await app.until(shown('away-pop'), "Away's popover");
   await app.size(1280, 800);
   await app.until("document.getElementById('away-pop').hidden", "Away's popover closed by the resize");
+  await app.size(1440, 900); // wide enough for the chip, which a narrower strip leaves out
   await app.until("document.getElementById('res-btn').getClientRects().length > 0", 'the resource chip in the strip');
   await app.click('#res-btn');
   await app.until(shown('res-pop'), 'the resource popover');
-  await app.size(1200, 800);
+  await app.size(1440, 860);
   await app.until("document.getElementById('res-pop').hidden", 'the resource popover closed by the resize');
   await app.click('[data-action="open-settings"]');
   await app.click('[data-action="pane"][data-id="accounts"]');

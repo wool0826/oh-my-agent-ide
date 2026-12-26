@@ -621,7 +621,12 @@ export function showUsagePop() {
   const el = $('#usage-pop');
   usagePop.html = usagePopHtml();
   el.innerHTML = usagePop.html;
-  usageDrop.open(el, () => $('#usage'), (e, rings) => { dropUnder(e, rings); markOver(e); });
+  usageDrop.open(el, () => $('#usage'), (e, rings) => {
+    // The interval's list closes on a resize. Closed here first, it gives the focus back to its chip, which holds the popover open.
+    if (usageListOpen()) closePop(true);
+    dropUnder(e, rings);
+    markOver(e);
+  });
   // The bars fill once, as it opens; a refresh of its numbers afterwards redraws them in place.
   el.classList.add('opening');
   usagePop.timer = window.setTimeout(() => el.classList.remove('opening'), ms('--dur-slow'));
