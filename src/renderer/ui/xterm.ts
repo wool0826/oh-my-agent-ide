@@ -12,6 +12,7 @@ import { PALETTE_EVENT } from '../palette';
 import { PTY_EMPTY, PTY_REPLAY, PTY_SCROLLBACK, ptyFresh, ptyLabel, termKey, termMatch, termTheme, OpenedTabs, type PtyTab, type PtyView } from '../../shared/pty';
 import { findCount } from '../../shared/findMarks';
 import { $, esc, ide, isMac, sym, t, toast, tryCall } from './core';
+import { focusLost } from './layer';
 
 /** A piece of a tab's output; `acked` when said drawn already (it came before the tab could draw it). */
 interface Piece { d: string; end: number; acked?: boolean }
@@ -27,6 +28,8 @@ interface View {
   have: number;
   /** Pieces that came before the replay. */
   early: Piece[];
+  /** What was typed before its shell was there; the shell gets it first. */
+  typed: string;
 }
 
 export const pty = {
@@ -78,7 +81,7 @@ function makeView(id: string): View {
   const el = document.createElement('div');
   el.className = 'tm-v';
   el.hidden = true;
-  const v: View = { id, term, search, fit, el, opened: false, have: -1, early: [] };
+  const v: View = { id, term, search, fit, el, opened: false, have: -1, early: [], typed: '' };
   search.onDidChangeResults(({ resultIndex, resultCount }) => { if (v.id === pty.active) $('#tm-cnt').textContent = findCount(resultIndex, resultCount); });
   term.attachCustomKeyEventHandler((e) => {
     const k = termKey(e, { mac: isMac, selection: term.hasSelection() });
@@ -104,11 +107,17 @@ function makeView(id: string): View {
     void navigator.clipboard.readText().then((s) => { if (s) term.paste(s); }, () => {});
     term.focus();
   });
-  term.onData((d) => { if (v.id) ide.ptySend('write', v.id, d); });
+  term.onData((d) => { if (v.id && !restarting.has(v.id)) ide.ptySend('write', v.id, d); else v.typed += d; });
   term.onBinary((d) => { if (v.id) ide.ptySend('write', v.id, d); });
   term.onResize(({ cols, rows }) => { if (v.id) ide.ptySend('resize', v.id, cols, rows); });
   $('#tm-x').append(el);
   return v;
+}
+
+/** What was typed while the shell was not there yet goes to it. */
+function sendTyped(v: View) {
+  if (v.typed) ide.ptySend('write', v.id, v.typed);
+  v.typed = '';
 }
 
 function copy(v: View) {
@@ -184,14 +193,24 @@ export function setPtyView(v: PtyView) {
   }
 }
 
-/** Opens a tab in `repo` ('' for the IDE home) and shows it. */
-export async function newTab(repo: string, shell = ''): Promise<boolean> {
+/** The view of the tab being opened (newTab): it has no id yet, so `views` does not hold it. */
+let coming: View | null = null;
+
+/**
+ * Opens a tab in `repo` ('' for the IDE home) and shows it. It gets the focus at once, never when its shell is there:
+ * by then the user may be typing somewhere else (T-0661). When it cannot open and still has the focus, `back` is told
+ * and the focus goes to the tab showing or to where it was.
+ */
+export async function newTab(repo: string, shell = '', back?: () => void): Promise<boolean> {
   if (pty.opening) return false;
   pty.opening = true;
   const v = makeView('');
+  const from = document.activeElement as HTMLElement | null;
+  coming = v;
   let ok = false;
   try {
     show(v);
+    focusPty();
     // The shell starts at the panel's size: a size changed right after its start leaves its line editor (PSReadLine)
     // drawing in the wrong place.
     await measured(v);
@@ -211,23 +230,28 @@ export async function newTab(repo: string, shell = ''): Promise<boolean> {
     if (v.term.cols !== cols || v.term.rows !== rows) ide.ptySend('resize', v.id, v.term.cols, v.term.rows);
     for (const p of stray.get(v.id) ?? []) put(v, p);
     stray.delete(v.id);
+    sendTyped(v);
     pty.active = v.id;
     ok = true;
     return true;
   } finally {
+    coming = null;
     if (!ok) drop(v);
     pty.opening = false;
     syncViews(pty.view.tabs);
     hooks.render();
-    if (ok) focusPty();
+    if (!ok && focusLost()) {
+      if (pty.view.tabs.length) focusPty(); else from?.focus();
+      back?.();
+    }
   }
 }
 
-export function selectTab(id: string, focus = true) {
+export function selectTab(id: string) {
   if (!views.has(id)) return;
   pty.active = id;
   hooks.render();
-  if (focus) focusPty();
+  focusPty();
 }
 
 function stepTab(dir: -1 | 1) {
@@ -255,12 +279,14 @@ export async function restartTab(id: string) {
   const v = views.get(id);
   const tab = pty.view.tabs.find((x) => x.id === id);
   if (!v || !tab || tab.live || restarting.has(id)) return;
+  let ok = false;
   restarting.add(id);
-  selectTab(id, false);
+  selectTab(id);
   v.term.reset();
   if (!$('#tm-find').hidden) { v.search.clearDecorations(); termFindStep(0); }
   try {
     const r = await tryCall('pty:restart', { id, cols: v.term.cols, rows: v.term.rows });
+    ok = r.ok;
     if (!r.ok) {
       toast(r.error, true);
       const a = await tryCall<{ replay: string; end: number }>('pty:attach', id);
@@ -268,8 +294,8 @@ export async function restartTab(id: string) {
     }
   } finally {
     restarting.delete(id);
+    if (ok) sendTyped(v); else v.typed = '';
   }
-  if (pty.active === id) focusPty();
 }
 
 /** The search bar over the tab showing: what is typed is looked for at once, Enter goes on, Esc closes it. */
@@ -300,7 +326,7 @@ export function closeTermFind() {
 }
 
 export function focusPty() {
-  views.get(pty.active)?.term.focus();
+  (coming ?? views.get(pty.active))?.term.focus();
 }
 
 export function clearPty() {
