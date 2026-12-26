@@ -89,7 +89,7 @@
 .rail-btn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .rail-btn > svg { width: var(--icon-md); height: var(--icon-md); }
 .win:not(.ins-min) .rail-btn[aria-selected="true"] { color: var(--accent-text); box-shadow: 0 0 0 2px var(--accent); }
-.rail-btn .count { min-width: calc(16px - 2 * var(--space-4)); padding: 0 var(--space-4); line-height: 16px; font-size: var(--fs-badge); }
+.rail-btn .count { background: var(--accent-fill); color: var(--text-on-accent); min-width: calc(16px - 2 * var(--space-4)); padding: 0 var(--space-4); line-height: 16px; font-size: var(--fs-badge); }
 /* A rail button's count (both rails, T-0311): up and right of the corner, cut out of the ring by a border in the
    panel's colour and drawn over it, so the ring passes under the number. The tabs' top padding holds it unclipped. */
 .rail-btn :is(.count, .n) { position: absolute; z-index: var(--z-raised); top: calc(-1 * var(--space-8)); right: calc(-1 * var(--space-6)); border: var(--space-2) solid var(--surface-panel-solid); box-sizing: content-box; }

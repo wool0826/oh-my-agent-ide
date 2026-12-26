@@ -293,7 +293,7 @@ flow('the right sidebar\'s rail: every item one press away, in groups, with the 
       named: [...r.querySelectorAll('[role="tab"]')].every((b) => b.getAttribute('aria-label')?.startsWith(b.dataset.tip) && !b.innerText.replace(/[0-9]/g, '').trim()),
       menus: r.querySelectorAll('[aria-haspopup], .seg').length, badge: document.querySelector('#ins-tab-inbox .count')?.textContent,
       foot: r.lastElementChild.id, stripToggle: !!document.querySelector('#ins-toggle').getClientRects().length });`));
-  assert.deepEqual(rail, { items: ['inbox', '|', 'memo', 'mark', 'files', '|', 'script'], named: true, menus: 0, badge: '1', foot: 'rail-toggle', stripToggle: false });
+  assert.deepEqual(rail, { items: ['inbox', '|', 'memo', 'mark', 'files', '|', 'script'], named: true, menus: 0, foot: 'rail-toggle', stripToggle: false });
   // At the window's right edge, past the panel; the chosen item has the ring.
   await app.until("!document.querySelector('#win').getAnimations({ subtree: true }).some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity)", 'the columns settled');
   const edges = "const r = document.querySelector('#ins-rail').getBoundingClientRect(), p = document.querySelector('#chat-ins').getBoundingClientRect(); return JSON.stringify({ edge: Math.round(innerWidth - r.right), gap: Math.round(r.left - p.right), ring: getComputedStyle(document.querySelector('#ins-rail [aria-selected=\"true\"]')).boxShadow !== 'none' });";
@@ -304,11 +304,17 @@ flow('the right sidebar\'s rail: every item one press away, in groups, with the 
   await app.click('#ins-tab-memo');
   await app.until("!!document.querySelector('#memo-new')", 'the memos');
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-ins .seg').length"), 0);
-  // Put away from the rail's foot, the rail stays with its count and no ring; an item opens the panel again on itself.
+  // Put away from the rail's foot, the rail stays with no ring; the bell counts the results that came since, not the
+  // decision (T-0644), and opening the inbox shows them and ends the count; an item opens the panel again on itself.
   await app.click('#rail-toggle');
   await app.until("document.querySelector('#win').classList.contains('ins-min')", 'the panel put away');
   await app.until("getComputedStyle(document.querySelector('#ins-rail [aria-selected=\"true\"]')).boxShadow === 'none'", 'no ring with the panel put away');
-  assert.equal(await app.evaluate("const r = document.querySelector('#ins-rail').getBoundingClientRect(); return Math.round(innerWidth - r.right) + ' ' + document.querySelector('#ins-tab-inbox .count')?.textContent"), '8 1');
+  assert.equal(await app.evaluate("const r = document.querySelector('#ins-rail').getBoundingClientRect(); return Math.round(innerWidth - r.right) + ' ' + document.querySelector('#ins-tab-inbox .count')?.textContent"), '8 undefined');
+  await app.click('#chat-tray .dec [data-val="allow"]');
+  await app.until("document.querySelector('#ins-tab-inbox .count')?.textContent === '1'", 'the new result counted');
+  assert.match(await app.evaluate("return document.querySelector('#ins-tab-inbox').getAttribute('aria-label');"), / 1$/);
+  await app.click('#ins-tab-inbox');
+  await app.until("document.querySelectorAll('#chat-ins .res').length === 1 && !document.querySelector('#ins-tab-inbox .count')", 'the result shown and no count');
   await app.click('#ins-tab-files');
   await app.until("!document.querySelector('#win').classList.contains('ins-min') && document.querySelector('#ins-panel')?.getAttribute('aria-labelledby') === 'ins-tab-files'", 'the panel open on Files');
   // The open item's button again puts the panel away; another item's switches with the panel open (T-0256).
@@ -348,7 +354,7 @@ flow('step rows grow with the text, link rows take a click 24px high, and a narr
   await app.click('#chat-tray [data-tray-fold]');
   await app.until(`const tray = document.querySelector('#chat-tray'), form = document.querySelector('#chat-form');
     return tray.classList.contains('fold') && !tray.getAnimations().length
-      && Math.abs(parseFloat(getComputedStyle(document.querySelector('#chat-thread')).paddingBottom) - (form.getBoundingClientRect().bottom - tray.getBoundingClientRect().top) - 30) <= 2;`, 'the tray folded and settled, and the thread clear of it');
+      && Math.abs(parseFloat(getComputedStyle(document.querySelector('#chat-thread')).paddingBottom) - (form.getBoundingClientRect().bottom - tray.getBoundingClientRect().top) - 38) <= 2;`, 'the tray folded and settled, and the thread clear of it');
   const hits = await app.evaluate(`const out = [];
     for (const el of document.querySelectorAll('#chat-thread .rsec-links a, #chat-thread .linkbtn')) {
       if (!el.getBoundingClientRect().width) continue;
@@ -744,4 +750,21 @@ flow('capture_app_screen: a picture of the window and what it shows, changing no
   const file = /^Picture: (.+\.png) \(/.exec(head)?.[1];
   assert.ok(file && fs.statSync(file).size > 1000, `a PNG was saved: ${head}`);
   assert.equal(await app.evaluate("return document.querySelector('#views button[aria-selected=\"true\"]')?.dataset.v;"), 'chat');
+});
+
+flow('a composer fits its text again when the text size changes, on screen or not (T-0644)', {}, async (app) => {
+  await app.until("!!document.querySelector('#chat-input')?.getClientRects().length", 'the composer');
+  await app.evaluate("document.querySelector('#chat-input').focus(); return 1;");
+  await app.cdp('Input.insertText', { text: 'one\ntwo\nthree\nfour' });
+  const fit = "const i = document.querySelector('#chat-input'); return { h: i.clientHeight, need: i.scrollHeight };";
+  const small = await app.evaluate(fit);
+  const size = (n) => app.evaluate(`await window.ide.call('settings:save', { fontSize: ${n} }); return 1;`);
+  await size(20);
+  await app.until(`const i = document.querySelector('#chat-input'); return i.clientHeight > ${small.h} && i.scrollHeight <= i.clientHeight;`, 'all four lines at the larger size', undefined, fit);
+  // Changed while another view is open: it fits once it is back.
+  await app.click('#views button[data-v="worker"]');
+  await size(13);
+  await app.until("getComputedStyle(document.documentElement).getPropertyValue('--ui-font-size').trim() === '13px'", 'the size back');
+  await app.click('#views button[data-v="chat"]');
+  await app.until(`return document.querySelector('#chat-input').clientHeight === ${small.h};`, 'the height it had', undefined, fit);
 });

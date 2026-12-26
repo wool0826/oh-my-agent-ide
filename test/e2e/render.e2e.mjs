@@ -74,4 +74,8 @@ flow('a running Worker\'s tool calls replace no element in the sidebar, the rail
   await app.until("(document.querySelector('#ws-thread .typing')?.textContent ?? '').includes('second-9')", 'the status line at the last call');
   assert.deepEqual(await app.evaluate('return window.__rm;'), { 'ws-thread': 0 }, 'thread elements replaced while the Worker ran');
   assert.equal(await app.evaluate("return document.querySelector('#ws-thread .typing') === window.__typing;"), true, 'the status line kept its element, and its dots their beat');
+  // However long, it is one line inside the thread (T-0644).
+  assert.deepEqual(await app.evaluate(`const line = document.querySelector('#ws-thread .typing'), what = line.querySelector('.what'), was = line.offsetHeight;
+    what.textContent = 'a-long-command '.repeat(60);
+    return { inside: line.getBoundingClientRect().right <= document.querySelector('#ws-thread').getBoundingClientRect().right, cut: what.scrollWidth > what.clientWidth, sameHeight: line.offsetHeight === was };`), { inside: true, cut: true, sameHeight: true });
 });
