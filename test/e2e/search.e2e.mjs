@@ -85,6 +85,21 @@ flow('the palette goes to Today, and switches the theme and Away mode', {}, asyn
   await app.until("!document.getElementById('away-btn').classList.contains('on')", 'Away mode off');
 });
 
+flow('the palette shows why a message matched, with its time whole, and a failed task by its own icon (T-0649)', {}, async (app) => {
+  await app.say('@fake task - Lantern check\n@@fake fail It broke');
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.status === 'failed'))", 'the failed task');
+  await app.say(`${'Some words that come before it. '.repeat(3)}The lantern colour goes in the settings, and every screen that shows it follows.`);
+  await app.click('#cmdk-btn');
+  assert.equal(await app.evaluate("document.querySelector('#cmdk-q').getAttribute('aria-label')"), 'Search');
+  await app.evaluate("const q = document.querySelector('#cmdk-q'); q.value = 'lantern'; q.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  const said = "[...document.querySelectorAll('.cmdk-it')].find((x) => x.querySelector('b').textContent.includes('lantern colour'))";
+  await app.until(`!!${said}`, 'the message among the results');
+  const row = await app.evaluate(`const r = ${said}, s = r.querySelector('small'); return [r.querySelector('b').textContent.indexOf('lantern'), s.scrollWidth <= s.clientWidth];`);
+  assert.ok(row[0] > 0 && row[0] <= 17, `the word found is near the start: ${row[0]}`);
+  assert.equal(row[1], true, 'the place and time are whole');
+  assert.equal(await app.evaluate("[...document.querySelectorAll('.cmdk-it')].find((x) => /^T-\\d+ Lantern check/.test(x.querySelector('b').textContent)).querySelector('use').getAttribute('href')"), '#g-err');
+});
+
 flow('the palette finds something said and shows the chat from that message', {}, async (app) => {
   await app.say('Please remember the pineapple rule\n@fake say Noted: no pineapple on Fridays.');
   // The user's own bubble holds the words of the answer too (its @fake line): the wait is for the Dispatcher's message.
