@@ -883,7 +883,7 @@ flow('Settings lists thirteen panes under four headings, every setting sits in o
 {
   const table = async () => {
     const r = await build({
-      stdin: { contents: "export { SHOWN } from './settingsTable'; export { terminalsFor } from './openWith';", resolveDir: path.resolve('src/shared'), loader: 'ts' },
+      stdin: { contents: "export { SHOWN } from './settingsTable'; export { terminalsFor } from './openWith'; export { quickKeyLabel } from './quickKey';", resolveDir: path.resolve('src/shared'), loader: 'ts' },
       bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent',
     });
     return import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString('base64')}`);
@@ -894,7 +894,7 @@ flow('Settings lists thirteen panes under four headings, every setting sits in o
   const LAST = ['language', 'home'];
 
   flow('every setting of the table is drawn in its pane, read back and saved', { settings: { editor: 'custom', editorCmd: 'myed {path}' } }, async (app) => {
-    const { SHOWN, terminalsFor } = await table();
+    const { SHOWN, terminalsFor, quickKeyLabel } = await table();
     const rows = SHOWN.filter((s) => !ELSEWHERE.includes(s.key));
     const saved = async () => (await app.state()).settings;
     const open = async () => {
@@ -906,7 +906,9 @@ flow('Settings lists thirteen panes under four headings, every setting sits in o
       const el = document.getElementById(id);
       return [key, el && [el.closest('.pane')?.dataset.pane, el.type === 'checkbox' ? el.checked : el.value === el.dataset.never ? '0' : el.value]];
     }));`);
-    const expected = (st) => Object.fromEntries(rows.map(({ key, row }) => [key, [row.section.split('.')[0], row.control === 'switch' ? st[key] : String(st[key])]]));
+    // The quick key shows as the keyboard names it.
+    const text = (key, v) => (key === 'quickKey' ? quickKeyLabel(v, process.platform === 'darwin') : String(v));
+    const expected = (st) => Object.fromEntries(rows.map(({ key, row }) => [key, [row.section.split('.')[0], row.control === 'switch' ? st[key] : text(key, st[key])]]));
 
     await open();
     const was = await saved();
