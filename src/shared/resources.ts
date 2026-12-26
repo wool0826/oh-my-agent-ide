@@ -41,6 +41,8 @@ export const KEEP_MS = 60 * 60_000;
 /** Seconds between readings while the popover or the Monitor view shows them, and while only the chip does. */
 export const EVERY_FULL_MS = 5_000;
 export const EVERY_CHIP_MS = 15_000;
+/** macOS and Linux: the process table is taken this often between readings, as ps tells only of what still runs. */
+export const FOLLOW_MS = 2_000;
 /** The drive is read again after this long. */
 export const DISK_EVERY_MS = 60_000;
 
