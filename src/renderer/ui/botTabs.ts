@@ -24,6 +24,8 @@ import type { Key } from '../../shared/i18n';
 import { armSure, settleSure } from './sure';
 import { sureCls } from '../../shared/controlSize';
 import { $, errLine, iconButton, esc, locale, S, skel, sym, t, toast, tryCall, ui, switchHtml } from './core';
+import { autosize } from './composer';
+import { restoreFields, stashFields } from './fieldDrafts';
 import { diffHtml, trialHtml, type Trial } from './botCard';
 import { TRIG_ICON, triggerLabel } from './chat';
 
@@ -705,22 +707,27 @@ export function askReady(box: HTMLTextAreaElement) {
   box.parentElement!.querySelector<HTMLButtonElement>('.send')!.disabled = !box.value.trim();
 }
 
-/** What is typed in Ask <bot> (T-0347), its caret, height and focus: put back into the same bot's box after a redraw. */
+/**
+ * What is typed in Ask <bot> (T-0347), kept for each bot (T-0644): put back after a redraw, with the caret and the focus
+ * when it is still the same bot's box.
+ */
 function keepAsk(root: HTMLElement): () => void {
   const box = root.querySelector<HTMLTextAreaElement>('#bh-ask');
   const focused = !!box && document.activeElement === box;
-  if (!box || (!box.value && !focused)) return () => {};
-  const { value, selectionStart, selectionEnd } = box;
-  const { id } = box.dataset;
-  const height = box.style.height;
+  const was = box && { id: box.dataset.id, value: box.value, height: box.style.height, from: box.selectionStart, to: box.selectionEnd };
+  stashFields(root);
   return () => {
     const again = root.querySelector<HTMLTextAreaElement>('#bh-ask');
-    if (!again || again.dataset.id !== id) return;
-    again.value = value;
-    again.style.height = height;
+    restoreFields(root);
+    if (!again) return;
     askReady(again);
+    if (!was || was.id !== again.dataset.id) {
+      if (again.value || again.style.height) autosize(again);
+      return;
+    }
+    again.style.height = was.height;
     if (focused) again.focus({ preventScroll: true });
-    again.setSelectionRange(selectionStart, selectionEnd);
+    if (again.value === was.value) again.setSelectionRange(was.from, was.to);
   };
 }
 

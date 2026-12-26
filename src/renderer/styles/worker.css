@@ -1,8 +1,8 @@
 /* Worker view: the session header, split panes, Changes, plan and report cards, images, paging.
    Loaded in the order of index.css (T-0586). */
-/* Worker session header */
+/* Worker session header: what it shows goes by its own width, which the sidebars change as much as the window does. */
 .wk-list, .wk-session { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
-.shead { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-6) var(--space-16) var(--space-8); flex: none; }
+.shead { container-type: inline-size; display: flex; align-items: center; gap: var(--space-8); padding: var(--space-6) var(--space-16) var(--space-8); flex: none; }
 .shead .st { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .shead .ws-tabs { flex: none; }
 /* Open in the editor (item 3A): one pill, the default editor's badge and "Open", then the chevron for the menu. */
@@ -13,7 +13,7 @@
 .osplit-more svg { width: var(--icon-chev); height: var(--icon-chev); rotate: 90deg; }
 .osplit > button:hover, .osplit-more[aria-expanded="true"] { background: var(--surface-hover); }
 .osplit > button:focus-visible { outline: var(--focus-outline); outline-offset: 0; }
-@media (max-width: 1000px) { .osplit-l { display: none; } .osplit > .osplit-main { padding: 0 var(--space-8); } }
+@container (max-width: 690px) { .osplit-l { display: none; } .osplit > .osplit-main { padding: 0 var(--space-8); } }
 /* An editor's two-letter badge: the menu, the split button, Settings. */
 .ebadge { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: var(--radius-xs); background: var(--editor-vscode); color: var(--text-on-solid); font-size: var(--fs-micro); font-weight: 700; letter-spacing: -.02em; line-height: 1; }
 .ebadge.e-cursor { background: var(--editor-cursor); color: var(--editor-cursor-ink); box-shadow: var(--rim-strong); }
@@ -22,7 +22,9 @@
 .shead .ws-tabs[hidden] { display: none; }
 /* Two Workers side by side (item 15A): two panes, the selected one ringed, the other lit under the pointer (a click
    selects it). Each header is compact: title, tabs, the open button as an icon, ⋯, close. */
-.content.panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-8); padding: 0 var(--space-8) var(--space-8) 0; }
+.content.panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-8); padding: 0 0 var(--space-8) var(--space-8); }
+/* The right sidebar brings its own gap; put away or a drawer, it leaves none. */
+.win:is(.ins-min, .ins-over) .content.panes { padding-right: var(--space-8); }
 .content.panes > .wk-session { min-width: 0; border-radius: var(--radius-xl); background: color-mix(in srgb, var(--surface-panel) 60%, transparent); box-shadow: var(--rim); overflow: hidden; }
 .content.panes > #wk-session { box-shadow: var(--rim), inset 0 0 0 2px var(--accent); }
 .content.panes.pair-left > .wk-pair { order: -1; }
@@ -40,7 +42,7 @@
 .content.panes .osplit > .osplit-main { padding: 0 var(--space-8); }
 /* A pane too narrow for its whole header (about 330px, at the 1100px window that still shows two) puts its tabs on a
    second line, so ⋯ and close stay in sight (T-0396, audit L2). */
-.content.panes .shead { container-type: inline-size; flex-wrap: wrap; row-gap: var(--space-4); }
+.content.panes .shead { flex-wrap: wrap; row-gap: var(--space-4); }
 @container (max-width: 330px) {
   .content.panes .shead > .ws-tabs { order: 7; }
   .content.panes .shead::after { content: ''; order: 6; flex-basis: 100%; }
@@ -55,9 +57,12 @@
 /* worker changes */
 .diffv { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-10) var(--space-20) calc(var(--composer-h, 46px) + var(--tray-at, 0px) + 30px); display: flex; flex-direction: column; gap: var(--space-10); }
 .diffv[hidden] { display: none; }
+/* No line shows below the floating composer, as in a thread (I1). */
+.diffv { --diffv-end: var(--space-16); mask-image: linear-gradient(to bottom, var(--mask-solid) calc(100% - var(--diffv-end) - var(--space-12)), transparent calc(100% - var(--diffv-end))); }
+.content.panes .diffv { --diffv-end: var(--space-8); }
 .diff-h { display: flex; align-items: center; gap: var(--space-10); font-size: var(--fs-caption); }
-.diff-h .br { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.diff-h .br small { font-size: var(--fs-caption2); font-weight: 400; color: var(--text-secondary); }
+.diff-h .diff-br { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.diff-h .diff-br small { font-size: var(--fs-caption2); font-weight: 400; color: var(--text-secondary); }
 .diff-h .seen-n { color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .diff-h .seg { flex: none; }
 .diff-note { font-size: var(--fs-caption); color: var(--warning-text); }
@@ -189,7 +194,8 @@ b.minus { color: var(--diff-del-text); font-weight: 600; }
 .shot-img.grabbing { cursor: grabbing; }
 .shot-zoom { display: inline-flex; align-items: center; gap: var(--space-2); }
 .shot-pct { min-width: 4.5em; text-align: center; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
-.shot-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: var(--space-6); flex: none; max-height: 30%; overflow: auto; }
+/* The padding is room for the ring of the picture shown, which the strip's edge would cut. */
+.shot-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: var(--space-6); flex: none; max-height: 30%; overflow: auto; margin: calc(-1 * var(--space-4)); padding: var(--space-4); }
 .shot-strip button { display: block; min-width: 0; padding: var(--space-2); border: 0; border-radius: var(--radius-sm); background: none; opacity: .7; cursor: pointer; }
 .shot-strip button:is(:hover, :focus-visible) { opacity: 1; }
 .shot-strip button[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 2px var(--accent); }

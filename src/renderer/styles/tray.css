@@ -10,7 +10,7 @@
 .dtray[hidden] { display: none; }
 .dtray.open { grid-template-rows: 1fr; box-shadow: var(--rim-strong), var(--shadow-3); }
 /* Nothing of the thread shows in the gaps around the open tray (T-0352). */
-.dtray.open::before { content: ''; position: absolute; z-index: -1; left: calc(-1 * var(--space-8)); right: calc(-1 * var(--space-8)); top: calc(-1 * var(--space-16)); bottom: calc(-1 * var(--space-8)); background: var(--bg-canvas); border-radius: var(--radius-2xl) var(--radius-2xl) 0 0; }
+.dtray.open::before { content: ''; position: absolute; z-index: -1; left: calc(-1 * var(--space-8)); right: calc(-1 * var(--space-8)); top: calc(-1 * var(--space-8)); bottom: calc(-1 * var(--space-8)); background: var(--bg-canvas); border-radius: var(--radius-2xl) var(--radius-2xl) 0 0; }
 /* clip, not hidden: a hidden box is a scroller, and a field typed into inside it keeps its caret at the start */
 .dtray-in { min-height: 0; overflow: clip; display: flex; flex-direction: column; border-radius: inherit; background: var(--surface-composer-solid); }
 .dtray .group { background: var(--surface-raised-solid); }
@@ -23,6 +23,8 @@
 .dtray-at { flex: none; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .dtray-box { min-height: 0; max-height: min(40vh, 360px); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-12); }
 .dtray-box .ins-list { flex: none; }
+/* In a wide window a card keeps the width of a bubble, so its buttons stay by its text (T-0644). */
+.dtray-box > * { max-width: var(--read-max); }
 /* Its height (T-0258, option A): the capsule on its top edge, the same as the dock's; a sized tray is that high and
    grows and folds with its rows, a folded one is its head. A sized card spreads over the height (ui/tray.ts). */
 .dtray-grab { flex: none; position: relative; height: var(--space-8); cursor: ns-resize; touch-action: none; outline: none; }

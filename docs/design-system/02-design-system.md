@@ -321,7 +321,7 @@ All states below are shown in `design-system.html` (forced with `.is-hover` / `.
 - Plan badge (Team/Enterprise) = accent/review pill.
 
 ### Chat — `.bubble`, `.event`, `.card-result`
-- Bubble radius 20, padding 8/12, 13/1.5, max-width 78%. Me: `--accent-fill` + white (≥4.63:1). Dispatcher: `--surface-raised` + rim. Worker: `--surface-card` + rim, with a report header (`.rep-h`: title 600, link chips).
+- Bubble radius 20, padding 8/12, 13/1.5, max-width 78% and at most 720px (`--read-max`). Me: `--accent-fill` + white (≥4.63:1). Dispatcher: `--surface-raised` + rim. Worker: `--surface-card` + rim, with a report header (`.rep-h`: title 600, link chips).
 - Event line: 12 `--text-secondary`, centered, glyph 13; `.is-error` in `--danger-text`; clickable events (`.event-btn`) are cards with radius 14.
 - Stamp 11/500 `--text-tertiary`; typing dots on `--surface-raised`.
 - Result card: radius 20, padding 12/16, glyph 20, title 600, summary 12 `--text-secondary`, links 12.
