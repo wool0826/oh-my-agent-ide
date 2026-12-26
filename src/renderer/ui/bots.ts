@@ -27,6 +27,8 @@ import { clockText, fullClockText } from '../../shared/clockText';
 import { dayWord } from '../../shared/insPanes';
 import { addTipCards, retip } from './tip';
 import { copyBtnHtml, copyText } from './copy';
+import { autosize } from './composer';
+import { dropDraft } from './fieldDrafts';
 import { botRunCommand } from '../../shared/botCli';
 import { Kept } from '../../shared/drafts';
 import { renderSidebar } from './sidebar';
@@ -376,7 +378,7 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
 /** Ask <bot> at the foot of its home (T-0347): the side question's composer; the words go as the bot's own turn. */
 function askHtml(bot: Bot) {
   const label = t('bot.ask', { name: bot.name });
-  return `<div class="composer sq-c bh-ask" role="group" aria-label="${esc(label)}"><textarea class="field input" id="bh-ask" rows="1" data-id="${esc(bot.id)}" placeholder="${esc(label)}" aria-label="${esc(label)}" spellcheck="false"></textarea>
+  return `<div class="composer sq-c bh-ask" role="group" aria-label="${esc(label)}"><textarea class="field input" id="bh-ask" rows="1" data-draft="ask-${esc(bot.id)}" data-id="${esc(bot.id)}" placeholder="${esc(label)}" aria-label="${esc(label)}" spellcheck="false"></textarea>
     <button type="button" class="send" data-action="bot-ask" data-id="${esc(bot.id)}" aria-label="${esc(t('send'))}" data-tip="${esc(t('send'))}">${sym('s-up')}</button></div>`;
 }
 
@@ -395,9 +397,10 @@ export async function askBot(id: string) {
   const r = await tryCall('bot:ask', id, text);
   asking.delete(id);
   if (!r.ok) { toast(r.error, true); return; }
-  // The box as it is now (a redraw may have drawn it again), and only when nothing was typed after the question.
+  // Only what was asked goes: a question typed after it stays, in the box or kept for the bot.
+  dropDraft(`ask-${id}`, text);
   const now = askBox();
-  if (now && now.value.trim() === text) now.value = '';
+  if (now) autosize(now);
   go({ view: 'chat' });
 }
 

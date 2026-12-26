@@ -8,6 +8,7 @@ import { ddTrigger, esc, S, sym, t, toast, tryCall, ui, when } from './core';
 import { openPop } from './controls';
 import { rowHtml, slotHtml } from './panes';
 import { copyBtnHtml } from './copy';
+import { dropDraft } from './fieldDrafts';
 
 /** The open form's folder for each form ('new' or a script's id), until it is saved or cancelled. */
 const folders = new Map<string, string>();
@@ -24,8 +25,8 @@ function formHtml(key: string, s?: ShellScript) {
     ? `<button class="btn" data-action="script-edit-cancel" data-id="${esc(key)}">${t('cancel')}</button><button class="btn btn-primary" data-action="script-save" data-id="${esc(key)}">${t('save')}</button>`
     : `<button class="btn btn-primary" data-action="script-save" data-id="new">${t('script.add')}</button>`;
   return `<div class="script-form" data-form="${esc(key)}">
-    <input class="inp" data-keep="script-name-${esc(key)}" data-enter="script-save" data-id="${esc(key)}" maxlength="${SCRIPT_NAME_MAX}" placeholder="${t('script.name')}" aria-label="${t('script.name')}"${s ? ` value="${esc(s.name)}"` : ''}>
-    <textarea class="inp mono" data-keep="script-cmd-${esc(key)}" data-enter="script-save" data-id="${esc(key)}" maxlength="${SCRIPT_CMD_MAX}" spellcheck="false" placeholder="${t('script.cmd')}" aria-label="${t('script.cmd')}">${s ? esc(s.cmd) : ''}</textarea>
+    <input class="inp" data-keep="script-name-${esc(key)}" data-draft="script-name-${esc(key)}" data-enter="script-save" data-id="${esc(key)}" maxlength="${SCRIPT_NAME_MAX}" placeholder="${t('script.name')}" aria-label="${t('script.name')}"${s ? ` value="${esc(s.name)}"` : ''}>
+    <textarea class="inp mono" data-keep="script-cmd-${esc(key)}" data-draft="script-cmd-${esc(key)}" data-enter="script-save" data-id="${esc(key)}" maxlength="${SCRIPT_CMD_MAX}" spellcheck="false" placeholder="${t('script.cmd')}" aria-label="${t('script.cmd')}">${s ? esc(s.cmd) : ''}</textarea>
     <div class="script-f">${ddTrigger(`${sym('s-term')}<span class="sh-cwd-t">${t('shell.in', { where: `<b>${esc(where)}</b>` })}</span>`, t('shell.folderAria', { where }), { place: 'row', cls: 'sh-cwd', attrs: ` data-action="script-cwd" data-id="${esc(key)}" data-v="${esc(repo)}"` })}<span class="gap"></span>${btns}</div></div>`;
 }
 
@@ -99,12 +100,12 @@ export async function saveScript(key: string): Promise<boolean> {
     return false;
   }
   folders.delete(key);
+  const nameGone = dropDraft(`script-name-${key}`, input.name);
+  const cmdGone = dropDraft(`script-cmd-${key}`, input.cmd);
   if (key === 'new') {
     ui.formErr.script = '';
-    // A redraw while saving may have replaced the fields: clear the ones on screen now too.
-    for (const el of [name, cmd, field<HTMLInputElement>('name', key), field<HTMLTextAreaElement>('cmd', key)]) if (el) el.value = '';
     ui.scriptSel = (r.v as string) ?? ui.scriptSel;
-  } else ui.scriptEdit = null;
+  } else if (nameGone && cmdGone && ui.scriptEdit === key) ui.scriptEdit = null;
   return true;
 }
 
@@ -112,11 +113,11 @@ export function editScript(id: string) {
   ui.scriptEdit = id;
   ui.scriptSel = id;
   ui.memoDel = null;
-  folders.delete(id);
 }
 
 export function cancelScriptEdit() {
-  if (ui.scriptEdit) folders.delete(ui.scriptEdit);
+  const id = ui.scriptEdit;
+  if (id) { folders.delete(id); dropDraft(`script-name-${id}`); dropDraft(`script-cmd-${id}`); }
   ui.scriptEdit = null;
 }
 

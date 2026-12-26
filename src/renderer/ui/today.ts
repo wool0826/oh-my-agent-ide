@@ -7,7 +7,7 @@
 import { emptyView, viewHead } from './viewParts';
 import { segHtml } from '../../shared/segments';
 import { failed, type CheckFailed } from '../../shared/checkResult';
-import { COUNTED, areaTag, countRows, dayDate, dayDigest, dayGroups, dayKey, dayLook, dayRepos, dayTurned, digestDays, askingTasks, keepUnfolded, mainFiles, noteFor, noteParts, rowAnswer, rowCards, rowState, rowsOf, staleTopics, stepDay, topicSig, whatOf, worthNote, type Counts, type DayNotes, type Digest, type Group, type RowState, type Topic } from '../../shared/today';
+import { COUNTED, areaTag, countRows, dayDate, dayDigest, dayGroups, dayKey, dayLook, dayRepos, dayTurned, digestDays, askingTasks, keepUnfolded, mainFiles, noteFor, noteParts, rowAnswer, rowCards, rowState, rowsOf, saysCard, staleTopics, stepDay, topicSig, whatOf, worthNote, type Counts, type DayNotes, type Digest, type Group, type RowState, type Topic } from '../../shared/today';
 import { stepView } from '../../shared/steps';
 import { stepText } from '../../shared/workerState';
 import { phaseGlyph, taskPhase } from '../../shared/taskPhase';
@@ -133,7 +133,8 @@ function headHtml(day: string, days: string[]) {
   const prev = iconButton('today-day', 's-chev', t('today.prev'), { place: 'head', cls: 'tdy-prev', attrs: ` data-v="prev"${stepDay(days, day, -1) ? '' : ' disabled'}` });
   const next = iconButton('today-day', 's-chev', t('today.next'), { place: 'head', attrs: ` data-v="next"${stepDay(days, day, 1) ? '' : ' disabled'}` });
   const pick = ddTrigger(`<span>${esc(dayLabel(day))}</span>`, t('today.day'), { attrs: ' data-action="today-pick"', place: 'head', cls: 'tdy-dd' });
-  return viewHead(t('today.title'), `<span class="vhead-r"><span class="tdy-day">${prev}${pick}${next}</span></span>`, 'tdy-head');
+  // Another day is named by its date (T-0649).
+  return viewHead(day === dayKey(new Date()) ? t('today.title') : dayLabel(day), `<span class="vhead-r"><span class="tdy-day">${prev}${pick}${next}</span></span>`, 'tdy-head');
 }
 
 /** The tasks in progress, as the sidebar's running rows are: each opens its Worker. */
@@ -156,7 +157,7 @@ function runningHtml(d: Digest) {
   return `<section class="rg tdy-runs"><div class="rg-h">${ic('run')}<b>${esc(t('side.running'))}</b><span class="n">${list.length}</span></div>${list.map(row).join('')}</section>`;
 }
 
-const STATE_ICON: Record<RowState, string> = { merged: 'e-merged', running: 'g-run', ask: 'g-ask', paused: 'e-pause', queued: 'e-queued', doc: 's-doc', done: 'g-done', failed: 'e-failed' };
+const STATE_ICON: Record<RowState, string> = { merged: 'e-merged', review: 'g-pr', running: 'g-run', ask: 'g-ask', paused: 'e-pause', queued: 'e-queued', doc: 's-doc', done: 'g-done', failed: 'e-failed' };
 /** A card of the task waits for the user: its row and the counts show it as a decision, as the sidebar does. */
 const asks = (x: Task) => !!S && rowCards(x, S.decisions).length > 0;
 const stateLabel = (s: RowState) => t(`today.st.${s}`);
@@ -181,8 +182,8 @@ function stateHtml(s: RowState) {
 
 const prLink = (url: string) => `<a class="tdy-ref" role="link" tabindex="0" data-action="open-url" data-href="${esc(url)}" data-tip="${esc(url)}">#${esc(/\/pull\/(\d+)/.exec(url)?.[1] ?? '')}</a>`;
 
-/** One task: its state, what it changes, where (area, repository when the card mixes them, main files), its chip and PR or commit. */
-function rowHtml(x: Task, g: Group, mixed: boolean) {
+/** One task: its state, what it changes, where (area, repository when the card mixes them, main files), its chip and PR or commit. `bare`: the card's head says what already. */
+function rowHtml(x: Task, g: Group, mixed: boolean, bare: boolean) {
   const area = g.topic ? areaTag(x, g.name) : null;
   const fl = mainFiles(x.changedFiles);
   const files = fl.files.length ? `<span class="tdy-files" data-tip="${esc((x.changedFiles ?? []).join('\n'))}">${esc(fl.files.join(' · '))}${fl.more ? ` · +${fl.more}` : ''}</span>` : '';
@@ -192,7 +193,7 @@ function rowHtml(x: Task, g: Group, mixed: boolean) {
   const cards = rowCards(x, S!.decisions);
   const s = rowState(x, cards.length > 0);
   const open = cards.length > 0 && unfolded.has(x.id);
-  return `<div class="tdy-task" data-st="${s}" data-id="${esc(x.id)}">${stateHtml(s)}<span class="tdy-what"><b>${esc(whatOf(x))}</b>${where ? `<small>${where}</small>` : ''}</span><span class="tdy-links">${refChip(x.id) ?? esc(x.id)}${x.prUrl ? prLink(x.prUrl) : commit}${cards.length ? unfoldBtn(x.id, open) : ''}</span>${open ? cardsHtml(x.id, cards) : ''}</div>`;
+  return `<div class="tdy-task" data-st="${s}" data-id="${esc(x.id)}">${stateHtml(s)}<span class="tdy-what">${bare ? '' : `<b>${esc(whatOf(x))}</b>`}${where ? `<small>${where}</small>` : ''}</span><span class="tdy-links">${refChip(x.id) ?? esc(x.id)}${x.prUrl ? prLink(x.prUrl) : commit}${cards.length ? unfoldBtn(x.id, open) : ''}</span>${open ? cardsHtml(x.id, cards) : ''}</div>`;
 }
 
 /** A card: a topic with its summary (two lines), or an area; its counts, then a row a task. */
@@ -203,7 +204,7 @@ function cardHtml(g: Group, kept: DayNotes | undefined, many: boolean) {
   const meta = `<small><span class="tdy-cs">${countHtml(countRows(g.rows, asks))}</span>${many && !mixed && repos[0] ? `<span class="tdy-repo">${esc(repos[0])}</span>` : ''}</small>`;
   const note = g.topic ? noteHtml(g.topic, kept) : '';
   const run = g.running ? ic('run') : '';
-  return `<section class="tdy-card" data-topic="${esc(g.key)}"><h3><span class="tdy-name">${esc(name)}</span>${meta}${run}</h3>${note}<div class="tdy-rows">${g.rows.map((x) => rowHtml(x, g, mixed)).join('')}</div></section>`;
+  return `<section class="tdy-card" data-topic="${esc(g.key)}"><h3><span class="tdy-name">${esc(name)}</span>${meta}${run}</h3>${note}<div class="tdy-rows">${g.rows.map((x) => rowHtml(x, g, mixed, saysCard(x, name, g.rows.length))).join('')}</div></section>`;
 }
 
 /** A topic's summary, its task ids as chips and PR numbers as links; none until one is written (the rows stand in). */

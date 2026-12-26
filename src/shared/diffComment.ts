@@ -42,6 +42,9 @@ export interface DiffNote {
   text: string;
 }
 
+/** How a message with review comments starts: what the Worker reads, and how the app knows one again. */
+export const REVIEW_HEAD = '[Review comments on your changes]';
+
 /** A line of code in a message is a reminder of where the note points, not the whole line. */
 const CODE_MAX = 160;
 
@@ -56,5 +59,5 @@ export function reviewMessage(notes: readonly DiffNote[]): string {
     const code = n.code.length > CODE_MAX ? `${n.code.slice(0, CODE_MAX - 1)}…` : n.code;
     return `${n.path}${n.no ? `:${n.no}` : ''}\n> ${code}\n${n.text.trim()}`;
   }).join('\n\n');
-  return `[Review comments on your changes]\n\n${body}`;
+  return `${REVIEW_HEAD}\n\n${body}`;
 }

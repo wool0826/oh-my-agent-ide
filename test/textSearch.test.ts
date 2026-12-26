@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { searchItems, searchWords, snippet, textMatches } from '../src/shared/textSearch';
+import { PALETTE_LEAD, searchItems, searchWords, snippet, textMatches } from '../src/shared/textSearch';
 
 test('every word has to be in the text, in any case and any order', () => {
   const w = searchWords('  Tax  ROUND ');
@@ -18,6 +18,15 @@ test('the snippet is one line around the first word found', () => {
   assert.ok(!s.includes('\n'));
   assert.equal(snippet('short text', ['short']), 'short text');
   assert.equal(snippet('no hit here', ['zzz'], 3), 'no hit…');
+});
+
+test('for the palette, little stands before the word found, and words that stand together win over an earlier one', () => {
+  const text = '설정 화면의 잠금 그림이 눈에 잘 띄지 않아서 여러 번 확인했는데 이 자물쇠를 잠금 표시로 바꾸면 좋겠어요.';
+  const [hit] = searchItems([{ ts: 't', text }], '잠금 표', 1, () => 'c1', 'chat');
+  assert.match(hit.snippet, /^….*잠금 표시로 바꾸면/);
+  assert.equal(hit.snippet.indexOf('잠금 표'), PALETTE_LEAD + 1);
+  // Not together: the first of them.
+  assert.match(snippet(text, ['표시로', '설정'], 20), /^설정 화면/);
 });
 
 test('the newest matches come first, up to the limit', () => {

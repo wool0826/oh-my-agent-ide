@@ -104,7 +104,7 @@ kbd { font: inherit; font-size: var(--fs-caption2); font-weight: var(--fw-semibo
 .thread { display: flex; flex-direction: column; gap: var(--space-8); }
 .stamp { align-self: center; margin: var(--space-6) 0 var(--space-2); font-size: var(--fs-caption2); font-weight: var(--fw-medium); color: var(--text-tertiary); }
 .who { align-self: flex-start; margin: var(--space-4) 0 calc(-1 * var(--space-4)) var(--space-12); font-size: var(--fs-caption2); color: var(--text-secondary); }
-.bubble { max-width: 78%; padding: var(--space-8) var(--space-12); border-radius: var(--radius-xl); line-height: var(--lh-body); overflow-wrap: anywhere; user-select: text; }
+.bubble { max-width: min(78%, var(--read-max)); padding: var(--space-8) var(--space-12); border-radius: var(--radius-xl); line-height: var(--lh-body); overflow-wrap: anywhere; user-select: text; }
 .bubble p + p { margin-top: var(--space-6); }
 .bubble-me { align-self: flex-end; background: var(--accent-fill); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22); color: var(--text-on-accent); white-space: pre-wrap; }
 .bubble-me a { color: inherit; text-decoration: underline; }

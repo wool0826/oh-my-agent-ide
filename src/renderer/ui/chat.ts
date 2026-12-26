@@ -33,6 +33,7 @@ import { scriptsHtml } from './scripts';
 import { filesHtml } from './files';
 import { markBtnHtml, marksHtml } from './marks';
 import { renderRail } from './rail';
+import { dropDraft, restoreFields, stashFields } from './fieldDrafts';
 import { drawAfterSwipe } from './swipe';
 import { COMPACT_AT, CONTEXT_WINDOW } from '../../shared/context';
 import { CHAT_SNAPSHOT, PAGE, threadStart } from '../../shared/paging';
@@ -60,6 +61,7 @@ import { setTip } from './tip';
 import { segc, syncSegs } from './segments';
 import { fold } from './motion';
 import { armSure, settleSure } from './sure';
+import { refJump } from '../../shared/taskRefs';
 import { taskTone } from '../../shared/taskTone';
 import { tookText } from './workers';
 import { colsHtml, markPick, navItems, rove, slotHtml } from './panes';
@@ -328,9 +330,11 @@ function handoutHtml(c: ChatItem) {
       : st === 'queued' ? taskLabel(x)
       : st === 'done' && x.prUrl ? `PR #${prNum(x.prUrl)}` : '';
     const [cls, label] = st === 'queued' && x.status === 'blocked' ? ['warning', 'st.afterMerge' as Key] : st === 'done' && x.prUrl && x.prState === 'OPEN' ? ['pr-open', 'st.prOpen' as Key] : HAND_PILL[st];
-    const sub = [x.workerId, w?.repo ?? t('general'), detail].filter(Boolean).join(' · ');
+    const sub = [x.workerId, w?.repo ?? x.repo ?? t('general'), detail].filter(Boolean).join(' · ');
     const body = `${ic(...HAND_ICON[st])}<span class="t"><b>${esc(x.title)}</b><small>${esc(sub)}</small>${skillTags(x)}</span><span class="pill"${pillTone(cls)}>${t(label)}</span>`;
-    return w ? `<button type="button" class="hrow" data-action="open-worker" data-id="${esc(w.id)}">${body}</button>` : `<div class="hrow">${body}</div>`;
+    // The task's Worker, or its place in the queue while it waits for one; with neither there is nothing to open.
+    const to = w ? { to: 'worker', id: w.id } : refJump(x);
+    return to ? `<button type="button" class="hrow" data-action="open-${to.to}" data-id="${esc(to.id)}">${body}</button>` : `<div class="hrow">${body}</div>`;
   };
   const head = `<button type="button" class="hand-h" data-action="hand-fold" data-id="${esc(key)}" aria-expanded="${open}">${sym('s-cpu', 'c-run')}<b>${t(rows.length === 1 ? 'ho.titleOne' : 'ho.title', { n: rows.length })}</b><span>${esc(sum)}</span><svg class="chev" aria-hidden="true"><use href="#s-chev"/></svg></button>`;
   return `<div class="hand${open ? ' open' : ''}" role="group" aria-label="${esc(t(rows.length === 1 ? 'ho.titleOne' : 'ho.title', { n: rows.length }))}">${head}${open ? `<div class="hand-rows">${rows.map(row).join('')}</div>` : ''}</div>`;
@@ -1399,7 +1403,12 @@ export function renderChatInspector() {
     // The items are on the rail beside the panel (ui/rail.ts); the panel is the one chosen there.
     renderRail();
     // The selected card is placed inside the draw, so the typed text and the focus go back to where it ends up.
-    const draw = (list: string) => { root.innerHTML = colsHtml(list, ` role="tabpanel" id="ins-panel" aria-labelledby="ins-tab-${ui.insTab}"`); rove(root); };
+    const draw = (list: string) => {
+      stashFields(root);
+      root.innerHTML = colsHtml(list, ` role="tabpanel" id="ins-panel" aria-labelledby="ins-tab-${ui.insTab}"`);
+      restoreFields(root);
+      rove(root);
+    };
     if (ui.insTab === 'memo') return draw(memosHtml());
     if (ui.insTab === 'script') return draw(scriptsHtml());
     if (ui.insTab === 'files') return draw(filesHtml(renderChatInspector));
@@ -1450,7 +1459,7 @@ function memoSlot(m: Memo) {
 
 export function memoHtml(m: Memo, sel = true) {
   if (ui.memoEdit === m.id) {
-    return `<div class="memo${sel ? ' sel' : ''}"><textarea class="inp" data-keep="memo-${m.id}" data-enter="memo-save" data-id="${m.id}" aria-label="${t('memo.edit')}">${esc(m.text)}</textarea>
+    return `<div class="memo${sel ? ' sel' : ''}"><textarea class="inp" data-keep="memo-${m.id}" data-draft="memo-${m.id}" data-enter="memo-save" data-id="${m.id}" aria-label="${t('memo.edit')}">${esc(m.text)}</textarea>
       <div class="btns"><button class="btn" data-action="memo-edit-cancel">${t('cancel')}</button><button class="btn btn-primary" data-action="memo-save" data-id="${m.id}">${t('save')}</button></div></div>`;
   }
   if (!sel) {
@@ -1534,7 +1543,7 @@ export function memosHtml() {
   const ids = [...shared, ...mine].map((m) => m.id);
   ui.memoSel = keepPick(ids, ui.memoSel, ui.memoEdit ?? null);
   const sect = (title: string, list: Memo[]) => list.length ? `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${title}</b><small>${list.length}</small></div><div class="group">${list.map(memoSlot).join('')}</div></div>` : '';
-  const add = `<div class="memo-add"><textarea class="inp" id="memo-new" rows="1" data-keep="memo-new" data-enter="memo-add" placeholder="${t('memo.add')}" aria-label="${t('memo.add')}"></textarea><button class="btn btn-icon" data-action="memo-add" data-tip="${t('memo.add')}" aria-label="${t('memo.add')}"><svg aria-hidden="true"><use href="#s-plus"/></svg></button></div>`;
+  const add = `<div class="memo-add"><textarea class="inp" id="memo-new" rows="1" data-keep="memo-new" data-draft="memo-new" data-enter="memo-add" placeholder="${t('memo.add')}" aria-label="${t('memo.add')}"></textarea><button class="btn btn-icon" data-action="memo-add" data-tip="${t('memo.add')}" aria-label="${t('memo.add')}"><svg aria-hidden="true"><use href="#s-plus"/></svg></button></div>`;
   const body = sect(t('memo.shared'), shared) + sect(t('memo.mine'), mine);
   return add + formErrHtml('memo') + (body || `<div class="allclear"><svg class="big" aria-hidden="true"><use href="#s-doc"/></svg><b>${t('memo.empty')}</b></div>`);
 }
@@ -1571,7 +1580,7 @@ export async function addMemo() {
   if (!text) { inp?.focus(); return; }
   const r = await tryCall('memo:add', text);
   ui.formErr.memo = r.ok ? '' : r.error;
-  if (r.ok) { const now = $<HTMLTextAreaElement>('#memo-new'); if (now) now.value = ''; }
+  if (r.ok) dropDraft('memo-new', text);
   renderChatInspector();
   $<HTMLTextAreaElement>('#memo-new')?.focus();
 }
