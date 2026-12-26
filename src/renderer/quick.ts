@@ -42,7 +42,7 @@ async function load() {
   input.placeholder = text.ph;
   input.setAttribute('aria-label', text.ph);
   // The send button is an icon: its name in the app's language (X6).
-  if (text.send) { go.setAttribute('aria-label', text.send); go.title = text.send; }
+  if (text.send) go.setAttribute('aria-label', text.send);
   // The font and size chosen in Settings, as the main window has them.
   document.documentElement.style.setProperty('--font-sans', fontStack(text.fontFamily ?? ''));
   document.documentElement.style.setProperty('--ui-font-size', `${clampFontSize(text.fontSize)}px`);
