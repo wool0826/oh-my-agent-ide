@@ -91,7 +91,7 @@ export async function settingsAct(a: string, el: HTMLElement, e: Event, pass: ()
       break;
     }
     case 'sound-test': {
-      const f = readSettingsForm();
+      const f = { ...S!.settings, ...readSettingsForm() };
       await playSound(el.dataset.v === 'done' ? f.doneSound : f.sound, f.soundVolume, f.customSound);
       break;
     }

@@ -1,5 +1,5 @@
 // The Settings window's categories (T-0368): a flat list of panes under sidebar headings, as in macOS System Settings.
-// Which pane a setting lives in is decided here and in ui/settings.ts only; the saved settings do not know panes.
+// Which pane a setting lives in is the section of its row (shared/settingsTable.ts); the saved settings do not know panes.
 import type { Key } from './i18n';
 
 /** A group of the sidebar. `info` has no heading: its one pane stands apart at the end. */

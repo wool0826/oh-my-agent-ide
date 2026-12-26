@@ -1,32 +1,25 @@
 // The Settings window.
 import { MENU_SEP, anchoredPop, caps, dlgHead, mrow, tile } from './popup';
-import { WARN_LEVELS, clampWarnAt } from '../../shared/usageForecast';
-import { HOLD_LEVELS, clampHoldAt } from '../../shared/usageHold';
-import type { ClaudeInfo, ModelList, AccountView, SoundName, Lang, SettingsView } from '../../shared/types';
-import { EFFORTS, MAX_ACCOUNTS, type Effort } from '../../shared/types';
+import type { ClaudeInfo, ModelList, AccountView, SettingsView } from '../../shared/types';
+import { MAX_ACCOUNTS } from '../../shared/types';
 import { ASK_RULES } from '../../shared/grants';
 import { type Key } from '../../shared/i18n';
-import { normalizeQuickKey, quickKeyLabel } from '../../shared/quickKey';
-import { cleanSlot, cleanTheme } from '../../shared/theme';
+import { quickKeyLabel } from '../../shared/quickKey';
 import { applyTheme, openThemePicker, pickThemeMode, themeRows } from './themes';
 import { customGroup, te, themeEditor } from './themeEdit';
-import { mascotGroups, readMascotForm } from './mascotSettings';
+import { mascotGroups } from './mascotSettings';
 import { syncMascot } from './mascot';
-import { typedTime } from '../../shared/notifyRules';
 import { focusSelector } from '../../shared/focusKey';
 import { midPath } from '../../shared/pathText';
-import { NO_BLOCKERS, checkFailed, cleanSource, mayApply, type ApplyBlockers } from '../../shared/update';
+import { NO_BLOCKERS, checkFailed, mayApply, type ApplyBlockers } from '../../shared/update';
 import { updateStatus } from './updateChip';
 import { closeColorPick } from './colorPick';
 import { addLayer } from './close';
 import { layerClose, layerFocus, layerOpen } from './layer';
-import { DECISION_SOUNDS, DONE_SOUNDS } from '../../shared/sounds';
-import { MAX_WORKERS_MAX, MAX_WORKERS_MIN, WAIT_SLOT_MAX, clampMaxWorkers, clampWaitSlot } from '../../shared/slots';
-import { BUDGET_MAX, clampBudget } from '../../shared/budget';
 import { glideSoon, segc, syncSegs } from './segments';
-import { FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize, fontStack, normalizeFontFamily } from '../../shared/font';
-import { closePop, installedFonts, markFont, menuKeys, openPop, Opt, pop, stepNum, whenPopClosed } from './controls';
-import { $, applyStaticText, call, cap1, esc, holdWhileComposing, ide, isMac, meterLevel, markBad, modelLabel, Pane, pct, S, scrollQuietly, setCustomCache, shortPath, swapIn, sym, t, toast, ui, when, switchHtml, ddTrigger, iconButton } from './core';
+import { clampFontSize, fontStack } from '../../shared/font';
+import { closePop, installedFonts, markFont, menuKeys, openPop, Opt, pop, whenPopClosed } from './controls';
+import { $, applyStaticText, call, cap1, esc, holdWhileComposing, ide, isMac, meterLevel, markBad, modelLabel, Pane, pct, S, scrollQuietly, setCustomCache, shortPath, swapIn, sym, t, toast, ui, when, ddTrigger, iconButton } from './core';
 import { patchElement } from './patch';
 import { renderMemSync } from './memory';
 import { loadPreflight, preflightRows } from './repos';
@@ -35,8 +28,7 @@ import { activeOf, allPaused, assignMode, runningOn } from '../../shared/account
 import { telegramAsking, telegramClosed, telegramDialog, telegramGroup } from './telegram';
 import { EDITORS, cleanEditor, editorLabel, editorProgram, presetTemplate, terminalsFor, type EditorId } from '../../shared/openWith';
 import { badge, editorsFound, loadEditors, terminalName } from './openWith';
-import { cleanVoiceBy, cleanVoiceLang, cleanVoiceMode } from '../../shared/voice';
-import { RELAY_WHEN, cleanRelayWhen } from '../../shared/shellRelay';
+import { grp, iconBtn, readRows, row, sectionRows } from './settingsRows';
 import { loadVoicePane, voicePane } from './voiceSettings';
 import { ollamaKind, ollamaMeta, ollamaPane, ollamaPermitRows } from './ollama';
 import { PANES, cleanPane, groupsShown, navGroups, searchHit } from '../../shared/settingsPanes';
@@ -62,8 +54,6 @@ export function previewFont() {
 
 export const PLAN_OPTS: Opt[] = [{ value: 'team', label: 'Team' }, { value: 'enterprise', label: 'Enterprise' }];
 
-export const effortOpts = (): Opt[] => EFFORTS.map((e) => ({ value: e, label: t(`effort.${e}` as Key) }));
-
 export const AVATAR = ['var(--avatar-1)', 'var(--avatar-2)', 'var(--avatar-3)', 'var(--avatar-4)'];
 
 /** Choices until the account's model list has been read once. */
@@ -76,11 +66,6 @@ export function modelOpts(cur: string, claudeOnly = false): Opt[] {
   const ids = known.length ? known.map((m) => m.id) : FALLBACK_MODELS;
   const list = cur && !ids.includes(cur) ? [cur, ...ids] : ids;
   return list.map((id) => ({ value: id, label: modelLabel(id), sub: id }));
-}
-
-/** A button that opens a model list, backed by a hidden input like segc. */
-export function modelPicker(id: string, value: string, label: string) {
-  return `<span class="dd"><input type="hidden" id="${id}" value="${esc(value)}">${ddTrigger(`<span>${esc(modelLabel(value))}</span>`, label, { attrs: ` data-dd="${id}"` })}</span>`;
 }
 
 export function openModelPicker(btn: HTMLElement) {
@@ -130,21 +115,6 @@ export function syncModelRows() {
     const s = b.querySelector('span');
     if (v && s) s.textContent = modelLabel(v);
   });
-}
-
-/**
- * A number with - and +. `unit` goes beside the number ("min", "days"), and 0 then reads "Never" (G1): the label
- * names the setting only.
- */
-export function stepper(id: string, value: number, min: number, max: number, label: string, unit?: Key, zero: Key = 'set.never') {
-  const never = !!unit && value === 0;
-  const extra = unit ? ` data-never="${esc(t(zero))}" aria-describedby="${id}-u"` : '';
-  const u = unit ? `<span class="step-u" id="${id}-u"${never ? ' hidden' : ''}>${t(unit)}</span>` : '';
-  return `<span class="step${unit ? ' unit' : ''}" role="group" aria-label="${esc(label)}"><button type="button" data-step="-1" data-for="${id}" aria-label="${t('set.stepDown')}" data-tip="${t('set.stepDown')}">${sym('s-minus')}</button><input id="${id}" class="step-v${never ? ' never' : ''}" inputmode="numeric" value="${never ? esc(t(zero)) : value}" data-min="${min}" data-max="${max}"${extra} aria-label="${esc(label)}">${u}<button type="button" data-step="1" data-for="${id}" aria-label="${t('set.stepUp')}" data-tip="${t('set.stepUp')}">${sym('s-plus')}</button></span>`;
-}
-
-export function slider(id: string, value: number, label: string) {
-  return `<span class="slider-wrap">${sym('s-speaker', 'slider-ic')}<input id="${id}" class="slider" type="range" min="0" max="100" step="5" value="${value}" style="--val:${value}%" aria-label="${esc(label)}"><output class="slider-out" for="${id}">${value}</output></span>`;
 }
 
 export function meter(label: string, v: number | null) {
@@ -284,20 +254,6 @@ export function settingsHtml() {
   const methods: Opt[] = [{ value: 'token', label: t('acc.methodToken') }, ...(hasLogin ? [] : [{ value: 'login', label: t('acc.methodLogin') }]), ...(hasChatgpt ? [] : [{ value: 'chatgpt', label: t('acc.methodChatgpt') }])];
   if (!methods.some((m) => m.value === ui.accKind)) ui.accKind = 'token';
   const pane = (id: Pane, body: string) => `<section class="pane" data-pane="${id}"${ui.pane === id ? '' : ' hidden'}><h2>${t(PANES.find((p) => p.id === id)!.key)}</h2>${body}</section>`;
-  // A value that is no form control (a path, a status) cannot take a <label>: its label names the row as a group (X5).
-  // `id=` as its own attribute, not the end of data-id; the id itself matched literally.
-  const idAttr = (forId: string) => `(?<![\\w-])id="${forId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`;
-  const labelable = (forId: string, control: string) => new RegExp(`<(?:input|textarea|select|button)\\b[^>]*${idAttr(forId)}`).test(control);
-  // A custom control with a role (a radio group, a list box) takes the label as its own name as well.
-  const named = (forId: string, control: string) => control.replace(new RegExp(`(<[a-z]+\\b(?=[^>]*${idAttr(forId)})(?=[^>]*(?<![\\w-])role=")(?![^>]*\\baria-label))`), `$1 aria-labelledby="${forId}-l"`);
-  const row = (label: string, forId: string, control: string, cls = '') => !labelable(forId, control)
-    ? `<div class="srow${cls ? ` ${cls}` : ''}" role="group" aria-labelledby="${forId}-l"><span class="lbl" id="${forId}-l">${label}</span>${named(forId, control)}</div>`
-    : `<div class="srow${cls ? ` ${cls}` : ''}"><label class="lbl" for="${forId}">${label}</label>${control}</div>`;
-  // A row's own action as an icon (T-0397); its label is the tooltip and the name.
-  const iconBtn = (action: string, glyph: string, label: string) => iconButton(action, glyph, label, { place: 'set' });
-  const grp = (rows: string, cap = '', attrs = '') => `<div class="sgrp-wrap"${attrs}>${cap ? `<h3 class="scap">${cap}</h3>` : ''}<div class="sgrp">${rows}</div></div>`;
-  const sw = (id: string, on: boolean) => switchHtml(on, ` id="${id}"`);
-
   /* ---------- AI: accounts, Ollama servers, models ---------- */
 
   // Every account switched off: the one warning on the pane, with the way out.
@@ -311,16 +267,8 @@ export function settingsHtml() {
   const cards = (list: AccountView[]) => list.map((a) => accountCard(a, s.accounts.indexOf(a))).join('');
   const count = (list: AccountView[]) => (list.length ? t('acc.onCount', { n: activeOf(list).length, total: list.length }) : `${s.accounts.length} / ${MAX_ACCOUNTS}`);
   // The usage warning (T-0180, spec 8B): the chip's threshold, its forecast, its OS notification, and moving work off an account past it.
-  const warn = grp(`
-      ${row(t('acc.warnAt'), 'set-uwarn', segc('set-uwarn', String(st.usageWarnAt), WARN_LEVELS.map((n) => ({ value: String(n), label: `${n}%` })), t('acc.warnAt')))}
-      ${row(t('acc.forecast'), 'set-ufc', sw('set-ufc', st.usageForecast))}
-      ${row(t('acc.usageNoti'), 'set-unoti', sw('set-unoti', st.usageNotify))}
-      ${row(t('acc.usageSwitch'), 'set-uswitch', sw('set-uswitch', st.usageSwitch))}
-      ${row(t('acc.usageHold'), 'set-uhold', sw('set-uhold', st.usageHold))}
-      ${row(t('acc.holdAt'), 'set-uholdat', segc('set-uholdat', String(st.usageHoldAt), HOLD_LEVELS.map((n) => ({ value: String(n), label: t(`acc.holdAt.${n}`) })), t('acc.holdAt')))}`, t('acc.usageWarn'));
-  const budget = grp(`
-      ${row(t('acc.taskBudget'), 'set-tbudget', stepper('set-tbudget', st.taskBudgetUsd, 0, BUDGET_MAX, t('acc.taskBudget'), 'set.unitUsd', 'set.none'))}
-      ${row(t('acc.dayBudget'), 'set-dbudget', stepper('set-dbudget', st.dayBudgetUsd, 0, BUDGET_MAX, t('acc.dayBudget'), 'set.unitUsd', 'set.none'))}`, t('acc.budget'));
+  const warn = grp(sectionRows('accounts.warn', st), t('acc.usageWarn'));
+  const budget = grp(sectionRows('accounts.budget', st), t('acc.budget'));
   const accounts = `${none}${grp(cards(signedIn) || `<div class="srow"><span class="lbl muted">${t('acc.none')}</span></div>`, `${t('acc.registered')} <small>${esc(count(signedIn))}</small>`)}${warn}${budget}
     ${full ? '' : grp(`
       ${methods.length < 2 ? '' : row(t('acc.method'), 'acc-kind', segc('acc-kind', ui.accKind, methods, t('acc.method'), 'data-change="acc-kind"'))}
@@ -329,93 +277,80 @@ export function settingsHtml() {
       ${row(t('acc.token'), 'acc-token', `<input class="inp w" id="acc-token" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false">`, 'acc-token-row')}
       <div class="srow end"><button class="btn btn-lg btn-primary" data-action="acc-add" id="acc-add-btn">${t('acc.addToken')}</button><button class="btn btn-lg btn-primary" data-action="acc-add-login" id="acc-login-btn">${t('acc.addLogin')}</button><button class="btn btn-lg btn-primary" data-action="acc-add-chatgpt" id="acc-chatgpt-btn">${t('acc.addChatgpt')}</button></div>`, t('acc.add'))}`;
 
-  const ollama = ollamaPane(row, grp, { banner: servers.length ? none : '', cards: cards(servers), count: count(servers), servers, full });
+  const ollama = ollamaPane({ banner: servers.length ? none : '', cards: cards(servers), count: count(servers), servers, full });
 
   const models = `${grp(`
       ${row(t('set.modelList'), 'set-mlist', `<span class="sval${ui.models.error ? ' bad' : ''}" id="set-mlist">${modelsStatusHtml()}</span>${iconBtn('models-refresh', 's-refresh', t('diff.refresh'))}`)}`)}
-    ${grp(`
-      ${row(t('set.model'), 'set-dm', modelPicker('set-dm', st.dispatcherModel, 'Dispatcher'))}
-      ${row(t('set.effort'), 'set-de', segc('set-de', st.dispatcherEffort, effortOpts(), t('set.effort')), 'wrap')}`, 'Dispatcher')}
-    ${grp(`
-      ${row(t('set.model'), 'set-wm', modelPicker('set-wm', st.workerModel, 'Worker'))}
-      ${row(t('set.design'), 'set-fm', modelPicker('set-fm', st.designModel, t('set.design')))}
-      ${row(t('set.defaultEffort'), 'set-we', segc('set-we', st.workerEffort, effortOpts(), t('set.effort')), 'wrap')}
-      ${row(t('set.effortPerTask'), 'set-ept', sw('set-ept', st.effortPerTask))}`, t('set.workers'))}`;
+    ${grp(sectionRows('models.dispatcher', st), 'Dispatcher')}
+    ${grp(sectionRows('models.workers', st), t('set.workers'))}`;
 
   /* ---------- Work: how Workers run, what they ask before, where they work ---------- */
 
-  const workers = `${grp(`
-      ${row(t('set.maxWorkers'), 'set-maxw', stepper('set-maxw', st.maxWorkers, MAX_WORKERS_MIN, MAX_WORKERS_MAX, t('set.maxWorkers')))}
-      ${row(t('set.waitSlot'), 'set-wslot', stepper('set-wslot', st.waitSlotMinutes, 0, WAIT_SLOT_MAX, t('set.waitSlot'), 'set.unitMin'))}
-      ${row(t('set.pauseSlot'), 'set-pslot', sw('set-pslot', st.pauseFreesSlot !== false))}
-      ${row(t('set.keepAwake'), 'set-awake', sw('set-awake', st.keepAwake !== false), 'note')}`, t('set.capRun'))}${grp(`
-      ${row(t('set.selfReview'), 'set-srev', sw('set-srev', st.selfReview))}`, t('set.capReview'))}`;
+  const workers = `${grp(sectionRows('workers.run', st), t('set.capRun'))}${grp(sectionRows('workers.review', st), t('set.capReview'))}`;
 
   const permissions = grp(
     ASK_RULES.map((r) => row(cap1(t(r)), `ask-${r}`, `<input class="switch ask-rule" id="ask-${r}" data-rule="${r}" type="checkbox" ${st.askOff.includes(r) ? '' : 'checked'}>`)).join(''), t('set.alwaysAsk'));
 
-  const workspace = `${grp(`
-      ${row(t('set.home'), 'set-home-v', `<input type="hidden" id="set-home" value="${esc(st.home)}"><span class="sval path" id="set-home-v" tabindex="0" aria-label="${esc(`${t('set.home')}: ${st.home}`)}" data-tip="${esc(st.home)}">${esc(midPath(st.home))}</span>${iconBtn('pick-home', 's-pencil', t('choose'))}`)}
-      ${row(t('set.archive'), 'set-arch', stepper('set-arch', st.archiveDays, 0, 90, t('set.archive'), 'set.unitDays'))}`, t('set.capFolders'))}${grp(workspaceRows(row), t('set.capOpen'))}${grp(`
-      ${row(t('set.shellProfile'), 'set-shprof', sw('set-shprof', st.shellProfile !== false))}
-      ${row(t('set.shellRelay'), 'set-shrelay', segc('set-shrelay', st.shellRelay, RELAY_WHEN.map((x) => ({ value: x, label: t(`set.shellRelay.${x}`) })), t('set.shellRelay')))}`, t('set.capShell'))}`;
+  const homeRow = () => row(t('set.home'), 'set-home-v', `<input type="hidden" id="set-home" value="${esc(st.home)}"><span class="sval path" id="set-home-v" tabindex="0" aria-label="${esc(`${t('set.home')}: ${st.home}`)}" data-tip="${esc(st.home)}">${esc(midPath(st.home))}</span>${iconBtn('pick-home', 's-pencil', t('choose'))}`);
+  const workspace = grp(sectionRows('workspace.folders', st, { home: { row: homeRow } }), t('set.capFolders'))
+    + grp(workspaceRows(), t('set.capOpen')) + grp(sectionRows('workspace.shell', st), t('set.capShell'));
 
   /* ---------- App: the window itself ---------- */
 
-  const general = grp(`
-      ${row(t('set.language'), 'set-lang', segc('set-lang', st.language, [{ value: 'en', label: 'English' }, { value: 'ko', label: '한국어' }], t('set.language')))}
-      ${row(t('set.background'), 'set-bg', sw('set-bg', st.background))}
-      ${row(t('set.openAtLogin'), 'set-login', sw('set-login', st.openAtLogin))}
-      ${row(t('set.quickKey'), 'set-qkey', `<input class="inp w" id="set-qkey" value="${esc(quickKeyLabel(st.quickKey, isMac))}" spellcheck="false" autocomplete="off">`)}`);
+  const general = grp(sectionRows('general.app', st, {
+    quickKey: { control: () => `<input class="inp w" id="set-qkey" value="${esc(quickKeyLabel(st.quickKey, isMac))}" spellcheck="false" autocomplete="off">` },
+  }));
 
-  const display = `<div class="te-rest"${te.open ? ' hidden' : ''}>${grp(`
-      ${themeRows(row, st)}
-      ${row(t('set.font'), 'set-font', `<span class="combo"><input class="inp" id="set-font" value="${esc(st.fontFamily)}" placeholder="${t('set.fontSystem')}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false">${iconButton('', 's-updown', t('set.font'), { place: 'field', cls: 'combo-btn', attrs: ' data-combo="set-font" tabindex="-1"' })}</span>`)}
-      ${row(t('set.fontSize'), 'set-fsize', `${iconBtn('font-reset', 's-undo', t('set.fontReset'))}${stepper('set-fsize', st.fontSize, FONT_SIZE_MIN, FONT_SIZE_MAX, t('set.fontSize'))}`)}`)}
-    <div class="fprev" aria-hidden="true"><span class="me">${t('set.preview1')}</span><span class="ai">${t('set.preview2')}</span></div>${customGroup(grp)}${mascotGroups(row, grp, sw, segc, st)}</div>${themeEditor()}`;
+  // The three themes are fields of one row or two (ui/themes.ts).
+  const look = grp(sectionRows('display.look', st, {
+    fontFamily: { control: () => `<span class="combo"><input class="inp" id="set-font" value="${esc(st.fontFamily)}" placeholder="${t('set.fontSystem')}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false">${iconButton('', 's-updown', t('set.font'), { place: 'field', cls: 'combo-btn', attrs: ' data-combo="set-font" tabindex="-1"' })}</span>` },
+    fontSize: { control: (c) => iconBtn('font-reset', 's-undo', t('set.fontReset')) + c },
+    theme: { row: () => themeRows(st) },
+    themeLight: { row: () => '' },
+    themeDark: { row: () => '' },
+  }));
+  const display = `<div class="te-rest"${te.open ? ' hidden' : ''}>${look}
+    <div class="fprev" aria-hidden="true"><span class="me">${t('set.preview1')}</span><span class="ai">${t('set.preview2')}</span></div>${customGroup()}${mascotGroups(st)}</div>${themeEditor()}`;
 
-  const alerts = `${grp(`
-      ${row(t('set.osNoti'), 'set-noti', sw('set-noti', st.notifications))}
-      ${row(t('set.notiResults'), 'set-nres', sw('set-nres', st.notifyDone))}
-      ${row(t('set.quiet'), 'set-qfrom', `<input class="inp time" id="set-qfrom" value="${esc(st.quietFrom)}" placeholder="--:--" inputmode="numeric" aria-label="${t('set.quietFrom')}"><span class="dash" aria-hidden="true">–</span><input class="inp time" id="set-qto" value="${esc(st.quietTo)}" placeholder="--:--" inputmode="numeric" aria-label="${t('set.quietTo')}">`)}`)}${grp(`
-      ${row(t('set.sound'), 'set-sound', `<button class="btn btn-icon" data-action="sound-test" data-tip="${t('set.soundTest')}" aria-label="${t('set.soundTest')}">${sym('s-play')}</button>${segc('set-sound', st.sound, DECISION_SOUNDS.map((x) => ({ value: x, label: t(`sound.${x}` as Key) })), t('set.sound'), 'data-change="sound-kind"')}`, 'wrap')}
-      ${row(t('set.soundFile'), 'set-sfile', `<input class="inp w" id="set-sfile" value="${esc(st.customSound)}" placeholder="mp3, wav, ogg, m4a">${iconBtn('pick-sound', 's-pencil', t('choose'))}`, 'custom-row')}
-      ${row(t('set.doneSound'), 'set-dsound', `<button class="btn btn-icon" data-action="sound-test" data-v="done" data-tip="${t('set.soundTest')}" aria-label="${t('set.soundTest')}">${sym('s-play')}</button>${segc('set-dsound', st.doneSound, DONE_SOUNDS.map((x) => ({ value: x, label: t(`sound.${x}` as Key) })), t('set.doneSound'))}`, 'wrap dsound-row')}
-      ${row(t('set.volume'), 'set-vol', slider('set-vol', st.soundVolume, t('set.volume')), 'vol')}`, t('set.capSounds'))}`;
+  const time = (id: string, value: string, label: Key) => `<input class="inp time" id="${id}" value="${esc(value)}" placeholder="--:--" inputmode="numeric" aria-label="${t(label)}">`;
+  const tryBtn = (attrs = '') => `<button class="btn btn-icon" data-action="sound-test"${attrs} data-tip="${t('set.soundTest')}" aria-label="${t('set.soundTest')}">${sym('s-play')}</button>`;
+  const alerts = grp(sectionRows('alerts.notices', st, {
+    // From and to are one row.
+    quietFrom: { control: () => `${time('set-qfrom', st.quietFrom, 'set.quietFrom')}<span class="dash" aria-hidden="true">–</span>${time('set-qto', st.quietTo, 'set.quietTo')}` },
+    quietTo: { row: () => '' },
+  })) + grp(sectionRows('alerts.sounds', st, {
+    sound: { control: (c) => tryBtn() + c },
+    customSound: { control: (c) => c + iconBtn('pick-sound', 's-pencil', t('choose')) },
+    doneSound: { control: (c) => tryBtn(' data-v="done"') + c },
+  }), t('set.capSounds'));
 
   /* ---------- Connections: what the app remembers and what it talks to ---------- */
 
   const ci = ui.claude;
   const rulesText = !ci ? '…' : ci.rules.length ? ci.rules.join(', ') : t('set.claudeNoRules');
-  const memory = `${grp(`
-      ${row(t('set.memFolder'), 'set-memdir', `<span class="sval" id="set-memdir" data-tip="${esc(st.home)}">${esc(shortPath(`${st.home}/memory`))}</span>${iconBtn('reveal-memory', 's-folder', t('set.open'))}`)}
-      ${row(t('set.memRemote'), 'set-mem', `<input class="inp w" id="set-mem" value="${esc(st.memoryRemote)}" placeholder="https://github.com/me/agent-memory.git">`)}
-      <div id="set-msync" hidden></div>
-      ${row(t('set.memSuggest'), 'set-msug', sw('set-msug', st.memorySuggest))}`, t('set.ideMemory'))}
-    ${grp(`
-      ${row(t('set.claudeRules'), 'set-crules', `<span class="sval${ci && !ci.rules.length ? ' muted' : ''}" data-tip="${esc(ci ? ci.home : '')}">${esc(rulesText)}</span>${sw('set-crules', st.claudeRules)}`)}
-      ${row(t('set.claudeMemory'), 'set-cmem', sw('set-cmem', st.claudeMemory))}
-      ${row(t('set.claudeFolder'), 'set-cdir', `<span class="sval" id="set-cdir" data-tip="${esc(ci ? ci.home : '')}">${esc(ci ? shortPath(ci.home, 2) : '…')}</span>${iconBtn('reveal-claude', 's-folder', t('set.open'))}`)}`, 'Claude Code')}`;
+  const memFolder = row(t('set.memFolder'), 'set-memdir', `<span class="sval" id="set-memdir" data-tip="${esc(st.home)}">${esc(shortPath(`${st.home}/memory`))}</span>${iconBtn('reveal-memory', 's-folder', t('set.open'))}`);
+  const claudeFolder = row(t('set.claudeFolder'), 'set-cdir', `<span class="sval" id="set-cdir" data-tip="${esc(ci ? ci.home : '')}">${esc(ci ? shortPath(ci.home, 2) : '…')}</span>${iconBtn('reveal-claude', 's-folder', t('set.open'))}`);
+  const memory = grp(memFolder + sectionRows('memory.ide', st, {
+    memoryRemote: { row: (r) => `${r}<div id="set-msync" hidden></div>` },
+  }), t('set.ideMemory')) + grp(sectionRows('memory.claude', st, {
+    claudeRules: { control: (c) => `<span class="sval${ci && !ci.rules.length ? ' muted' : ''}" data-tip="${esc(ci ? ci.home : '')}">${esc(rulesText)}</span>${c}` },
+  }) + claudeFolder, 'Claude Code');
 
-  const integrations = `${grp(`
-      ${row(t('set.ghHost'), 'set-gh', `<input class="inp w" id="set-gh" value="${esc(st.githubHost)}" placeholder="github.com">`)}`, 'GitHub')}${grp(`
-      ${row(t('set.jiraUrl'), 'set-jurl', `<input class="inp w" id="set-jurl" value="${esc(st.jiraUrl)}" placeholder="https://company.atlassian.net" spellcheck="false" autocomplete="off">`)}
-      ${row(t('set.jiraEmail'), 'set-jmail', `<input class="inp w" id="set-jmail" value="${esc(st.jiraEmail)}" placeholder="${t('set.jiraEmailPh')}" spellcheck="false" autocomplete="off">`)}
-      ${row(t('set.jiraToken'), 'set-jtok', `<input class="inp w" id="set-jtok" type="password" placeholder="${st.jiraTokenSet ? t('set.jiraTokenSet') : ''}" autocomplete="off" spellcheck="false">${st.jiraTokenSet ? iconBtn('jira-token-clear', 's-x', t('set.jiraTokenClear')) : ''}`)}`, 'Jira')}${telegramGroup()}${grp(`
-      ${row(t('set.claudeConnectors'), 'set-cconn', sw('set-cconn', st.claudeConnectors))}
-      ${row(t('set.artifactAutoReply'), 'set-creply', sw('set-creply', st.artifactAutoReply))}`, 'claude.ai')}`;
+  // The token goes to the main process by itself (ui/events.ts): it is no setting of the form.
+  const jiraToken = row(t('set.jiraToken'), 'set-jtok', `<input class="inp w" id="set-jtok" type="password" placeholder="${st.jiraTokenSet ? t('set.jiraTokenSet') : ''}" autocomplete="off" spellcheck="false">${st.jiraTokenSet ? iconBtn('jira-token-clear', 's-x', t('set.jiraTokenClear')) : ''}`);
+  const integrations = grp(sectionRows('integrations.github', st), 'GitHub') + grp(sectionRows('integrations.jira', st) + jiraToken, 'Jira')
+    + telegramGroup() + grp(sectionRows('integrations.claude', st), 'claude.ai');
 
   /* ---------- About: the app's own state ---------- */
 
   const about = `${grp(`<div id="pre-rows">${preflightRows()}</div>`, `${t('pre.title')}<button class="btn btn-icon btn-sm clear-x always" data-action="preflight-run" data-tip="${t('diff.refresh')}" aria-label="${t('diff.refresh')}"><svg><use href="#s-refresh"/></svg></button>`)}${grp(`
       ${row(t('upd.version'), 'set-ver-v', `<span class="sval" id="set-ver-v" tabindex="0">${ui.version ? `v${esc(ui.version)}` : ''}</span>`)}
-      ${row(t('set.updateCheck'), 'set-upd', sw('set-upd', st.updateCheck))}
-      <div id="upd-rows">${updateRows()}</div>`, t('upd.group'))}${grp(`
+      ${sectionRows('about.updates', st, { updateSource: { row: () => `<div id="upd-rows">${updateRows()}</div>` } })}`, t('upd.group'))}${grp(`
       ${row(t('set.diag'), 'set-diag', `<button class="btn btn-lg" id="set-diag" data-action="diag-export">${t('set.diagExport')}</button>`)}`)}`;
 
   const body: Record<Pane, string> = {
     accounts, ollama, models, workers, permissions, workspace, general, display, alerts,
-    voice: voicePane(row, grp, segc), memory, integrations, about,
+    voice: voicePane(), memory, integrations, about,
   };
   // A mark on the pane that holds what is wrong: no account yet, or a tool the app needs is missing.
   const dot = (id: Pane) => ((id === 'accounts' && s.setupNeeded) || (id === 'about' && s.preflightFailed) ? '<i class="dot"></i>' : '');
@@ -616,8 +551,6 @@ export async function saveSettingsNow() {
 
 /* ---------- Workspace: the editor and the terminal a Worker's folder opens in (item 3A) ---------- */
 
-type Row = (label: string, forId: string, control: string, cls?: string) => string;
-
 function ddPick(id: string, value: string, label: string, kind: 'editor' | 'terminal', face: string) {
   return `<span class="dd"><input type="hidden" id="${id}" value="${esc(value)}">${ddTrigger(face, label, { attrs: ` data-dd="${id}" data-pick="${kind}"` })}</span>`;
 }
@@ -628,16 +561,21 @@ function editorFace(id: EditorId, cmd: string) {
   return `${badge(id, l.badge)}<span>${esc(l.name)}</span>`;
 }
 
-function workspaceRows(row: Row) {
+function workspaceRows() {
   const st = S!.settings;
   // A preset that is not on this computer shows its command, marked, so it can be fixed here; a custom one always.
   const missing = editorsFound[st.editor] === false && (st.editor !== 'custom' || !!st.editorCmd);
   const showCmd = st.editor === 'custom' || missing;
   const cmd = st.editor === 'custom' ? st.editorCmd : presetTemplate(st.editor);
   const warn = missing ? `<span class="ewarn" role="alert">${sym('s-alert')}${esc(t('set.editorMissing', { prog: editorProgram(st.editor, st.editorCmd) }))}</span>` : '';
-  return `${row(t('set.editor'), 'set-editor', ddPick('set-editor', st.editor, t('set.editor'), 'editor', editorFace(st.editor, st.editorCmd)))}
-    ${showCmd ? row(t('set.editorCmd'), 'set-ecmd', `${warn}<input class="inp w mono${missing ? ' is-warning' : ''}" id="set-ecmd" value="${esc(cmd)}" placeholder="code -n {path}" spellcheck="false" autocomplete="off"${missing ? ' aria-invalid="true"' : ''}>`, 'ecmd') : ''}
-    ${row(t('set.terminal'), 'set-term', ddPick('set-term', st.terminal, t('set.terminal'), 'terminal', `<span>${esc(terminalName(st.terminal))}</span>`))}`;
+  return sectionRows('workspace.open', st, {
+    editor: { control: () => ddPick('set-editor', st.editor, t('set.editor'), 'editor', editorFace(st.editor, st.editorCmd)) },
+    editorCmd: {
+      control: () => `${warn}<input class="inp w mono${missing ? ' is-warning' : ''}" id="set-ecmd" value="${esc(cmd)}" placeholder="code -n {path}" spellcheck="false" autocomplete="off"${missing ? ' aria-invalid="true"' : ''}>`,
+      row: (r) => (showCmd ? r : ''),
+    },
+    terminal: { control: () => ddPick('set-term', st.terminal, t('set.terminal'), 'terminal', `<span>${esc(terminalName(st.terminal))}</span>`) },
+  });
 }
 
 /** Saves a pick from a list at once and draws Settings again for it. */
@@ -787,74 +725,11 @@ export function closeSettings() {
   syncMascot();
 }
 
-/** The company GitHub host keeps only the host name: no scheme, path or capitals. */
-export const hostOnly = (v: string) => v.trim().replace(/^[a-z]+:\/\//i, '').replace(/[/?#].*$/, '').toLowerCase();
-
-export function readSettingsForm() {
-  const v = (id: string) => ($(`#${id}`) as HTMLInputElement).value.trim();
+/** What Settings asks for: the rows of the table, and by hand the always-ask switches and the editor with its command. */
+export function readSettingsForm(): Partial<SettingsView> {
   return {
-    language: v('set-lang') as Lang,
-    home: v('set-home') || S!.settings.home,
-    githubHost: hostOnly(v('set-gh')),
-    // 0 = never.
-    archiveDays: Math.min(90, Math.max(0, Math.round(stepNum($<HTMLInputElement>('#set-arch'))))) || 0,
-    notifications: ($('#set-noti') as HTMLInputElement).checked,
-    notifyDone: ($('#set-nres') as HTMLInputElement).checked,
-    usageWarnAt: clampWarnAt(v('set-uwarn')),
-    usageForecast: ($('#set-ufc') as HTMLInputElement).checked,
-    usageNotify: ($('#set-unoti') as HTMLInputElement).checked,
-    usageSwitch: ($('#set-uswitch') as HTMLInputElement).checked,
-    usageHold: ($('#set-uhold') as HTMLInputElement).checked,
-    usageHoldAt: clampHoldAt(v('set-uholdat')),
-    quietFrom: typedTime(v('set-qfrom'), S!.settings.quietFrom),
-    quietTo: typedTime(v('set-qto'), S!.settings.quietTo),
-    background: ($('#set-bg') as HTMLInputElement).checked,
-    openAtLogin: ($('#set-login') as HTMLInputElement).checked,
-    keepAwake: ($('#set-awake') as HTMLInputElement).checked,
-    pauseFreesSlot: ($('#set-pslot') as HTMLInputElement).checked,
-    shellProfile: ($('#set-shprof') as HTMLInputElement).checked,
-    shellRelay: cleanRelayWhen(v('set-shrelay')),
-    updateCheck: ($('#set-upd') as HTMLInputElement).checked,
-    // Shown only where this build can build main; elsewhere it stays as saved.
-    ...(document.getElementById('set-usrc') ? { updateSource: cleanSource(v('set-usrc')) } : {}),
-    // An unreadable shortcut keeps the one in use; the field shows it is not taken.
-    quickKey: normalizeQuickKey(($('#set-qkey') as HTMLInputElement).value) ?? S!.settings.quickKey,
-    jiraUrl: v('set-jurl'),
-    jiraEmail: v('set-jmail'),
+    ...readRows(),
     askOff: [...document.querySelectorAll<HTMLInputElement>('.ask-rule')].filter((x) => !x.checked).map((x) => x.dataset.rule ?? ''),
-    sound: v('set-sound') as SoundName,
-    doneSound: v('set-dsound') as SoundName,
-    customSound: v('set-sfile'),
-    soundVolume: Number(v('set-vol')),
-    memoryRemote: v('set-mem'),
-    memorySuggest: ($('#set-msug') as HTMLInputElement).checked,
-    voiceOn: ($('#set-von') as HTMLInputElement).checked,
-    voiceMode: cleanVoiceMode(v('set-vmode')),
-    voiceBy: cleanVoiceBy(v('set-vby')),
-    voiceLang: cleanVoiceLang(v('set-vlang')),
-    voiceCorrect: ($('#set-vfix') as HTMLInputElement).checked,
-    dispatcherModel: v('set-dm'),
-    workerModel: v('set-wm'),
-    designModel: v('set-fm'),
-    dispatcherEffort: v('set-de') as Effort,
-    workerEffort: v('set-we') as Effort,
-    effortPerTask: ($('#set-ept') as HTMLInputElement).checked,
-    selfReview: ($('#set-srev') as HTMLInputElement).checked,
-    maxWorkers: clampMaxWorkers(v('set-maxw')),
-    waitSlotMinutes: clampWaitSlot(stepNum($<HTMLInputElement>('#set-wslot'))),
-    taskBudgetUsd: clampBudget(stepNum($<HTMLInputElement>('#set-tbudget'))),
-    dayBudgetUsd: clampBudget(stepNum($<HTMLInputElement>('#set-dbudget'))),
-    fontFamily: normalizeFontFamily(v('set-font')),
-    fontSize: clampFontSize(v('set-fsize')),
-    theme: cleanTheme(v('set-theme'), S!.settings.customThemes.map((c) => c.id)),
-    themeLight: cleanSlot(v('set-tlight'), S!.settings.customThemes, 'light'),
-    themeDark: cleanSlot(v('set-tdark'), S!.settings.customThemes, 'dark'),
-    claudeRules: ($('#set-crules') as HTMLInputElement).checked,
-    claudeMemory: ($('#set-cmem') as HTMLInputElement).checked,
-    claudeConnectors: ($('#set-cconn') as HTMLInputElement).checked,
-    artifactAutoReply: ($('#set-creply') as HTMLInputElement).checked,
     ...formEditor(),
-    terminal: (($('#set-term') as HTMLInputElement | null)?.value ?? S!.settings.terminal) as SettingsView['terminal'],
-    ...readMascotForm(),
   };
 }

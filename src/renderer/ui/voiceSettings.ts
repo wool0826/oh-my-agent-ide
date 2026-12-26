@@ -6,12 +6,9 @@ import { cleanVoiceBy, osDictation, voiceBy, voiceKeyLabel, type VoiceBy } from 
 import { faultText, type EngineView } from '../../shared/voiceEngine';
 import { downloadText, sizeText, voiceModel, type VoiceModelView } from '../../shared/voiceModel';
 import { cleanTerms, type VoiceTermsView } from '../../shared/voiceTerms';
-import { esc, ide, isMac, S, sym, t, toast, tryCall, ui, switchHtml } from './core';
+import { esc, ide, isMac, S, sym, t, toast, tryCall, ui } from './core';
+import { grp, row, sectionRows } from './settingsRows';
 import { onVoiceModel } from './voice';
-
-type Row = (label: string, forId: string, control: string, cls?: string) => string;
-type Grp = (rows: string, cap?: string, attrs?: string) => string;
-type Seg = (id: string, value: string, opts: { value: string; label: string }[], label: string) => string;
 
 let model: VoiceModelView | null = null;
 let terms: VoiceTermsView | null = null;
@@ -19,36 +16,33 @@ let engine: EngineView | null = null;
 let checking = false;
 let hooked = false;
 
-const sw = (id: string, on: boolean) => switchHtml(on, ` id="${id}"`);
 // Asked when drawn, not when the module loads (core's `ide` is not there yet then).
 const os = () => osDictation(ide.platform);
 /** The key that starts listening: the app's with Whisper, the system's with its dictation. */
 const keyOf = (by: VoiceBy) => (by === 'os' ? os()?.key : null) ?? voiceKeyLabel(isMac);
 
-export function voicePane(row: Row, grp: Grp, segc: Seg): string {
+export function voicePane(): string {
   const st = S!.settings;
   // Drawn before main said anything (Settings opened on this pane while open already): it asks now.
   if (!terms && ui.settingsShown) queueMicrotask(() => void loadVoicePane());
-  const modes = [{ value: 'both', label: t('set.voiceBoth') }, { value: 'ptt', label: t('set.voiceHold') }, { value: 'toggle', label: t('set.voiceTap') }];
-  const langs = [{ value: 'ko', label: '한국어' }, { value: 'en', label: 'English' }, { value: 'auto', label: t('set.voiceLangAuto') }];
-  const bys = [{ value: 'whisper', label: t('set.voiceByWhisper') }, { value: 'os', label: t('set.voiceByOs') }];
   const by = voiceBy(st.voiceBy, ide.platform);
   // Every row stays in the page (the form reads them all, Method too where it is not offered, so the setting is kept);
   // the ones of the other method are hidden.
   const of = (b: VoiceBy) => ` data-vby="${b}"${by === b ? '' : ' hidden'}`;
-  const only = (b: VoiceBy, html: string) => html.replace('<div class="srow', `<div${of(b)} class="srow`);
+  const only = (b: VoiceBy) => (html: string) => html.replace('<div class="srow', `<div${of(b)} class="srow`);
   const sys = t('set.voiceOsOpen');
+  const keyRow = row(t('set.voiceKey'), 'set-vkey', `<span class="sval" id="set-vkey" tabindex="0">${esc(keyOf(by))}</span>`);
   hookBy();
   return `${grp(`
-      ${row(t('set.voiceOn'), 'set-von', sw('set-von', st.voiceOn))}
-      ${row(t('set.voiceBy'), 'set-vby', segc('set-vby', cleanVoiceBy(st.voiceBy), bys, t('set.voiceBy')), 'wrap').replace('<div class="srow', `<div${os() ? '' : ' hidden'} class="srow`)}
-      ${row(t('set.voiceKey'), 'set-vkey', `<span class="sval" id="set-vkey" tabindex="0">${esc(keyOf(by))}</span>`)}
-      ${only('whisper', row(t('set.voiceMode'), 'set-vmode', segc('set-vmode', st.voiceMode, modes, t('set.voiceMode')), 'wrap'))}
-      ${only('whisper', row(t('set.voiceLang'), 'set-vlang', segc('set-vlang', st.voiceLang, langs, t('set.voiceLang')), 'wrap'))}
-      ${only('os', row(t('set.voiceLang'), 'set-voslang', `<span class="vmodel"><span class="sval" id="set-voslang" tabindex="0">${esc(t('set.voiceLangOs'))}</span><button class="btn btn-icon" data-action="voice-os-settings" aria-label="${esc(sys)}" data-tip="${esc(sys)}">${sym('s-external')}</button></span>`))}`)}${grp(`
+      ${sectionRows('voice.input', st, {
+    voiceBy: { row: (r) => r.replace('<div class="srow', `<div${os() ? '' : ' hidden'} class="srow`) + keyRow },
+    voiceMode: { row: only('whisper') },
+    voiceLang: { row: only('whisper') },
+  })}
+      ${only('os')(row(t('set.voiceLang'), 'set-voslang', `<span class="vmodel"><span class="sval" id="set-voslang" tabindex="0">${esc(t('set.voiceLangOs'))}</span><button class="btn btn-icon" data-action="voice-os-settings" aria-label="${esc(sys)}" data-tip="${esc(sys)}">${sym('s-external')}</button></span>`))}`)}${grp(`
       ${row(t('set.voiceModel'), 'set-vmodel', `<span class="vmodel" id="set-vmodel">${modelHtml()}</span>`)}
       ${row(t('set.voiceBin'), 'set-vbin', `<span class="vmodel" id="set-vbin">${engineHtml()}</span>`)}
-      ${row(t('set.voiceFix'), 'set-vfix', sw('set-vfix', st.voiceCorrect))}`, t('set.voiceEngine'), of('whisper'))}${grp(`
+      ${sectionRows('voice.engine', st)}`, t('set.voiceEngine'), of('whisper'))}${grp(`
       <div class="srow vterms"><label class="lbl" for="set-vterm">${t('set.voiceMine')}</label><span class="vchips" id="set-vmine">${mineHtml()}</span><input class="inp w" id="set-vterm" aria-label="${esc(t('set.voiceAdd'))}" placeholder="${esc(t('set.voiceAdd'))}" spellcheck="false" autocomplete="off"></div>
       <div class="srow vterms" id="set-vauto-row"${terms?.auto.length ? '' : ' hidden'}><span class="lbl">${t('set.voiceAuto')}</span><span class="vchips" id="set-vauto">${autoHtml()}</span></div>`, `${t('set.voiceTerms')} <small id="set-vtok">${tokHtml()}</small>`, of('whisper'))}`;
 }

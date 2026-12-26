@@ -6,6 +6,7 @@ import { setPalette } from '../palette';
 import { closePop, openPop, pop, type Opt } from './controls';
 import { ddTrigger, esc, S, sym, t } from './core';
 import { segc } from './segments';
+import { row } from './settingsRows';
 import { openThemeEditor } from './themeEdit';
 
 type ThemeSettings = Pick<SettingsView, 'theme' | 'themeLight' | 'themeDark'>;
@@ -72,10 +73,8 @@ function themeDd(id: string, value: string, label: string, slot: Look | null) {
   return `<span class="dd"><input type="hidden" id="${id}" value="${esc(value)}">${ddTrigger(themeFace(value), label, { cls: 'tdd', attrs: ` data-dd="${id}" data-pick="theme" data-slot="${slot ?? ''}"` })}</span>`;
 }
 
-type Row = (label: string, forId: string, control: string, cls?: string) => string;
-
 /** Settings › Display: one theme, or the OS's look with a theme for light and one for dark. */
-export function themeRows(row: Row, st: ThemeSettings) {
+export function themeRows(st: ThemeSettings) {
   const sys = st.theme === 'system';
   const mode = segc('set-tmode', sys ? 'system' : 'fixed', [{ value: 'fixed', label: t('theme.fixed') }, { value: 'system', label: t('theme.system') }], t('set.theme'), 'data-change="theme-mode"');
   const slots = `<input type="hidden" id="set-theme" value="${esc(st.theme)}"><input type="hidden" id="set-tlight" value="${esc(st.themeLight)}"><input type="hidden" id="set-tdark" value="${esc(st.themeDark)}">`;

@@ -1,6 +1,6 @@
 // Settings › Display: the Mascot group and its Packs list (T-0435, plan T-0432 §5). The rows use the markup of the
 // custom themes list; import, remove and replace go to main (ipc/settings.ts, main/mascots.ts).
-import { BUILTIN_PACK, MASCOT_SIZES, PACK_LIMITS, cleanMascotSettings, type ImportResult, type MascotIssue } from '../../shared/mascot';
+import { BUILTIN_PACK, PACK_LIMITS, type ImportResult, type MascotIssue } from '../../shared/mascot';
 import type { Key } from '../../shared/i18n';
 import type { SettingsView } from '../../shared/types';
 import { S, call, ddTrigger, errLine, esc, iconButton, sym, t, ui } from './core';
@@ -8,13 +8,10 @@ import { closePop, openPop, pop } from './controls';
 import { loadMascotPacks, mascotPacks } from './mascot';
 import { checkAnimated } from './mascotAnim';
 import { openSettings, saveSettingsNow } from './settings';
+import { grp, sectionRows } from './settingsRows';
 
 /** What the Packs list shows besides the packs: the last import's errors, a pack waiting to be replaced, a removal. */
 const ms = { err: [] as string[], exists: null as { id: string; src: string } | null, del: '', busy: false };
-
-type Row = (label: string, forId: string, control: string) => string;
-type Grp = (rows: string, cap?: string, attrs?: string) => string;
-type Seg = (id: string, value: string, opts: { value: string; label: string }[], label: string) => string;
 
 const issueText = (i: MascotIssue) => t(`mascot.e.${i.code}` as Key, { file: i.file ?? '', ...i.vars });
 
@@ -22,17 +19,14 @@ const btn = (action: string, icon: string, label: string, id = '') =>
   iconButton(action, icon, label, { ghost: false, attrs: id ? ` data-id="${esc(id)}"` : '' });
 
 /** The Mascot group (on, pack, size, motion) and the Packs list. */
-export function mascotGroups(row: Row, grp: Grp, sw: (id: string, on: boolean) => string, seg: Seg, st: SettingsView) {
+export function mascotGroups(st: SettingsView) {
   const packs = mascotPacks();
   if (!packs) void loadMascotPacks().then(() => { if (ui.settingsShown) openSettings(); });
   const cur = packs?.find((p) => p.id === st.mascotPack && p.manifest) ?? packs?.find((p) => p.id === BUILTIN_PACK);
   const face = `<span>${esc(cur?.name ?? st.mascotPack)}</span>`;
-  const main = grp(`
-      ${row(t('mascot.on'), 'set-msc', sw('set-msc', st.mascot))}
-      ${row(t('mascot.pack'), 'set-mpack', `<span class="dd"><input type="hidden" id="set-mpack" value="${esc(st.mascotPack)}">${ddTrigger(face, t('mascot.pack'), { attrs: ' data-dd="set-mpack" data-pick="mascot"' })}</span>`)}
-      ${row(t('mascot.wander'), 'set-mroam', sw('set-mroam', st.mascotWander))}
-      ${row(t('mascot.size'), 'set-msize', seg('set-msize', st.mascotSize, (Object.keys(MASCOT_SIZES) as (keyof typeof MASCOT_SIZES)[]).map((x) => ({ value: x, label: x.toUpperCase() })), t('mascot.size')))}
-      ${row(t('mascot.motion'), 'set-mmotion', seg('set-mmotion', st.mascotMotion, (['full', 'calm', 'still'] as const).map((x) => ({ value: x, label: t(`mascot.motion.${x}`) })), t('mascot.motion')))}`);
+  const main = grp(sectionRows('display.mascot', st, {
+    mascotPack: { control: () => `<span class="dd"><input type="hidden" id="set-mpack" value="${esc(st.mascotPack)}">${ddTrigger(face, t('mascot.pack'), { attrs: ' data-dd="set-mpack" data-pick="mascot"' })}</span>` },
+  }));
   const rows = (packs ?? []).map((p) => {
     const acts = p.builtin ? '' : ms.del === p.id
       ? `<button type="button" class="btn btn-sm btn-danger" data-action="msc-del-yes" data-id="${esc(p.id)}">${sym('s-trash')}${esc(t('mascot.remove'))}</button>${btn('msc-del-no', 's-x', t('cancel'))}`
@@ -47,18 +41,6 @@ export function mascotGroups(row: Row, grp: Grp, sw: (id: string, on: boolean) =
   const n = packs ? packs.filter((p) => !p.builtin).length : 0;
   const cap = `${esc(t('mascot.packs'))} <small>${n} / ${PACK_LIMITS.packs}</small><button type="button" class="btn btn-sm te-imp" data-action="msc-import">${sym('s-import')}${esc(t('mascot.import'))}</button>`;
   return main + grp(rows + ask + errs, cap, ' id="msc-group"');
-}
-
-/** The form's mascot fields, cleaned the way main cleans them. */
-export function readMascotForm() {
-  const v = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value;
-  return cleanMascotSettings({
-    mascot: (document.getElementById('set-msc') as HTMLInputElement | null)?.checked ?? S?.settings.mascot,
-    mascotPack: v('set-mpack') ?? S?.settings.mascotPack,
-    mascotWander: (document.getElementById('set-mroam') as HTMLInputElement | null)?.checked ?? S?.settings.mascotWander,
-    mascotSize: v('set-msize') ?? S?.settings.mascotSize,
-    mascotMotion: v('set-mmotion') ?? S?.settings.mascotMotion,
-  });
 }
 
 /** Picks a pack and saves at once, like the theme list. */
