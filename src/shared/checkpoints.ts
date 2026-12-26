@@ -1,6 +1,8 @@
 // Checkpoints: the state of a Worker's worktree, saved as a git ref before each message it is handed,
 // so the files can be put back to how they were before a turn went wrong.
 
+import { REVIEW_HEAD } from './diffComment';
+
 export interface Checkpoint {
   /** The git ref that holds it. */
   ref: string;
@@ -18,9 +20,13 @@ export const checkpointPrefix = (workerId: string) => `refs/oma/checkpoints/${wo
 /** How many checkpoints a Worker keeps. */
 export const MAX_CHECKPOINTS = 20;
 
-/** A checkpoint's name: the first line of what the Worker was about to be told, without the app's "[...]" tag. */
+/**
+ * A checkpoint's name: the first line of what the Worker was about to be told, without the app's "[...]" tag. Review
+ * comments are named by their heading (REVIEW_HEAD), which the window shows in its own words.
+ */
 export function checkpointLabel(message: string, max = 70): string {
   const lines = message.trim().split('\n').map((l) => l.trim()).filter(Boolean);
+  if (lines[0]?.endsWith(REVIEW_HEAD)) return REVIEW_HEAD;
   const first = (lines[0] ?? '').replace(/^\[[^\]]*\]\s*/, '') || (lines[1] ?? '');
   const line = first.replace(/^>\s*/, '').replace(/\s+/g, ' ');
   return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
