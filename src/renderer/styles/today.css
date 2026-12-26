@@ -8,12 +8,14 @@
 .tdy-day { display: inline-flex; align-items: center; gap: var(--space-4); }
 .tdy-prev .sym { rotate: 180deg; }
 .tdy-dd { min-width: 0; }
-.tdy-scroll { flex: 1; min-height: 0; overflow-y: auto; }
-.tdy-doc { container-type: inline-size; padding: var(--space-4) var(--space-16) var(--space-32); display: flex; flex-direction: column; gap: var(--space-16); }
+/* The cards keep the head's line on both sides: the scrollbar's own room (--space-8, controls.css) is the right margin. */
+.tdy-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.tdy-doc { container-type: inline-size; padding: var(--space-4) 0 var(--space-32) var(--space-8); display: flex; flex-direction: column; gap: var(--space-16); }
 /* The counts by repository, each tile a filter (selection is a ring), and the grouping (T-0514). */
 .tdy-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8) var(--space-16); }
-.tdy-tiles { display: flex; flex-wrap: wrap; gap: var(--space-8); min-width: 0; }
-.tdy-tile { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); min-width: 140px; padding: var(--space-8) var(--space-12); border: 0; border-radius: var(--radius-md); background: var(--surface-card); box-shadow: var(--rim); color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+/* Tiles that need two rows share them evenly: only inline boxes balance, so their gaps are margins. */
+.tdy-tiles { min-width: 0; margin-bottom: calc(-1 * var(--space-8)); text-wrap: balance; }
+.tdy-tile { display: inline-flex; vertical-align: top; margin: 0 var(--space-8) var(--space-8) 0; text-wrap: initial; flex-direction: column; align-items: flex-start; gap: var(--space-4); min-width: 140px; padding: var(--space-8) var(--space-12); border: 0; border-radius: var(--radius-md); background: var(--surface-card); box-shadow: var(--rim); color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
 .tdy-tile b { font-size: var(--fs-caption); font-weight: var(--fw-semibold); }
 .tdy-tile[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
 .tdy-tile:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
@@ -21,6 +23,7 @@
 .tdy-c { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .tdy-c svg { width: var(--icon-xs); height: var(--icon-xs); color: var(--c); }
 :is(.tdy-c, .tdy-st)[data-st="merged"] { --c: var(--pr-merged); }
+:is(.tdy-c, .tdy-st)[data-st="review"] { --c: var(--pr-open); }
 :is(.tdy-c, .tdy-st)[data-st="running"] { --c: var(--state-run); }
 :is(.tdy-c, .tdy-st)[data-st="ask"] { --c: var(--state-ask); }
 :is(.tdy-c, .tdy-st)[data-st="paused"] { --c: var(--state-idle); }

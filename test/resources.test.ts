@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CODEX, DISPATCHER, IDE, appTotal, cpuAxisMax, areaPath, bytesShort, bytesText, chipCut, chipFontKey, cpuTimes, diskRoot, diskUsedPct, fakeSample, groupOrder,
-  groupSlot, groupsOf, inRange, linePath, machineCpu, memAxisMax, pctText, pushRing,
+  chartSlots, groupsOf, inRange, linePath, machineCpu, memAxisMax, pctText, pushRing,
   resHigh, spark, stackPaths, type ResSample,
 } from '../src/shared/resources';
 import type { ProcUse } from '../src/shared/procTree';
@@ -65,9 +65,11 @@ test('resources: one reading draws a short flat line at the right edge', () => {
 test('resources: stacked bands sit on each other, a missing group counting 0', () => {
   const g = (id: string, cpu: number) => ({ id, kind: 'worker' as const, cpu, mem: 0, n: 1 });
   const ring = [sample(0, 0, [g('a', 10), g('b', 20)]), sample(300_000, 0, [g('a', 30)])];
-  const [a, b] = stackPaths(ring, '5m', 'cpu', ['a', 'b'], 100, 100, 102);
+  const [a, b] = stackPaths(ring, '5m', 'cpu', [['a'], ['b']], 100, 100, 102);
   assert.equal(a, 'M0 91L100 71L100 101L0 101Z');
   assert.equal(b, 'M0 71L100 71L100 71L0 91Z');
+  // Several groups in one band are added up.
+  assert.deepEqual(stackPaths(ring, '5m', 'cpu', [['a', 'b']], 100, 100, 102), ['M0 71L100 71L100 101L0 101Z']);
 });
 
 test('resources: values read as people expect', () => {
@@ -122,8 +124,25 @@ test('resources: the app total adds the groups, and memory axes round up to a wh
   assert.equal(memAxisMax([s], '5m'), 2 * 1024 ** 3);
 });
 
-test('resources: colour slots keep the IDE and the Dispatcher apart and take turns for the rest', () => {
-  assert.deepEqual([IDE, DISPATCHER, 'W-01', 'W-02', 'W-03', 'W-04'].map(groupSlot), ['c0', 'c1', 'c4', 'c2', 'c3', 'c4']);
+const used = (at: number, cpu: Record<string, number>) => sample(at, 0, Object.entries(cpu).map(([id, v]) => ({ id, kind: 'worker' as const, cpu: v, mem: 100 - v, n: 1 })));
+
+test('resources: the five groups that use the most have a colour each, the rest one neutral', () => {
+  const ring = [used(0, { [IDE]: 1, [DISPATCHER]: 2, 'W-01': 9, 'W-02': 8, 'W-03': 7, 'W-04': 6, 'W-05': 5 })];
+  assert.deepEqual([...chartSlots(ring, 'cpu')], [[IDE, 'cx'], [DISPATCHER, 'cx'], ['W-01', 'c0'], ['W-02', 'c1'], ['W-03', 'c2'], ['W-04', 'c3'], ['W-05', 'c4']]);
+  // By memory it is another five.
+  assert.deepEqual([...chartSlots(ring, 'mem')].filter(([, c]) => c === 'cx').map(([id]) => id), ['W-01', 'W-02']);
+  assert.deepEqual([...chartSlots([used(0, { [IDE]: 0, 'W-01': 0 })], 'cpu').values()], ['c0', 'c1']);
+  assert.equal(chartSlots([], 'cpu').size, 0);
+});
+
+test('resources: a group keeps its colour while it is among the five, and one busy reading does not change them', () => {
+  const a = used(0, { 'W-01': 9, 'W-02': 8, 'W-03': 7, 'W-04': 6, 'W-05': 5, 'W-06': 1 });
+  const first = chartSlots([a], 'cpu');
+  const blip = used(5_000, { 'W-01': 0, 'W-02': 8, 'W-03': 7, 'W-04': 6, 'W-05': 5, 'W-06': 3 });
+  assert.deepEqual(chartSlots([a, blip], 'cpu', first), first);
+  // A minute on, W-06 has taken W-01's place: its colour too, and the others keep theirs.
+  const later = used(120_000, { 'W-01': 0, 'W-02': 8, 'W-03': 7, 'W-04': 6, 'W-05': 5, 'W-06': 9 });
+  assert.deepEqual([...chartSlots([a, blip, later], 'cpu', first).values()], ['cx', 'c1', 'c2', 'c3', 'c4', 'c0']);
 });
 
 test('resources: fake readings are the same for the same number and list every group', () => {
