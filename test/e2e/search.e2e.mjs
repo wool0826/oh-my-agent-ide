@@ -87,7 +87,8 @@ flow('the palette goes to Today, and switches the theme and Away mode', {}, asyn
 
 flow('the palette shows why a message matched, with its time whole, and a failed task by its own icon (T-0649)', {}, async (app) => {
   await app.say('@fake task - Lantern check\n@@fake fail It broke');
-  await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.status === 'failed'))", 'the failed task');
+  // The window's own state, which the palette reads once when it opens, not only the main process's.
+  await app.until("[...document.querySelectorAll('#side .row')].some((x) => x.textContent.includes('Lantern check') && x.querySelector('use[href=\"#g-err\"]'))", 'the failed task in the sidebar');
   await app.say(`${'Some words that come before it. '.repeat(3)}The lantern colour goes in the settings, and every screen that shows it follows.`);
   await app.click('#cmdk-btn');
   assert.equal(await app.evaluate("document.querySelector('#cmdk-q').getAttribute('aria-label')"), 'Search');
