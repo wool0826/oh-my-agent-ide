@@ -162,16 +162,16 @@ export function spark(ring: readonly ResSample[], range: ResRange, metric: Metri
 }
 
 /**
- * The groups stacked: each one's band from the sum of those before it to that sum plus its own, in `ids`' order, as
- * closed paths. A group missing from a reading counts 0 there.
+ * The groups stacked: each band from the sum of those before it to that sum plus its own, in `bands`' order, as closed
+ * paths. A band is one group or several added up; a group missing from a reading counts 0 there.
  */
-export function stackPaths(ring: readonly ResSample[], range: ResRange, metric: Metric, ids: readonly string[], max: number, w: number, h: number): string[] {
+export function stackPaths(ring: readonly ResSample[], range: ResRange, metric: Metric, bands: readonly (readonly string[])[], max: number, w: number, h: number): string[] {
   const rows = inRange(ring, range);
-  if (!rows.length) return ids.map(() => '');
+  if (!rows.length) return bands.map(() => '');
   const ms = RANGE_MS[range];
   let base = rows.map(() => 0);
-  return ids.map((id) => {
-    const top = rows.map((s, i) => base[i] + valueOf(s, metric, id));
+  return bands.map((ids) => {
+    const top = rows.map((s, i) => ids.reduce((sum, id) => sum + valueOf(s, metric, id), base[i]));
     const upper = points(rows.map((s, i) => ({ at: s.at, v: top[i] })), ms, max, w, h);
     const lower = points(rows.map((s, i) => ({ at: s.at, v: base[i] })), ms, max, w, h).reverse();
     base = top;
@@ -252,12 +252,27 @@ export function diskRoot(p: string): string {
   return m ? m[1].toUpperCase() : '/';
 }
 
-/** A group's colour slot (c0..c4) in the Monitor's chart and table: the IDE, the Dispatcher, then by turns. */
-export function groupSlot(id: string, i: number): string {
-  const k = groupKind(id);
-  if (k === 'ide') return 'c0';
-  if (k === 'dispatcher') return 'c1';
-  return `c${2 + (i % 3)}`;
+/** The Monitor's chart gives this many groups a colour of their own (c0..c4); the rest share the neutral `cx` (T-0649). */
+export const CHART_COLOURS = 5;
+export const REST_SLOT = 'cx';
+/** How far back the use that ranks the groups goes: one busy reading does not change the colours. */
+const RANK_MS = 60_000;
+
+/**
+ * Each group's colour slot, in the groups' order: the ones that use the most now have a colour each, no two the same.
+ * A group that had one (`prev`) keeps it while it is among them; a new one takes the first that is free.
+ */
+export function chartSlots(ring: readonly ResSample[], metric: Metric, prev: ReadonlyMap<string, string> = new Map()): Map<string, string> {
+  const last = ring[ring.length - 1];
+  if (!last) return new Map();
+  const ids = last.groups.map((g) => g.id).sort(groupOrder);
+  const recent = ring.filter((s) => s.at > last.at - RANK_MS);
+  const use = new Map(ids.map((id) => [id, recent.reduce((a, s) => a + valueOf(s, metric, id), 0)]));
+  const top = new Set([...ids].sort((a, b) => use.get(b)! - use.get(a)! || groupOrder(a, b)).slice(0, CHART_COLOURS));
+  const kept = (id: string) => (top.has(id) && prev.get(id) !== REST_SLOT ? prev.get(id) : undefined);
+  const taken = new Set(ids.map(kept));
+  const free = Array.from({ length: CHART_COLOURS }, (_, i) => `c${i}`).filter((c) => !taken.has(c));
+  return new Map(ids.map((id) => [id, top.has(id) ? kept(id) ?? free.shift()! : REST_SLOT]));
 }
 
 // ---------- fake readings (OMA_FAKE_AGENT=1): the same every run, so the screens' pictures hold still ----------

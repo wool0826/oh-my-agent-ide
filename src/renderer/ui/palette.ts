@@ -3,6 +3,7 @@ import { imeKey } from '../../shared/ime';
 import { prSettled } from '../../shared/taskStatus';
 import type { ChatItem } from '../../shared/types';
 import { matchItems, stepIndex, type PaletteItem } from '../../shared/palette';
+import { taskGlyph } from '../../shared/taskList';
 import { SEARCH_MIN, type TextHit } from '../../shared/textSearch';
 import { PAGE } from '../../shared/paging';
 import { type View } from '../../shared/history';
@@ -33,7 +34,7 @@ import { openSide } from './side';
 import { openTerm } from './terminal';
 import { RAIL_ICON, RAIL_LABEL } from './rail';
 
-export interface Cmd extends PaletteItem { icon: string; run: () => void; /** Listed only for a search: past tasks would bury the places to go. */ searchOnly?: boolean }
+export interface Cmd extends PaletteItem { icon: string; run: () => void; /** Listed only for a search: past tasks would bury the places to go. */ searchOnly?: boolean; /** The hint is a place and a time: it is never cut, the title is. */ wholeHint?: boolean }
 
 export const cmdk = { open: false, i: 0, all: [] as Cmd[], shown: [] as Cmd[],
   /** What was typed, the things said that match it (read from the main process), and the timer that asks for them. */
@@ -86,7 +87,7 @@ export function paletteItems(): Cmd[] {
     if (!x.workerId || !worker(x.workerId)) continue;
     const pr = x.prUrl ? `PR #${prNum(x.prUrl)}` : '';
     out.push({ id: `task:${x.id}`, group: t('cmdk.tasks'), title: `${x.id} ${x.title}`, hint: [x.workerId, taskLabel(x), pr, x.summary ? oneLine(x.summary, 90) : ''].filter(Boolean).join(' · '),
-      icon: sym(x.prUrl ? 's-pr' : 's-check'), searchOnly: true, run: () => go({ view: 'worker', wSel: x.workerId, wOpen: true, wTab: 'chat' }) });
+      icon: x.prUrl ? sym('s-pr') : ic(taskGlyph(x)), searchOnly: true, run: () => go({ view: 'worker', wSel: x.workerId, wOpen: true, wTab: 'chat' }) });
   }
   for (const r of s.repos) out.push({ id: `repo:${r.name}`, group: t('nav.repo'), title: r.name, hint: r.description || undefined, icon: sym(VIEW_ICON.repo), run: () => go({ view: 'repo', repoSel: r.name }) });
   PANES.forEach((p, i) => out.push({ id: `set:${p.id}`, group: t('set.title'), title: t(p.key), hint: t('set.title'), keys: i ? undefined : `${mod},`, icon: sym(p.glyph), run: () => openSettings(p.id) }));
@@ -128,7 +129,7 @@ export function openPalette(q = '') {
   const root = $('#cmdk');
   root.innerHTML = `<div class="dlg-back" data-action="cmdk-close"></div>
     <div class="cmdk" role="dialog" aria-modal="true" aria-label="${t('cmdk.title')}">
-      <label class="cmdk-in">${sym('s-search')}<input id="cmdk-q" type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" placeholder="${t('cmdk.ph')}" spellcheck="false" autocomplete="off">${caps('Esc')}</label>
+      <label class="cmdk-in">${sym('s-search')}<input id="cmdk-q" type="text" role="combobox" aria-label="${t('cmdk.ph')}" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" placeholder="${t('cmdk.ph')}" spellcheck="false" autocomplete="off">${caps('Esc')}</label>
       <div class="cmdk-list" id="cmdk-list" role="listbox"></div>
       <footer class="pp-ft"><span class="pp-keys">${caps('↑')}${caps('↓')}<span>${t('cmdk.move')}</span>${caps('↵')}<span>${t('cmdk.run')}</span></span></footer>
     </div>`;
@@ -153,7 +154,7 @@ export function renderPalette(q: string, keep = false) {
   $('#cmdk-list').innerHTML = cmdk.shown.map((c, i) => {
     const head = heads && c.group !== last ? `<div class="cmdk-g" role="presentation">${esc(c.group)}</div>` : '';
     last = c.group;
-    return `${head}<div class="cmdk-it" id="cmdk-${i}" role="option" data-action="cmdk-run" data-i="${i}">${c.icon}<b>${esc(c.title)}</b>${c.hint ? `<small>${esc(c.hint)}</small>` : ''}<span class="gap"></span>${caps(c.keys ?? '')}</div>`;
+    return `${head}<div class="cmdk-it" id="cmdk-${i}" role="option" data-action="cmdk-run" data-i="${i}">${c.icon}<b>${esc(c.title)}</b>${c.hint ? `<small${c.wholeHint ? ' class="whole"' : ''}>${esc(c.hint)}</small>` : ''}<span class="gap"></span>${caps(c.keys ?? '')}</div>`;
   }).join('') || `<div class="cmdk-none">${t('search.none')}</div>`;
   markPalette(keep);
 }
@@ -170,7 +171,7 @@ export function searchSaid(q: string) {
     if (!cmdk.open || cmdk.q.trim() !== query) return;
     cmdk.saidFor = query;
     cmdk.said = hits.map((h, i) => ({
-      id: `said:${i}`, group: t('cmdk.said'), title: h.snippet, hint: `${h.where === 'chat' ? t('nav.chat') : h.where} · ${when(h.ts)}`, icon: sym('s-chat'), searchOnly: true,
+      id: `said:${i}`, group: t('cmdk.said'), title: h.snippet, hint: `${h.where === 'chat' ? t('nav.chat') : h.where} · ${when(h.ts)}`, icon: sym('s-chat'), searchOnly: true, wholeHint: true,
       run: () => (h.where === 'chat' ? void chatHit(h.id, query) : void jumpToWorker(h.where, query, Number(h.id))),
     }));
     renderPalette(cmdk.q, true);
