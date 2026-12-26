@@ -19,14 +19,14 @@ export const RECOVER_FORMAT = '%H%x1f%cI%x1f%B%x1e';
  * The queue's squash commit of a task among the default branch's latest commits (its message ends with
  * `Task: <id>`), made after the task was: the default branch moved and the record of it was lost.
  */
-export function queueCommitOf(out: string, taskId: string, notBefore: string): string | null {
+export function queueCommitOf(out: string, taskId: string, notBefore: string): { commit: string; at: string } | null {
   const line = new RegExp(`^Task: ${taskId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm');
   const from = Date.parse(notBefore);
   for (const rec of out.split('\x1e')) {
     const [sha, at, body] = rec.replace(/^\s+/, '').split('\x1f');
     if (!sha || !/^[0-9a-f]{40,64}$/.test(sha) || body === undefined) continue;
     if (Number.isFinite(from) && Date.parse(at) < from) continue;
-    if (line.test(body.replace(/\r\n/g, '\n'))) return sha;
+    if (line.test(body.replace(/\r\n/g, '\n'))) return { commit: sha, at };
   }
   return null;
 }

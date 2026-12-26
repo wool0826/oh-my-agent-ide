@@ -28,11 +28,10 @@ export function revertLinks(x: Task | null, inert = false): string {
   return link('rev.of', x.revertOf) + link('rev.by', by && standing(by) ? by.id : null);
 }
 
-/** Asks before reverting, in the page: the task, and a reason for the revert task and its PR. The caller draws the dialog. */
-export function askRevert(id: string) {
+/** What is asked before reverting, in the page: the task, and a reason for the revert task and its PR. */
+export function revertAsk(id: string): typeof ui.confirmAsk {
   const x = task(id);
-  if (!x) return;
-  ui.confirmAsk = {
+  return x && {
     title: t('rev.ask', { id: x.id }),
     body: `<p>${esc(x.title)}</p><input class="inp" id="rev-why" type="text" maxlength="500" placeholder="${esc(t('rev.reason'))}" aria-label="${esc(t('rev.reason'))}">`,
     ok: t('rev.revert'), action: 'revert', id: x.id,

@@ -1,6 +1,7 @@
 // A small colour picker (T-0244): saturation and brightness, hue and opacity, a hex field and a reset, in a popover
 // under the swatch that opened it. Its gradients are worked out here, so styles.css keeps to tokens.
 import { fromHsva, isHex, toHsva, type Hsva } from '../../shared/contrast';
+import { addLayer } from './close';
 import { esc, iconButton, markBad, t } from './core';
 import { dlgHead, watchPop } from './popup';
 import { MENU_EDGE, POP_GAP } from '../../shared/menu';
@@ -21,8 +22,6 @@ const clamp = (n: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, n));
 const CHECKS = 'repeating-conic-gradient(#8a8a8a 0 25%, #f2f2f2 0 50%) 0 0 / 8px 8px';
 const HUES = 'linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)';
 
-export const colorPickOpen = () => !!cur;
-
 export function closeColorPick() {
   if (!cur) return;
   cur.el.remove();
@@ -37,13 +36,15 @@ function swatch(a: HTMLElement) {
   return a.isConnected ? a : document.querySelector<HTMLElement>(`[data-te="${CSS.escape(a.dataset.te ?? '')}"][data-tok="${CSS.escape(a.dataset.tok ?? '')}"]`);
 }
 
-/** Escape, through the app's layer chain (ui/close.ts closeLayer, C14): closes it and gives the focus back to its swatch. */
-export function escColorPick() {
-  if (!cur) return;
-  const a = cur.anchor;
-  closeColorPick();
-  swatch(a)?.focus();
-}
+// Closed by the keys, it gives the focus back to its swatch (C14).
+addLayer({
+  name: 'colour', kind: 'menu', open: () => !!cur,
+  close: (refocus) => {
+    const a = cur?.anchor;
+    closeColorPick();
+    if (refocus && a) swatch(a)?.focus();
+  },
+});
 
 /** Draws the knobs, gradients and field for the colour now. */
 function paint(sendHex = true) {

@@ -7,8 +7,7 @@ import { fitView, isFit, panBy, stepZoom, toggleZoom, wheelZoom, zoomLabel, ZOOM
 import { optionPictures } from '../../shared/decisionRefs';
 import type { Decision } from '../../shared/types';
 import { $, base, esc, nameHtml, sentChip, sym, t } from './core';
-import { layerClose, layerOpen } from './layer';
-import { dlgHead, ubtn } from './popup';
+import { closeDlg, dlgHead, dlgOpen, drawDlg, openDlg, ubtn } from './popup';
 import { strip } from './strip';
 import { diffStacksHtml, diffSumHtml } from './chatDiff';
 
@@ -159,25 +158,21 @@ type Item = { shot: Shot; set: ShotSet; opt?: Opt };
 let items: Item[] = [];
 let at = 0;
 
-export function shotOpen() {
-  const root = $('#dlg');
-  return !root.hidden && root.dataset.key === 'shot';
+export const shotOpen = () => dlgOpen('shot');
+
+/** Shows the picture at `at`, over the one open too; the focus goes to `focus`. */
+function showDlg(focus: string) {
+  if (openDlg({ key: 'shot', html: shotHtml(), focus, close: closeShot })) shotDrawn();
 }
 
 /** Opens the clicked thumbnail; every shot of the same report comes along. */
 export function openShot(el: HTMLElement) {
-  const root = $('#dlg');
-  if (!root.hidden && !shotOpen()) return;
+  if (dlgOpen() && !shotOpen()) return;
   const sets = placed.get(el.dataset.key ?? el.closest<HTMLElement>('.shots')?.dataset.key ?? '') ?? [];
   items = sets.flatMap((set) => set.shots.map((shot) => ({ shot, set })));
   at = items.findIndex((x) => x.shot.path === el.dataset.path);
   if (at < 0) return;
-  if (!shotOpen()) layerOpen('shot');
-  root.dataset.key = 'shot';
-  root.classList.add('opening');
-  root.hidden = false;
-  renderShot();
-  root.querySelector<HTMLButtonElement>('[data-action="shot-close"].ubtn')?.focus();
+  showDlg('[data-action="shot-close"].ubtn');
 }
 
 /**
@@ -185,8 +180,7 @@ export function openShot(el: HTMLElement) {
  * with the option shown.
  */
 export function openOptionShots(d: Decision, option: string) {
-  const root = $('#dlg');
-  if (!root.hidden && !shotOpen()) return;
+  if (dlgOpen() && !shotOpen()) return;
   const list: Item[] = optionPictures(d.refs, d.options).map((p) => {
     const shot = shotOf(p.path);
     return { shot, set: { screen: shot.screen, shots: [shot], roles: [], axes: {} }, opt: { dec: d.id, option: p.option, url: p.url } };
@@ -195,12 +189,7 @@ export function openOptionShots(d: Decision, option: string) {
   if (i < 0) return;
   items = list;
   at = i;
-  if (!shotOpen()) layerOpen('shot');
-  root.dataset.key = 'shot';
-  root.classList.add('opening');
-  root.hidden = false;
-  renderShot();
-  root.querySelector<HTMLButtonElement>('[data-action="answer"]')?.focus();
+  showDlg('[data-action="answer"]');
 }
 
 export function stepShot(d: number) {
@@ -217,8 +206,8 @@ export function showShot(i: number) {
     : keep?.dataset.action === 'shot-axis' ? `[data-action="shot-axis"][data-axis="${keep.dataset.axis}"][data-v="${keep.dataset.v}"]`
       : keep?.dataset.action === 'shot-zoom' ? `[data-action="shot-zoom"][data-d="${keep.dataset.d}"]`
         : keep?.dataset.action ? `[data-action="${keep.dataset.action}"]` : '';
-  renderShot();
-  $('#dlg').classList.remove('opening');
+  drawDlg('shot', shotHtml());
+  shotDrawn();
   if (back) $('#dlg').querySelector<HTMLElement>(back)?.focus();
 }
 
@@ -235,14 +224,14 @@ function dlgAxis(axis: string, v: string) {
   if (i >= 0) showShot(i);
 }
 
-function renderShot() {
+function shotHtml() {
   const { shot: x, set, opt } = items[at];
   const seg = (axis: ShotAxis | 'role', vals: string[], on: string | null) => `<span class="seg" role="radiogroup" aria-label="${esc(t(AXIS_KEY[axis]))}">${vals.map((val) => `<button type="button" data-action="shot-axis" data-axis="${axis}" data-v="${val}" role="radio" aria-checked="${on === val}" tabindex="${on === val ? 0 : -1}">${t(VALUE_KEY[val])}</button>`).join('')}</span>`;
   const segs = [set.roles.length > 1 ? seg('role', set.roles, x.role) : '', ...AXES.map((a) => (set.axes[a] ? seg(a, set.axes[a]!, x[a]) : ''))].join('');
   const strip = items.length > 1
     ? `<div class="shot-strip">${items.map((s, i) => `<button type="button" data-action="shot-pick" data-i="${i}" aria-pressed="${i === at}" aria-label="${esc(s.opt?.option ?? label(s.shot))}" data-tip="${esc(s.opt?.option ?? label(s.shot))}"><img src="${esc(shotUrl(s.shot.path))}" alt="" loading="lazy" draggable="false"></button>`).join('')}</div>`
     : '';
-  $('#dlg').innerHTML = `<div class="dlg-back" data-action="shot-close"></div>
+  return `<div class="dlg-back" data-action="shot-close"></div>
   <div class="dlg shot-view" role="dialog" aria-modal="true" aria-labelledby="shot-t">
     ${dlgHead({
       id: 'shot-t', cls: 'shot-bar', title: opt ? opt.option : label(x), mono: !opt, meta: items.length > 1 ? `${at + 1} / ${items.length}` : '', close: 'shot-close',
@@ -255,7 +244,10 @@ function renderShot() {
     ${strip}
     ${opt ? `<div class="shot-foot"><button type="button" class="btn btn-primary" data-action="answer" data-id="${esc(opt.dec)}" data-val="${esc(opt.option)}">${esc(t('dec.choose', { option: opt.option }))}</button></div>` : ''}
   </div>`;
-  // Every image opens fitted (T-0201).
+}
+
+/** The picture is on the page. Every image opens fitted (T-0201). */
+function shotDrawn() {
   view = null;
   const img = $('#dlg').querySelector<HTMLImageElement>('.shot-img img')!;
   if (img.complete && img.naturalWidth) fitShot();
@@ -397,12 +389,8 @@ export function shotZoomKey(e: KeyboardEvent) {
 
 export function closeShot() {
   if (!shotOpen()) return;
-  const root = $('#dlg');
-  root.hidden = true;
-  root.innerHTML = '';
-  root.dataset.key = '';
   items = [];
   view = null;
   resizer?.disconnect();
-  layerClose('shot');
+  closeDlg('shot');
 }

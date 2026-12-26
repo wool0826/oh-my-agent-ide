@@ -44,7 +44,7 @@ import { listRootOf, navItem, noteNav, rove } from './ui/panes';
 import { renderDiff, renderSession, renderWorkerList } from './ui/workers';
 import { initResources } from './ui/resources';
 import { act, setHandlers } from './ui/act';
-import { closeFocused } from './ui/close';
+import { closeFocused } from './ui/closeKey';
 import { renderAll } from './ui/draw';
 import { focusComposer, gotoResult, switchAway } from './ui/goto';
 import { closeCtxMenu, openQueueMenu, openResultMenu, windowMenu } from './ui/ctxmenu';

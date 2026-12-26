@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { run } from './util';
 import { cssGroups, diffHunks, touchedGroups } from '../shared/uiOverlap';
+import { baseRef, baseRefFull } from '../shared/localRepo';
 import { protectedBranchWhy } from '../shared/taskBranch';
 
 /** What a task branch holds, read from local refs only (a Worker's push updates origin/<branch> here too). */
@@ -34,7 +35,7 @@ async function ahead(cwd: string, base: string, ref: string): Promise<number | n
  * no remote, so commits are counted against its local default branch.
  */
 export async function inspectBranch(repoPath: string, worktree: string | null, defaultBranch: string, branch: string, noRemote = false): Promise<BranchWork> {
-  const base = noRemote ? `refs/heads/${defaultBranch}` : `refs/remotes/origin/${defaultBranch}`;
+  const base = baseRefFull({ local: noRemote, defaultBranch });
   const local = await hasRef(repoPath, `refs/heads/${branch}`);
   const remote = await hasRef(repoPath, `refs/remotes/origin/${branch}`);
   // One count git could not read makes the whole count unknown: the branch may hold work.
@@ -62,7 +63,7 @@ export async function changedFiles(worktree: string, defaultBranch: string, loca
   if (!fs.existsSync(path.join(worktree, '.git'))) return null;
   const branch = (await run('git', ['branch', '--show-current'], { cwd: worktree })).stdout.trim();
   const hintExists = !!hint && await hasRef(worktree, `refs/heads/${hint}`);
-  const mb = await run('git', ['merge-base', 'HEAD', local ? defaultBranch : `origin/${defaultBranch}`], { cwd: worktree });
+  const mb = await run('git', ['merge-base', 'HEAD', baseRef({ local, defaultBranch })], { cwd: worktree });
   if (mb.code !== 0) return null;
   const diff = await run('git', ['diff', '--name-only', '--no-renames', '-z', mb.stdout.trim()], { cwd: worktree });
   if (diff.code !== 0) return null;
@@ -142,7 +143,7 @@ export async function dropBranch(repoPath: string, worktree: string | null, defa
   if (holdsWork(b)) throw new Error(`${branch} holds work; not deleting it.`);
   const kept = protectedBranchWhy(branch, defaultBranch);
   if (kept) throw new Error(`${kept}; not deleting it.`);
-  if (b.checkedOut && worktree) await run('git', ['switch', '-q', '--detach', local ? defaultBranch : `origin/${defaultBranch}`], { cwd: worktree });
+  if (b.checkedOut && worktree) await run('git', ['switch', '-q', '--detach', baseRef({ local, defaultBranch })], { cwd: worktree });
   if (b.local) await run('git', ['branch', '-D', branch], { cwd: repoPath });
   if (b.remote && !local) await run('git', ['push', '-q', 'origin', '--delete', branch], { cwd: repoPath, env, timeoutMs: 120_000 });
 }

@@ -7,7 +7,7 @@ import type { MessagePreset } from '../../shared/types';
 import { $, call, closeBtn, esc, t, ui } from './core';
 import { closeCpop, cpopOpen, showCpop, type CpopList, type CpopRow } from './cpop';
 import type { Box } from './chat';
-import { renderConfirmDialog } from './workers';
+import { askClearContext } from './workers';
 import { chipsBefore, drawComposerChips } from './mentions';
 import { skillSlashAt } from '../../shared/skills';
 import { dropSkill, fromButton, pickTyped, presetOfBox, readSkills, skillChipHtml, skillList, skillPicking, skillRows } from './skills';
@@ -48,11 +48,8 @@ async function pickSlash(at: { start: number; query: string }, row: CpopRow) {
   picking = true;
   try { el.dispatchEvent(new Event('input', { bubbles: true })); } finally { picking = false; }
   if (row.id === 'c:compact') { await call('dispatcher:compact'); return; }
-  if (row.id === 'c:new') {
-    // As from the context meter's menu: the Dispatcher's context is gone for good, so it asks first.
-    ui.confirmAsk = { title: t('ctx.clearTitle'), body: `<p>${esc(t('ctx.clearBody'))}</p>`, ok: t('ctx.clear'), action: 'ctx-clear', id: '' };
-    renderConfirmDialog();
-  }
+  // As from the context meter's menu: the Dispatcher's context is gone for good, so it asks first.
+  if (row.id === 'c:new') askClearContext();
 }
 
 /**

@@ -3,14 +3,11 @@ import { History, NavInput, sameScreen, type NavDir, type NavSource, type Screen
 import { onePerPane } from '../../shared/split';
 import { autosize, swapDraft } from './composer';
 import { setView } from './draw';
-import { closePop } from './controls';
+import { navPast } from './close';
 import { $, isMac, S, ui, worker } from './core';
 import { swapMemFile } from './memory';
-import { closeSettings } from './settings';
-import { closePublish, publishOpen } from './exportMd';
-import { botDlgOpen, closeBotDialog } from './bots';
 import { viewerBack } from './fileView';
-import { loadLog, renderCancelDialog, renderConfirmDialog } from './workers';
+import { loadLog } from './workers';
 
 export const nav = new History<Screen>(sameScreen);
 
@@ -79,16 +76,8 @@ export function stillThere(s: Screen): Screen | null {
 /** Back or Forward, from a mouse side button, the OS, or a shortcut. */
 export function navStep(dir: NavDir, src: NavSource) {
   if (!navInput.accept(src, dir, performance.now())) return;
-  closePop();
-  $('#ctxmenu').hidden = true;
-  // A sheet or dialog on top: Back closes it first, Forward waits until it is gone. Neither is a history entry.
-  if (publishOpen()) { if (dir === 'back') closePublish(); return; }
-  if (botDlgOpen()) { if (dir === 'back') closeBotDialog(); return; }
-  if (ui.settingsShown || ui.cancelAsk || ui.confirmAsk) {
-    if (dir === 'forward') return;
-    if (ui.cancelAsk) { ui.cancelAsk = null; renderCancelDialog(); } else if (ui.confirmAsk) { ui.confirmAsk = null; renderConfirmDialog(); } else closeSettings();
-    return;
-  }
+  // What lies over the screen comes first (shared/layers.ts); none of it is a history entry.
+  if (!navPast(dir)) return;
   // The file viewer on screen: Back goes to its list first (T-0517), not a history entry either.
   if (dir === 'back' && viewerBack()) return;
   const cur = screen();

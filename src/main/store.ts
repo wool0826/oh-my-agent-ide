@@ -77,6 +77,11 @@ export interface Data {
   attachments?: string[];
   /** The merge queue (shared/mergeQueue.ts). Unset in state files saved before it existed. */
   mergeQueue?: MergeQueueEntry[];
+  /**
+   * Since when a local-only repository's merges are news (shared/taskMerged.ts, T-0641): the first start of an app that
+   * tells of them, or the start that took a backup's state, which has lost what was told since (startMergeNews).
+   */
+  mergeNewsFrom?: string;
   /** The merge policy's CI waivers in force (shared/mergePolicy.ts, T-0424). Unset before it existed. */
   mergePolicy?: MergePolicy[];
   /** Main's red spells already offered for repair, by repository (main/ciGate.ts): the cause commit and its card. */

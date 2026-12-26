@@ -133,6 +133,41 @@ flow('a queue that was at work when the app quit goes on at the next start', {
   assert.deepEqual((await app.state()).mergeQueue, []);
 });
 
+flow('merges in a local-only repository, by the queue and by hand, are told like merged PRs, once each and not again after a restart (T-0641)', {
+  repos: ['demo'], local: ['demo'],
+}, async (app) => {
+  await app.evaluate("await window.ide.call('auto:add', 'After a merge\\n@fake say The automation ran.', { kind: 'merged' }); return 1;");
+  const work = (n) => `@fake task demo Change ${n}\n@@fake write file${n}.txt ${n}\n@@fake commit Change ${n}\n@@fake result Changed ${n}.`;
+  await app.say([work(1), work(2)].join('\n'));
+  await app.until("const s = await window.ide.call('state'); return s.tasks.filter((x) => x.status === 'done').length === 2;", 'both tasks done');
+  const [queued, byHand] = ['Change 1', 'Change 2'];
+  // The fake Worker commits in its folder without a branch: named here, as a real one does.
+  const repo = path.join(app.home, '..', 'repos', 'demo');
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.invalid', ...args], { cwd: repo, stdio: 'pipe' }).toString().trim();
+  for (const x of (await app.state()).tasks) git('branch', x.branch, git('-C', path.join(app.home, 'worktrees', 'demo', x.workerId), 'rev-parse', 'HEAD'));
+  const id = task(await app.state(), queued).id;
+  await app.evaluate(`await window.ide.call('mq:add', ['${id}']); return 1;`);
+  await app.until(`${RUN} return !!(await window.ide.call('state')).tasks.find((x) => x.id === '${id}').mergeCommit;`, 'the first branch merged by the queue');
+  const lines = (title) => `(await window.ide.call('state')).chat.filter((c) => c.text === '${title}: merged into main').length`;
+  const runs = "(await window.ide.call('state')).automations[0].runs?.n ?? 0";
+  assert.deepEqual(await app.evaluate(`return [${lines(queued)}, ${runs}];`), [1, 1]);
+  await app.until("document.querySelector('#chat-thread').innerText.includes('The automation ran.')", "the automation's turn in the chat");
+  await app.until("document.querySelector('#chat-thread .evrow[data-ev=merged] .evt')?.dataset.tip === 'Change 1: merged into main'", 'the merge in the chat');
+  // Put in the queue again: refused, as it is merged.
+  assert.match(await app.evaluate(`return window.ide.call('mq:add', ['${id}']).then(() => '', (e) => e.message);`), /merged already/);
+
+  // The second by hand, in the repository folder.
+  git('merge', '-q', '--squash', task(await app.state(), byHand).branch);
+  git('commit', '-q', '-m', 'By hand');
+  const told = `return [${lines(queued)}, ${lines(byHand)}, ${runs}];`;
+  await app.restart();
+  await app.until(`await window.ide.call('pr:check'); return (await window.ide.call('state')).tasks.every((x) => x.mergeCommit);`, 'the merge by hand found after the start');
+  assert.deepEqual(await app.evaluate(told), [1, 1, 2]);
+  await app.restart();
+  await app.evaluate(`await window.ide.call('pr:check'); ${RUN} return 1;`);
+  assert.deepEqual(await app.evaluate(told), [1, 1, 2]);
+});
+
 // CI against main's own (T-0424): main's CI fails the "dots" flow in its last two runs.
 const RUNS = (id) => `https://github.com/o/demo/actions/runs/${id}/job/1`;
 const job = (name) => ({ name, conclusion: 'failure', steps: [{ name: 'End-to-end flows', conclusion: 'failure' }] });

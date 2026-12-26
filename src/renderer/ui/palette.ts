@@ -11,6 +11,7 @@ import { otherLook } from '../../shared/themes';
 import { customs, systemDark } from './themes';
 import { VIEW_ICON } from '../../shared/iconRoles';
 import { act } from './act';
+import { addLayer } from './close';
 import { goWaiting, openWorker, switchAway } from './goto';
 import { toggleBesideKey } from './split';
 import { chatAll, renderChat, renderChatInspector } from './chat';
@@ -247,6 +248,7 @@ export function closePalette(restore = true) {
   cmdk.said = [];
   cmdk.saidFor = '';
 }
+addLayer({ name: 'palette', kind: 'palette', open: () => cmdk.open, close: closePalette });
 
 export function runPalette(i: number) {
   const c = cmdk.shown[i];

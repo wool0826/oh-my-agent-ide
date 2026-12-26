@@ -12,8 +12,7 @@ import { $, agoHtml, call, patchInto, esc, holdWhileComposing, ic, keepFocus, lo
 import { armSure, settleSure } from './sure';
 import { autoChip, runWords, triggerLabel, TRIG_ICON } from './chat';
 import { closePop, openPop, placePop, pop, type Opt } from './controls';
-import { MENU_SEP, dlgHead, menuHead, tile } from './popup';
-import { layerClose, layerOpen } from './layer';
+import { MENU_SEP, closeDlg, dlgHead, dlgOpen, drawDlg, menuHead, openDlg, tile } from './popup';
 import { modelOpts, segc, syncSegs } from './settings';
 import { go, revealBotsSide } from './history';
 import { RUNS_SHOWN, forgetSure, keepTyping, knownMax, resultWord, sideRuns, tabsHtml } from './botTabs';
@@ -525,12 +524,6 @@ function endedClosed(d: Dlg, error: string | null) {
   if (error !== null) { d.err = error; toast(error, true); } else if (kept) drafts.drop(keyOf(d));
 }
 
-/** Read from the layer itself, as the other dialogs on #dlg are. */
-export function botDlgOpen() {
-  const root = $('#dlg');
-  return !root.hidden && root.dataset.key === 'bot';
-}
-
 const repoNames = () => S!.repos.map((r) => r.name);
 
 /**
@@ -572,8 +565,7 @@ export function trigMenu(btn: HTMLElement) {
 
 /** Opens the dialog: a new bot (`way`: the first template, a bot from nothing, or the builder; the selected repository or the first) or the bot `id` to change. */
 export function openBotDialog(id: string | null, way: NewBotWay = 'template') {
-  const root = $('#dlg');
-  if (!root.hidden) return;
+  if (dlgOpen()) return;
   const b = id ? S!.bots.find((x) => x.id === id) : null;
   if (b) {
     const form = {
@@ -594,7 +586,7 @@ export function openBotDialog(id: string | null, way: NewBotWay = 'template') {
 
 /** Fix with builder (T-0315): the builder dialog for the bot `id`, its repository fixed; the task gets the bot's version and failures. */
 export function openBuilderFor(id: string) {
-  if (!$('#dlg').hidden) return;
+  if (dlgOpen()) return;
   const b = S!.bots.find((x) => x.id === id);
   if (!b) return;
   dlg = formFor(`fix:${b.id}`, { id: null, template: b.template, builder: true, request: '', fix: b.id, name: b.name, repo: b.repo, job: b.job, permission: b.permission, model: b.model ?? '', precheck: b.precheck ?? '', telegram: b.telegram, triggers: [], sure: false, err: '', busy: false });
@@ -602,14 +594,9 @@ export function openBuilderFor(id: string) {
 }
 
 function showDialog(focus: string) {
+  if (!dlg || !openDlg({ key: 'bot', html: botDlgHtml(dlg), focus, close: closeBotDialog })) return;
   const root = $('#dlg');
-  layerClose('bot', false);
-  layerOpen('bot');
-  root.dataset.key = 'bot';
-  root.classList.add('opening');
-  root.hidden = false;
-  renderBotDialog();
-  root.querySelector<HTMLElement>(focus)?.focus();
+  syncSegs(root);
   // The first time, the command line comes in where it goes, so what is typed and the focus stay as they are.
   if (!launch) void tryCall<NonNullable<typeof launch>>('bot:cli').then((r) => {
     if (!r.ok) return;
@@ -621,16 +608,12 @@ function showDialog(focus: string) {
 
 /** Closes it. What was typed for a new bot is kept for the next time, but for Cancel and a bot made (`keep` false). */
 export function closeBotDialog(keep = true) {
-  if (!botDlgOpen()) return;
+  if (!dlgOpen('bot')) return;
   closePop();
   readFields();
   if (keep && dlg && !dlg.id) drafts.put(keyOf(dlg), dlg);
   dlg = null;
-  const root = $('#dlg');
-  root.hidden = true;
-  root.innerHTML = '';
-  root.dataset.key = '';
-  layerClose('bot');
+  closeDlg('bot');
 }
 
 /** A click outside closes the dialog only while nothing is typed in it: it is easily made by accident. */
@@ -658,10 +641,17 @@ function trigChip(x: BotTrigger, i: number) {
 
 const removeCls = (sure: boolean) => `btn btn-danger ${sureCls(sure)}`;
 
-export function renderBotDialog() {
+/** Drawn again in place (a template, a trigger, an error): the form stays where it was scrolled to. */
+function renderBotDialog() {
+  if (!dlg || !dlgOpen('bot')) return;
   const root = $('#dlg');
-  const d = dlg;
-  if (!d || !botDlgOpen()) return;
+  const top = root.querySelector('.bot-dlg .pp-bd')?.scrollTop ?? 0;
+  drawDlg('bot', botDlgHtml(dlg));
+  syncSegs(root);
+  if (top) root.querySelector('.bot-dlg .pp-bd')!.scrollTop = top;
+}
+
+function botDlgHtml(d: Dlg) {
   const isNew = !d.id;
   // The templates alone (T-0343): Custom and Builder are ways in of their own, from the New bot menu.
   const tpls = isNew && !d.fix && !d.builder && d.template !== 'custom' ? `<span class="bd-l" id="bd-tpl-l">${t('bot.template')}</span><div class="bd-tpls" role="radiogroup" aria-labelledby="bd-tpl-l">${TEMPLATE_TILES.map((id) =>
@@ -680,18 +670,12 @@ export function renderBotDialog() {
   const tg = `<span class="bd-l">${t('bot.runFrom')}</span><span class="bd-v bd-from">${cliHtml(d.name)}<label class="bd-l" for="bd-tg">${t('bot.telegram')}</label>${switchHtml(!!d.telegram, ' id="bd-tg"')}</span>`;
   const err = d.err ? `${errLine(esc(d.err), 'bd-err')}` : '';
   const remove = isNew ? '' : `<button type="button" class="${removeCls(!!d.sure)}" data-action="bot-remove">${t(d.sure ? 'bot.removeSure' : 'bot.remove')}</button>`;
-  // Drawn again in place (a template, a trigger, an error): no opening again, the form where it was scrolled to.
-  const drawn = root.querySelector('.bot-dlg .pp-bd');
-  const top = drawn?.scrollTop ?? 0;
-  if (drawn) root.classList.remove('opening');
-  root.innerHTML = `<div class="dlg-back" data-action="bot-dlg-out"></div>
+  return `<div class="dlg-back" data-action="bot-dlg-out"></div>
   <div class="dlg bot-dlg" role="dialog" aria-modal="true" aria-labelledby="bdlg-t">
     ${dlgHead({ id: 'bdlg-t', title: d.fix ? `${d.name} · ${t('bot.fix')}` : isNew ? t('bot.new') : d.name, lead: tile(d.fix ? 's-sparkle' : 's-bot', 'acc'), close: 'bot-dlg-close' })}
     <div class="pp-bd"><div class="bd-form">${tpls}${d.builder ? `${repo}${request}` : `${name}${repo}${job}${trigs}${pre}${perm}${model}${tg}`}</div>${err}</div>
     <footer class="pp-ft dlg-btns">${remove}<span class="gap"></span><button type="button" class="btn" data-action="bot-dlg-cancel">${t('cancel')}</button><button type="button" class="btn btn-primary" data-action="bot-save"${d.busy ? ' disabled' : ''}>${t(d.fix ? 'send' : isNew ? 'bot.create' : 'save')}</button></footer>
   </div>`;
-  syncSegs(root);
-  if (top) root.querySelector('.bot-dlg .pp-bd')!.scrollTop = top;
 }
 
 /** What a precheck looks like, as the empty field's example (T-0352). */

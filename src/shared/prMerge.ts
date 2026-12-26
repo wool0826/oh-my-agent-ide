@@ -15,12 +15,18 @@ export function planConflictFix(task: { conflictSeen?: string }, conflicts: bool
   return true;
 }
 
-/** What the Worker is told to do about a conflict. Merging the base in keeps the branch's history, so no force-push. */
-export function conflictBody(base: string): string {
+/**
+ * What the Worker is told to do about a conflict, of its PR or of its local-only branch in the merge queue (`local`).
+ * Merging the base in keeps the branch's history, so no force-push.
+ */
+export function conflictBody(base: string, local = false): string {
   return [
-    `Run \`git fetch origin\` and merge \`origin/${base}\` into the branch. Do not rebase and do not force-push.`,
+    ...(local ? [`[Merge queue] Your branch conflicts with ${base}, so it was not merged.`] : []),
+    local
+      ? `Merge \`${base}\` into your branch. Do not rebase.`
+      : `Run \`git fetch origin\` and merge \`origin/${base}\` into the branch. Do not rebase and do not force-push.`,
     'Resolve each conflict so that both changes keep working: read what the other side changed and why before choosing.',
-    'Run the tests and the build, commit the merge, and push.',
+    `Run the tests and the build, commit the merge, and ${local ? 'call request_merge again' : 'push'}.`,
     'If a conflict needs a decision about which behaviour wins, ask instead of guessing.',
   ].join('\n');
 }
@@ -75,6 +81,17 @@ export function busyPrs(tasks: readonly { prUrl: string | null; status: TaskStat
   return new Set(tasks.filter((x) => x.prUrl && ACTIVE.has(x.status)).map((x) => x.prUrl!.toLowerCase()));
 }
 
+type QueueTask = { prUrl: string | null; prState?: string | null; status: TaskStatus; prChecks?: PrChecks | null; mergeCommit?: string | null };
+
+/**
+ * Whether a task's work may join the merge queue on the user's word: an open PR that can be merged now and no Worker is
+ * at work on (`busy`: busyPrs), or a local-only repository's branch (`local`) that is not merged and not worked on.
+ */
+export function mayQueue(x: QueueTask, busy: ReadonlySet<string>, local = false): boolean {
+  if (local) return !x.mergeCommit && !ACTIVE.has(x.status);
+  return !!x.prUrl && x.prState === 'OPEN' && canMerge(x.prChecks) && !busy.has(x.prUrl.toLowerCase());
+}
+
 export type MergeMethod = 'squash' | 'merge' | 'rebase';
 
 /** The way to merge that the repository allows, preferring a squash, then a merge commit, then a rebase. */
@@ -93,9 +110,9 @@ export function readyToMerge<T extends { id: string; prUrl: string | null; prSta
   const busy = busyPrs(tasks);
   const out: T[] = [];
   for (const x of tasks) {
-    if (!x.prUrl || x.prState !== 'OPEN' || !canMerge(x.prChecks)) continue;
-    const key = x.prUrl.toLowerCase();
-    if (seen.has(key) || busy.has(key)) continue;
+    if (!mayQueue(x, busy)) continue;
+    const key = x.prUrl!.toLowerCase();
+    if (seen.has(key)) continue;
     seen.add(key);
     out.push(x);
   }

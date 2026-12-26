@@ -29,7 +29,8 @@ import { narrowLayout } from '../../shared/panelWidth';
 import { ringFold, STRIP_STEPS, stripLevel } from '../../shared/stripFit';
 import { ageHtml, tickDecisions } from './chat';
 import { quietUntil } from '../../shared/notifyRules';
-import { refLine } from './taskRef';
+import { refLine, refRow } from './taskRef';
+import { addLayer } from './close';
 import { ddTrigger, $, agoHtml, awaitsDispatcher, patchInto, esc, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask, errLine, iconButton, pauseButton, taskStatus } from './core';
 import { addTipCards, hovIn, hovOut, setTip } from './tip';
 import { drawUpdateChip } from './updateChip';
@@ -166,7 +167,9 @@ export function renderSidebar() {
     const cls = line.pos === null ? ' held' : line.pos === 1 ? ' next' : '';
     // Held near the usage limit (T-0579): the time alone, as on the chip, so that it fits the row.
     const near = isUsageHeld(x) ? t('ql.near', { time: clock(Date.parse(x.usageHold!)) }) : null;
-    const text = [x.repo ?? t('general'), pinned ? t('side.qPinned') : '', near ?? line.text].filter(Boolean).join(' · ');
+    const lead = [x.repo ?? t('general'), pinned ? t('side.qPinned') : ''].filter(Boolean).join(' · ');
+    // What a blocked task waits for stays readable; the repository gives way (T-0664).
+    const small = x.status === 'blocked' ? refRow(lead, line.text) : refLine(`${lead} · ${near ?? line.text}`, { inert: true });
     // A held task (T-0400) carries its start button beside the menu.
     // So does one held near the usage limit (T-0579): "start now".
     const go = isHeld(x) ? startHeldButton(x, 'btn btn-icon btn-ghost row-act') : isUsageHeld(x) ? startNowButton(x, 'btn btn-icon btn-ghost row-act') : '';
@@ -175,7 +178,7 @@ export function renderSidebar() {
     // A task with no Worker yet (T-0146) opens its own waiting card.
     const open = x.workerId ? `data-action="open-worker" data-id="${esc(x.workerId)}"` : `data-action="open-queued" data-id="${esc(x.id)}"`;
     const sel = x.workerId ? selCls(x.workerId) : ui.view === 'worker' && !ui.wSel && ui.qSel === x.id ? ' sel' : '';
-    return { pos: line.pos, html: `<div class="row split q-row${cls}${pinned ? ' pinned' : ''}${sel}" data-ctx="queue" data-id="${esc(x.id)}" data-tip="${esc(tip)}"><button type="button" class="row-main" ${open}>${grip}${mark}<span class="t"><b>${esc(x.title)}</b><small${line.cancelled ? ' class="warn"' : ''}>${refLine(text, { inert: true })}</small></span></button>${more}</div>` };
+    return { pos: line.pos, html: `<div class="row split q-row${cls}${pinned ? ' pinned' : ''}${sel}" data-ctx="queue" data-id="${esc(x.id)}" data-tip="${esc(tip)}"><button type="button" class="row-main" ${open}>${grip}${mark}<span class="t"><b>${esc(x.title)}</b><small${line.cancelled ? ' class="warn"' : ''}>${small}</small></span></button>${more}</div>` };
   };
   const qAll = queued.map(qRow);
   const inLine = qAll.filter((r) => r.pos !== null).sort((a, b) => a.pos! - b.pos!).map((r) => r.html).join('');
@@ -631,6 +634,16 @@ export function hideUsagePop() {
   el.classList.remove('opening');
   usagePop.timer = hovOut(el, () => { el.hidden = true; });
 }
+addLayer({
+  name: 'usage', kind: 'float', open: () => usagePop.shown,
+  close: (refocus) => {
+    // From inside the popover, the focus goes back to the rings without opening it again.
+    // Opened with the warning chip, it goes back to the chip.
+    const back = usagePop.pinned && !$('#usage-warn').hidden ? $('#usage-warn') : $('#usage');
+    if (refocus && $('#usage-pop').contains(document.activeElement)) { usagePop.quiet = true; back.focus(); usagePop.quiet = false; }
+    hideUsagePop();
+  },
+});
 
 /** The pointer left the rings: close unless it reaches the popover in a moment (its buttons are in there). */
 export function hideUsageSoon() {
