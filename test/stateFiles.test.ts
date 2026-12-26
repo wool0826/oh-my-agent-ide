@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { flushNow, store } from '../src/main/store';
 import { ensureHome, paths } from '../src/main/paths';
-import { appendLines, rollbackToV1, writeLines } from '../src/main/stateFiles';
+import { appendLines, rollbackToV1, setAside, writeLines } from '../src/main/stateFiles';
 import { startBotBuild } from '../src/main/botBuild';
 import { toggleMark } from '../src/main/bookmarks';
 import { reportStateLoad } from '../src/main/stateReport';
@@ -61,6 +61,19 @@ function failing<T>(at: 'state.json' | 'tasks-done.jsonl' | 'chat.jsonl', run: (
     rename(from, to);
   }) as typeof fs.renameSync;
   try { return run(); } finally { fs.renameSync = rename; }
+}
+
+/** Another program holds the file named `at` for a moment: the first `times` renames from or onto it fail. The waits between tries are skipped. */
+function heldRename<T>(at: string, times: number, run: () => T): T {
+  const rename = fs.renameSync;
+  const { wait } = Atomics;
+  let left = times;
+  fs.renameSync = ((from: fs.PathLike, to: fs.PathLike) => {
+    if ([from, to].some((f) => path.basename(String(f)) === at) && left-- > 0) throw Object.assign(new Error(`EBUSY: resource busy or locked, rename '${String(from)}'`), { code: 'EBUSY' });
+    rename(from, to);
+  }) as typeof fs.renameSync;
+  Atomics.wait = (() => 'timed-out') as typeof Atomics.wait;
+  try { return run(); } finally { fs.renameSync = rename; Atomics.wait = wait; }
 }
 
 /** Another program holds the file named `at` open: its first `times` reads fail. The waits between tries are skipped. */
@@ -302,6 +315,23 @@ test('store: appended lines start on a line of their own and a whole file replac
   assert.equal(text(file), '{"id":"z"}\n');
   writeLines(file, []);
   assert.equal(text(file), '');
+});
+
+test('state files: a file another program holds for a moment is written, set aside and backed up once it is free (T-0643)', () => {
+  seed({ state: fixture('v1-history.json') });
+  store.load();
+  const file = path.join(paths().data, 'held.jsonl');
+  heldRename('held.jsonl', 3, () => writeLines(file, ['{"id":"a"}']));
+  assert.equal(text(file), '{"id":"a"}\n');
+  const aside = heldRename('held.jsonl', 3, () => setAside(file, 'old', 1));
+  assert.deepEqual([fs.existsSync(file), text(aside!)], [false, '{"id":"a"}\n']);
+  heldRename('state-2026-10-05.json', 3, () => store.backup(new Date(2026, 9, 5, 12)));
+  assert.ok(fs.existsSync(path.join(paths().backups, 'state-2026-10-05.json')));
+  heldRename('state.json', 3, () => assert.equal(rollbackToV1(paths(), 7).kind, 'done'));
+  assert.equal(main().version, 1);
+  // One that stays held fails as before, and leaves no temp file.
+  assert.throws(() => heldRename('held.jsonl', Infinity, () => writeLines(file, ['{"id":"b"}'])), /EBUSY/);
+  assert.deepEqual(inData('held.jsonl'), []);
 });
 
 test('store: a file that lost records gets them back from the backups, and says what it could not find', () => {

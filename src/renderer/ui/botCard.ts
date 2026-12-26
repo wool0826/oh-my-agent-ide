@@ -3,6 +3,7 @@
 
 import { esc, iconButton, sym, t, tryCall } from './core';
 import { diffCount, diffHunks, fileDiff, settingLabel, shownValue } from '../../shared/botBuild';
+import { byteSize, runSecs } from '../../shared/botRuns';
 import type { Decision } from '../../shared/types';
 
 /** What a dry run from the card or the Script tab gave (main/botWatch.ts TrialRun), or its error, or that it runs. */
@@ -40,8 +41,8 @@ export function trialHtml(r: Trial | undefined): string {
   const state = r.timedOut ? t('bot.timedOut') : t('bot.exit', { code: r.exit ?? '–' });
   const pills = [
     `<span class="pill" data-tone="${ok ? 'success' : 'danger'}">${sym(ok ? 's-check' : 's-alert')}${esc(state)}</span>`,
-    `<span class="pill">${(r.ms / 1000).toFixed(1)}s</span>`,
-    `<span class="pill">${r.bytes < 1024 ? `${r.bytes} B` : `${(r.bytes / 1024).toFixed(1)} KB`}</span>`,
+    `<span class="pill">${runSecs(r.ms)}</span>`,
+    `<span class="pill">${byteSize(r.bytes)}</span>`,
     ...r.missing.map((n) => `<span class="pill" data-tone="warning">${sym('s-key')}${esc(n)}</span>`),
     ...(r.cli ?? []).map(cliPill),
   ].join('');

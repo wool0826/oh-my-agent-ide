@@ -9,6 +9,7 @@ import { t } from './i18n';
 import { oneLine } from './util';
 import { deadlineNote, defaultAnswer, dueDeadlines, nextDeadline } from '../shared/decisionDeadline';
 import { mockupNote } from '../shared/mockupPick';
+import { shownAnswer } from '../shared/remoteDecision';
 import type { Decision } from '../shared/types';
 
 let timer: NodeJS.Timeout | null = null;
@@ -56,7 +57,8 @@ function settleAtDeadline(d: Decision): void {
   d.deadline = { ...d.deadline!, hit: true };
   if (got.parts) { d.parts = got.parts; d.step = got.parts.length; }
   if (!answer(d.id, got.answer, false)) return;
-  store.chat('decision', t('dec.ddl.settled', { q: oneLine(d.title, 80), a: oneLine(got.answer, 200) }));
+  // As a user's answer reads there; that it was the deadline is in the line's own words.
+  store.chat('decision', t('dec.ddl.settled', { q: oneLine(d.title, 80), a: shownAnswer(t, { source: d.source, parts: d.parts }, got.answer) }));
   const mockup = mockupNote(d, got.answer, store.data.tasks);
   store.pushUpdate(deadlineNote(d.title, got.answer, !!got.parts) + (mockup ? `\n${mockup}` : ''), true);
 }

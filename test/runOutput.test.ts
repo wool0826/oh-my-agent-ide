@@ -1,11 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendOutput, lastLines, localUrl } from '../src/shared/runOutput';
+import { appendOutput, lastLines, localUrl, stripAnsi } from '../src/shared/runOutput';
 
 test('output loses its terminal codes and keeps its end from a line start', () => {
   assert.equal(appendOutput('', '\u001b[32mready\u001b[0m in 120ms\r\n'), 'ready in 120ms\n');
   const out = appendOutput('first line\nsecond line\n', 'third line\n', 20);
   assert.equal(out, 'third line\n');
+});
+
+test('terminal codes go wherever they end, and take no line with them (T-0643)', () => {
+  assert.equal(stripAnsi('\u001b[2K\u001b[1G\u001b[?25lbuilding\u001b[?25h'), 'building');
+  assert.equal(stripAnsi('\u001b]0;title\u0007ready'), 'ready');
+  // A link ended by ESC \ stops there, not at the next BEL.
+  assert.equal(stripAnsi('\u001b]8;;http://a\u001b\\docs\u001b]8;;\u001b\\\nkept\n\u001b]0;t\u0007end'), 'docs\nkept\nend');
 });
 
 test('the first local address is the one to open', () => {
