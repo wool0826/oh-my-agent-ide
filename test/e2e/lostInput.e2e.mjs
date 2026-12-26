@@ -60,7 +60,7 @@ flow('Settings: a token, an account name, a voice word and a theme that could no
   assert.deepEqual(await app.evaluate("return { chips: document.querySelectorAll('#set-vmine .vterm').length, typed: document.querySelector('#set-vterm').value };"), { chips: 0, typed: 'planPaste' });
 
   await app.click('[data-action="pane"][data-id="display"]');
-  await app.click('#tc-group [data-te="import"]');
+  await app.click('#tc-group [data-te="new"]');
   await app.click('#te [data-te="from"][data-id="ocean"]');
   await app.until("!!document.querySelector('#te-name')", 'the theme editor');
   await type(app, '#te-name', 'My sea');

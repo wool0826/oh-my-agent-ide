@@ -52,6 +52,12 @@ export function toggleStatus(key: string) {
   document.querySelector<HTMLElement>(`[data-action="status-fold"][data-v="${CSS.escape(key)}"]`)?.focus();
 }
 
+/** Opens the group `gid` and these of its rows, for the next time it is drawn. */
+export function openStatus(gid: string, items: readonly StatusItem[]) {
+  ui.statusOpen.add(gid);
+  for (const x of items) ui.statusOpen.add(`${gid}:${x.id}`);
+}
+
 export function copyStatus(el: HTMLElement) {
   void ide.call('clipboard:write', el.dataset.v ?? '').then(() => {
     toast(t('sel.copied'));

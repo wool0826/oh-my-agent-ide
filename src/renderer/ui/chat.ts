@@ -1,5 +1,6 @@
 // The chat with the Dispatcher and its right sidebar: decisions, comparisons, results, memos and attachments.
 import { emptyView } from './viewParts';
+import { gettingStarted, setupSteps, type SetupStepId } from '../../shared/firstStart';
 import { sendLook } from './field';
 import { imeKey } from '../../shared/ime';
 import { refreshFind } from './find';
@@ -663,7 +664,7 @@ export function renderChat(force = false, older = false) {
   if (br !== null) pieces.push(br + '</div>');
   // A first start: a few starts that fill the composer for the user to finish. Nothing is sent.
   // With no account nothing can be handed out yet: the steps that get there instead (A1).
-  if (!all.length) pieces = [s.setupNeeded ? setupHtml() : emptyView('s-chat', t('chat.emptyTitle'), `<div class="starts">${STARTS.map((key) => `<button type="button" class="btn" data-action="chat-start" data-text="${esc(t(key))}">${t(key)}</button>`).join('')}</div>`)];
+  if (!all.length) pieces = [gettingStarted(s.setupNeeded, all.length) ? setupHtml() : emptyView('s-chat', t('chat.emptyTitle'), `<div class="starts">${STARTS.map((key) => `<button type="button" class="btn" data-action="chat-start" data-text="${esc(t(key))}">${t(key)}</button>`).join('')}</div>`)];
   ui.chatSeen = tail;
   const jf = jumpHasFocus(th);
   setThread(th, pieces, nearBottom || force, older);
@@ -685,14 +686,20 @@ const STARTS: Key[] = ['chat.start1', 'chat.start2', 'chat.start3'];
  */
 export function setupHtml() {
   const s = S!;
-  const steps = [
-    { label: t('setup.tools'), done: !s.preflightFailed, btn: `<button type="button" class="btn" data-action="open-settings" data-v="about">${t('setup.toolsSee')}</button>` },
-    { label: t('setup.account'), done: false, btn: `<button type="button" class="btn" data-action="open-settings" data-v="accounts">${t('usage.addAccount')}</button>` },
-    { label: t('setup.repo'), done: s.repos.length > 0, btn: `<button type="button" class="btn" data-action="setup-repo">${t('repo.add')}</button>` },
-  ];
-  const cur = steps.findIndex((x) => !x.done);
-  const check = '<svg aria-hidden="true"><use href="#s-tick-xs"/></svg>';
-  return `<div class="empty-view setup"><b role="heading" aria-level="2">${t('setup.title')}</b><ol class="setup-steps">${steps.map((x, i) => `<li class="setup-step${x.done ? ' done' : ''}${i === cur ? ' cur' : ''}"><span class="num">${x.done ? check : i + 1}</span><span class="lbl">${x.label}</span>${x.done ? `<span class="ok">${t('pre.ok')}</span>` : i === cur ? x.btn.replace('class="btn"', 'class="btn btn-primary"') : x.btn}</li>`).join('')}</ol></div>`;
+  const view: Record<SetupStepId, { label: Key; btn: string; act: string }> = {
+    tools: { label: 'setup.tools', btn: t('setup.toolsSee'), act: 'data-action="setup-tools"' },
+    account: { label: 'setup.account', btn: t('usage.addAccount'), act: 'data-action="open-settings" data-v="accounts"' },
+    repo: { label: 'setup.repo', btn: t('repo.add'), act: 'data-action="setup-repo"' },
+  };
+  const rows = setupSteps({ setupNeeded: s.setupNeeded, toolsFailed: s.preflightFailed, repos: s.repos.length }).map((x, i) => {
+    const v = view[x.id];
+    const num = x.done ? '<svg aria-hidden="true"><use href="#s-tick-xs"/></svg>' : i + 1;
+    const end = x.done ? `<span class="ok">${t('pre.ok')}</span>`
+      : x.checking ? `<span class="ok" role="status" aria-label="${t('pre.checking')}">${spinner()}</span>`
+        : `<button type="button" class="btn${x.cur ? ' btn-primary' : ''}" ${v.act}>${v.btn}</button>`;
+    return `<li class="setup-step${x.done ? ' done' : ''}${x.cur ? ' cur' : ''}"><span class="num">${num}</span><span class="lbl">${t(v.label)}</span>${end}</li>`;
+  });
+  return `<div class="empty-view setup"><b role="heading" aria-level="2">${t('setup.title')}</b><ol class="setup-steps">${rows.join('')}</ol></div>`;
 }
 
 /**

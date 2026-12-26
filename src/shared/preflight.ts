@@ -75,7 +75,9 @@ export async function ghChecks(exec: (args: string[], host?: string) => Promise<
   return out;
 }
 
-export const failedCount = (checks: readonly Check[]) => checks.filter((c) => !c.ok).length;
+/** What failed on this computer. A missing account is not one of them: it has its own step, dot and screen (`setupNeeded`). */
+export const failedChecks = (checks: readonly Check[]) => checks.filter((c) => !c.ok && c.id !== 'account');
+export const failedCount = (checks: readonly Check[]) => failedChecks(checks).length;
 
 type Tr = (key: Key, vars?: Record<string, string | number>) => string;
 

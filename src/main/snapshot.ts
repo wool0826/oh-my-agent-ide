@@ -31,6 +31,7 @@ export const updateBlockers = () => applyBlockers({ workers: store.data.workers,
 export function snapshot(): AppState {
   const d = store.data;
   const byId = new Map(d.tasks.map((x) => [x.id, x]));
+  const ran = lastPreflight();
   return {
     ready: true,
     // Fake agents need no account; an end-to-end test of the first run asks for the account screen (OMA_E2E_NO_ACCOUNT).
@@ -64,7 +65,7 @@ export function snapshot(): AppState {
     tries: tries.views(),
     preview: process.env[PREVIEW_ENV] || null,
     todayEdited: d.todayEdited ?? null,
-    preflightFailed: failedCount(lastPreflight() ?? []),
+    preflightFailed: ran ? failedCount(ran) : undefined,
     repoAdding: addingRepo(),
     sleep: autoSleep.view(),
     away: away.view(),

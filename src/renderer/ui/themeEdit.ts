@@ -31,8 +31,8 @@ interface Draft {
   flat: Flat;
 }
 
-/** The editor's state: open or not, the theme in it (none before a file or a start), the last file's error, the row asking to delete. */
-export const te = { open: false, draft: null as Draft | null, err: '' as '' | ParseError | 'read', del: '' };
+/** The editor's state: open or not, what it opened for, the theme in it (none before a file or a start), the last file's error, the row asking to delete. */
+export const te = { open: false, start: 'import' as 'new' | 'import', draft: null as Draft | null, err: '' as '' | ParseError | 'read', del: '' };
 
 const ERR: Record<ParseError | 'read', Key> = { size: 'theme.errSize', json: 'theme.errJson', format: 'theme.errFormat', read: 'theme.errRead' };
 const TYPE_KEY: Record<ThemeType, Key> = { dark: 'theme.typeDark', light: 'theme.typeLight', 'hc-dark': 'theme.typeHcDark', 'hc-light': 'theme.typeHcLight' };
@@ -54,6 +54,8 @@ const noFlat = (): Flat => ({ all: 0, own: {} });
 
 /* ---------- The list ---------- */
 
+const addBtn = (act: string, icon: string, label: Key) => `<button type="button" class="btn btn-sm te-imp" data-te="${act}">${sym(icon)}${esc(t(label))}</button>`;
+
 /** Settings › Display: the custom themes, the one in effect ringed. */
 export function customGroup() {
   const list = customs();
@@ -64,7 +66,7 @@ export function customGroup() {
       : `${iconBtn('edit', 's-pencil', t('theme.edit'), `data-id="${esc(c.id)}"`)}${iconBtn('export', 's-export', t('theme.export'), `data-id="${esc(c.id)}"`)}${iconBtn('del', 's-trash', t('theme.delete'), `data-id="${esc(c.id)}"`)}`;
     return `<div class="srow tc-row${c.id === now ? ' on' : ''}" data-id="${esc(c.id)}">${swatch(c.id)}<span class="lbl">${esc(c.name)}</span><span class="pill">${esc(t(TYPE_KEY[c.type]))}</span><span class="tc-act">${acts}</span></div>`;
   }).join('') || `<div class="srow"><span class="lbl muted">${esc(t('theme.none'))}</span></div>`;
-  const cap = `${esc(t('theme.custom'))} <small>${list.length} / ${MAX_CUSTOM_THEMES}</small><button type="button" class="btn btn-sm te-imp" data-te="import">${sym('s-import')}${esc(t('theme.import'))}</button>`;
+  const cap = `${esc(t('theme.custom'))} <small>${list.length} / ${MAX_CUSTOM_THEMES}</small><span class="te-adds">${addBtn('new', 's-plus', 'theme.new')}${addBtn('import', 's-import', 'theme.import')}</span>`;
   return grp(rows, cap, ' id="tc-group"');
 }
 
@@ -91,12 +93,17 @@ function warnBadge(issues: ReturnType<typeof contrastIssues>, label: string) {
   return `<span class="pill te-warn" data-tone="warning" data-tip="${esc(tip)}">${sym('s-alert')}${esc(label)}</span>`;
 }
 
-function startView() {
+/** Import: a VS Code theme file. */
+function importView() {
   const err = te.err ? `<div class="te-err" role="alert">${sym('s-alert')}<span>${esc(t(ERR[te.err]))}</span></div>` : '';
+  return `<div class="te-drop" data-te-drop>${sym('s-import', 'te-big')}<b>${esc(t('theme.dropFile'))}</b><button type="button" class="btn btn-lg" data-te="choose">${esc(t('theme.chooseFile'))}</button><span class="pill mono">.json · .jsonc</span></div>${err}`;
+}
+
+/** New: the key colours, or a theme to start from. */
+function newView() {
   const keys = `<button type="button" class="srow te-from" data-te="keys">${sym('s-sparkle', 'te-kic')}<span class="lbl">${esc(t('theme.keys'))}</span></button>`;
   const from = keys + [...BUILTIN_THEMES, ...customs()].map((d) => `<button type="button" class="srow te-from" data-te="from" data-id="${esc(d.id)}">${swatch(d.id)}<span class="lbl">${esc(themeName(d))}</span></button>`).join('');
-  return `<div class="te-drop" data-te-drop>${sym('s-import', 'te-big')}<b>${esc(t('theme.dropFile'))}</b><button type="button" class="btn btn-lg" data-te="choose">${esc(t('theme.chooseFile'))}</button><span class="pill mono">.json · .jsonc</span></div>${err}
-    <div class="sgrp-wrap"><h3 class="scap">${esc(t('theme.startFrom'))}</h3><div class="sgrp te-froms">${from}</div></div>`;
+  return `<div class="sgrp-wrap"><h3 class="scap">${esc(t('theme.startFrom'))}</h3><div class="sgrp">${from}</div></div>`;
 }
 
 function groupRow(d: Draft, r: Resolved, issues: ReturnType<typeof contrastIssues>, g: Group) {
@@ -180,8 +187,8 @@ function draftView(d: Draft) {
 
 function editorBody() {
   const d = te.draft;
-  const title = d?.id ? d.name : t('theme.import');
-  return `<div class="te-hd">${iconBtn('back', 's-back', t('set.display'))}<h3>${esc(title)}</h3></div>${d ? draftView(d) : startView()}`;
+  const title = d?.id ? d.name : t(te.start === 'new' ? 'theme.new' : 'theme.import');
+  return `<div class="te-hd">${iconBtn('back', 's-back', t('set.display'))}<h3>${esc(title)}</h3></div>${d ? draftView(d) : te.start === 'new' ? newView() : importView()}`;
 }
 
 /** Settings › Display while the editor is open; hidden otherwise, so the pane's own rows stay for the form. */
@@ -209,10 +216,10 @@ function draftFrom(c: CustomTheme): Draft {
 
 const copyFlat = (f: Flat | undefined): Flat => (f ? { all: f.all, own: { ...f.own } } : noFlat());
 
-/** Opens the editor on Settings › Display: on a custom theme, or empty for a file or a start. */
-export function openThemeEditor(id?: string) {
+/** Opens the editor on Settings › Display: on a custom theme, or empty for a file or (`new`) a theme to start from. */
+export function openThemeEditor(id = '', start: typeof te.start = 'import') {
   const c = id ? customs().find((x) => x.id === id) : undefined;
-  Object.assign(te, { open: true, draft: c ? draftFrom(c) : null, err: '', del: '' });
+  Object.assign(te, { open: true, start, draft: c ? draftFrom(c) : null, err: '', del: '' });
   closeColorPick();
   ui.pane = 'display';
   openSettings('display');
@@ -388,7 +395,7 @@ function act(el: HTMLElement) {
   const d = te.draft;
   const id = el.dataset.id ?? '';
   switch (el.dataset.te) {
-    case 'import': openThemeEditor(); break;
+    case 'new': case 'import': openThemeEditor('', el.dataset.te); break;
     case 'back': closeEditor(); break;
     case 'choose': chooseFile(); break;
     case 'unload': te.draft = null; te.err = ''; closeColorPick(); redraw(); break;

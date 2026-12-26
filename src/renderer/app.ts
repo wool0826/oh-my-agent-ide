@@ -5,6 +5,7 @@ import { viewTabTarget } from '../shared/viewTabs';
 import { cardsKey, sheetKey } from '../shared/settingsKey';
 import { slideOlder } from '../shared/paging';
 import { type View } from '../shared/history';
+import { gettingStarted } from '../shared/firstStart';
 import { checkAway, markSeen, bindBranches, renderChatInspector, tickDispatcher, tickDecisions } from './ui/chat';
 import { bindQueueDrag, queueKeys } from './ui/queue';
 import { bindBoard, boardKeys, renderBoard } from './ui/board';
@@ -226,7 +227,8 @@ function init() {
     const { state: s } = got;
     const parts = S && !actedSinceWholeDraw() ? got.parts : null;
     const has = (...ps: Part[]) => !parts || ps.some((p) => parts.has(p));
-    const firstSetup = !S && s.setupNeeded;
+    // The last account was removed: Settings opens on Accounts. A first start has its steps in the chat (T-0651).
+    const firstSetup = !S && s.setupNeeded && !gettingStarted(s.setupNeeded, s.chat.length);
     const langChanged = S && S.settings.language !== s.settings.language;
     if (S && has('chat')) ui.chatOlder = slideOlder(ui.chatOlder, S.chat, s.chat, ui.chatFrom);
     setS(s);
@@ -333,7 +335,8 @@ function init() {
     setInterval(keepSession, 1000);
     window.addEventListener('beforeunload', keepSession);
     if (!S) return;
-    if (S.setupNeeded) openSettings('accounts');
+    if (gettingStarted(S.setupNeeded, S.chat.length)) { if (ui.view !== 'chat') go({ view: 'chat' }); }
+    else if (S.setupNeeded) openSettings('accounts');
     // The app starts where its main work is: the message field (K1), unless the last screen it opened on has none.
     else if ((!document.activeElement || document.activeElement === document.body) && (ui.view === 'chat' || (ui.view === 'worker' && ui.wOpen))) focusComposer();
   });

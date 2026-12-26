@@ -54,6 +54,7 @@ export function swapMemFile(from: string | null, to: string | null) {
   ui.memBase = '';
   ui.memDirty = false;
   ui.memLoaded = false;
+  ui.memFail.file = false;
   ui.memTidy = null;
   if (to) void readMemFile(to);
 }
@@ -64,7 +65,11 @@ export async function readMemFile(id: string) {
   if (ui.memSel !== id || ui.memDirty) return;
   // Not read: the editor stays read-only, so an empty text is not saved over the file. A kept edit is shown all the
   // same; its save goes by the text it was typed on.
-  if (read === undefined && !drafts.has(id)) return;
+  if (read === undefined && !drafts.has(id)) {
+    if (!ui.memLoaded) { ui.memFail.file = true; renderMemory(); }
+    return;
+  }
+  ui.memFail.file = false;
   const d = drafts.take(id);
   const now = read === undefined ? d!.base : asTyped(read);
   ui.memBase = now;
@@ -103,7 +108,10 @@ export async function saveMemFile() {
 }
 
 export async function loadMemory() {
-  ui.memFiles = (await call<MemoryFile[]>('memory:list')) ?? [];
+  const files = await call<MemoryFile[]>('memory:list');
+  ui.memFail.list = !files;
+  // Not read again: the list stays as it was.
+  if (files) ui.memFiles = files;
   renderMemory();
 }
 
@@ -139,6 +147,8 @@ export function renderMemory() {
     list.innerHTML = ui.memHits.length
       ? ui.memHits.map((h) => `<div tabindex="0" role="button" class="hit" data-action="mem-select" data-id="${esc(h.path)}"><small>${esc(h.path)}:${h.line}</small><span>${esc(h.text)}</span></div>`).join('') + moreBtn('mem-hits', ui.memTotal - ui.memHits.length, PAGE.memHits)
       : emptyLine(t('search.none'));
+  } else if (!ui.memFiles) {
+    list.innerHTML = ui.memFail.list ? emptyView(VIEW_ICON.memory, t('mem.readFailed')) : emptyLine(t('page.loading'));
   } else {
     list.innerHTML = ui.memFiles.map((f) => `<div tabindex="0" role="button" class="li${ui.memSel === f.path ? ' sel' : ''}" data-action="mem-select" data-id="${esc(f.path)}">${memIcon(f.kind)}<span class="m"><b>${esc(f.title)}</b><span>${esc(f.path)}</span></span><span class="r">${budgetCell(f)}${hhmm(f.updatedAt)}</span></div>`).join('')
       || emptyView(VIEW_ICON.memory, t('mem.emptyTitle'));
@@ -149,19 +159,21 @@ export function renderMemory() {
     return;
   }
   const tidy = ui.memTidy?.path === ui.memSel ? ui.memTidy : null;
-  const acts = `${tidyBtns(ui.memSel, tidy)}${ui.memSel.startsWith('repos/') ? promoteBtns(ui.memSel.slice(6, -3)) : ''}<button class="btn btn-primary" data-action="mem-save">${t('save')}</button>`;
+  const acts = `${tidyBtns(ui.memSel, tidy)}${ui.memSel.startsWith('repos/') ? promoteBtns(ui.memSel.slice(6, -3)) : ''}<button class="btn btn-primary" data-action="mem-save"${ui.memLoaded ? '' : ' disabled'}>${t('save')}</button>`;
   // Read-only until the file came, and while a tidy is being written for it.
   const editable = ui.memLoaded && !tidy?.busy;
+  const wait = ui.memLoaded ? '' : t(ui.memFail.file ? 'mem.readFailed' : 'page.loading');
   // The editor of the open file stays as it is (its text, caret and scroll); only its buttons follow the text.
   const edit = ins.querySelector<HTMLTextAreaElement>('#mem-edit');
   const act = ins.querySelector<HTMLElement>('.ins-act');
   if (edit && act && edit.dataset.id === ui.memSel && edit.readOnly === !editable) {
     if (edit.value !== ui.memText) putText(edit, ui.memText);
     if (act.innerHTML !== acts) act.innerHTML = acts;
+    edit.placeholder = wait;
     return;
   }
   ins.innerHTML = `<div class="ins-h"><b role="heading" aria-level="2">${esc(ui.memSel)}</b></div>
-    <textarea class="inp memedit" id="mem-edit" data-id="${esc(ui.memSel)}" aria-label="${esc(ui.memSel)}" spellcheck="false"${editable ? '' : ' readonly'}>${esc(ui.memText)}</textarea>
+    <textarea class="inp memedit" id="mem-edit" data-id="${esc(ui.memSel)}" aria-label="${esc(ui.memSel)}" placeholder="${esc(wait)}" spellcheck="false"${editable ? '' : ' readonly'}>${esc(ui.memText)}</textarea>
     <div class="ins-act">${acts}</div>`;
 }
 

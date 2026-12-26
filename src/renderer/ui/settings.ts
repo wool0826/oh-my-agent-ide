@@ -293,13 +293,14 @@ export function settingsHtml() {
   // The usage warning (T-0180, spec 8B): the chip's threshold, its forecast, its OS notification, and moving work off an account past it.
   const warn = grp(sectionRows('accounts.warn', st), t('acc.usageWarn'));
   const budget = grp(sectionRows('accounts.budget', st), t('acc.budget'));
-  const accounts = `${none}${grp(cards(signedIn) || `<div class="srow"><span class="lbl muted">${t('acc.none')}</span></div>`, `${t('acc.registered')} <small>${esc(count(signedIn))}</small>`)}${warn}${budget}
-    ${full ? '' : grp(`
+  // Adding one comes first while there is none (T-0651).
+  const add = full ? '' : grp(`
       ${methods.length < 2 ? '' : row(t('acc.method'), 'acc-kind', segc('acc-kind', ui.accKind, methods, t('acc.method'), 'data-change="acc-kind"'))}
       ${row(t('acc.name'), 'acc-label', `<input class="inp w" id="acc-label" placeholder="${t('acc.namePh')}">`)}
       ${row(t('acc.plan'), 'acc-plan', segc('acc-plan', 'team', PLAN_OPTS, t('acc.plan')), 'acc-plan-row')}
       ${row(t('acc.token'), 'acc-token', `<input class="inp w" id="acc-token" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" aria-describedby="acc-add-err">`, 'acc-token-row')}
-      <div class="srow end"><div class="acc-err" id="acc-add-err" role="alert">${addErrorHtml()}</div><button class="btn btn-lg btn-primary" data-action="acc-add" id="acc-add-btn">${t('acc.addToken')}</button><button class="btn btn-lg btn-primary" data-action="acc-add-login" id="acc-login-btn">${t('acc.addLogin')}</button><button class="btn btn-lg btn-primary" data-action="acc-add-chatgpt" id="acc-chatgpt-btn">${t('acc.addChatgpt')}</button></div>`, t('acc.add'))}`;
+      <div class="srow end"><div class="acc-err" id="acc-add-err" role="alert">${addErrorHtml()}</div><button class="btn btn-lg btn-primary" data-action="acc-add" id="acc-add-btn">${t('acc.addToken')}</button><button class="btn btn-lg btn-primary" data-action="acc-add-login" id="acc-login-btn">${t('acc.addLogin')}</button><button class="btn btn-lg btn-primary" data-action="acc-add-chatgpt" id="acc-chatgpt-btn">${t('acc.addChatgpt')}</button></div>`, t('acc.add'));
+  const accounts = `${none}${grp(cards(signedIn) || `<div class="srow"><span class="lbl muted">${t('acc.none')}</span></div>`, `${t('acc.registered')} <small>${esc(count(signedIn))}</small>`)}${signedIn.length ? `${warn}${budget}${add}` : `${add}${warn}${budget}`}`;
 
   const ollama = ollamaPane({ banner: servers.length ? none : '', cards: cards(servers), count: servers.length ? count(servers) : '', servers, full });
 
@@ -475,6 +476,8 @@ export function openSettings(pane?: Pane) {
   // The keyboard goes where the eyes are: into a dialog over the sheet, or to the pane that is open.
   const over = root.querySelector<HTMLElement>('.dlg[aria-modal="true"]');
   if (over) layerFocus(over, over.querySelector<HTMLElement>('.dlg-btns .btn'));
+  // No account yet: Accounts opens on its token.
+  else if (pane === 'accounts' && S!.setupNeeded && ui.accKind === 'token') layerFocus(root, document.getElementById('acc-token'));
   else layerFocus(root, root.querySelector<HTMLElement>('.snav-i.on') ?? root.querySelector<HTMLElement>('.snav-i'));
   syncAccMenu(root);
   if (!ui.version) void call<string>('app:version').then((v) => { if (v) { ui.version = v; for (const el of root.querySelectorAll('#ver-n, #set-ver-v')) el.textContent = `v${v}`; } });

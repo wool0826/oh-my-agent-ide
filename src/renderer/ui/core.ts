@@ -170,7 +170,10 @@ export const ui = {
   /** Why the last add failed, shown in the form until the next try. */
   repoAddError: '',
   memSel: null as string | null,
-  memFiles: [] as MemoryFile[],
+  /** The memory files; null until the first list came. */
+  memFiles: null as MemoryFile[] | null,
+  /** What could not be read: the list, or the open file's text. */
+  memFail: { list: false, file: false },
   memHits: null as MemoryHit[] | null,
   /** The query memHits answer, and how many hits it has in all (they load a page at a time). */
   memQ: '',

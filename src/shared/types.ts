@@ -1029,7 +1029,7 @@ export interface AppState {
   ready: boolean;
   /** A repository being added, with git's last progress line (src/main/repos.ts). */
   repoAdding?: { name: string; progress: string } | null;
-  /** How many of the launch checks failed (shared/preflight.ts); 0 before they have run. */
+  /** How many of the launch checks failed (shared/preflight.ts); none before they have run. */
   preflightFailed?: number;
   /** Fake agent mode is on: every agent follows a script, and the window says so. */
   fake?: boolean;

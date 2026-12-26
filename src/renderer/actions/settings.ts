@@ -2,13 +2,15 @@
 import { FONT_SIZE_DEFAULT } from '../../shared/font';
 import { $, call, Pane, playSound, S, t, toast, tryCall, ui } from '../ui/core';
 import { midPath } from '../../shared/pathText';
-import { setJira } from '../ui/repos';
+import { setJira, showFailedChecks } from '../ui/repos';
 import { accAddError, accAddFailed, closeSettings, loadModels, openSettings, previewFont, readSettingsForm, saveSettingsNow, showPane } from '../ui/settings';
 
 export async function settingsAct(a: string, el: HTMLElement, e: Event, pass: () => void) {
   const id = el.dataset.id ?? '';
   switch (a) {
     case 'close-settings': closeSettings(); break;
+    // The first-run step in the chat: what is missing on this computer, opened.
+    case 'setup-tools': showFailedChecks(); openSettings('about'); break;
     case 'pane': showPane(id as Pane); break;
     case 'diag-export': {
       (el as HTMLButtonElement).disabled = true;

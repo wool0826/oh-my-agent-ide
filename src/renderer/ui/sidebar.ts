@@ -842,7 +842,7 @@ export function applyPanels() {
   const head = document.querySelector('head > title');
   if (head && head.textContent !== title) head.textContent = title;
   // The gear's dot is for a failed check only; an update has its chip in the strip (T-0550).
-  document.querySelector('.side-foot [data-action="open-settings"]')?.classList.toggle('has-issue', !!S?.preflightFailed);
+  document.querySelector('.side-foot [data-action="open-settings"]')?.classList.toggle('has-issue', !!S?.preflightFailed || !!S?.setupNeeded);
   drawUpdateChip();
   const find = $('#cmdk-btn');
   setTip(find, t('cmdk.tip'), isMac ? '⌘K' : 'Ctrl+K');
