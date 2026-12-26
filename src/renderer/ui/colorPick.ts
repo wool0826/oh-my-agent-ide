@@ -1,5 +1,6 @@
 // A small colour picker (T-0244): saturation and brightness, hue and opacity, a hex field and a reset, in a popover
 // under the swatch that opened it. Its gradients are worked out here, so styles.css keeps to tokens.
+import { dragFrom } from './drag';
 import { fromHsva, isHex, toHsva, type Hsva } from '../../shared/contrast';
 import { esc, iconButton, markBad, t } from './core';
 import { anchoredPop, dlgHead, type Place } from './popup';
@@ -119,13 +120,8 @@ export function openColorPick(anchor: HTMLElement, token: string, value: string,
     if (!box) return;
     e.preventDefault();
     box.focus();
-    box.setPointerCapture(e.pointerId);
     moveTo(box.dataset.cp!, e, box);
-    const move = (m: PointerEvent) => moveTo(box.dataset.cp!, m, box);
-    const up = () => { box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', up); box.removeEventListener('lostpointercapture', up); };
-    box.addEventListener('pointermove', move);
-    box.addEventListener('pointerup', up);
-    box.addEventListener('lostpointercapture', up);
+    dragFrom(box, e, (m) => moveTo(box.dataset.cp!, m, box));
   });
   el.addEventListener('keydown', (e) => {
     const box = (e.target as HTMLElement).closest<HTMLElement>('.cp-sv, .cp-bar');

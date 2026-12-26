@@ -7,7 +7,7 @@
  * is added here (the unit test fails until it is); a source file no pattern names still gets the smoke files.
  */
 export const AREAS = {
-  access: /(^|\/)(tip|roving|rove|focusKey|layer|press|controls|popup)\.ts$|aria|\.(css|html)$/i,
+  access: /(^|\/)(tip|roving|rove|focusKey|layer|press|controls|popup|segments|ime)\.ts$|aria|\.(css|html)$/i,
   afterMerge: /afterMerge|userPress|i18n\/repos\.ts$/i,
   away: /away/i,
   board: /(^|\/)(board|taskBoard)\.ts$|agents\/board\//i,
@@ -115,6 +115,11 @@ export const WINDOW = {
   events: ['access', 'popups', 'settings'],
   usagePop: ['monitor', 'settings'],
   keys: ['access', 'layout', 'popups', 'search'],
+  segments: ['monitor', 'settings', 'today'],
+  field: ['chat', 'terminal', 'workers'],
+  runState: ['chat', 'terminal', 'workers'],
+  drag: ['layout', 'settings', 'terminal'],
+  viewParts: ['bots', 'layout', 'memory', 'repos', 'today', 'workers'],
 };
 
 /** Run with any change to the app's code: the app starts, takes a task through to its result, and keeps its state. */

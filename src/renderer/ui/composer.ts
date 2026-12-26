@@ -1,5 +1,7 @@
 // The two composers (the Dispatcher's and the open Worker's): what is written for each Worker, sending, attached
 // files from the file dialog or a drop.
+import { growField } from './field';
+import { imeKey } from '../../shared/ime';
 import { Drafts } from '../../shared/drafts';
 import { addFiles, pasteFiles, Box, renderChat, renderChips, updateSendButton } from './chat';
 import { rerun } from './rerun';
@@ -64,8 +66,7 @@ function drawFwd() {
 
 /** The composer grows with its text up to half the window; past that it scrolls with no visible bar. */
 export function autosize(el: HTMLTextAreaElement) {
-  el.style.height = 'auto';
-  el.style.height = Math.min(Math.round(window.innerHeight * 0.5), el.scrollHeight) + 'px';
+  growField(el, Math.round(window.innerHeight * 0.5));
 }
 
 /** `send` resolves to null once the text went, or to why it did not; then the text, files and reply stay (L8). */
@@ -93,7 +94,7 @@ export function bindComposer(box: Box, formSel: string, inputSel: string, send: 
     if (mentionKeys(e, box)) return;
     if (box === 'chat' && shellKeys(e, input)) { updateSendButton(); return; }
     if (historyKeys(e, box, box === 'chat' && ui.shell)) return;
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+    if (e.key === 'Enter' && !e.shiftKey && !imeKey(e)) {
       e.preventDefault();
       form.requestSubmit();
     }

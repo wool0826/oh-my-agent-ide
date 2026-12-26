@@ -1,4 +1,7 @@
 // The chat with the Dispatcher and its right sidebar: decisions, comparisons, results, memos and attachments.
+import { emptyView } from './viewParts';
+import { sendLook } from './field';
+import { imeKey } from '../../shared/ime';
 import { refreshFind } from './find';
 import { sureCls } from '../../shared/controlSize';
 import type { Automation, Memo, PrChecks } from '../../shared/types';
@@ -47,14 +50,14 @@ import { planItems, planSteps } from '../../shared/plan';
 import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
 import { strip, syncStrip } from './strip';
-import { planPaste } from '../../shared/paste';
+import { pastedFiles, planPaste } from '../../shared/paste';
 import { refsHtml } from './taskRef';
 import { clockText } from '../../shared/clockText';
 import { isUsageHeld } from '../../shared/usageHold';
 import { $, iconButton, spinner, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, threadView, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { setTip } from './tip';
-import { segc, syncSegs } from './settings';
+import { segc, syncSegs } from './segments';
 import { fold } from './motion';
 import { armSure, settleSure } from './sure';
 import { taskTone } from '../../shared/taskTone';
@@ -530,7 +533,7 @@ export function bindBranches() {
   th.addEventListener('focusin', (e) => lightBranch(th, e.target as HTMLElement));
   th.addEventListener('focusout', (e) => { if (!th.contains(e.relatedTarget as Node | null)) unlight(th); });
   th.addEventListener('keydown', (e) => {
-    if (e.code !== 'KeyR' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing) return;
+    if (e.code !== 'KeyR' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || imeKey(e)) return;
     const el = e.target as HTMLElement;
     if (el.matches('input, textarea, [contenteditable]')) return;
     const msg = el.closest<HTMLElement>('.br-r, [data-root]');
@@ -645,7 +648,7 @@ export function renderChat(force = false, older = false) {
   if (br !== null) pieces.push(br + '</div>');
   // A first start: a few starts that fill the composer for the user to finish. Nothing is sent.
   // With no account nothing can be handed out yet: the steps that get there instead (A1).
-  if (!all.length) pieces = [s.setupNeeded ? setupHtml() : `<div class="empty-view">${sym('s-chat')}<b>${t('chat.emptyTitle')}</b><div class="starts">${STARTS.map((key) => `<button type="button" class="btn" data-action="chat-start" data-text="${esc(t(key))}">${t(key)}</button>`).join('')}</div></div>`];
+  if (!all.length) pieces = [s.setupNeeded ? setupHtml() : emptyView('s-chat', t('chat.emptyTitle'), `<div class="starts">${STARTS.map((key) => `<button type="button" class="btn" data-action="chat-start" data-text="${esc(t(key))}">${t(key)}</button>`).join('')}</div>`)];
   ui.chatSeen = tail;
   const jf = jumpHasFocus(th);
   setThread(th, pieces, nearBottom || force, older);
@@ -782,28 +785,20 @@ export async function olderChat() {
  * a message to a busy Dispatcher joins its request; its Stop is on the status line (renderDispatcherStatus).
  */
 export function updateSendButton() {
-  const set = (btn: HTMLButtonElement | null, stop: boolean, label: string) => {
-    if (!btn) return;
-    if (btn.classList.contains('stop') === stop && btn.getAttribute('aria-label') === (stop ? label : t('send'))) return;
-    btn.classList.toggle('stop', stop);
-    btn.innerHTML = sym(stop ? 's-stop' : 's-up');
-    btn.setAttribute('aria-label', stop ? label : t('send'));
-    setTip(btn, stop ? label : t('send'));
-  };
   const empty = (box: Box) => !$<HTMLTextAreaElement>(box === 'chat' ? '#chat-input' : '#ws-input').value.trim() && !ui.attach[box].length;
   const send = $<HTMLButtonElement>('#chat-send');
   // Shell mode: the button runs the line.
-  if (ui.shell) {
-    if (send.getAttribute('aria-label') !== t('shell.run')) { send.classList.remove('stop'); send.innerHTML = sym('s-play'); send.setAttribute('aria-label', t('shell.run')); setTip(send, t('shell.run')); }
-  } else set(send, false, t('chat.stop'));
+  if (ui.shell) sendLook(send, t('shell.run'), false, 's-play');
+  else sendLook(send, t('send'));
   // Nothing to send: the button is not ready either. As Stop it always is.
   send.disabled = empty('chat');
   const w = worker(ui.wSel);
   const cur = w ? workerTask(w) : null;
   const ws = $<HTMLButtonElement>('#ws-send');
   const stop = !!w && canStop(w, cur) && empty('ws');
-  set(ws, stop, t('wk.stop'));
-  if (ws) ws.disabled = !stop && empty('ws');
+  if (!ws) return;
+  sendLook(ws, t(stop ? 'wk.stop' : 'send'), stop);
+  ws.disabled = !stop && empty('ws');
 }
 
 /** The free-text hint of a decision: it denies with a reason, asks for plan changes, or gives another answer. */
@@ -1604,7 +1599,7 @@ export function renderChips(box: Box) {
 
 export function addFiles(box: Box, list: FileList | null) {
   if (!list?.length) return;
-  addPaths(box, Array.from(list, (f) => { try { return ide.pathForFile(f); } catch { return ''; /* not a local file */ } }));
+  addPaths(box, pastedFiles(Array.from(list), (f) => ide.pathForFile(f)).map((f) => f.path));
 }
 
 /**
@@ -1615,12 +1610,7 @@ export function pasteFiles(box: Box, e: ClipboardEvent) {
   const cd = e.clipboardData;
   const files = Array.from(cd?.files ?? []);
   if (!cd || !files.length) return;
-  const items = files.map((f) => {
-    let path = '';
-    try { path = ide.pathForFile(f); } catch { /* clipboard data, not a local file */ }
-    return { path, type: f.type, size: f.size };
-  });
-  const plan = planPaste(items, !!cd.getData('text/plain'));
+  const plan = planPaste(pastedFiles(files, (f) => ide.pathForFile(f)), !!cd.getData('text/plain'));
   if (plan.kind === 'text') return;
   e.preventDefault();
   if (plan.kind === 'paths') { addPaths(box, plan.paths); return; }

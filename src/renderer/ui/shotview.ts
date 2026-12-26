@@ -1,6 +1,7 @@
 // A report's screenshots (T-0102): thumbnails on the result card, and one opened over the window at full size, with
 // the report's other shots a click or an arrow key away. A screen shows one before/after pair; its other parts
 // (wide/narrow, dark/light) are switches above it, on the card and in the opened view alike (decision 232).
+import { segHtml } from '../../shared/segments';
 import type { Key } from '../../shared/i18n';
 import { firstPick, isImagePath, isLocalPath, pickShot, setView, shotOf, shotSets, shotTags, shotUrl, SHOT_AXES, type Shot, type ShotAxis, type ShotPick, type ShotRole, type ShotSet } from '../../shared/shots';
 import { fitView, isFit, panBy, stepZoom, toggleZoom, wheelZoom, zoomLabel, ZOOM_MAX, type Size, type ZoomView } from '../../shared/zoom';
@@ -93,10 +94,14 @@ export function fileChips(files: string[], key?: string) {
   return `<span class="rfiles">${files.map(one).join('')}</span>${key === undefined ? '' : diffStacksHtml(key, files)}`;
 }
 
+/** One switch over a set of screenshots: before / after, the theme, the width. */
+const axisSeg = (axis: ShotAxis | 'role', vals: string[], cur: string | null, attrs = '') =>
+  segHtml({ label: t(AXIS_KEY[axis]), action: 'shot-axis', cur, attrs: `${attrs} data-axis="${axis}"`, opts: vals.map((v) => ({ v, label: t(VALUE_KEY[v]) })) });
+
 function setHtml(key: string, i: number, set: ShotSet) {
   const pick = pickOf(key, set);
   const v = setView(set, pick);
-  const sw = AXES.filter((a) => set.axes[a]).map((a) => `<span class="seg" role="radiogroup" aria-label="${esc(t(AXIS_KEY[a]))}">${set.axes[a]!.map((val) => `<button type="button" data-action="shot-axis" data-key="${esc(key)}" data-i="${i}" data-axis="${a}" data-v="${val}" role="radio" aria-checked="${pick[a] === val}" tabindex="${pick[a] === val ? 0 : -1}">${t(VALUE_KEY[val])}</button>`).join('')}</span>`);
+  const sw = AXES.filter((a) => set.axes[a]).map((a) => axisSeg(a, set.axes[a]!, pick[a] ?? null, ` data-key="${esc(key)}" data-i="${i}"`));
   // The count is of the shots behind the switches; the others are all in sight.
   const n = set.shots.length - v.extras.length;
   const count = v.hidden ? `<span class="gap"></span><span class="shot-n" data-tip="${esc(t('shot.count', { n }))}">${sym('s-image')}${n}</span>` : '';
@@ -226,8 +231,7 @@ function dlgAxis(axis: string, v: string) {
 
 function shotHtml() {
   const { shot: x, set, opt } = items[at];
-  const seg = (axis: ShotAxis | 'role', vals: string[], on: string | null) => `<span class="seg" role="radiogroup" aria-label="${esc(t(AXIS_KEY[axis]))}">${vals.map((val) => `<button type="button" data-action="shot-axis" data-axis="${axis}" data-v="${val}" role="radio" aria-checked="${on === val}" tabindex="${on === val ? 0 : -1}">${t(VALUE_KEY[val])}</button>`).join('')}</span>`;
-  const segs = [set.roles.length > 1 ? seg('role', set.roles, x.role) : '', ...AXES.map((a) => (set.axes[a] ? seg(a, set.axes[a]!, x[a]) : ''))].join('');
+  const segs = [set.roles.length > 1 ? axisSeg('role', set.roles, x.role) : '', ...AXES.map((a) => (set.axes[a] ? axisSeg(a, set.axes[a]!, x[a]) : ''))].join('');
   const strip = items.length > 1
     ? `<div class="shot-strip">${items.map((s, i) => `<button type="button" data-action="shot-pick" data-i="${i}" aria-pressed="${i === at}" aria-label="${esc(s.opt?.option ?? label(s.shot))}" data-tip="${esc(s.opt?.option ?? label(s.shot))}"><img src="${esc(shotUrl(s.shot.path))}" alt="" loading="lazy" draggable="false"></button>`).join('')}</div>`
     : '';

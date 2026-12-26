@@ -1,4 +1,7 @@
 // The Worker view: the list, a conversation with its Changes tab, the inspector, and cancelling queued tasks.
+import { emptyLine, emptyView, viewHead } from './viewParts';
+import { exitPill } from './runState';
+import { segHtml } from '../../shared/segments';
 import { ACTIVE, UNDER_WAY } from '../../shared/taskStatus';
 import type { AccountView, Decision, DiffView, LogPage, Task, Worker, WorkerLogItem } from '../../shared/types';
 import { type Key } from '../../shared/i18n';
@@ -160,7 +163,7 @@ export function renderWorkerList() {
     return parts.length ? parts.join(' · ') : t('wk.counts', { a: active.length, b: arch.length });
   };
   if (!s.workers.length) {
-    root.innerHTML = `<div class="vhead"><b role="heading" aria-level="1">Worker</b></div><div class="empty-view">${sym('s-cpu')}<b>${t('wk.emptyTitle')}</b></div>`;
+    root.innerHTML = viewHead('Worker') + emptyView('s-cpu', t('wk.emptyTitle'));
     return;
   }
   // Archived Workers come a page at a time, in every list that has them.
@@ -172,13 +175,13 @@ export function renderWorkerList() {
     if (f) {
       // The filter as a chip, with "All" to go back to every Worker.
       const label = t('side.archived');
-      const head = `<div class="vhead"><b role="heading" aria-level="1">Worker</b><span class="wf"><span class="wf-chip">${ic('arch')}${label}<small>${shown.length}</small></span><button type="button" class="linkbtn wf-all" data-action="worker-filter" data-v="">${t('wk.filterAll')}</button></span></div>`;
+      const head = viewHead('Worker', `<span class="wf"><span class="wf-chip">${ic('arch')}${label}<small>${shown.length}</small></span><button type="button" class="linkbtn wf-all" data-action="worker-filter" data-v="">${t('wk.filterAll')}</button></span>`);
       root.innerHTML = shown.length
         ? `${head}${lst}${active.map(li).join('')}${arch.length && active.length ? `<div class="lst-h">${t('st.archived')}</div>` : ''}${archLis}</div>`
-        : `${head}<div class="empty-view">${sym('s-arch')}<b>${t('wk.noneArchived')}</b></div>`;
+        : head + emptyView('s-arch', t('wk.noneArchived'));
       return;
     }
-    root.innerHTML = `<div class="vhead"><b role="heading" aria-level="1">Worker</b><small>${esc(countsText())}</small></div>
+    root.innerHTML = `${viewHead('Worker', `<small>${esc(countsText())}</small>`)}
     ${lst}${mergeQueueHtml()}${active.map(li).join('')}${arch.length ? `<div class="lst-h">${t('st.archived')}</div>${archLis}` : ''}</div>`;
   });
 }
@@ -217,9 +220,8 @@ const logMark = (it: WorkerLogItem, wid: string) => markBtnHtml({ box: 'worker',
  */
 function relayItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem | null, id: string) {
   const r = it.shell!;
-  const tone = r.code === 0 ? 'success' : 'danger';
   const via = esc(t('wk.shellRelayed'));
-  const head = `<header><span class="sh-bang" aria-hidden="true">!</span>${r.script ? `<b class="sh-name">${esc(r.script)}</b>` : ''}<code>${esc(r.cmd.split('\n')[0])}</code><span class="sh-in">${t('shell.in', { where: esc(r.worktree ? `${r.worktree} · ${r.repo}` : r.repo || t('shell.home')) })}</span><span class="pill" data-tone="${tone}">${t('shell.exit', { n: r.code ?? '?' })}</span><time>${shellTook(r.ms)}</time><span class="bub-via" role="img" aria-label="${via}" data-tip="${via}">${sym('s-fwd')}</span></header>`;
+  const head = `<header><span class="sh-bang" aria-hidden="true">!</span>${r.script ? `<b class="sh-name">${esc(r.script)}</b>` : ''}<code>${esc(r.cmd.split('\n')[0])}</code><span class="sh-in">${t('shell.in', { where: esc(r.worktree ? `${r.worktree} · ${r.repo}` : r.repo || t('shell.home')) })}</span>${exitPill(r.code)}<time>${shellTook(r.ms)}</time><span class="bub-via" role="img" aria-label="${via}" data-tip="${via}">${sym('s-fwd')}</span></header>`;
   const out = r.out ? `<pre class="sh-out">${esc(r.out)}</pre>` : '';
   return `${prev?.from === 'dispatcher' ? '' : '<span class="who">Dispatcher</span>'}<div class="sh-run ws-relay"${id} role="group" aria-label="${esc(t('shell.blockAria', { cmd: r.cmd }))}">${head}${out}${logMark(it, wid)}</div>`;
 }
@@ -244,7 +246,7 @@ export function logItemHtml(it: WorkerLogItem, wid: string, prev: WorkerLogItem 
  * and the messages above keep their elements.
  */
 export function logPieces(w: Worker, log: WorkerLogItem[], seen = -1, start = -1): string[] {
-  if (!log.length) return [`<div class="empty-view"><span>${t('ws.empty')}</span></div>`, typingHtml(w)];
+  if (!log.length) return [emptyLine(t('ws.empty')), typingHtml(w)];
   const out: string[] = [];
   let last = 0;
   let prev: WorkerLogItem | null = null;
@@ -395,17 +397,17 @@ export function renderDiff(w: Worker, root = $('#ws-diff')) {
   const v = ui.diffs.get(w.id);
   if (v === undefined) { void loadDiff(w.id); }
   if (v === undefined || v === 'loading') { root.innerHTML = `<div class="diff-state" role="status">${spinner()}<span>${t('diff.loading')}</span></div>`; return; }
-  if (v === null) { root.innerHTML = `<div class="empty-view"><span>${t('diff.noRepo')}</span></div>`; return; }
-  if (v.error === 'missing') { root.innerHTML = `<div class="empty-view"><span>${t('diff.missing')}</span></div>`; return; }
+  if (v === null) { root.innerHTML = emptyLine(t('diff.noRepo')); return; }
+  if (v.error === 'missing') { root.innerHTML = emptyLine(t('diff.missing')); return; }
   // Any other failure says so, with a way to ask again (L17); what went wrong is on the line's tooltip.
   if (v.error) { root.innerHTML = `<div class="diff-err" role="alert" data-tip="${esc(v.error)}" data-tip-kind="warn">${sym('s-alert')}<span>${t('diff.readFailed')}</span><button type="button" class="btn btn-icon" data-action="diff-refresh" data-id="${w.id}" aria-label="${esc(t('retry'))}" data-tip="${esc(t('retry'))}">${sym('s-refresh')}</button></div>`; return; }
   const nNotes = ui.diffNotes.get(w.id)?.length ?? 0;
   const { layout, canSplit } = layoutNow(root);
   const anyOpen = v.files.some((f) => isOpen(w.id, f));
-  const seg = (val: 'unified' | 'split', label: string) => `<button type="button" data-action="diff-layout" data-v="${val}" role="radio" aria-checked="${layout === val}" tabindex="${layout === val ? 0 : -1}"${val === 'split' && !canSplit ? ' disabled' : ''}>${label}</button>`;
+  const seg = segHtml({ label: t('diff.layout'), action: 'diff-layout', cur: layout, opts: [{ v: 'unified', label: t('diff.unified') }, { v: 'split', label: t('diff.split'), disabled: !canSplit }] });
   const files = v.files.length;
-  const head = `<div class="diff-h"><span class="br">${esc(v.branch || 'HEAD')} <small>→ ${esc(v.base)}</small></span>${nNotes ? `<button class="btn btn-primary" data-action="diff-notes-send">${t('diff.noteSend', { n: nNotes })}</button>` : ''}${files ? `<span class="seen-n">${esc(t('diff.seenOf', { n: seenCount(v.files, seenSet(w.id)), m: files }))}</span><span class="seg" role="radiogroup" aria-label="${t('diff.layout')}">${seg('unified', t('diff.unified'))}${seg('split', t('diff.split'))}</span><button type="button" class="btn btn-icon" data-action="diff-fold-all" aria-label="${t(anyOpen ? 'diff.foldAll' : 'diff.unfoldAll')}" data-tip="${t(anyOpen ? 'diff.foldAll' : 'diff.unfoldAll')}">${sym('s-updown')}</button>` : ''}<button type="button" class="btn btn-icon" data-action="ckpt-menu" data-id="${w.id}" aria-haspopup="listbox" aria-label="${t('ckpt.title')}" data-tip="${t('ckpt.title')}">${sym('s-undo')}</button><button type="button" class="btn btn-icon" data-action="diff-refresh" data-id="${w.id}" aria-label="${t('diff.refresh')}" data-tip="${t('diff.refresh')}">${sym('s-refresh')}</button></div>`;
-  if (!files) { root.innerHTML = `${head}${ckptAskHtml(w)}<div class="empty-view"><span>${t('diff.none')}</span></div>`; return; }
+  const head = `<div class="diff-h"><span class="br">${esc(v.branch || 'HEAD')} <small>→ ${esc(v.base)}</small></span>${nNotes ? `<button class="btn btn-primary" data-action="diff-notes-send">${t('diff.noteSend', { n: nNotes })}</button>` : ''}${files ? `<span class="seen-n">${esc(t('diff.seenOf', { n: seenCount(v.files, seenSet(w.id)), m: files }))}</span>${seg}<button type="button" class="btn btn-icon" data-action="diff-fold-all" aria-label="${t(anyOpen ? 'diff.foldAll' : 'diff.unfoldAll')}" data-tip="${t(anyOpen ? 'diff.foldAll' : 'diff.unfoldAll')}">${sym('s-updown')}</button>` : ''}<button type="button" class="btn btn-icon" data-action="ckpt-menu" data-id="${w.id}" aria-haspopup="listbox" aria-label="${t('ckpt.title')}" data-tip="${t('ckpt.title')}">${sym('s-undo')}</button><button type="button" class="btn btn-icon" data-action="diff-refresh" data-id="${w.id}" aria-label="${t('diff.refresh')}" data-tip="${t('diff.refresh')}">${sym('s-refresh')}</button></div>`;
+  if (!files) { root.innerHTML = `${head}${ckptAskHtml(w)}${emptyLine(t('diff.none'))}`; return; }
   const cards = v.files.map((f) => fileCardHtml(w, f, layout === 'split')).join('');
   keepInputs(root, () => { root.innerHTML = `${head}${ckptAskHtml(w)}${v.truncated ? `<div class="diff-note">${t('diff.truncated')}</div>` : ''}${fileListHtml(w, v.files)}<div class="dfs">${cards}</div>`; });
 }

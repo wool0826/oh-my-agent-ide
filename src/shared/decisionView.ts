@@ -1,3 +1,4 @@
+import { imeKey } from './ime';
 import { ALLOW, ALLOW_TASK, DENY } from './types';
 import type { Decision, Task } from './types';
 
@@ -51,7 +52,7 @@ export type CardKey = { act: 'enter' | 'deny' | 'task' | 'next' | 'prev' } | { a
  * same result; nothing while text is being composed or with a modifier held.
  */
 export function cardKey(e: { code: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean; isComposing?: boolean; keyCode?: number }): CardKey | null {
-  if (e.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return null;
+  if (imeKey(e) || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return null;
   switch (e.code) {
     case 'Enter': case 'NumpadEnter': return { act: 'enter' };
     case 'KeyD': return { act: 'deny' };

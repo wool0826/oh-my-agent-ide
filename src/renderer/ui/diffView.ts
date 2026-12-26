@@ -1,6 +1,7 @@
 // The Changes tab's files (item 10A): the list with a seen box per file, each file's card with its fold, comment and
 // seen controls, and its lines in one column or side by side with syntax colours. The rules are shared/diffView.ts and
 // shared/highlight.ts; renderDiff in ui/workers.ts puts these together under the tab's header.
+import { imeKey } from '../../shared/ime';
 import { patchLines, placeAgain } from '../../shared/diffComment';
 import { bigFile, diffLayout, numberedLines, seenKey, sizeText, splitRows, stepFile, type DiffLine } from '../../shared/diffView';
 import { highlightDiff, langOf, type Tok } from '../../shared/highlight';
@@ -222,7 +223,7 @@ export function watchDiffWidth(redraw: () => void, root = $('#ws-diff')) {
  */
 export function bindDiffKeys(current: () => Worker | null, redraw: (w: Worker) => void) {
   document.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing || e.repeat && e.code !== 'KeyJ' && e.code !== 'KeyK') return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || imeKey(e) || e.repeat && e.code !== 'KeyJ' && e.code !== 'KeyK') return;
     if (!['KeyJ', 'KeyK', 'KeyV', 'KeyS'].includes(e.code)) return;
     const root = $('#ws-diff');
     const w = current();

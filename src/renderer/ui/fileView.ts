@@ -3,6 +3,7 @@
 // then open in its app, show in folder and copy path (in a … menu when narrow). Markdown is the chat's md(); HTML is a
 // sandboxed frame that runs its own scripts and fetches nothing; JSON, YAML and text are shared/codeView.ts's escaped
 // HTML, a diff the chat's diff rows. The rules are in shared/fileView.ts.
+import { imeKey } from '../../shared/ime';
 import { PAGE_SANDBOX, VIEW_CUT_BYTES, ZOOM_WHEEL_GAP, headingLevels, jsonLines, stepViewZoom, viewKind, viewZoom, zoomIntent, navIntent, stepIntent, fileStepKey, stepFile, ARROW_OWNERS, outlineHtml, pageUrl, viewSiblings, type OutlineItem, type ViewFile } from '../../shared/fileView';
 import { JSON_TREE_BYTES, jsonFolds, jsonHtml, jsonLinesHtml, yamlBlockAfter, yamlLinesHtml } from '../../shared/codeView';
 import { chunkedDoc, chunksToPlain, lazyBlocks, textAt, MD_GROUP_BLOCKS, PAINT_SLICE_MS, CHUNK_GROUP, fillUntil, type ChunkedDoc } from '../../shared/docChunks';
@@ -568,7 +569,7 @@ window.addEventListener('keydown', (e) => {
   const at = a && a !== document.body ? (fv.contains(a) ? a : null) : pressedIn ? fv : null;
   if (!at || at instanceof HTMLIFrameElement) return;
   const dir = fileStepKey({
-    key: e.key, alt: e.altKey, ctrl: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey, composing: e.isComposing, prevented: e.defaultPrevented,
+    key: e.key, alt: e.altKey, ctrl: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey, composing: imeKey(e), prevented: e.defaultPrevented,
     owned: !!at.closest(ARROW_OWNERS), sideways: scrollsSideways(at, fv),
   });
   if (!dir) return;

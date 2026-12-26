@@ -2,6 +2,7 @@
 // Worker, repository or kind of work) and each account against its limits. The figures come from main in one read
 // (`usage:report`, the same reading as the usage_report tool); the account limits are the account windows the window
 // already has. A read that fails is shown as failed, never as an empty period.
+import { segHtml } from '../../shared/segments';
 import { S, esc, errLine, iconButton, ide, meterLevel, pct, sym, t } from './core';
 import { clock, leftText, planName, winLabel } from './sidebar';
 import { accountOutlook } from '../../shared/usageForecast';
@@ -30,8 +31,7 @@ const U = {
 export function onUsageDraw(fn: () => void) { U.redraw = fn; }
 
 const seg = (action: string, label: string, cur: string, opts: readonly (readonly [string, string])[]) =>
-  `<span class="seg seg-s" role="radiogroup" aria-label="${esc(label)}">${opts.map(([v, l]) =>
-    `<button type="button" role="radio" data-action="${action}" data-v="${v}" aria-checked="${v === cur}" tabindex="${v === cur ? 0 : -1}">${esc(l)}</button>`).join('')}</span>`;
+  segHtml({ label, action, cur, cls: 'seg-s', opts: opts.map(([v, l]) => ({ v, label: l })) });
 
 /** The period switch, in the view's header. */
 export const usagePeriodSeg = () => seg('usage-period', t('usg.period'), U.period, TAB_PERIODS.map((p) => [p, t(`usg.p.${p}`)] as const));

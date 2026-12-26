@@ -303,6 +303,7 @@ All states below are shown in `design-system.html` (forced with `.is-hover` / `.
 - Selected: glide pill (`::before`) with `--surface-thumb` + `--rim-strong` + `--shadow-1`; text `--text-primary` 600. Each item reserves its semibold width (`::after` with `data-label`), so selecting never shifts the layout.
 - Unselected: `--text-secondary` 500; hover `--text-primary`. Disabled 45%.
 - Works for `aria-pressed` (toolbar), `aria-checked` (radio groups) and `aria-selected` (tabs); the selected item is read from those attributes, there is no `.on` class. The glide script runs on every `.seg`, the former `.segc` and `.radios` included. The toolbar's tab pill keeps weight 500 when selected.
+- A choice of a few is drawn by `segHtml` (`src/shared/segments.ts`), a form's field by `segc` (`ui/segments.ts`). It is one Tab stop, on its choice or, with none, on its first segment; the arrows, Home and End move in it (T-0638).
 
 ### Sidebar — `.row`, `.side-h`
 - Row: glyph box 18, gap 8, padding 6/8, radius 10. Title 13/500 `--text-primary`, meta 11 `--text-secondary`, badge 11/600 tabular.

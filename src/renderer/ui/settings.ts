@@ -23,8 +23,7 @@ import { layerClose, layerFocus, layerOpen } from './layer';
 import { DECISION_SOUNDS, DONE_SOUNDS } from '../../shared/sounds';
 import { MAX_WORKERS_MAX, MAX_WORKERS_MIN, WAIT_SLOT_MAX, clampMaxWorkers, clampWaitSlot } from '../../shared/slots';
 import { BUDGET_MAX, clampBudget } from '../../shared/budget';
-import { fitAll } from './fit';
-import { stripAll } from './strip';
+import { glideSoon, segc, syncSegs } from './segments';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize, fontStack, normalizeFontFamily } from '../../shared/font';
 import { closePop, installedFonts, markFont, menuKeys, openPop, Opt, pop, stepNum, whenPopClosed } from './controls';
 import { $, applyStaticText, call, cap1, esc, holdWhileComposing, ide, isMac, meterLevel, markBad, modelLabel, Pane, pct, S, scrollQuietly, setCustomCache, shortPath, swapIn, sym, t, toast, ui, when, switchHtml, ddTrigger, iconButton } from './core';
@@ -133,118 +132,6 @@ export function syncModelRows() {
   });
 }
 
-/** Segmented control backed by a hidden input, so the form reads it like any field. */
-export function segc(id: string, value: string, opts: Opt[], label: string, extra = '', cls = '') {
-  const cur = opts.some((o) => o.value === value) ? value : opts[0].value;
-  return `<span class="seg${cls && ` ${cls}`}" role="radiogroup" aria-label="${esc(label)}"><input type="hidden" id="${id}" value="${esc(cur)}" ${extra}>${opts.map((o) => `<button type="button" role="radio" data-segc="${id}" data-v="${esc(o.value)}" aria-checked="${o.value === cur}" tabindex="${o.value === cur ? 0 : -1}">${esc(o.label)}</button>`).join('')}</span>`;
-}
-
-export function pickSeg(btn: HTMLButtonElement) {
-  const inp = document.getElementById(btn.dataset.segc!) as HTMLInputElement | null;
-  if (!inp || inp.value === btn.dataset.v) return;
-  inp.value = btn.dataset.v!;
-  syncSegs(btn.parentElement!);
-  inp.dispatchEvent(new Event('change', { bubbles: true }));
-}
-
-/** Make each segmented control show its hidden input's value (after restoring kept values). */
-export function syncSegs(root: ParentNode = document) {
-  root.querySelectorAll<HTMLButtonElement>('[data-segc]').forEach((b) => {
-    const on = (document.getElementById(b.dataset.segc!) as HTMLInputElement | null)?.value === b.dataset.v;
-    b.setAttribute('aria-checked', String(on));
-    // The group is one Tab stop, on its choice; the arrows reach the others.
-    b.tabIndex = on ? 0 : -1;
-  });
-}
-
-/**
- * Liquid Glass segmented controls: one glass pill (the control's ::before) sits under the chosen
- * segment. A changed choice slides and stretches it there; a new, re-shown or resized control places it
- * without motion.
- */
-
-export function glideAll(animate: boolean) {
-  fitAll();
-  stripAll();
-  document.querySelectorAll<HTMLElement>('.seg').forEach((c) => glide(c, animate));
-}
-
-/**
- * Run glideAll once in the next frame for every request made before it. Separate frame callbacks ran in
- * the order they were queued, so whichever came first decided whether a switch slid. A placement without
- * motion (new text size) wins over a slide asked for in the same frame.
- */
-
-export let glideNext: boolean | null = null;
-
-export function glideSoon(animate: boolean) {
-  if (glideNext !== null) { glideNext &&= animate; return; }
-  glideNext = animate;
-  requestAnimationFrame(() => {
-    const a = glideNext!;
-    glideNext = null;
-    glideAll(a);
-  });
-}
-
-/**
- * Where each control's pill last was, by the control's name. A panel drawn again makes its controls anew (the right
- * sidebar's tabs, "Daily / When a PR merges"), and a new control has no pill to slide from: it starts from here.
- */
-const lastPill = new Map<string, number[]>();
-const pillName = (c: HTMLElement) => c.id || c.querySelector<HTMLElement>(':scope > input[type="hidden"]')?.id
-  || `${c.closest('[id]')?.id ?? ''}/${c.getAttribute('aria-label') ?? ''}`;
-
-export function glide(c: HTMLElement, animate: boolean) {
-  const on = c.querySelector<HTMLElement>(':scope > button:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"])');
-  if (!on || !c.offsetParent) {
-    // Only a control that still shows a pill: rewriting the class of a hidden one is itself a mutation,
-    // which woke the observer every frame and kept a requestAnimationFrame loop running.
-    if (c.dataset.glide !== undefined || c.classList.contains('glide-on')) {
-      c.classList.remove('glide-on', 'glide-ready', 'glide-move');
-      delete c.dataset.glide;
-    }
-    return;
-  }
-  const box = [on.offsetLeft, on.offsetTop, on.offsetWidth, on.offsetHeight];
-  const key = box.join(',');
-  if (c.dataset.glide === key) return;
-  const name = pillName(c);
-  let from = c.dataset.glide?.split(',').map(Number);
-  if (!from && animate) {
-    // Drawn anew with another choice than the one before it had: put the pill where that one was, then let it travel.
-    const was = lastPill.get(name);
-    if (was && was.join(',') !== key) {
-      c.classList.remove('glide-ready', 'glide-move');
-      c.style.setProperty('--gx', `${was[0]}px`);
-      c.style.setProperty('--gy', `${was[1]}px`);
-      c.style.setProperty('--gw', `${was[2]}px`);
-      c.style.setProperty('--gh', `${was[3]}px`);
-      c.classList.add('glide-on');
-      void c.offsetWidth;
-      c.classList.add('glide-ready');
-      from = was;
-    }
-  }
-  lastPill.set(name, box);
-  const slide = animate && !!from && c.classList.contains('glide-ready');
-  c.dataset.glide = key;
-  if (!slide) c.classList.remove('glide-ready', 'glide-move');
-  c.style.setProperty('--gx', `${box[0]}px`);
-  c.style.setProperty('--gy', `${box[1]}px`);
-  c.style.setProperty('--gw', `${box[2]}px`);
-  c.style.setProperty('--gh', `${box[3]}px`);
-  c.classList.add('glide-on');
-  if (!slide) {
-    void c.offsetWidth; // place it first, then turn transitions on
-    c.classList.add('glide-ready');
-  } else if (from && (Math.abs(from[0] - box[0]) > 1 || Math.abs(from[1] - box[1]) > 1)) {
-    c.classList.remove('glide-move');
-    void c.offsetWidth; // restart the stretch
-    c.classList.add('glide-move');
-  }
-}
-
 /**
  * A number with - and +. `unit` goes beside the number ("min", "days"), and 0 then reads "Never" (G1): the label
  * names the setting only.
@@ -294,7 +181,7 @@ export function accountCard(a: AccountView, i: number) {
   const lim = !off && a.limited;
   const assign = segc(`acc-assign-${a.id}`, assignMode(a), [
     { value: 'on', label: t('acc.on') }, { value: 'hour', label: t('acc.hour') }, { value: 'off', label: t('acc.off') },
-  ], t('acc.assignOf', { name: a.label }), `data-change="acc-assign" data-id="${esc(a.id)}"`, 'seg-s').replace('role="radiogroup"', `role="radiogroup" data-tip="${esc(t('acc.assign'))}"`);
+  ], t('acc.assignOf', { name: a.label }), `data-change="acc-assign" data-id="${esc(a.id)}"`, 'seg-s', ` data-tip="${esc(t('acc.assign'))}"`);
   return `<div class="acc-card${renaming ? ' editing' : ''}${off ? ' off' : ''}${lim ? ' lim' : ''}" data-key="${esc(a.id)}">
     <span class="avatar" style="background:${AVATAR[i % AVATAR.length]}">${esc(initials(a.label))}</span>
     <span class="acc-main">${name}<span class="acc-kind">${kind}</span>${accountState(a)}</span>

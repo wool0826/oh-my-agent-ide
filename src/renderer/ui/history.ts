@@ -1,4 +1,5 @@
 // Screen history: every navigation goes through go(), so Back and Forward can retrace it.
+import { imeKey } from '../../shared/ime';
 import { History, NavInput, sameScreen, type NavDir, type NavSource, type Screen } from '../../shared/history';
 import { onePerPane } from '../../shared/split';
 import { autosize, swapDraft } from './composer';
@@ -87,7 +88,7 @@ export function navStep(dir: NavDir, src: NavSource) {
 
 /** The Back/Forward shortcut: ⌘[ and ⌘] on macOS; Alt+← and Alt+→ elsewhere, but not while typing in a field. */
 export function navKey(e: KeyboardEvent): NavDir | null {
-  if (e.isComposing || e.shiftKey || e.ctrlKey) return null;
+  if (imeKey(e) || e.shiftKey || e.ctrlKey) return null;
   if (isMac) return e.metaKey && !e.altKey ? (e.code === 'BracketLeft' ? 'back' : e.code === 'BracketRight' ? 'forward' : null) : null;
   if (!e.altKey || e.metaKey || (e.target as HTMLElement).matches?.('input, textarea, select, [contenteditable]')) return null;
   return e.key === 'ArrowLeft' ? 'back' : e.key === 'ArrowRight' ? 'forward' : null;

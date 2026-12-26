@@ -1,11 +1,12 @@
 // Two Workers side by side (item 15A). The selected pane is the Worker view as it always was (#wk-session, the
 // Worker in ui.wSel, its composer, keys and right sidebar); the pane beside it (#wk-pair) draws the other Worker of
 // ui.pair from the same parts. A click in that pane, or F6, selects it: the two swap roles and each stays on its side.
+import { following } from '../../shared/trayRoom';
 import { closePane, dropGone, openBeside, panesFit, swapPanes, toggleBeside, type Panes, type WTab } from '../../shared/split';
 import { PAGE } from '../../shared/paging';
 import type { LogPage, Worker } from '../../shared/types';
 import { draftOf } from './composer';
-import { $, call, esc, isMac, lang, modelLabel, S, setThread, t, toast, ui, worker, workerTask } from './core';
+import { $, call, esc, isMac, lang, modelLabel, S, setThread, t, toast, ui, worker, workerTask, threadView } from './core';
 import { jumpAfterDraw } from './jump';
 import { go, screen, show } from './history';
 import { openSplitHtml } from './openWith';
@@ -169,7 +170,7 @@ export function renderPair(force = false) {
     if (!log) void loadPairLog(w.id);
     const key = `${lang()}:${at}:${ui.logFrom.get(w.id) ?? 0}:${log?.length ?? -1}:${w.status}:${w.statusText}`;
     if (log && (force || key !== drawn.log)) {
-      const follow = drawn.body !== at || body.scrollHeight - body.scrollTop - body.clientHeight < 80;
+      const follow = drawn.body !== at || following(threadView(body));
       setThread(body, logPieces(w, log), follow, false);
       const n = (ui.logFrom.get(w.id) ?? 0) + log.length;
       jumpAfterDraw(body, w.id, pairSeen?.id === w.id ? n - pairSeen.n : 0, follow);

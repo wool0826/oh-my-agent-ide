@@ -1,6 +1,7 @@
 // The real side terminal (T-0165; shared/pty.ts, main/pty.ts): the user's own shells, one tab each, drawn by xterm.js
 // in the terminal's panel of the dock (ui/terminal.ts). Every tab has its view from the start, so its output is drawn,
 // and said drawn for the shell's flow control, while the dock is put away; a view goes on the page when it first shows.
+import { imeKey } from '../../shared/ime';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
@@ -89,7 +90,7 @@ function makeView(id: string): View {
   });
   // What xterm leaves goes no further than the terminal, but the app's own keys.
   el.addEventListener('keydown', (e) => {
-    if (!e.isComposing && e.keyCode !== 229 && termKey(e, { mac: isMac, selection: term.hasSelection() }) === 'app') {
+    if (!imeKey(e) && termKey(e, { mac: isMac, selection: term.hasSelection() }) === 'app') {
       if (e.ctrlKey && (e.code === 'PageUp' || e.code === 'PageDown')) { e.preventDefault(); e.stopPropagation(); stepTab(e.code === 'PageUp' ? -1 : 1); }
       return;
     }
@@ -405,7 +406,7 @@ export function bindPty(o: { render: () => void; empty: () => void }) {
   const q = $<HTMLInputElement>('#tm-q');
   q.addEventListener('input', () => termFindStep(0));
   q.addEventListener('keydown', (e) => {
-    if (e.isComposing || e.keyCode === 229) return;
+    if (imeKey(e)) return;
     if (e.key === 'Enter') termFindStep(e.shiftKey ? -1 : 1);
     else if (e.key === 'Escape') closeTermFind();
     else if (termKey(e, { mac: isMac, selection: false }) === 'find') q.select();

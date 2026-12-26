@@ -80,6 +80,14 @@ flow('Today: the sidebar row opens the digest; results stand in until a summary 
   await app.until("[...document.querySelectorAll('#today-main .tdy-card')].map((c) => c.dataset.topic).join() === 't:notes'", 'only the other repository');
   await app.click('#today-main .tdy-tile[data-v="other"]');
   await app.until("document.querySelectorAll('#today-main .tdy-card').length === 2", 'every repository again');
+  // Topic / area is one Tab stop, on its choice; an arrow moves the choice, and the focus with it (T-0638).
+  const group = "const all = [...document.querySelectorAll('#today-main [data-action=\"today-group\"]')]; return JSON.stringify([all.filter((b) => b.tabIndex === 0).map((b) => b.dataset.v), all.filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.dataset.v), document.activeElement?.dataset.v ?? null]);";
+  await app.evaluate("document.querySelector('#today-main [data-action=\"today-group\"][data-v=\"topic\"]').focus(); return 1;");
+  assert.equal(await app.evaluate(group), '[["topic"],["topic"],"topic"]');
+  await app.key('ArrowRight', 'ArrowRight', 39);
+  await app.until(`return (() => { ${group} })() === '[["area"],["area"],"area"]'`, 'the arrow chose by area and kept the focus');
+  await app.key('ArrowLeft', 'ArrowLeft', 37);
+  await app.until(`return (() => { ${group} })() === '[["topic"],["topic"],"topic"]'`, 'the arrow back to by topic');
   // By area: a card per repository and area, named by the area.
   await app.click('#today-main [data-action="today-group"][data-v="area"]');
   await app.until(`${text('#today-main .tdy-card[data-topic="a:demo|ci removal"] .tdy-name')} === 'CI removal'`, 'the cards by area');

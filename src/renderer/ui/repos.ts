@@ -1,4 +1,5 @@
 // The Repositories view with its issues, Jira issues, and the launch checks shown in Settings.
+import { emptyView, viewHead } from './viewParts';
 import { ACTIVE, AT_WORK } from '../../shared/taskStatus';
 import type { Repo } from '../../shared/types';
 import type { SkillInfo } from '../../shared/skills';
@@ -13,7 +14,7 @@ import { PORT_MAX, PORT_MIN, PORT_STEPS, parseBasePort, portStep, runEnv, worker
 import { $, call, errLine, esc, ic, ide, keepInputs, keepScroll, markBad, paged, prNum, S, shortPath, skel, sym, t, taskLabel, toast, tryCall, ui, when, switchHtml } from './core';
 import { go } from './history';
 import { afterMergeHtml, amRowPill } from './afterMerge';
-import { segc, syncSegs } from './settings';
+import { segc, syncSegs } from './segments';
 import { togglePanel } from './sidebar';
 import { onStatusRedraw, redrawKeepingFocus, statusRows } from './status';
 
@@ -84,12 +85,12 @@ export function renderRepos() {
   const main = $('#repo-main');
   const addBtn = (cls: string) => `<button class="btn ${cls}" data-action="repo-add-open">${t('repo.add')}</button>`;
   if (!s.repos.length) {
-    main.innerHTML = `<div class="vhead"><b role="heading" aria-level="1">${t('nav.repo')}</b></div><div class="empty-view">${sym('s-box')}<b>${t('repo.emptyTitle')}</b>${addBtn('btn-primary')}</div>${jiraHtml()}`;
+    main.innerHTML = viewHead(t('nav.repo')) + emptyView('s-box', t('repo.emptyTitle'), addBtn('btn-primary')) + jiraHtml();
   } else keepScroll(main, () => {
     // Columns for what tells repositories apart (B2): the default branch and where it is, which narrow widths drop.
     // The header and the rows share one grid (.repo-rows), so a row's pills do not move its columns off the header's.
     const cols = `<div class="li-cols repo" aria-hidden="true"><span></span><span>${t('repo.colName')}</span><span class="c-br">${t('kv.defaultBranch')}</span><span class="c-path">${t('kv.path')}</span><span></span></div>`;
-    main.innerHTML = `<div class="vhead"><b role="heading" aria-level="1">${t('nav.repo')}</b><span class="vhead-r"><small>${s.repos.length}</small>${addBtn('')}</span></div><div class="lst" data-scroll="repo-list"><div class="repo-rows">${cols}${s.repos.map((r) => {
+    main.innerHTML = `${viewHead(t('nav.repo'), `<span class="vhead-r"><small>${s.repos.length}</small>${addBtn('')}</span>`)}<div class="lst" data-scroll="repo-list"><div class="repo-rows">${cols}${s.repos.map((r) => {
       const ts = s.tasks.filter((x) => x.repo === r.name);
       const run = ts.filter((x) => AT_WORK.has(x.status)).length;
       const pr = prsInReview(ts).length;

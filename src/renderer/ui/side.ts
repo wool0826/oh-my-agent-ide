@@ -1,10 +1,13 @@
 // A side question (shared/side.ts, main/side.ts): a tab of the dock under the chat (ui/dock.ts) with its own thread,
 // model, folder and context meter. Nothing in it reaches the Dispatcher unless "Send to the Dispatcher" puts it on the composer.
+import { growField, sendLook } from './field';
+import { AT_END_DOCK, following } from '../../shared/trayRoom';
+import { imeKey } from '../../shared/ime';
 import { CONTEXT_WINDOW } from '../../shared/context';
 import { lastAnswer, sideModel, sideReply, SIDE_EMPTY, type SideView } from '../../shared/side';
 import { openPop, pop } from './controls';
 import type { ModelList } from '../../shared/types';
-import { ddTrigger, $, spinner, call, esc, isMac, k, lang, md, modelLabel, renderReply, ring, S, setThread, sym, t, toast, tryCall, ui, errLine } from './core';
+import { ddTrigger, $, spinner, call, esc, isMac, k, lang, md, modelLabel, renderReply, ring, S, setThread, sym, t, threadView, toast, tryCall, ui, errLine } from './core';
 import { setTip } from './tip';
 import { dock, dockShows, onDock, setDock } from './dock';
 
@@ -103,16 +106,13 @@ export async function sideToMemo() {
 
 /** Keys in the panel: Enter asks (Shift+Enter is a new line), Esc minimises. */
 function keys(e: KeyboardEvent) {
-  if (e.isComposing || e.keyCode === 229) return;
+  if (imeKey(e)) return;
   if (e.key === 'Escape' && !pop.el) { e.preventDefault(); e.stopPropagation(); minimiseSide(); return; }
   // Enter only asks: with nothing typed it does nothing, so a stray one never stops an answer (the button does).
   if (e.key === 'Enter' && !e.shiftKey && (e.target as HTMLElement).id === 'sq-input') { e.preventDefault(); if ((e.target as HTMLTextAreaElement).value.trim()) void sendSide(); }
 }
 
-function fitInput(input: HTMLTextAreaElement) {
-  input.style.height = 'auto';
-  input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
-}
+const fitInput = (input: HTMLTextAreaElement) => growField(input, 160);
 
 export function bindSide() {
   $('#dock').addEventListener('keydown', (e) => { if (sq.open) keys(e); });
@@ -125,12 +125,7 @@ export function bindSide() {
 function sendButton() {
   const btn = $<HTMLButtonElement>('#sq-send');
   const stop = sq.view.busy && !$<HTMLTextAreaElement>('#sq-input').value.trim();
-  const label = stop ? t('sq.stop') : t('send');
-  if (btn.getAttribute('aria-label') === label) return;
-  btn.classList.toggle('stop', stop);
-  btn.innerHTML = sym(stop ? 's-stop' : 's-up');
-  btn.setAttribute('aria-label', label);
-  setTip(btn, label);
+  sendLook(btn, stop ? t('sq.stop') : t('send'), stop);
 }
 
 /** The composer button that opens the panel: pressed while it shows, with the thread's count while minimised. */
@@ -167,7 +162,7 @@ export function renderSide() {
   const busy = v.busy ? `<div class="sq-busy" role="status" data-key="busy">${spinner()}${esc(v.status || t('sq.thinking'))}</div>` : '';
   const acts = !v.busy && lastAnswer(v.items) ? `<div class="sq-a"><button type="button" class="btn btn-sm" data-action="sq-to-dispatcher">${t('sq.toDispatcher')}</button><button type="button" class="btn btn-sm" data-action="sq-memo">${t('sq.toMemo')}</button></div>` : '';
   const thread = $('#sq-thread');
-  const atEnd = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 24;
+  const atEnd = following(threadView(thread), AT_END_DOCK);
   // By piece, and following the end only when the reader is there: one reading up while the answer streams stays put (F14).
   setThread(thread, [meta, ...items, busy, acts], atEnd, false);
   const ctx = v.contextTokens;

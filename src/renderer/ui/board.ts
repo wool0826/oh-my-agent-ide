@@ -242,7 +242,6 @@ function choose(key: string | null) {
 
 /** Arrow keys, Home and End between the cards (shared/board.ts boardStep); a narrow window walks only its column. */
 export function boardKeys(e: KeyboardEvent): boolean {
-  if (tabKeys(e)) return true;
   const main = (e.target as HTMLElement).closest<HTMLElement>('#board-main .bmain');
   if (!main || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
   const cols = [...document.querySelectorAll<HTMLElement>('#board-main .bcol')];
@@ -261,19 +260,6 @@ export function boardKeys(e: KeyboardEvent): boolean {
   const b = to.querySelector<HTMLElement>('.bmain')!;
   b.focus();
   b.scrollIntoView({ block: 'nearest' });
-  return true;
-}
-
-/** ←→ Home End on a narrow window's column tabs choose the column, as on the view tabs. */
-function tabKeys(e: KeyboardEvent): boolean {
-  const tab = (e.target as HTMLElement).closest<HTMLElement>('#board-main .board-tabs [role="tab"]');
-  if (!tab || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
-  const i = BOARD_COLS.indexOf(tab.dataset.v as BoardCol);
-  const n = BOARD_COLS.length;
-  const to = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
-  if (to < 0) return false;
-  e.preventDefault();
-  pickBoardCol(BOARD_COLS[to]);
   return true;
 }
 

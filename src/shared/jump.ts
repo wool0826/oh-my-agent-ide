@@ -4,13 +4,6 @@
  * nothing new shows nothing.
  */
 
-/** How close to the end (px) a thread still counts as at its end, and so follows new items. */
-export const AT_END = 80;
-
-export interface Box { scrollHeight: number; scrollTop: number; clientHeight: number }
-
-export const atEnd = (b: Box) => b.scrollHeight - b.scrollTop - b.clientHeight < AT_END;
-
 /** What came in below the reader in one thread: `who` is the conversation it is showing (a Worker can change in place). */
 export interface Unread { who: string; n: number }
 

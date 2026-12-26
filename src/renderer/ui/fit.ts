@@ -5,7 +5,7 @@
 // The compact form is the attribute `data-fitted`, not a class: the body's MutationObserver watches classes, and a
 // class turned off to measure and on again would wake it every frame.
 
-import { glide } from './settings';
+import { glide } from './segments';
 
 const watched = new WeakSet<Element>();
 

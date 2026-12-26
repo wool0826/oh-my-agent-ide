@@ -2,6 +2,8 @@
 // readings (main/resources.ts sends each on `res-sample`) and one set of parts: every place that shows a value marks
 // it with `data-r="<key>"`, and each reading only writes those values (`fill`), so nothing is drawn again and nothing
 // flickers. A place's markup is drawn anew only when what it lists changes (the groups, a group opened).
+import { viewHead } from './viewParts';
+import { segHtml } from '../../shared/segments';
 import { $, S, esc, ic, ide, patchInto, sym, t, ui, worker, workerTask } from './core';
 import { workerIcon } from './sidebar';
 import { workerState } from '../../shared/workerState';
@@ -156,13 +158,11 @@ function setD(el: Element | null, d: string) {
 
 const sparkSvg = (key: string, cls = '') => `<svg class="spk ${cls}" data-r="${key}" viewBox="0 0 ${SW} ${SH}" preserveAspectRatio="none" aria-hidden="true"><path class="a"/><path class="l"/></svg>`;
 const meter = (key: string, label: string) => `<span class="meter" role="meter" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" data-r="${key}"><i></i></span>`;
-const rangeSeg = () => `<span class="seg seg-s" role="radiogroup" aria-label="${esc(t('res.range'))}">${(['5m', '1h'] as const).map((r) =>
-  `<button type="button" role="radio" data-action="res-range" data-v="${r}" aria-checked="${R.range === r}" tabindex="${R.range === r ? 0 : -1}">${esc(t(r === '5m' ? 'res.5m' : 'res.1h'))}</button>`).join('')}</span>`;
+const rangeSeg = () => segHtml({ label: t('res.range'), action: 'res-range', cur: R.range, cls: 'seg-s', opts: [{ v: '5m', label: t('res.5m') }, { v: '1h', label: t('res.1h') }] });
 /** The view's header: its title, the resources / usage switch, and on the right what the open tab sets. */
-const monHead = (right = '') => `<div class="vhead"><b role="heading" aria-level="1">${esc(t('nav.monitor'))}</b><span class="seg seg-s mon-tabs" role="radiogroup" aria-label="${esc(t('nav.monitor'))}">${(['res', 'usage'] as const).map((v) =>
-  `<button type="button" role="radio" data-action="mon-tab" data-v="${v}" aria-checked="${R.tab === v}" tabindex="${R.tab === v ? 0 : -1}">${esc(t(v === 'res' ? 'res.title' : 'usg.title'))}</button>`).join('')}</span>${right && `<span class="vhead-r">${right}</span>`}</div>`;
-const metricSeg = () => `<span class="seg seg-s" role="radiogroup" aria-label="${esc(t('res.metric'))}">${(['cpu', 'mem'] as const).map((m) =>
-  `<button type="button" role="radio" data-action="res-metric" data-v="${m}" aria-checked="${R.metric === m}" tabindex="${R.metric === m ? 0 : -1}">${esc(t(m === 'cpu' ? 'res.cpu' : 'res.mem'))}</button>`).join('')}</span>`;
+const monHead = (right = '') => viewHead(t('nav.monitor'), segHtml({ label: t('nav.monitor'), action: 'mon-tab', cur: R.tab, cls: 'seg-s mon-tabs', opts: [{ v: 'res', label: t('res.title') }, { v: 'usage', label: t('usg.title') }] })
+  + (right && `<span class="vhead-r">${right}</span>`));
+const metricSeg = () => segHtml({ label: t('res.metric'), action: 'res-metric', cur: R.metric, cls: 'seg-s', opts: [{ v: 'cpu', label: t('res.cpu') }, { v: 'mem', label: t('res.mem') }] });
 
 /** A group's row in the popover: its glyph and name, its trend, CPU and memory. A Worker's opens that Worker. */
 function groupRow(g: ResGroup): string {

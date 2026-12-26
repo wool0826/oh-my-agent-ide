@@ -1,6 +1,7 @@
 // The bot builder's approval card (T-0315, mock-up 1): what the package sets side by side with the version it
 // replaces, each file's diff, its secrets, a dry run, and Approve or Reject. Rules are in shared/botBuild.ts.
 
+import { segHtml } from '../../shared/segments';
 import { esc, iconButton, sym, t, tryCall } from './core';
 import { diffCount, diffHunks, fileDiff, settingLabel, shownValue } from '../../shared/botBuild';
 import { byteSize, runSecs } from '../../shared/botRuns';
@@ -72,12 +73,11 @@ export function botCardHtml(d: Decision, p: { cls: string; id: string; card: str
   ];
   const secrets = pills.length ? `<div class="bc-pills">${pills.join('')}</div>` : '';
   const cur = shownFile(d);
-  const seg = `<span class="seg bc-files" role="radiogroup" aria-label="${esc(t('bot.k.script'))}">${b.files.map((f) => {
+  const seg = segHtml({ label: t('bot.k.script'), action: 'bot-card-file', attrs: ` data-id="${esc(d.id)}"`, cur, cls: 'bc-files', opts: b.files.map((f) => {
     const n = diffCount(fileDiff(f.before, f.after));
-    const on = f.name === cur;
     const counts = f.before === f.after ? '' : `<small class="add">+${n.add}</small><small class="del">−${n.del}</small>`;
-    return `<button type="button" role="radio" data-action="bot-card-file" data-id="${esc(d.id)}" data-v="${esc(f.name)}" aria-checked="${on}" tabindex="${on ? 0 : -1}">${esc(f.name)}${counts}</button>`;
-  }).join('')}</span>`;
+    return { v: f.name, html: `${esc(f.name)}${counts}` };
+  }) });
   const f = b.files.find((x) => x.name === cur);
   const code = f ? `<pre class="bc-diff">${diffHtml(f.before, f.after)}</pre>` : '';
   const tools = `${icon('bot-card-trial', 's-term', t('bot.trial'), d.id, trials.get(d.id) === 'running' ? ' disabled' : '')}${icon('bot-card-files', 's-folder', t('bot.openFiles'), d.id)}`;

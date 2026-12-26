@@ -195,6 +195,11 @@ flow('the dock holds the terminal and the side question as tabs, is resized from
   await app.evaluate("document.querySelector('#dock-tab-sq').focus(); return 1;");
   await app.key('ArrowLeft', 'ArrowLeft', 37);
   await app.until("!document.querySelector('#tm').hidden && document.querySelector('#sq').hidden && document.activeElement?.id === 'dock-tab-tm'", 'the terminal tab');
+  // Home and End too, as in every tab list (T-0638).
+  await app.key('End', 'End', 35);
+  await app.until("!document.querySelector('#sq').hidden && document.activeElement?.id === 'dock-tab-sq'", 'End goes to the last tab');
+  await app.key('Home', 'Home', 36);
+  await app.until("!document.querySelector('#tm').hidden && document.activeElement?.id === 'dock-tab-tm'", 'Home goes back to the first');
   assert.equal(await app.evaluate("return [document.querySelector('#chat-tm').getAttribute('aria-pressed'), document.querySelector('#chat-sq').getAttribute('aria-pressed')].join();"), 'true,false');
   const h = () => app.evaluate("return document.querySelector('#dock').offsetHeight;");
   const h0 = await h();

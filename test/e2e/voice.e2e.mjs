@@ -259,6 +259,10 @@ flow('Settings › Voice turns voice input on, sets how the key works, and keeps
   // Words: Enter adds (a comma splits), × takes one off, Backspace in the empty field the last.
   await app.evaluate("document.querySelector('#set-vterm').focus(); return 1;");
   await app.cdp('Input.insertText', { text: 'planPaste, oh-my-agent-ide' });
+  // An Enter of the input method (key code 229) only ends the syllable: nothing is added yet (T-0638).
+  await press(app, 'Enter', 'Enter', 229);
+  assert.equal(await app.evaluate("document.querySelector('#set-vterm').value"), 'planPaste, oh-my-agent-ide');
+  assert.equal(await app.evaluate("document.querySelectorAll('#set-vmine .vterm').length"), 0);
   await press(app, 'Enter', 'Enter', 13);
   await app.until(saved('voiceTerms', ['planPaste', 'oh-my-agent-ide']), 'two words saved');
   await app.until("document.querySelectorAll('#set-vmine .vterm').length === 2 && document.querySelector('#set-vterm').value === ''", 'two chips');

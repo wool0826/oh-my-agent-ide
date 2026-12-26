@@ -1,6 +1,7 @@
 // The dock under the chat (T-0081, G1 of the T-0079 audit; shared/dock.ts): the side terminal and the side question
 // as two tabs of one panel between the chat and its composer. The chat gets shorter instead of being covered, and the
 // two never sit on each other. Its top edge sets its height; it spans the chat's width.
+import { dragFrom } from './drag';
 import { clampDockH, DOCK_DEF, DOCK_MIN, dockMove, keyDockH, parseDockH, type DockMove, type DockTab } from '../../shared/dock';
 import { $, swapIn, t } from './core';
 import { ms } from './sidebar';
@@ -108,47 +109,23 @@ export function renderDock(move: DockMove = null, was: DockTab | null = null) {
   applyH();
 }
 
-/** ← → between the tabs, as a tab list does; the tab follows the focus. */
-function tabKeys(e: KeyboardEvent, open: (tab: DockTab) => void) {
-  // The terminal's own tabs (ui/xterm.ts) are a tab list of their own.
-  const b = (e.target as HTMLElement).closest<HTMLElement>('.dock-tab');
-  if (!b || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return false;
-  e.preventDefault();
-  const next = (b.dataset.v === 'tm' ? 'sq' : 'tm') as DockTab;
-  open(next);
-  $(`#dock-tab-${next}`).focus();
-  return true;
-}
-
-/** `open` shows a tab with its input focused (ui/keys.ts: openTerm / openSide). */
-export function bindDock(open: (tab: DockTab) => void) {
+/** The grip on the top edge: drag, double-click or keys. The arrows between the tabs are every tab list's (ui/keys.ts). */
+export function bindDock() {
   const el = $('#dock');
   const grip = $('#dock-rz');
-  el.addEventListener('keydown', (e) => { if (!e.isComposing) tabKeys(e, open); });
   grip.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    grip.setPointerCapture(e.pointerId);
     const y0 = e.clientY;
     const h0 = el.offsetHeight + trayAt();
     el.classList.add('sizing');
     grip.classList.add('active');
     // The dock sits on the composer and grows up.
-    const move = (m: PointerEvent) => { h = clampDockH(h0 - (m.clientY - y0), room()); applyH(); };
-    const up = (ev: PointerEvent) => {
-      grip.removeEventListener('pointermove', move);
-      grip.removeEventListener('pointerup', up);
-      grip.removeEventListener('pointercancel', up);
-      grip.removeEventListener('lostpointercapture', up);
-      if (grip.hasPointerCapture(e.pointerId)) grip.releasePointerCapture(e.pointerId);
+    dragFrom(grip, e, (m) => { h = clampDockH(h0 - (m.clientY - y0), room()); applyH(); }, (cancelled) => {
       el.classList.remove('sizing');
       grip.classList.remove('active');
-      if (ev.type === 'pointercancel') { h = h0; applyH(); } else saveH(h);
-    };
-    grip.addEventListener('pointermove', move);
-    grip.addEventListener('pointerup', up);
-    grip.addEventListener('pointercancel', up);
-    grip.addEventListener('lostpointercapture', up);
+      if (cancelled) { h = h0; applyH(); } else saveH(h);
+    });
   });
   // A double-click goes back to the first height.
   grip.addEventListener('dblclick', () => saveH(DOCK_DEF));

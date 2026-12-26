@@ -1,4 +1,5 @@
 // The window's keys: the shortcuts, Tab inside a dialog, the arrows in tab lists and lists, Enter on a field, Escape.
+import { imeKey } from '../../shared/ime';
 import { closeKeyEffect } from '../../shared/closeKey';
 import { rovingIndex } from '../../shared/roving';
 import { gridStep, listStep } from '../../shared/insPanes';
@@ -45,7 +46,7 @@ import { clearOne, focusNav, undoClear } from '../actions/inspector';
  * be; on one that can be and is not selected yet, ↑/↓ select it first. Delete or Backspace clears a result or an auto-answer. True when the key was used.
  */
 function listKeys(e: KeyboardEvent, el: HTMLElement): boolean {
-  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return false;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || imeKey(e)) return false;
   const item = navItem(el);
   if (!item) return false;
   const nav = item.dataset.nav ?? '';
@@ -88,7 +89,7 @@ function actionAs(action: string, id?: string) {
 export function windowKeys(e: KeyboardEvent) {
   const el = e.target as HTMLElement;
   // Ctrl/Cmd+W closes what has the focus; the window catches it first (main/index.ts), this is for a page without it.
-  const close = closeKeyEffect({ key: e.key, code: e.code, shift: e.shiftKey, control: e.ctrlKey, meta: e.metaKey, alt: e.altKey, repeat: e.repeat, composing: e.isComposing }, isMac ? 'darwin' : 'win32');
+  const close = closeKeyEffect({ key: e.key, code: e.code, shift: e.shiftKey, control: e.ctrlKey, meta: e.metaKey, alt: e.altKey, repeat: e.repeat, composing: imeKey(e) }, isMac ? 'darwin' : 'win32');
   if (close !== 'pass') { e.preventDefault(); if (close === 'close') closeFocused(); return; }
   // Ctrl/Cmd+K opens the palette from anywhere, and closes it.
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyK') { e.preventDefault(); if (cmdk.open) closePalette(); else openPalette(); return; }
@@ -182,11 +183,11 @@ export function windowKeys(e: KeyboardEvent) {
     return;
   }
   const ran = el.matches?.('#chat-ins .res[data-task]') ? task(el.dataset.task ?? '') : null;
-  if (ran?.workerId && e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) { e.preventDefault(); openWorker(ran.workerId); return; }
+  if (ran?.workerId && e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !imeKey(e)) { e.preventDefault(); openWorker(ran.workerId); return; }
   // K1: the selected inbox card answers to keys while no text field has the focus. Enter on one of its buttons is
   // left to that button. A card that is not selected is selected first, by Enter or Space.
   const card = el.closest?.<HTMLElement>('#chat-tray [data-dec]');
-  if (card && card.dataset.dec !== ui.decSel && el === card && (e.key === 'Enter' || e.key === ' ') && !e.isComposing) {
+  if (card && card.dataset.dec !== ui.decSel && el === card && (e.key === 'Enter' || e.key === ' ') && !imeKey(e)) {
     e.preventDefault();
     if (!e.repeat) markDecision(card.dataset.dec ?? null);
     return;
@@ -204,13 +205,13 @@ export function windowKeys(e: KeyboardEvent) {
     if (btn) { e.preventDefault(); if (!btn.disabled) void act(btn, e); return; }
   }
   // A row that acts on a click does the same on Enter or Space; a link does on Enter.
-  if ((e.key === 'Enter' || e.key === ' ') && !e.isComposing && el.matches?.('div[data-action][tabindex], span[role="button"][data-action][tabindex]')) { e.preventDefault(); void act(el, e); return; }
-  if (e.key === 'Enter' && !e.isComposing && el.matches?.('a[data-action][tabindex]')) { e.preventDefault(); void act(el, e); return; }
+  if ((e.key === 'Enter' || e.key === ' ') && !imeKey(e) && el.matches?.('div[data-action][tabindex], span[role="button"][data-action][tabindex]')) { e.preventDefault(); void act(el, e); return; }
+  if (e.key === 'Enter' && !imeKey(e) && el.matches?.('a[data-action][tabindex]')) { e.preventDefault(); void act(el, e); return; }
   // Ctrl/Cmd+B puts the left sidebar away, with Alt the right one. Not while Settings covers them.
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyB' && !ui.settingsShown) { e.preventDefault(); togglePanel(e.altKey ? 'ins' : 'side'); return; }
   if (el.id === 'set-font' && e.key === 'ArrowDown') { e.preventDefault(); void openFontPicker(el as HTMLInputElement, true); return; }
   if (el.classList.contains('step-v') && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); stepValue(el.id, e.key === 'ArrowUp' ? 1 : -1); return; }
-  if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && el.dataset?.enter && !(e.shiftKey && el.tagName === 'TEXTAREA')) {
+  if (e.key === 'Enter' && !imeKey(e) && el.dataset?.enter && !(e.shiftKey && el.tagName === 'TEXTAREA')) {
     e.preventDefault();
     if (el.dataset.enter === 'answer-custom') {
       // Its send button's press, so the field goes the way of every other answer.
@@ -233,8 +234,8 @@ export function windowKeys(e: KeyboardEvent) {
     }
     return;
   }
-  if (el.id === 'skill-name' && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); void skillGo(); return; }
-  if (el.id === 'acc-rename' && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
+  if (el.id === 'skill-name' && e.key === 'Enter' && !imeKey(e)) { e.preventDefault(); void skillGo(); return; }
+  if (el.id === 'acc-rename' && e.key === 'Enter' && !imeKey(e)) {
     e.preventDefault();
     void act(actionAs('acc-rename-save', el.dataset.id), e);
     return;

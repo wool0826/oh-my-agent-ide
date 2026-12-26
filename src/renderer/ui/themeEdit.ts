@@ -9,7 +9,8 @@ import { BUILTIN_THEMES, GROUPS, GROUP_KEY, THEME_TOKENS, contrastIssues, findTh
 import { THEME_FILE_MAX, exportVsTheme, parseVsTheme, type ParseError } from '../../shared/vsTheme';
 import { closeColorPick, openColorPick } from './colorPick';
 import { call, esc, iconButton, S, sym, t, toast, tryCall, ui } from './core';
-import { openSettings, segc, syncSlider } from './settings';
+import { segc } from './segments';
+import { openSettings, syncSlider } from './settings';
 import { activeId, applyTheme, customs, swatch, themeName, themeOf } from './themes';
 
 interface Draft {
