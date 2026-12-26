@@ -252,7 +252,8 @@ a[data-action]:focus-visible { outline: var(--focus-outline); outline-offset: 1p
 .btn.grant-x:hover:not(:disabled) { background: var(--danger-solid); color: var(--text-on-solid); }
 
 /* ---------- status: what the app needs on this computer ---------- */
-.scap .clear-x { vertical-align: middle; margin-left: var(--space-8); }
+.scap .clear-x { margin-left: auto; align-self: center; }
+#upd-rows:empty { display: none; }
 #pre-rows > * + * { border-top: .5px solid var(--border-subtle); }
 .srows > * + * { border-top: .5px solid var(--border-subtle); }
 /* The summary line: its name, a pill per row that needs something, how many are fine, the disclosure (decision 247). */
@@ -287,8 +288,9 @@ a[data-action]:focus-visible { outline: var(--focus-outline); outline-offset: 1p
 .skel.pre { flex: 1; }
 .skel.mlist { display: inline-block; width: 96px; vertical-align: middle; }
 /* A row whose switch is off: it stays where it is, dimmed, and its controls do not answer. */
-.srow.off > .lbl { opacity: .45; }
-.srow.off button { cursor: default; }
+.srow.off > * { opacity: .45; }
+.srow.off :disabled { cursor: default; }
+.srow.off > * :disabled { opacity: 1; }
 .snav-none { margin: var(--space-12) var(--space-10); font-size: var(--fs-caption); color: var(--text-tertiary); }
 .skel.pre i { width: 40%; }
 .btn.has-issue::after { content: ""; position: absolute; right: 5px; top: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--bg-canvas); }

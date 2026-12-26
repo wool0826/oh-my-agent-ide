@@ -7,7 +7,7 @@ import { faultText, type EngineView } from '../../shared/voiceEngine';
 import { downloadText, sizeText, voiceModel, type VoiceModelView } from '../../shared/voiceModel';
 import { cleanTerms, type VoiceTermsView } from '../../shared/voiceTerms';
 import { esc, ide, isMac, S, sym, t, toast, tryCall, ui } from './core';
-import { grp, row, sectionRows } from './settingsRows';
+import { grp, needing, row, sectionRows, syncNeeds } from './settingsRows';
 import { onVoiceModel } from './voice';
 
 let model: VoiceModelView | null = null;
@@ -31,7 +31,9 @@ export function voicePane(): string {
   const of = (b: VoiceBy) => ` data-vby="${b}"${by === b ? '' : ' hidden'}`;
   const only = (b: VoiceBy) => (html: string) => html.replace('<div class="srow', `<div${of(b)} class="srow`);
   const sys = t('set.voiceOsOpen');
-  const keyRow = row(t('set.voiceKey'), 'set-vkey', `<span class="sval" id="set-vkey" tabindex="0">${esc(keyOf(by))}</span>`);
+  // The rows drawn here count under the switch as those of the table do.
+  const under = (html: string) => needing('voiceOn', html);
+  const keyRow = under(row(t('set.voiceKey'), 'set-vkey', `<span class="sval" id="set-vkey" tabindex="0">${esc(keyOf(by))}</span>`));
   hookBy();
   return `${grp(`
       ${sectionRows('voice.input', st, {
@@ -39,12 +41,12 @@ export function voicePane(): string {
     voiceMode: { row: only('whisper') },
     voiceLang: { row: only('whisper') },
   })}
-      ${only('os')(row(t('set.voiceLang'), 'set-voslang', `<span class="vmodel"><span class="sval" id="set-voslang" tabindex="0">${esc(t('set.voiceLangOs'))}</span><button class="btn btn-icon" data-action="voice-os-settings" aria-label="${esc(sys)}" data-tip="${esc(sys)}">${sym('s-external')}</button></span>`))}`)}${grp(`
-      ${row(t('set.voiceModel'), 'set-vmodel', `<span class="vmodel" id="set-vmodel">${modelHtml()}</span>`)}
-      ${row(t('set.voiceBin'), 'set-vbin', `<span class="vmodel" id="set-vbin">${engineHtml()}</span>`)}
+      ${only('os')(under(row(t('set.voiceLang'), 'set-voslang', `<span class="vmodel"><span class="sval" id="set-voslang" tabindex="0">${esc(t('set.voiceLangOs'))}</span><button class="btn btn-icon" data-action="voice-os-settings" aria-label="${esc(sys)}" data-tip="${esc(sys)}">${sym('s-external')}</button></span>`)))}`)}${grp(`
+      ${under(row(t('set.voiceModel'), 'set-vmodel', `<span class="vmodel" id="set-vmodel">${modelHtml()}</span>`))}
+      ${under(row(t('set.voiceBin'), 'set-vbin', `<span class="vmodel" id="set-vbin">${engineHtml()}</span>`))}
       ${sectionRows('voice.engine', st)}`, t('set.voiceEngine'), of('whisper'))}${grp(`
-      <div class="srow vterms"><label class="lbl" for="set-vterm">${t('set.voiceMine')}</label><span class="vchips" id="set-vmine">${mineHtml()}</span><input class="inp w" id="set-vterm" aria-label="${esc(t('set.voiceAdd'))}" placeholder="${esc(t('set.voiceAdd'))}" spellcheck="false" autocomplete="off"></div>
-      <div class="srow vterms" id="set-vauto-row"${terms?.auto.length ? '' : ' hidden'}><span class="lbl">${t('set.voiceAuto')}</span><span class="vchips" id="set-vauto">${autoHtml()}</span></div>`, `${t('set.voiceTerms')} <small id="set-vtok">${tokHtml()}</small>`, of('whisper'))}`;
+      ${under(`<div class="srow vterms"><label class="lbl" for="set-vterm">${t('set.voiceMine')}</label><span class="vchips" id="set-vmine">${mineHtml()}</span><input class="inp w" id="set-vterm" aria-label="${esc(t('set.voiceAdd'))}" placeholder="${esc(t('set.voiceAdd'))}" spellcheck="false" autocomplete="off"></div>`)}
+      ${under(`<div class="srow vterms" id="set-vauto-row"${terms?.auto.length ? '' : ' hidden'}><span class="lbl">${t('set.voiceAuto')}</span><span class="vchips" id="set-vauto">${autoHtml()}</span></div>`)}`, `${t('set.voiceTerms')} <small id="set-vtok">${tokHtml()}</small>`, of('whisper'))}`;
 }
 
 let byHooked = false;
@@ -110,6 +112,8 @@ export function drawVoicePane() {
   set('set-vtok', tokHtml());
   const autoRow = document.getElementById('set-vauto-row');
   if (autoRow) autoRow.hidden = !terms?.auto.length;
+  // What was just drawn follows the switch.
+  syncNeeds();
 }
 
 /** ↻: the engine looked at again from scratch (the program run once more), its button off meanwhile. */
