@@ -36,6 +36,7 @@ import { listModels, setSessionModelSource } from './models';
 import { log } from './log';
 import { windowIconFile } from '../shared/appIcon';
 import { notifyText } from '../shared/askWhy';
+import { lateAnswer } from '../shared/awayMode';
 import { HIDDEN_ARG, closeAction, trayCounts } from '../shared/tray';
 import { hasTray, showWindow, updateTray } from './tray';
 import { startUpdateCheck, holdInstallOnQuit, installIfArmed, stopUpdateBuild, followSourceMove } from './update';
@@ -353,7 +354,8 @@ async function boot() {
   onLateAnswer((d) => {
     // A bot proposal's answer goes to its builder from main/botBuild.ts.
     if (d.workerId && d.source !== 'bot') {
-      workers.send(d.workerId, 'user', `[User answer] Question: ${d.title}\nAnswer: ${d.answer}`).catch((e) => log.warn('late answer', e));
+      const { from, text } = lateAnswer(d);
+      workers.send(d.workerId, from, text).catch((e) => log.warn('late answer', e));
     }
   });
   accounts.startPolling();

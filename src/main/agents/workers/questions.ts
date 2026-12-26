@@ -9,7 +9,7 @@ import type { WorkerManager } from '../workers';
 import { questionReason } from '../../../shared/askWhy';
 import { setStatus } from '../../../shared/taskStatus';
 import type { Task, Worker } from '../../../shared/types';
-import { awayAnswerText } from '../../../shared/awayMode';
+import { answerForWorker } from '../../../shared/awayMode';
 import { askedLabel, rankOptions } from '../../../shared/recommend';
 import { decisionRefs } from '../../../shared/decisionRefs';
 import { trimAutoAnswers } from '../../../shared/memorySuggest';
@@ -52,7 +52,7 @@ export async function answerQuestions(m: WorkerManager, w: Worker, input: Record
       // The Dispatcher's answer while the user is away is told to the Worker as the Dispatcher's, not the user's.
       // An option's answer goes back as the Worker wrote it, its "(Recommended)" too.
       const asked = askedLabel(opts, ans);
-      answers[q.question] = dec.away?.by === 'dispatcher' ? awayAnswerText(asked, dec.away.reason) : asked;
+      answers[q.question] = answerForWorker(asked, dec.away);
       if (!dec.away) store.log(w.id, 'user', `${t('log.answer')}: ${ans}`);
     } catch {
       answers[q.question] = '(The user did not answer. Decide sensibly, proceed, and mention it in your report.)';

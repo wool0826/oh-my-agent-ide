@@ -44,6 +44,16 @@ test('an empty remote takes everything, and a second sync has nothing to do', as
   assert.deepEqual({ ok: again.ok, pulled: again.pulled, pushed: again.pushed, pending: again.pending }, { ok: true, pulled: 0, pushed: 0, pending: 0 });
 });
 
+test('memory sync: git may not ask for a password, in a terminal or a window (T-0643)', async () => {
+  const r = remote();
+  const a = device('master', 'from A');
+  // The hook runs in git's own environment while it pushes.
+  fs.writeFileSync(path.join(a, '.git', 'hooks', 'pre-push'), '#!/bin/sh\necho "$GIT_TERMINAL_PROMPT $GCM_INTERACTIVE" > .git/asks\n', { mode: 0o755 });
+  const res = await syncRepo(a, r);
+  assert.equal(res.ok, true, res.error ?? '');
+  assert.equal(fs.readFileSync(path.join(a, '.git', 'asks'), 'utf8').trim(), '0 never');
+});
+
 test('a second PC with its own history merges with the remote and keeps the lines of both', async () => {
   const r = remote();
   const a = device('master', 'from A');

@@ -462,6 +462,12 @@ test('mergeQueue: the tests and build come from the package.json scripts there a
   assert.equal(outputTail('\x1b[31ma\x1b[0m\nb\nc\n', 2), 'b\nc');
 });
 
+test('mergeQueue: the output a Worker reads has no cursor codes, and loses no line to them (T-0643)', () => {
+  assert.equal(outputTail('\x1b[2K\x1b[1Gok\n\x1b[?25l\x1b[31mfail\x1b[0m\x1b[?25h\n'), 'ok\nfail');
+  // A link ends with ESC \ here; the BEL two lines on is not its end.
+  assert.equal(outputTail('\x1b]8;;http://a\x1b\\link\x1b]8;;\x1b\\\nkept\n\x1b]0;title\x07end\n'), 'link\nkept\nend');
+});
+
 test('mergeQueue: request_merge takes only a code task on a branch of its own', () => {
   const repo = { defaultBranch: 'main' };
   assert.equal(mergeRefusal({ kind: 'code', branch: 'agent/t-1' }, repo), null);
