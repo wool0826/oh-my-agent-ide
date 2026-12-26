@@ -582,6 +582,40 @@ test('dispatcher: words from the phone held by a usage limit are answered on the
   assert.deepEqual(phone, ['Yes.']);
 });
 
+test('dispatcher: an automation\'s and a bot\'s messages keep who sent them, a bot\'s answer its name, and the Dispatcher hears the same text', () => {
+  const repos = store.data.repos;
+  if (!store.repo('d9')) store.data.repos = [...repos, { name: 'd9', url: '', path: tmp, description: '', defaultBranch: 'main', addedAt: '' } as never];
+  const bot = bots.add({ name: 'watcher', repo: 'd9', job: 'Watch.', permission: 'auto', telegram: false, template: 'custom', triggers: [] });
+  const last = (kind: string) => store.data.chat.filter((c) => c.kind === kind).pop()!;
+  try {
+    dispatcher.send('Hello');
+    turn('Hi.');
+    assert.equal('by' in last('user'), false);
+    assert.equal('by' in last('dispatcher'), false);
+
+    dispatcher.send('[Automation: Deps]\nCheck them.', [], null, 'auto', null, { id: 'a1', title: 'Deps', at: '09:00', named: true });
+    assert.deepEqual(last('user').by, { kind: 'auto', name: 'Deps' });
+    assert.equal(last('user').text, '[Automation: Deps]\nCheck them.');
+    assert.match(sent.at(-1)!, /\[Automation: Deps\]\nCheck them\./);
+    turn('Checked.');
+    assert.equal('by' in last('dispatcher'), false, 'the Dispatcher answers an automation as itself');
+
+    dispatcher.send('[Automation: watcher: Look.]\nLook.', [], null, 'auto', null, { id: 'a2', title: 'watcher: Look.', at: '09:00', bot: bot.id });
+    assert.deepEqual(last('user').by, { kind: 'bot', name: 'watcher' });
+    turn('Nothing new.');
+    assert.deepEqual(last('dispatcher').by, { kind: 'bot', name: 'watcher' });
+
+    // The user's own question to the bot is theirs; its answer is the bot's.
+    dispatcher.send('What did you see?', [], null, 'desktop', null, { id: '', title: 'Ask watcher', at: '09:00', bot: bot.id, ask: true });
+    assert.equal('by' in last('user'), false);
+    turn('Nothing.');
+    assert.deepEqual(last('dispatcher').by, { kind: 'bot', name: 'watcher' });
+  } finally {
+    bots.remove(bot.id);
+    store.data.repos = repos;
+  }
+});
+
 test('dispatcher: a turn that starts by itself answers on the phone only when the user last wrote from it', async () => {
   dispatcher.send('Daily check', [], null, 'auto');
   turn('Checked.');

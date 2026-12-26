@@ -86,6 +86,21 @@ flow('a result is cleared on its own by its ✕ or Delete and comes back with Un
   assert.equal(await focused(), await app.evaluate("document.querySelector('#chat-ins .pk.sel > .pk-c > .memo').dataset.nav"));
 });
 
+flow('a long result title shows three lines and the rest in its tooltip, with the time under it', {}, async (app) => {
+  const title = 'Look into why the nightly build of the installer takes twice as long since the update of the packaging tool, and write down which of its steps got slower and by how much';
+  await app.say(`@fake task - ${title}
+@@fake result Done.`);
+  await app.until("document.querySelectorAll('#chat-ins .res').length === 1", 'the result card');
+  const b = "document.querySelector('#chat-ins .res .res-t b')";
+  assert.ok(await app.evaluate(`${b}.scrollHeight > ${b}.clientHeight + 1`), 'the title is not cut');
+  assert.equal(await app.evaluate(`Math.round(${b}.clientHeight / parseFloat(getComputedStyle(${b}).lineHeight))`), 3);
+  assert.ok(await app.evaluate("!!document.querySelector('#chat-ins .res .rmeta time')"), 'no time under the title');
+  // The keyboard reaches the whole title too.
+  await app.key('Tab', 'Tab', 9);
+  await app.evaluate("document.querySelector('#chat-ins .res').focus(); return 1;");
+  await app.until(`(document.querySelector('#tip')?.innerText ?? '').includes(${JSON.stringify(title)})`, 'the whole title in the tooltip');
+});
+
 flow('a Notifications row swiped sideways is cleared with Undo; a short swipe or a scroll comes back', {}, async (app) => {
   await app.say('@fake task - First one\n@@fake result One.\n@fake task - Second one\n@@fake result Two.\n@fake task - Third one\n@@fake result Three.\n@fake task - Ask one\n@@fake permission npm install a\n@@fake result Installed.');
   await app.until("document.querySelectorAll('#chat-ins .res').length === 3 && !!document.querySelector('#chat-tray .dec[data-dec]')", 'three results and a decision');

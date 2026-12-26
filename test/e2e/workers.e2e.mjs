@@ -291,9 +291,10 @@ flow('a result runs again at the back of the queue, Undo takes it out, and edit 
   let s = await app.state();
   const first = task(s, 'First');
   const res = `#chat-ins .res[data-task="${first.id}"]`;
-  // On focus the row's time gives way to Run again and its menu.
+  // On focus Run again and its menu float over the row; its time stays, under the title.
   await app.evaluate(`document.querySelector('${res}').focus(); return 1;`);
-  await app.until(`getComputedStyle(document.querySelector('${res} .res-t time')).visibility === 'hidden'`, 'the time hidden under the buttons');
+  await app.until(`getComputedStyle(document.querySelector('${res} .row-acts')).opacity === '1'`, 'the buttons over the row');
+  assert.ok(await app.evaluate(`!!document.querySelector('${res} .rmeta time') && !document.querySelector('${res} .res-t time')`), 'the time is not on the line under the title');
   assert.deepEqual(await app.evaluate(`[...document.querySelectorAll('${res} .row-acts button')].map((b) => b.getAttribute('aria-label'))`), ['Run again now', 'More', 'Clear']);
   // Run again now: a new task with the same request, last in line; Undo cancels it.
   await app.click(`${res} [data-action="res-rerun"]`);

@@ -21,6 +21,7 @@ import { terminal } from './terminal';
 import { ptys } from './pty';
 import { side } from './side';
 import { automations } from './automations';
+import { hasOwnName } from '../shared/automations';
 import { bots } from './bots';
 import { botsReady, runFromLaunch } from './botCli';
 import { botWatch } from './botWatch';
@@ -381,7 +382,7 @@ async function boot() {
   // A bot's automation (T-0317) goes with the bot's job and memory, and the tasks of its turn are the bot's.
   // Ask <bot> (T-0347): the user's question goes as a turn of the bot's own; asked at the computer, it answers there.
   bots.start((b, text, note) => dispatcher.send(text, [], null, 'desktop', null, { id: '', title: t('bot.ask', { name: b.name }), at: whenText(Date.now()), iso: new Date().toISOString(), bot: b.id, ask: true }, note));
-  automations.start((text, a) => dispatcher.send(text, [], null, 'auto', null, { id: a.id, title: a.title, at: whenText(Date.now()), iso: new Date().toISOString(), ...(a.botId ? { bot: a.botId } : {}) }, bots.note(a)));
+  automations.start((text, a) => dispatcher.send(text, [], null, 'auto', null, { id: a.id, title: a.title, at: whenText(Date.now()), iso: new Date().toISOString(), named: hasOwnName(a), ...(a.botId ? { bot: a.botId } : {}) }, bots.note(a)));
   // A bot's script watch (T-0312): a change becomes an analysis task of the bot's own, or a Dispatcher run as the bot.
   botWatch.start({
     analyze: async (b, x) => (await createTask({ title: x.title, prompt: x.prompt, kind: 'other', repo: b.repo || undefined, bot_id: b.id, ...(x.model ? { model_id: x.model } : {}) })).task.id,
