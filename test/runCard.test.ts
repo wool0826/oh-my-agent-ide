@@ -13,7 +13,7 @@ const steps = (titles: string[], done: number) => titles.map((title, i) => ({ ti
 test('runCard: a one-line title with its branch and PR', () => {
   const c = runCard(T({ steps: steps(['Reproduce', 'Fix the wait', 'Run e2e', 'Open PR'], 2), branch: 'fix/swipe-e2e-mac', prUrl: 'https://github.com/o/r/pull/212', startedAt: '2026-11-27T10:05:00Z' }), W({ statusText: 'gh pr checks 212 --watch' }));
   assert.deepEqual(c, {
-    task: 'T-0149', worker: 'W-03', since: '2026-11-27T10:05:00Z', title: 'Fix the swipe e2e on macOS', at: 2, total: 4,
+    task: 'T-0149', worker: 'W-03', since: '2026-11-27T10:05:00Z', title: 'Fix the swipe e2e on macOS', done: 2, total: 4,
     steps: [{ title: 'Reproduce', state: 'done' }, { title: 'Fix the wait', state: 'done' }, { title: 'Run e2e', state: 'cur' }, { title: 'Open PR', state: 'todo' }],
     now: 'gh pr checks 212 --watch', branch: 'fix/swipe-e2e-mac', pr: '#212', err: false,
   });
