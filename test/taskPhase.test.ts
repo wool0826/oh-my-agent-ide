@@ -30,7 +30,7 @@ const TABLE: Row[] = [
   ['paused', { status: 'paused' }, false, 'paused', 'paused', 'paused', 'pause'],
   ['queued', { status: 'queued' }, false, 'queued', 'queued', 'queued', 'wait'],
   ['after a merge', { status: 'blocked' }, false, 'queued', 'queued', 'queued', 'wait'],
-  ['PR open', { status: 'pr_open', prUrl: PR, prState: 'OPEN' }, false, 'review', 'done', 'done', 'pr'],
+  ['PR open', { status: 'pr_open', prUrl: PR, prState: 'OPEN' }, false, 'review', 'review', 'done', 'pr'],
   ['PR merged', { status: 'done', prUrl: PR, prState: 'MERGED' }, false, 'merged', 'merged', 'done', 'done'],
   ['local branch merged', { status: 'done', mergeCommit: 'a'.repeat(40) }, false, 'merged', 'merged', 'done', 'done'],
   ['PR closed', { status: 'done', prUrl: PR, prState: 'CLOSED' }, false, 'done', 'done', 'done', 'done'],

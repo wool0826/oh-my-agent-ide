@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   NOTE_MAX, applyNotes, cleanNote, cleanNotes, cleanTopic, dayDigest, dayKey, dayStep, digestDays, noteFor,
   noteParts, notePrompt, staleTopics, stepDay, topicOf, topicSig,
-  areaOf, areaTag, changeSig, changesOf, countRows, dayGroups, dayRepos, mainFiles, recentAreas, rowState, rowsOf, whatOf,
+  areaOf, areaTag, changeSig, changesOf, countRows, dayGroups, dayRepos, mainFiles, recentAreas, rowState, rowsOf, saysCard, whatOf,
   toMidnight, ANSWER_MAX, askingTasks, keepUnfolded, rowAnswer, rowCards,
 } from '../src/shared/today';
 import { ALLOW, ALLOW_TASK, DENY, type Decision, type Task } from '../src/shared/types';
@@ -284,8 +284,22 @@ test('today: the cards group by topic or by repository and area, filtered to one
   assert.deepEqual(dayGroups(d, 'topic', null).map((g) => [g.name, g.rows.map((x) => x.id), g.running]), [['B', ['T-2'], true], ['A', ['T-1', 'T-4'], false]]);
   assert.deepEqual(dayGroups(d, 'topic', 'other'), []);
   assert.deepEqual(dayGroups(d, 'area', null).map((g) => [g.repo, g.area, g.rows.map((x) => x.id)]), [['demo', 'View', ['T-2', 'T-1']], ['demo', null, ['T-4']]]);
-  assert.deepEqual(countRows(d.topics.flatMap(rowsOf)), { merged: 1, running: 1, ask: 0, paused: 0, queued: 1, doc: 1 });
+  assert.deepEqual(countRows(d.topics.flatMap(rowsOf)), { merged: 1, review: 0, running: 1, ask: 0, failed: 0, paused: 0, queued: 1, doc: 1 });
   assert.deepEqual(dayRepos(d), ['other', 'demo']);
+});
+
+test('today: an open PR and a failed task are counted, and neither as finished', () => {
+  const list = [task('T-1', { status: 'pr_open', prUrl: `${PR}1`, prState: 'OPEN' }), task('T-2', { status: 'failed' }), task('T-3', { status: 'pr_open', kind: 'other', prUrl: `${PR}3`, prState: 'OPEN' })];
+  assert.deepEqual(list.map((x) => rowState(x)), ['review', 'failed', 'review']);
+  const c = countRows(list);
+  assert.deepEqual([c.review, c.failed, c.merged], [2, 1, 0]);
+});
+
+test('today: the only row of a card leaves its name to the head, any other row says what it is', () => {
+  const x = task('T-1', { title: 'Search speed' });
+  assert.equal(saysCard(x, 'search speed ', 1), true);
+  assert.equal(saysCard(x, 'Search speed', 2), false);
+  assert.equal(saysCard(x, 'Search', 1), false);
 });
 
 // The cards on a row and the answer it keeps (T-0581).
@@ -305,12 +319,12 @@ test('today: a row has the cards that wait on its task, and a mock-up\'s row the
 });
 
 test('today: a row whose card waits is in the ask state and counted so, whatever its task is doing', () => {
-  const pr = task('T-1', { prUrl: `${PR}1`, prState: 'OPEN' });
-  assert.equal(rowState(pr), 'done');
+  const pr = task('T-1', { status: 'pr_open', prUrl: `${PR}1`, prState: 'OPEN' });
+  assert.equal(rowState(pr), 'review');
   assert.equal(rowState(pr, true), 'ask');
   assert.equal(rowState(task('T-2', { kind: 'other' }), true), 'ask');
   assert.equal(rowState(task('T-3', { prUrl: `${PR}3`, prState: 'MERGED', mergedAt: at(18, 2) }), true), 'ask', 'a card waits on a merged task too');
-  assert.deepEqual(countRows([pr, task('T-2', { kind: 'other' })], (x) => x.id === 'T-1'), { merged: 0, running: 0, ask: 1, paused: 0, queued: 0, doc: 1 });
+  assert.deepEqual(countRows([pr, task('T-2', { kind: 'other' })], (x) => x.id === 'T-1'), { merged: 0, review: 0, running: 0, ask: 1, failed: 0, paused: 0, queued: 0, doc: 1 });
 });
 
 test('today: an unfolded row stays unfolded while its task has a card, and folds once it has none', () => {
