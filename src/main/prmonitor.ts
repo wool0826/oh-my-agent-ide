@@ -296,7 +296,8 @@ const REQUEUE = 'The PR left the merge queue: once it is fixed and pushed, call 
 
 /**
  * Merge the PR the way its repository allows (squash first), and only at the commit that was checked. Null, or why
- * not; false when `wanted` says no just before the merge (the PR was taken out of the queue while gh read the repository).
+ * not; false when `wanted` says no just before the merge (while gh read the repository, the PR was taken out of the
+ * queue or its checks became too few).
  */
 export async function mergeNow(url: string, env: NodeJS.ProcessEnv, p: NonNullable<ReturnType<typeof parsePr>>, headSha: string, wanted: () => boolean = () => true): Promise<string | null | false> {
   const repo = await run('gh', ['repo', 'view', `${p.host}/${p.owner}/${p.repo}`, '--json', 'squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed'], { env, timeoutMs: 60_000 });
@@ -531,7 +532,8 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
     }
     case 'merge': {
       putEntry(inPhase(cur, 'merging', nowIso()));
-      const err = await mergeNow(url, env, p, head, () => queue().some((e) => e.taskId === task.id && !e.left));
+      // Not on its build alone when the policy was set back to full meanwhile: it is looked at again, with its tests.
+      const err = await mergeNow(url, env, p, head, () => queue().some((e) => e.taskId === task.id && !e.left) && (!build || buildOnly(task.repo)));
       if (err === false) return null;
       if (err) { leaveQueue(task, 'mergeFailed', err.slice(0, 200)); return null; }
       setQueue(merged(queue(), task.id));

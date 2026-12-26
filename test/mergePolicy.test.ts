@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checksFor, ciWaivers, clearPolicy, dispatcherPolicyNote, endOfDay, livePolicies, localPolicyLine, setChecks, setPolicy, waiverFor, waivers, withWaiver, workerPolicyLine, type MergePolicy } from '../src/shared/mergePolicy';
+import { checksFor, ciWaivers, clearPolicy, dispatcherPolicyNote, endOfDay, forgetRepo, livePolicies, localPolicyLine, setChecks, setPolicy, waiverFor, waivers, withWaiver, workerPolicyLine, type MergePolicy } from '../src/shared/mergePolicy';
 import type { CiWaiver, MergeChecks, PrChecks } from '../src/shared/types';
 
 const NOW = new Date(2026, 11, 17, 10, 0).getTime();
@@ -118,4 +118,13 @@ test('mergePolicy: the Dispatcher reads under each turn where the queue is build
   const but = dispatcherPolicyNote(checks(checks([today], 'build', null), 'full', 'demo'), tasks)!;
   assert.match(but, /CI is waived for every PR until 23:59 today\. The merge queue is BUILD ONLY for every repository \(since 2026-12-17\) except demo:/);
   assert.equal(dispatcherPolicyNote(checks(checks([], 'build', 'demo'), 'full', 'demo'), tasks), null);
+});
+
+test('mergePolicy: a repository is meant in any case, and a removed one leaves nothing behind', () => {
+  const ps = checks([today], 'build', 'solo');
+  assert.equal(checksFor(ps, 'Solo'), 'build');
+  assert.deepEqual(checks(ps, 'full', 'SOLO'), [today]);
+  assert.deepEqual(forgetRepo(ps, 'Solo'), [today]);
+  assert.equal(forgetRepo(ps, 'other').length, 2);
+  assert.equal(checksFor(forgetRepo(checks([], 'build', null), 'solo'), 'solo'), 'build', 'the one for all stays');
 });

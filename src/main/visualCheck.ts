@@ -138,7 +138,7 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
       if (tracked.code !== 0) return { state: 'error', detail: 'baseline pictures not listed' };
       const baselines = baselineNames(tracked.stdout.split(/\r?\n/));
       if (quitSignal.aborted) return { state: 'error', detail: 'the app quit' };
-      const r = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS, { signal: quitSignal, atQuit: true });
+      const r = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS, { signal: quitSignal, atQuit: quitSignal });
       // A run stopped at the limit left only some pictures: not a verdict on the PR (on Windows its code is 1, T-0541).
       if (r.timedOut) return { state: 'error', screens: [], outside: [], detail: 'did not finish' };
       const actual = shots();
@@ -148,7 +148,7 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
         fs.rmSync(outDir, { recursive: true, force: true });
         if ((await git(['reset', '-q', '--hard', `origin/${a.base}`], dir)).code === 0) {
           if (hasScript(dir) === 'yes') {
-            const b = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS, { signal: quitSignal, atQuit: true });
+            const b = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS, { signal: quitSignal, atQuit: quitSignal });
             if (b.timedOut) return { state: 'error', screens: [], outside: [], detail: 'did not finish' };
             v = visualVerdict(r.code, actual, intentScreens(a.files), b.code === 0 ? [] : shots(), baselines);
           }

@@ -227,7 +227,8 @@ export function queueTools(d: Dispatcher) {
       if ((a.waive === undefined) !== (a.scope === undefined)) return fail('Give waive and scope together.');
       if ((a.checks === undefined) !== (a.repo === undefined)) return fail('Give checks and repo together; repo "*" is every repository.');
       if (a.scope === undefined && a.checks === undefined) return fail('Nothing to set: give waive with scope, or checks with repo.');
-      if (a.repo !== undefined && a.repo !== '*' && !store.repo(a.repo)) return fail(`No such repository: ${a.repo}`);
+      const repo = a.repo === undefined || a.repo === '*' ? null : store.repo(a.repo);
+      if (a.repo !== undefined && a.repo !== '*' && !repo) return fail(`No such repository: ${a.repo}`);
       if (a.scope === 'task' && !a.task_id) return fail('Name the task in task_id, or use scope today.');
       const x = a.task_id ? store.task(a.task_id) : null;
       if (a.scope === 'task' && !x) return fail(`No such task: ${a.task_id}`);
@@ -237,11 +238,11 @@ export function queueTools(d: Dispatcher) {
       if (a.scope) {
         if (a.waive) waiveCi(a.scope, x?.id, 'dispatcher'); else unwaiveCi(a.scope, x?.id);
       }
-      if (a.checks) setMergeChecks(a.checks, a.repo === '*' ? null : a.repo!, 'dispatcher');
+      if (a.checks) setMergeChecks(a.checks, repo?.name ?? null, 'dispatcher');
       void runMergeQueue();
       d.acted();
       const now = policies();
-      const back = a.checks === 'build' ? putBackNote(store.data.mergeQueue ?? [], store.data.tasks, (repo) => checksFor(now, repo) === 'build') : null;
+      const back = a.checks === 'build' ? putBackNote(store.data.mergeQueue ?? [], store.data.tasks, (name) => checksFor(now, name) === 'build') : null;
       return ok([dispatcherPolicyNote(now, store.data.tasks) ?? 'CI counts for every PR: a PR merges only when its failed checks also fail on the default branch. A PR with no checks has nothing to wait for. The merge queue runs every check of its own on what it merges.', back].filter(Boolean).join(' '));
     }),
   ];

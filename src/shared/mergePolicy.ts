@@ -50,7 +50,9 @@ export function clearPolicy(ps: readonly MergePolicy[] | undefined, scope: 'task
   return (ps ?? []).filter((q) => !(q.scope === scope && (q.scope !== 'task' || q.taskId === taskId)));
 }
 
-const checksEntry = (ps: readonly MergePolicy[], repo: string | null) => ps.find((p): p is ChecksPolicy => p.scope === 'checks' && p.repo === repo);
+/** Repository names match in any case, as the app looks them up. */
+const sameRepo = (a: string | null, b: string | null) => a?.toLowerCase() === b?.toLowerCase();
+const checksEntry = (ps: readonly MergePolicy[], repo: string | null) => ps.find((p): p is ChecksPolicy => p.scope === 'checks' && sameRepo(p.repo, repo));
 
 /** Which checks the merge queue runs for a repository: its own entry first, then the one for all; full without either. */
 export function checksFor(ps: readonly MergePolicy[], repo: string | null | undefined): MergeChecks {
@@ -62,9 +64,12 @@ export function checksFor(ps: readonly MergePolicy[], repo: string | null | unde
  * Nothing is kept that says what holds without it: no entry at all means full everywhere.
  */
 export function setChecks(ps: readonly MergePolicy[] | undefined, p: Omit<ChecksPolicy, 'scope'>): MergePolicy[] {
-  const rest = (ps ?? []).filter((q) => q.scope !== 'checks' || (p.repo !== null && q.repo !== p.repo));
+  const rest = (ps ?? []).filter((q) => q.scope !== 'checks' || (p.repo !== null && !sameRepo(q.repo, p.repo)));
   return checksFor(rest, p.repo) === p.checks ? rest : [...rest, { scope: 'checks', ...p }];
 }
+
+/** Without a removed repository's own entry: one added later under the same name starts as any other. */
+export const forgetRepo = (ps: readonly MergePolicy[] | undefined, repo: string): MergePolicy[] => (ps ?? []).filter((q) => q.scope !== 'checks' || q.repo === null || !sameRepo(q.repo, repo));
 
 /** How the policy waives CI for a task's PR: its own policy first, then today's; null when CI counts. */
 export function waiverFor(ps: readonly MergePolicy[], taskId: string): 'task' | 'today' | null {

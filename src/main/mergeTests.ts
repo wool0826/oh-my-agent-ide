@@ -160,7 +160,7 @@ async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: st
   for (const cmd of cmds) {
     if (signal.aborted) return { state: 'error', detail: 'stopped' };
     if (cmd === E2E_COMMAND) {
-      const r = await runLine(cmd, dir, E2E_MS, { env: { CI: '1', OMA_E2E_BASE: e2e.base }, signal, atQuit: true });
+      const r = await runLine(cmd, dir, E2E_MS, { env: { CI: '1', OMA_E2E_BASE: e2e.base }, signal, atQuit: quitSignal });
       const end = e2eEnd(r);
       if (end === 'pass') continue;
       const error = e2e.hold ? 'e2eError' : 'error';
@@ -171,7 +171,7 @@ async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: st
       const detail = r.timedOut || r.code === null ? `${cmd} did not finish in ${E2E_MS / 60_000} minutes` : `${cmd} could not run its files (exit ${r.code}): ${outputTail(r.out).split('\n').filter((l) => l.trim()).pop()?.slice(0, 160) ?? ''}`;
       return { state: error, detail };
     }
-    const r = await runLine(cmd, dir, COMMAND_MS, { signal, atQuit: true });
+    const r = await runLine(cmd, dir, COMMAND_MS, { signal, atQuit: quitSignal });
     if (r.timedOut || r.code === null) return { state: 'error', detail: `${cmd} did not finish in ${COMMAND_MS / 60_000} minutes` };
     if (r.code !== 0) return failed(repo, dir, cmd, r.out);
   }
