@@ -28,21 +28,22 @@ const stored = {
 };
 fs.writeFileSync(file, JSON.stringify(stored));
 
-/** The settings a new install starts with, in the order the file holds them (home and terminal go by the computer). */
+/** The settings a new install starts with, in the order of the settings table, which is the file's (T-0639; home and terminal go by the computer). */
 const FIRST = {
   language: 'en', home: DEFAULTS.home, githubHost: '', notifications: true, notifyDone: true, quietFrom: '', quietTo: '',
-  sound: 'chime', doneSound: 'soft', soundVolume: 70, customSound: '', archiveDays: 7, memoryRemote: '',
+  sound: 'chime', customSound: '', doneSound: 'soft', soundVolume: 70, archiveDays: 7, memoryRemote: '',
   dispatcherModel: 'claude-sonnet-5-5', workerModel: 'claude-opus-5-5', designModel: 'claude-fable-5-2',
   dispatcherEffort: 'medium', workerEffort: 'high', effortPerTask: true, selfReview: true,
   maxWorkers: 3, waitSlotMinutes: 10, pauseFreesSlot: true, usageRefreshMins: 5, usageWarnAt: 90, usageForecast: true,
   usageNotify: true, usageSwitch: false, usageHold: false, usageHoldAt: 60, taskBudgetUsd: 0, dayBudgetUsd: 0,
   askOff: [], awayRules: {}, awayHours: 0, updateCheck: true, updateSource: 'release',
-  quickKey: 'CommandOrControl+Shift+Space', voiceOn: false, voiceMode: 'both', voiceBy: 'whisper', voiceLang: 'ko',
-  voiceTerms: [], voiceCorrect: true, jiraUrl: '', jiraEmail: '', jiraTokenSet: false, fontFamily: '', fontSize: 13,
-  theme: 'dark', themeLight: 'light', themeDark: 'dark', customThemes: [],
+  voiceOn: false, voiceBy: 'whisper', voiceMode: 'both', voiceLang: 'ko',
+  voiceTerms: [], voiceCorrect: true, jiraUrl: '', jiraEmail: '', jiraTokenSet: false,
+  theme: 'dark', themeLight: 'light', themeDark: 'dark', fontFamily: '', fontSize: 13, customThemes: [],
   mascot: false, mascotPack: 'placeholder', mascotWander: true, mascotSize: 'm', mascotMotion: 'full',
   claudeRules: true, claudeMemory: true, claudeConnectors: true, artifactAutoReply: true, memorySuggest: true,
-  shellAsk: true, shellRelay: 'failed', shellProfile: true, background: true, openAtLogin: false, keepAwake: true,
+  shellAsk: true, shellProfile: true, shellRelay: 'failed', background: true, openAtLogin: false,
+  quickKey: 'CommandOrControl+Shift+Space', keepAwake: true,
   editor: 'vscode', editorCmd: '', terminal: DEFAULTS.terminal,
 };
 const mine = { id: 'c-1', name: 'Mine', type: 'dark', colors: {}, syntax: {}, edits: {}, off: [], file: '' };

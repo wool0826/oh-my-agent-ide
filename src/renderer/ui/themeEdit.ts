@@ -11,6 +11,7 @@ import { closeColorPick, openColorPick } from './colorPick';
 import { call, esc, iconButton, S, sym, t, toast, tryCall, ui } from './core';
 import { segc } from './segments';
 import { openSettings, syncSlider } from './settings';
+import { grp } from './settingsRows';
 import { activeId, applyTheme, customs, swatch, themeName, themeOf } from './themes';
 
 interface Draft {
@@ -54,7 +55,7 @@ const noFlat = (): Flat => ({ all: 0, own: {} });
 /* ---------- The list ---------- */
 
 /** Settings › Display: the custom themes, the one in effect ringed. */
-export function customGroup(grp: (rows: string, cap?: string, attrs?: string) => string) {
+export function customGroup() {
   const list = customs();
   const now = activeId();
   const rows = list.map((c) => {

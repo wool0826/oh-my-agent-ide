@@ -2,6 +2,7 @@
 // they were drawn.
 import { normalizeQuickKey } from '../../shared/quickKey';
 import { cleanTime, typedTime } from '../../shared/notifyRules';
+import { hostOnly } from '../../shared/settingsRow';
 import { renderChatInspector } from './chat';
 import { setNightly as setMemNightly, setMcpTool } from './botTabs';
 import { botNameTyped } from './bots';
@@ -12,7 +13,7 @@ import { afterMergeLimit } from './afterMerge';
 import { setJira, setRepoSkill, syncPorts } from './repos';
 import { openMascotPicker } from './mascotSettings';
 import { pickSeg } from './segments';
-import { filterPanes, hostOnly, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, previewFont, saveSettingsNow, saveSoon, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './settings';
+import { filterPanes, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, previewFont, saveSettingsNow, saveSoon, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './settings';
 import { telegramChange } from './telegram';
 import { setSeen } from './diffView';
 import { exportPartChanged } from './exportMd';

@@ -80,6 +80,9 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   duplicate, `tsc` does not). Call it with `tr(...)` from `src/shared/i18n.ts`.
 - **Settings.** A setting is one row in `src/shared/settingsTable.ts` (type, default, clean-up; T-0640). The defaults,
   the clean-up of a stored file and `SettingsView` come from it; nothing in `src/main/settings.ts` lists settings.
+  Its `row` there (control, id, section, label; `src/shared/settingsRow.ts`, T-0639) draws it on the Settings screen and
+  reads it back, so a new setting needs its table row and its label texts only. The markup is in
+  `src/renderer/ui/settingsRows.ts`; a pane adds by hand only what is special (`sectionRows(section, st, { key: … })`).
 - **IPC.** A channel the window calls goes into its area file under `src/main/ipc/` (chat, decisions, workers, repos,
   memory, settings, tools, app; e2e hooks in `e2e.ts`) through `handle()`; `src/main/index.ts` only wires them up.
 - **Workers.** `src/main/agents/workers.ts` holds the Workers' state, their sessions and the public methods; what they

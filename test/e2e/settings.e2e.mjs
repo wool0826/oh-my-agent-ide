@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after } from 'node:test';
+import { build } from 'esbuild';
 import { flow } from './harness.mjs';
 import { startOllamaStub } from './ollama-stub.mjs';
 
@@ -876,6 +877,93 @@ flow('Settings lists thirteen panes under four headings, every setting sits in o
   await app.key('Enter', 'Enter', 13);
   await app.until("!!document.getElementById('set-q')?.offsetParent && document.querySelector('.snav-i.on')?.dataset.id === 'permissions'", 'the Permissions pane from the palette');
 });
+
+// T-0639: every row of the settings table, walked from the table itself, so a new setting is checked without a line here
+// (one drawn by hand says below what to put in its field).
+{
+  const table = async () => {
+    const r = await build({
+      stdin: { contents: "export { SHOWN } from './settingsTable'; export { terminalsFor } from './openWith'; export { quickKeyLabel } from './quickKey';", resolveDir: path.resolve('src/shared'), loader: 'ts' },
+      bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent',
+    });
+    return import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString('base64')}`);
+  };
+  // Not here: updateSource has a row in an installed app only (update.e2e.mjs), and picking an editor is in workers.e2e.mjs.
+  const ELSEWHERE = ['updateSource', 'editor'];
+  // These draw Settings again as they are saved, so they go one by one after the rest.
+  const LAST = ['language', 'home'];
+
+  flow('every setting of the table is drawn in its pane, read back and saved', { settings: { editor: 'custom', editorCmd: 'myed {path}' } }, async (app) => {
+    const { SHOWN, terminalsFor, quickKeyLabel } = await table();
+    const rows = SHOWN.filter((s) => !ELSEWHERE.includes(s.key));
+    const saved = async () => (await app.state()).settings;
+    const open = async () => {
+      await app.click('[data-action="open-settings"]');
+      await app.until("!!document.getElementById('set-q')?.offsetParent", 'the settings');
+    };
+    /** What each field shows, with the pane it is in; a stepper that reads "Never" says 0. */
+    const shown = () => app.evaluate(`return Object.fromEntries(${JSON.stringify(rows.map((s) => [s.key, s.row.id]))}.map(([key, id]) => {
+      const el = document.getElementById(id);
+      return [key, el && [el.closest('.pane')?.dataset.pane, el.type === 'checkbox' ? el.checked : el.value === el.dataset.never ? '0' : el.value]];
+    }));`);
+    // The quick key shows as the keyboard names it.
+    const text = (key, v) => (key === 'quickKey' ? quickKeyLabel(v, process.platform === 'darwin') : String(v));
+    const expected = (st) => Object.fromEntries(rows.map(({ key, row }) => [key, [row.section.split('.')[0], row.control === 'switch' ? st[key] : text(key, st[key])]]));
+
+    await open();
+    const was = await saved();
+    assert.deepEqual(await shown(), expected(was), 'each field is in its pane and shows the setting');
+
+    // What to put in a field and what is saved for it, where the kind of control does not say it.
+    const terminal = terminalsFor(process.platform).at(-1).id;
+    const special = {
+      githubHost: ['HTTPS://Git.Corp.example/x', 'git.corp.example'],
+      quietFrom: ['9:05', '09:05'], quietTo: ['23:30', '23:30'],
+      theme: ['ocean', 'ocean'], themeLight: ['sand', 'sand'], themeDark: ['dusk', 'dusk'],
+      fontFamily: [' "Segoe UI" ,, Arial', 'Segoe UI, Arial'],
+      mascotPack: ['my-pack', 'my-pack'],
+      quickKey: ['Ctrl+Alt+J', 'Control+Alt+J'],
+      editorCmd: ['other {path}', 'other {path}'],
+      terminal: [terminal, terminal],
+    };
+    const change = ({ key, row }) => {
+      if (special[key]) return special[key];
+      const now = was[key];
+      switch (row.control) {
+        case 'switch': return [!now, !now];
+        case 'seg': { const v = row.options.find((o) => o.value !== String(now)).value; return [v, typeof now === 'number' ? Number(v) : v]; }
+        case 'step': { const n = now === row.min + 2 ? row.min + 3 : row.min + 2; return [String(n), n]; }
+        case 'slider': return ['35', 35];
+        case 'text': return [` typed ${key} `, `typed ${key}`];
+        case 'model': return ['claude-haiku-5-5', 'claude-haiku-5-5'];
+        default: return assert.fail(`${key} is drawn by hand: add what to put in its field to "special"`);
+      }
+    };
+    const changes = rows.filter((s) => !LAST.includes(s.key)).map((s) => [s, ...change(s)]);
+    await app.evaluate(`for (const [id, v] of ${JSON.stringify(changes.map(([s, typed]) => [s.row.id, typed]))}) {
+        const el = document.getElementById(id);
+        if (typeof v === 'boolean') el.checked = v; else el.value = v;
+      }
+      document.getElementById('set-srev').dispatchEvent(new Event('change', { bubbles: true }));
+      return 1;`);
+    await app.until(`return (await window.ide.call('state')).settings.selfReview === ${!was.selfReview};`, 'the settings saved');
+    const now = await saved();
+    assert.deepEqual(Object.fromEntries(changes.map(([s]) => [s.key, now[s.key]])), Object.fromEntries(changes.map(([s, , want]) => [s.key, want])));
+    const touched = new Set(changes.map(([s]) => s.key));
+    const rest = (st) => Object.fromEntries(Object.entries(st).filter(([k]) => !touched.has(k)));
+    assert.deepEqual(rest(now), rest(was), 'a setting nobody touched stays as it was');
+
+    const put = (id, v) => app.evaluate(`document.getElementById('${id}').value = ${JSON.stringify(v)};
+      document.getElementById('set-srev').dispatchEvent(new Event('change', { bubbles: true })); return 1;`);
+    await put('set-lang', 'ko');
+    await app.until("return (await window.ide.call('state')).settings.language === 'ko' && document.documentElement.lang === 'ko' && !!document.getElementById('set-lang');", 'Settings in Korean');
+    // Drawn again from what was saved.
+    assert.deepEqual(await shown(), expected(await saved()), 'each field shows what was saved');
+    const home = path.join(app.home, 'other');
+    await put('set-home', home);
+    await app.until(`return (await window.ide.call('state')).settings.home === ${JSON.stringify(home)} && !!document.querySelector('[data-action="restart-later"]');`, 'the new home saved, and the question to restart');
+  });
+}
 
 flow('Settings shows its thirteen panes and headings whole at the smallest window, without a scroll in the list', {}, async (app) => {
   await app.click('[data-action="open-settings"]');
