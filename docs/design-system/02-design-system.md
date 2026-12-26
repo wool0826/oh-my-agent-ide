@@ -394,7 +394,7 @@ Everything that opens on a click or a key is drawn on one of two surfaces, decla
 - **Header `.pp-hd`** (`dlgHead`): a 28 tile (`.pp-ico`, neutral, `.dan` or `.acc`) or an avatar, the title 15/600 (`.mono` for a file name), a quiet figure, then the tools and ✕ as 28 icon buttons at the far end.
 - **Body `.pp-bd`**: padding 0/16/16, gap 10. **Footer `.pp-ft`**: behind a hairline, keys or a figure at the left, buttons at the right with the main one last.
 - **Key caps `kbd.kc`** (`caps`): one cap per key, 11/600 on `--surface-selected`, wherever a shortcut is shown.
-- **Closing** (`popCloses`, wired by `watchPop`): a press outside the popup and its owner, a scroll that moves the owner, a resize. Escape goes through the window's one Escape chain, the topmost layer first. The keyboard goes into a menu when it opens and back to its owner when it closes.
+- **Closing** (`popCloses`, wired by `watchPop`): a press outside the popup and its owner, a scroll that moves the owner, a resize (the usage popover stays and follows its rings instead, T-0637). A popup on a button is an `anchoredPop` (`src/renderer/ui/popup.ts`), which places it, closes it and gives the focus back. Escape goes through the window's one Escape chain, the topmost layer first. The keyboard goes into a menu when it opens and back to its owner when it closes.
 - Layers: composer popover and find bar `--z-composer`, menus `--z-ctxmenu`, pickers `--z-popover`, dialogs and the palette `--z-dialog`, toasts `--z-toast`.
 
 ### Menus, dialog, toast

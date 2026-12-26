@@ -44,11 +44,13 @@ test('popup: a press outside closes, a press inside or on the owner does not', (
   assert.equal(popCloses({ type: 'pointerdown', inside: false, onOwner: true }), false);
 });
 
-test('popup: a scroll closes only when it moves the owner, and a resize always does', () => {
+test('popup: a scroll closes only when it moves the owner, and a resize closes all but a popup that follows its owner', () => {
   assert.equal(popCloses({ type: 'scroll', inside: false, movesOwner: true }), true);
   assert.equal(popCloses({ type: 'scroll', inside: true, movesOwner: true }), false);
   assert.equal(popCloses({ type: 'scroll', inside: false, movesOwner: false }), false);
   assert.equal(popCloses({ type: 'resize' }), true);
+  assert.equal(popCloses({ type: 'resize', follows: false }), true);
+  assert.equal(popCloses({ type: 'resize', follows: true }), false);
 });
 
 test('popup: an error toast stays, one with an action lasts longer than a plain one', () => {

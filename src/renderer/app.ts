@@ -28,7 +28,7 @@ import { bindMarks, loadMarks } from './ui/marks';
 import { bindPanes, renderPair } from './ui/split';
 import { bindDiffKeys, watchDiffWidth } from './ui/diffView';
 import { bindRove } from './ui/rove';
-import { applyPanels, bindSideRail, closeDrawer, pingDecisions, hideUsagePop, renderSidebar, renderUsage, toggleUsagePin, usagePop } from './ui/sidebar';
+import { applyPanels, bindSideRail, closeDrawer, pingDecisions, renderSidebar, renderUsage, toggleUsagePin, usagePop } from './ui/sidebar';
 import { initResize } from './ui/resize';
 import { initTraySize } from './ui/tray';
 import { initDecisionLock } from './ui/decisionLock';
@@ -122,7 +122,6 @@ function init() {
   void loadModels('cached');
   $('#sheet').addEventListener('scroll', () => closePop(), true);
   bindUsagePop();
-  window.addEventListener('resize', () => { closePop(); hideUsagePop(); });
   // A zoom changes the pixel ratio: the window's buttons over the strip are resized to match it (windowButtons).
   // Once at load too, for a page that comes back already zoomed (a reload keeps the zoom).
   let ratio = window.devicePixelRatio;

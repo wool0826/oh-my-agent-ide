@@ -2,10 +2,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- queryLocalFonts is not in the DOM types yet. */
 import { FONT_SUGGESTIONS, normalizeFontFamily } from '../../shared/font';
 import { rovingIndex } from '../../shared/roving';
-import { addLayer } from './close';
 import { esc, markBad, t } from './core';
 import { setTip } from './tip';
-import { MENU_SEP, mrow, watchPop } from './popup';
+import { MENU_SEP, anchoredPop, mrow } from './popup';
 import { MENU_EDGE, POP_GAP } from '../../shared/menu';
 import { previewFont } from './settings';
 
@@ -13,32 +12,30 @@ import { previewFont } from './settings';
  * group where it changes. `html` (an editor's badge) goes between the tick and the words. */
 export type Opt = { value: string; label: string; font?: string; sub?: string; tip?: string; icon?: string; html?: string; group?: string; sep?: boolean };
 
-export const pop = { el: null as HTMLElement | null, owner: null as HTMLElement | null, hover: null as ((v: string | null) => void) | null };
+const list = anchoredPop({ name: 'list', kind: 'menu', closed: listClosed });
+/** Hears the open list's item under the pointer or the focus. */
+let hovers: ((v: string | null) => void) | null = null;
+/** The open list and the control it hangs from. */
+export const pop = { get el() { return list.el; }, get owner() { return list.owner; } };
 
 /** Work that would redraw under an open list waits until it closes (then runs after the close is done). */
 let afterPop: (() => void)[] = [];
-/** Stops the watch for what closes the open list (ui/popup.ts). */
-let unwatch: (() => void) | null = null;
 export function whenPopClosed(fn: () => void) {
   if (pop.el) afterPop.push(fn); else fn();
 }
 
-export function closePop(focusOwner = false) {
+function listClosed() {
   const later = afterPop;
   afterPop = [];
-  unwatch?.();
-  unwatch = null;
   if (later.length) queueMicrotask(() => { for (const fn of later) fn(); });
-  pop.el?.remove();
-  pop.owner?.setAttribute('aria-expanded', 'false');
-  if (focusOwner) pop.owner?.focus();
-  pop.el = null;
-  pop.owner = null;
-  const hover = pop.hover;
-  pop.hover = null;
+  const hover = hovers;
+  hovers = null;
   hover?.(null);
 }
-addLayer({ name: 'list', kind: 'menu', open: () => !!pop.el, close: closePop });
+
+export function closePop(focusOwner = false) {
+  list.close(focusOwner);
+}
 
 export function placePop(el: HTMLElement, anchor: HTMLElement, minWidth: number) {
   const r = anchor.getBoundingClientRect();
@@ -68,15 +65,10 @@ export function openPop(owner: HTMLElement, items: Opt[], selected: string, onPi
     const head = o.group && o.group !== items[i - 1]?.group ? `${i ? MENU_SEP : ''}<span class="menu-h">${esc(o.group)}</span>` : o.sep && i ? MENU_SEP : '';
     return head + mrow({ label: o.label, icon: o.icon, badge: o.html, role: 'option', checked: o.value === selected, sub: o.sub, attrs: ` data-v="${esc(o.value)}"${o.tip ? ` data-tip="${esc(o.tip)}" data-tip-clip` : ''}${o.font ? ` style="font-family:&quot;${esc(o.font)}&quot;, var(--font)"` : ''}` });
   }).join('');
-  document.body.appendChild(el);
-  placePop(el, owner, minWidth);
-  pop.el = el;
-  pop.owner = owner;
-  owner.setAttribute('aria-expanded', 'true');
-  unwatch = watchPop(el, () => pop.owner, () => closePop());
+  list.open(el, () => owner, (e, o) => placePop(e, o, minWidth));
   el.addEventListener('mousedown', (e) => e.preventDefault()); // keep focus in a combobox input
   if (hover) {
-    pop.hover = hover;
+    hovers = hover;
     const at = (e: Event) => { const v = (e.target as HTMLElement).closest<HTMLElement>('.menu-item')?.dataset.v; if (v !== undefined) hover(v); };
     el.addEventListener('mouseover', at);
     el.addEventListener('focusin', at);

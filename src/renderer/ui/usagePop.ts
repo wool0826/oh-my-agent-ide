@@ -15,7 +15,7 @@ export function bindUsagePop() {
   usage.addEventListener('mouseleave', hideUsageSoon);
   upop.addEventListener('mouseenter', showUsagePop);
   upop.addEventListener('mouseleave', hideUsageSoon);
-  usage.addEventListener('focus', () => { if (!usagePop.quiet && usage.matches(':focus-visible')) { showUsagePop(); usagePop.keys = true; } });
+  usage.addEventListener('focus', () => { if (usage.matches(':focus-visible')) { showUsagePop(); usagePop.keys = true; } });
   usage.addEventListener('blur', (e) => { if (!upop.contains(e.relatedTarget as Node | null)) hideUsagePop(); });
   upop.addEventListener('focusout', (e) => {
     const to = e.relatedTarget as Node | null;
@@ -33,11 +33,6 @@ export function bindUsagePop() {
     const chip = (e.target as HTMLElement).closest<HTMLElement>('.uevery');
     if (chip && !pop.el && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); e.stopPropagation(); chip.click(); }
   });
-  // A press anywhere else closes it, focused or not (a press on nothing focusable moves no focus to close it with).
-  document.addEventListener('pointerdown', (e) => {
-    const at = e.target as Node | null;
-    if (usagePop.shown && !(at && (upop.contains(at) || usage.contains(at) || $('#usage-warn').contains(at) || (usageListOpen() && pop.el?.contains(at))))) hideUsagePop();
-  }, true);
   usage.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'Enter' && e.key !== ' ') return;
     if (!usage.classList.contains('usage')) return;

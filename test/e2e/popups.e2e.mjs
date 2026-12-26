@@ -176,6 +176,86 @@ flow('the chat\'s "/" list and the context meter\'s menu keep the list rules and
   inside(o, '#ctxmenu', 'the context menu over the tray');
 });
 
+const shown = (id) => `!document.getElementById('${id}').hidden && document.getElementById('${id}').classList.contains('on')`;
+const usageKey = (app) => app.key('KeyU', 'U', 85, MOD | 8);
+
+flow('a resize moves the usage popover with its rings and closes the other popups (T-0637)', { repos: ['web-app'], settings: { accounts: [acct('a', 'Team A'), acct('b', 'Team B')] } }, async (app) => {
+  await app.size(1280, 800);
+  await app.until("document.querySelectorAll('#usage .uacct').length === 2", 'the rings');
+  await usageKey(app);
+  await app.until(`${shown('usage-pop')} && !!document.activeElement?.closest('#usage-pop')`, 'the usage popover with the focus in it');
+  // Under the rings, the right edges in line. The strip fits its parts over a few frames, so this is waited for.
+  const atRings = "const p = document.getElementById('usage-pop').getBoundingClientRect(), r = document.getElementById('usage').getBoundingClientRect(); return Math.abs(p.right - r.right) <= 1 && Math.abs(p.top - r.bottom - 8) <= 1;";
+  let left = (await look(app, ['#usage-pop']))['#usage-pop'].left;
+  for (const [w, h] of [[1100, 760], [900, 700], [1440, 900]]) {
+    await app.size(w, h);
+    await app.until(atRings, `the popover under its rings at ${w}`);
+    assert.equal(await app.evaluate(`return ${shown('usage-pop')} && !!document.activeElement?.closest('#usage-pop');`), true, `open at ${w}, the focus still in it`);
+    const o = await look(app, ['#usage-pop']);
+    inside(o, '#usage-pop', `the usage popover at ${w}`);
+    assert.notEqual(o['#usage-pop'].left, left, `moved at ${w}`);
+    left = o['#usage-pop'].left;
+  }
+  await app.key('Escape', 'Escape', 27);
+  await app.until(`!(${shown('usage-pop')}) && document.activeElement?.id === 'usage'`, 'closed by Escape, the focus on the rings');
+
+  await app.click('#away-btn');
+  await app.until(shown('away-pop'), "Away's popover");
+  await app.size(1280, 800);
+  await app.until("document.getElementById('away-pop').hidden", "Away's popover closed by the resize");
+  await app.until("document.getElementById('res-btn').getClientRects().length > 0", 'the resource chip in the strip');
+  await app.click('#res-btn');
+  await app.until(shown('res-pop'), 'the resource popover');
+  await app.size(1200, 800);
+  await app.until("document.getElementById('res-pop').hidden", 'the resource popover closed by the resize');
+  await app.click('[data-action="open-settings"]');
+  await app.click('[data-action="pane"][data-id="accounts"]');
+  await app.click('#sheet [data-action="acc-menu"][data-id="a"]');
+  await app.until("!!document.querySelector('#sheet .acc-more .menu')", "the account's menu");
+  await app.size(1280, 800);
+  await app.until("!document.querySelector('#sheet .acc-more .menu') && !!document.querySelector('#sheet .snav-i')", "the account's menu closed by the resize, Settings open");
+});
+
+flow("Away's popover stays inside a narrow window and moves in and out like the others (T-0637)", { repos: ['web-app'] }, async (app) => {
+  for (const [w, h] of [[900, 700], [500, 420]]) { // the least window, zoomed in
+    await app.size(w, h);
+    await app.click('#away-btn');
+    await app.until(shown('away-pop'), `Away's popover at ${w}`);
+    const o = await look(app, ['#away-pop']);
+    // The page itself may be wider than so narrow a window: only the popover is looked at.
+    const b = o['#away-pop'];
+    assert.ok(b.left >= 8 && b.right <= o.vw - 8 && b.bottom <= o.vh, `inside the ${o.vw}×${o.vh} window (${JSON.stringify(b)})`);
+    const [moves, rule] = await app.evaluate("return ['away-pop', 'res-pop'].map((id) => { const c = getComputedStyle(document.getElementById(id)); return [c.transitionProperty, c.transitionDuration, c.animationName].join('|'); });");
+    assert.equal(moves, rule, 'the same motion as the resource popover');
+    await app.key('Escape', 'Escape', 27);
+    await app.until("document.getElementById('away-pop').hidden && document.activeElement?.id === 'away-btn'", 'closed by Escape, the focus on its button');
+  }
+});
+
+flow('a popup closed by Escape gives the focus back to its button; a redraw keeps an open account menu (T-0637)', { repos: ['web-app'], settings: { accounts: [acct('a', 'Team A')] } }, async (app) => {
+  await app.size(900, 700);
+  await app.until("document.getElementById('res-btn').getClientRects().length > 0", 'the resource chip in the strip');
+  await app.click('#res-btn');
+  await app.until(`${shown('res-pop')} && !!document.activeElement?.closest('#res-pop')`, 'the resource popover, opened by the keyboard');
+  await app.key('Escape', 'Escape', 27);
+  await app.until("document.getElementById('res-pop').hidden && document.activeElement?.id === 'res-btn'", 'the focus on the chip');
+  await app.click('[data-action="open-settings"]');
+  await app.click('[data-action="pane"][data-id="display"]');
+  await app.until("document.getAnimations().every((a) => a.playState !== 'running')", 'the pane in place');
+  await app.click('[data-dd="set-theme-dd"]');
+  await app.until("!!document.querySelector('.menu.pop') && document.querySelector('[data-dd=\"set-theme-dd\"]').getAttribute('aria-expanded') === 'true'", 'the theme list');
+  await app.key('Escape', 'Escape', 27);
+  await app.until("!document.querySelector('.menu.pop') && document.activeElement?.dataset.dd === 'set-theme-dd' && document.activeElement.getAttribute('aria-expanded') === 'false'", 'the focus on the list\'s button');
+  await app.click('[data-action="pane"][data-id="accounts"]');
+  await app.click('#sheet [data-action="acc-menu"][data-id="a"]');
+  await app.until("!!document.activeElement?.closest('#sheet .acc-more .menu')", "the account's menu with the focus in it");
+  // A redraw of Settings puts a new menu in the page: it goes on, and still closes as before.
+  await app.evaluate("window.__menu = document.querySelector('#sheet .acc-more .menu'); await window.ide.call('account:rename', 'a', 'Team Z'); return 1;");
+  await app.until("const m = document.querySelector('#sheet .acc-more .menu'); return !!m && m !== window.__menu && m.contains(document.activeElement) && document.querySelector('#sheet .acc-card').textContent.includes('Team Z');", 'the menu goes on in the redrawn Settings, the focus in it');
+  await app.key('Escape', 'Escape', 27);
+  await app.until("!document.querySelector('#sheet .acc-more .menu') && document.activeElement?.dataset.action === 'acc-menu' && !!document.querySelector('#sheet .snav-i')", 'the menu closed, the focus on its button, Settings open');
+});
+
 flow('the tooltip and the decision tray have room around their text (T-0417)', { repos: ['web-app'] }, async (app) => {
   await app.size(1280, 800);
   await app.hover('#cmdk-btn');

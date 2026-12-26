@@ -133,6 +133,10 @@ label.xck-w::after { content: ""; position: absolute; inset: calc(var(--space-2)
 .pop { position: fixed; z-index: var(--z-popover); min-width: 0; overflow-y: auto; }
 @keyframes pop-in { from { opacity: 0; transform: translateY(var(--pop-from, -2px)); } }
 @media (prefers-reduced-motion: reduce) { .menu { animation: none; } }
+/* A popup that stays in the page (ui/popup.ts anchoredPop) moves in and out with `.on` (hovIn / hovOut in ui/tip.ts). */
+.pop-mv { animation: none; opacity: 0; translate: 0 -2px; transition: opacity var(--dur-fast) var(--ease-standard), translate var(--dur-fast) var(--ease-standard); }
+.pop-mv.on { opacity: 1; translate: 0 0; }
+.pop-mv:not(.on) { pointer-events: none; }
 
 /* font combobox */
 .combo { position: relative; flex: 1; min-width: 0; display: flex; }

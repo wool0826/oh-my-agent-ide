@@ -61,17 +61,17 @@ export function dlgHeadHtml(o: DlgHead): string {
 export type PopEvent =
   | { type: 'pointerdown'; inside: boolean; onOwner: boolean }
   | { type: 'scroll'; inside: boolean; movesOwner: boolean }
-  | { type: 'resize' };
+  | { type: 'resize'; follows?: boolean };
 
 /**
  * Whether the event closes the popup. A press on the owner is the owner's to answer (it toggles); a scroll counts
- * only when it moves the owner. Escape is not here: the window's one Escape handler closes the top layer and gives
+ * only when it moves the owner; a resize closes all but a popup that follows its owner. Escape is not here: the window's one Escape handler closes the top layer and gives
  * the focus back.
  */
 export function popCloses(e: PopEvent): boolean {
   if (e.type === 'pointerdown') return !e.inside && !e.onOwner;
   if (e.type === 'scroll') return !e.inside && e.movesOwner;
-  return true;
+  return !e.follows;
 }
 
 export const TOAST_MS = 3000;
