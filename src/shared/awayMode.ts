@@ -925,9 +925,16 @@ export function readJudgment(out: unknown, perm: boolean, options: readonly { la
   return pick ? { answer: pick.label, reason } : null;
 }
 
-/** What a Worker is told for its question when the Dispatcher answered it while the user is away: whose answer it is. */
-export function awayAnswerText(answer: string, reason: string | null | undefined): string {
-  return `(Answered by the Dispatcher while the user is away, not by the user${reason ? `; its reason: ${reason}` : ''}.) ${answer}`;
+/** An answer as a Worker is told it: the user's as it is, one Away gave with whose it is. */
+export function answerForWorker(answer: string, away: Decision['away']): string {
+  if (!away) return answer;
+  const who = away.by === 'dispatcher' ? 'Answered by the Dispatcher' : "Settled by the app's Away rules";
+  return `(${who} while the user is away, not by the user${away.reason ? `; its reason: ${away.reason}` : ''}.) ${answer}`;
+}
+
+/** The message for a Worker whose question was answered with no one waiting for it (the app restarted), and whose message it is. */
+export function lateAnswer(d: Pick<Decision, 'title' | 'answer' | 'away'>): { from: 'user' | 'dispatcher'; text: string } {
+  return { from: d.away ? 'dispatcher' : 'user', text: `[${d.away ? 'Answer' : 'User answer'}] Question: ${d.title}\nAnswer: ${answerForWorker(d.answer ?? '', d.away)}` };
 }
 
 /** One judge at a time for a decision: a token per decision being judged. */

@@ -72,20 +72,25 @@ const pause = new Int32Array(new SharedArrayBuffer(4));
 /** Blocks for `ms`: only for the short waits for a file another program holds (shared/atomicWrite.ts, shared/readRetry.ts). */
 export const sleepSync = (ms: number) => { Atomics.wait(pause, 0, 0, ms); };
 
-/**
- * Write to a temp file and rename, so a crash mid-write never corrupts the file. A rename a Windows scanner holds
- * up is tried again; if it still fails, the temp file is removed and the error thrown.
- */
-export function writeJsonAtomic(file: string, data: unknown) {
-  ensureDir(path.dirname(file));
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+/** Renames a file; one that another program holds for a moment is tried again (shared/atomicWrite.ts). */
+export const renameFile = (from: string, to: string) => renameWithRetry(() => fs.renameSync(from, to), sleepSync);
+
+/** A temp file written whole takes the file's name. If it cannot, the temp file is removed and the error thrown. */
+export function replaceFile(tmp: string, file: string) {
   try {
-    renameWithRetry(() => fs.renameSync(tmp, file), sleepSync);
+    renameFile(tmp, file);
   } catch (e) {
     try { fs.rmSync(tmp, { force: true }); } catch { /* left for the next write to replace */ }
     throw e;
   }
+}
+
+/** Write to a temp file and rename, so a crash mid-write never corrupts the file. */
+export function writeJsonAtomic(file: string, data: unknown) {
+  ensureDir(path.dirname(file));
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+  replaceFile(tmp, file);
 }
 
 export function debounce<T extends (...a: any[]) => void>(fn: T, ms: number): T {

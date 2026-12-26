@@ -7,6 +7,7 @@ import type { MergeQueueEntry, MergeQueueLeft, MergeQueuePhase, PrChecks, Repo, 
 import { baseRef } from './localRepo';
 import { busyPrs, conflictBody, gateCi, mayQueue, ownChecks, readyToMerge } from './prMerge';
 import { protectedBranchWhy } from './taskBranch';
+import { stripAnsi } from './runOutput';
 
 export const MERGE_QUEUE = {
   /** How often the PR at the front is read while it waits. */
@@ -501,7 +502,7 @@ export function installsPackages(scripts: Record<string, unknown> | null | undef
 
 /** The last lines of a command's output, for the Worker to read. */
 export function outputTail(out: string, lines = 40): string {
-  return out.replace(/\x1b\[[0-9;]*m/g, '').trimEnd().split(/\r?\n/).slice(-lines).join('\n');
+  return stripAnsi(out).trimEnd().split(/\r?\n/).slice(-lines).join('\n');
 }
 
 /** What the Worker is sent when its merge left the queue because the tests or build failed on what would merge. */

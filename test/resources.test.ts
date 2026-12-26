@@ -1,65 +1,34 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CODEX, DISPATCHER, IDE, appTotal, cpuAxisMax, areaPath, bytesShort, bytesText, chipCut, chipFontKey, cpuTimes, diskRoot, diskUsedPct, fakeSample, groupOrder, groupProcs,
-  groupSlot, groupsOf, inRange, linePath, machineCpu, memAxisMax, parsePsProcs, parseWinProcs, pctText, psTimeMs, pushRing,
-  resHigh, spark, stackPaths, type ProcRow, type ResSample,
+  CODEX, DISPATCHER, IDE, appTotal, cpuAxisMax, areaPath, bytesShort, bytesText, chipCut, chipFontKey, cpuTimes, diskRoot, diskUsedPct, fakeSample, groupOrder,
+  groupSlot, groupsOf, inRange, linePath, machineCpu, memAxisMax, pctText, pushRing,
+  resHigh, spark, stackPaths, type ResSample,
 } from '../src/shared/resources';
+import type { ProcUse } from '../src/shared/procTree';
 
-const row = (pid: number, ppid: number, cpuMs = 0, mem = 0, name = 'p'): ProcRow => ({ pid, ppid, cpuMs, mem, name });
+const use = (usedMs: number, mem = 0, name = 'p', end?: number): ProcUse => ({ row: { pid: 1, ppid: 0, start: 0, cpuMs: usedMs, mem, name, end }, usedMs });
 const sample = (at: number, cpu: number, groups: ResSample['groups'] = []): ResSample => ({ at, cpu, mem: 0, memTotal: 100, groups });
-
-test('resources: the Windows table reads pid, parent, CPU time in ms, memory and a name without .exe', () => {
-  const rows = parseWinProcs('0,0,21518571875000,8192,System Idle Process\r\n4120,800,15000000,104857600,claude.exe\r\nnoise\r\n');
-  assert.deepEqual(rows[1], { pid: 4120, ppid: 800, cpuMs: 1500, mem: 104857600, name: 'claude' });
-  assert.equal(rows.length, 2);
-});
-
-test('resources: ps CPU times read in every form ps writes', () => {
-  assert.equal(psTimeMs('0:01.50'), 1500);
-  assert.equal(psTimeMs('01:02:03'), 3723_000);
-  assert.equal(psTimeMs('2-00:00:01'), 172_801_000);
-  assert.ok(Number.isNaN(psTimeMs('x')));
-});
-
-test('resources: ps lines keep the command file name and count memory in bytes', () => {
-  const [r] = parsePsProcs('  512     1   0:02.00  2048 /Applications/Oh My Agent IDE.app/Contents/MacOS/Oh My Agent IDE\n');
-  assert.deepEqual(r, { pid: 512, ppid: 1, cpuMs: 2000, mem: 2048 * 1024, name: 'Oh My Agent IDE' });
-});
-
-test('resources: the tree below the IDE goes to the nearest tracked root, the rest to the IDE', () => {
-  const rows = [row(1, 0), row(10, 1), row(20, 10), row(21, 20), row(30, 10), row(31, 30), row(40, 10), row(99, 1)];
-  const by = groupProcs(rows, 10, new Map([[20, 'W-01'], [30, DISPATCHER]]));
-  assert.deepEqual(by.get(IDE)!.map((r) => r.pid).sort(), [10, 40]);
-  assert.deepEqual(by.get('W-01')!.map((r) => r.pid).sort(), [20, 21]);
-  assert.deepEqual(by.get(DISPATCHER)!.map((r) => r.pid).sort(), [30, 31]);
-  assert.equal([...by.values()].flat().some((r) => r.pid === 99 || r.pid === 1), false);
-});
-
-test('resources: a parent loop from reused pids does not hang the walk', () => {
-  const by = groupProcs([row(10, 11), row(11, 10)], 10, new Map());
-  assert.deepEqual(by.get(IDE)!.map((r) => r.pid).sort(), [10, 11]);
-});
-
-test('resources: without the IDE process in the table there are no groups', () => {
-  assert.equal(groupProcs([row(5, 1)], 10, new Map()).size, 0);
-});
 
 test('resources: groups come IDE, Dispatcher, Codex, then Workers by number', () => {
   assert.deepEqual(['W-10', CODEX, 'W-2', IDE, DISPATCHER].sort(groupOrder), [IDE, DISPATCHER, CODEX, 'W-2', 'W-10']);
 });
 
-test('resources: CPU % is the CPU time grown over the time passed on every core', () => {
-  const by = new Map([['W-01', [row(20, 10, 3000, 100, 'claude'), row(21, 20, 1000, 50, 'node'), row(22, 20, 500, 50, 'node')]]]);
-  // 4 cores, 1 s: 4000 ms of CPU is 100%. pid 22 is new since the last reading: all its time counts.
-  const { groups, procs } = groupsOf(by, new Map([[20, 2000], [21, 1000]]), 1000, 4);
+test('resources: CPU % is the CPU time used over the time passed on every core', () => {
+  // 4 cores, 1 s: 4000 ms of CPU is 100%.
+  const { groups, procs } = groupsOf(new Map([['W-01', [use(1000, 100, 'claude'), use(0, 50, 'node'), use(500, 50, 'node')]]]), 1000, 4);
   assert.deepEqual(groups, [{ id: 'W-01', kind: 'worker', cpu: 37.5, mem: 200, n: 3 }]);
   assert.deepEqual(procs['W-01'].map((p) => [p.name, p.n, p.cpu]), [['claude', 1, 25], ['node', 2, 12.5]]);
 });
 
+test('resources: a process that ended since the last reading adds its CPU, not its memory or a process', () => {
+  const { groups, procs } = groupsOf(new Map([['W-01', [use(400, 100, 'node'), use(400, 100, 'git', 5)]]]), 1000, 4);
+  assert.deepEqual(groups, [{ id: 'W-01', kind: 'worker', cpu: 20, mem: 100, n: 1 }]);
+  assert.deepEqual(procs['W-01'].map((p) => [p.name, p.n, p.cpu, p.mem]), [['node', 1, 10, 100], ['git', 0, 10, 0]]);
+});
+
 test('resources: the first reading has no CPU % yet', () => {
-  const { groups } = groupsOf(new Map([[IDE, [row(10, 1, 9000)]]]), null, 0, 8);
-  assert.equal(groups[0].cpu, 0);
+  assert.equal(groupsOf(new Map([[IDE, [use(9000)]]]), 0, 8).groups[0].cpu, 0);
 });
 
 test('resources: the computer CPU % is the busy share of the cores time between readings', () => {

@@ -7,6 +7,7 @@ import { ghEnv } from './repos';
 import { dataDir, loadSettings } from './settings';
 import { t } from './i18n';
 import { log } from './log';
+import { resources } from './resources';
 import { kill, whenEnded } from './procs';
 import { run, runOk } from './util';
 import { isAppRepo, overlaps, previewEnv, previewSettings, tryRef, type TryRef, type TryView } from '../shared/tryBranch';
@@ -170,6 +171,8 @@ class Tries {
     fs.mkdirSync(own.gh, { recursive: true });
     fs.mkdirSync(own.claude, { recursive: true });
     const proc = spawn(electron, ['.'], { cwd: d.app, env: previewEnv(process.env, own, taskId), stdio: ['ignore', out, out], windowsHide: false });
+    // Another copy of the app, with a monitor of its own: not in this one's CPU and memory (T-0663).
+    resources.track(proc.pid, null);
     entry.proc = proc;
     entry.view = { taskId, phase: 'running' };
     // A sweep after a crash of this app leaves the folder of a preview still open.

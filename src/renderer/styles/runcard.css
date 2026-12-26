@@ -47,6 +47,17 @@
 .tref-w { display: inline-flex; align-items: baseline; gap: var(--space-4); max-width: min(100%, 28em); }
 .tref-w > .tref { flex: none; }
 .tref-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A row's status line that names a task or PR (T-0664, refRow). With too little room for the lead beside the text, the
+   lead wraps to a second line, which is below (wrap-reverse) and cut off. In the text, the words before the id keep
+   their width, then the words after it, and the title takes what is left. */
+.ref-row { display: flex; flex-wrap: wrap-reverse; align-content: flex-end; height: 1lh; overflow: hidden; white-space: pre; }
+.ref-lead { display: flex; flex: 1 1 5em; min-width: 0; max-width: max-content; }
+.ref-text { display: flex; flex: 0 1 auto; min-width: 0; max-width: 100%; }
+:is(.ref-lead, .ref-text) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ref-text > .tref-w { display: contents; }
+.ref-text :is(.tref, .ref-pr) { flex: none; }
+.ref-text .tref-t { flex: 1 1 0; max-width: max-content; margin-left: var(--space-4); }
+.ref-text > :is(.tref-w, .ref-pr) ~ span { flex: 1000 1 0; max-width: max-content; }
 .rc-dot[data-st="queued"], .rc-dot[data-st="blocked"], .rc-dot[data-st="held"] { background: var(--state-wait); }
 .rc-dot[data-st="review"], .rc-dot[data-st="merged"] { background: var(--state-review); }
 .rc-dot[data-st="done"] { background: var(--state-done); }

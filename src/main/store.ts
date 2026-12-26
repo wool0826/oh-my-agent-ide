@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { isDeepStrictEqual } from 'node:util';
-import { writeJsonAtomic, debounce, nowIso, ensureDir, uid, month } from './util';
+import { writeJsonAtomic, debounce, nowIso, ensureDir, renameFile, uid, month } from './util';
 import { backupDay, backupName, backupsNewestFirst, backupsToDrop, stateText, type BackupPart } from '../shared/backup';
 import { SEARCH_MIN, searchItems, type TextHit } from '../shared/textSearch';
 import { chatTask } from '../shared/historySearch';
@@ -340,7 +340,7 @@ class Store extends EventEmitter {
       files.forEach((f, i) => {
         const was = readIn ? aside[i] : null;
         try {
-          if (was) fs.renameSync(was, f);
+          if (was) renameFile(was, f);
           else fs.rmSync(f, { force: true });
         } catch { /* the file was never replaced, so it is still the one that was read */ }
       });
@@ -418,7 +418,7 @@ class Store extends EventEmitter {
             if (stateText(text) !== 'ok') continue; // never keep a copy of a file that cannot be read
             fs.writeFileSync(tmp, text);
           } else fs.copyFileSync(file, tmp);
-          fs.renameSync(tmp, target);
+          renameFile(tmp, target);
           made = true;
         } catch {
           /* no such file yet */

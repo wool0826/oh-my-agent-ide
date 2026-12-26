@@ -660,6 +660,18 @@ test('a card with a deadline settles with its default when it passes, and the Di
   assert.match(store.data.pendingUpdates.at(-1)!, /^\[Decision answer\] Question: B\?\nAnswer: Y \(auto: deadline/);
 });
 
+test("a card with several questions settled by its deadline reads in the chat as a user's answer to it does (T-0643)", () => {
+  store.data.decisions = [];
+  const d = dispatcher.postDecision({
+    question: 'Audit', options: [], needs_user: false, deadline_minutes: 10,
+    questions: [{ key: 'L3', question: 'Gap', options: ['A', 'B'], recommended: 'A' }, { key: 'L4', question: 'Text', options: ['X', 'Y'], recommended: 'Y' }],
+  });
+  stepDecision(d.id, { act: 'pick', q: 0, label: 'B' });
+  checkDeadlines(Date.now() + 11 * 60_000);
+  assert.equal(d.status, 'answered');
+  assert.equal(store.data.chat.filter((c) => c.kind === 'decision').at(-1)!.text, 'Deadline · Audit → L3 B · L4 Y');
+});
+
 test('a reply to the message a card was posted with answers the card; the Dispatcher hears it with the reply, in one turn (T-0237)', async () => {
   store.data.decisions = [];
   dispatcher.send('Ship it?');

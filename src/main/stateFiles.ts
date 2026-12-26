@@ -7,7 +7,7 @@ import { emptyFold, expected, foldLines, joinState, toV1, type Fold } from '../s
 import { stateVersion } from '../shared/migrate';
 import { stateText } from '../shared/backup';
 import { START_WAITS, readWithRetry } from '../shared/readRetry';
-import { sleepSync } from './util';
+import { renameFile, replaceFile, sleepSync, writeJsonAtomic } from './util';
 import type { ChatItem, Task } from '../shared/types';
 
 /** A file that is there but could not be read: what it holds is not known, so it must not be written over. */
@@ -68,12 +68,7 @@ export function writeLines(file: string, lines: readonly string[]): void {
   } finally {
     fs.closeSync(fd);
   }
-  try {
-    fs.renameSync(tmp, file);
-  } catch (e) {
-    fs.rmSync(tmp, { force: true });
-    throw e;
-  }
+  replaceFile(tmp, file);
 }
 
 /** The name "chat.jsonl" gets beside itself: "chat-<tag>-<now>.jsonl". */
@@ -86,7 +81,7 @@ export function asideName(file: string, tag: string, now: number): string {
 export function setAside(file: string, tag: string, now: number): string | null {
   if (!fs.existsSync(file)) return null;
   const to = asideName(file, tag, now);
-  fs.renameSync(file, to);
+  renameFile(file, to);
   return to;
 }
 
@@ -131,9 +126,7 @@ export function rollbackToV1(p: StatePaths, now = Date.now()): Rollback {
   const whole = toV1(joinState(main, tasks, chat));
   const kept = [asideName(p.state, 'v2-before-v1', now)];
   fs.copyFileSync(p.state, kept[0]);
-  const tmp = `${p.state}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(whole, null, 2), 'utf8');
-  fs.renameSync(tmp, p.state);
+  writeJsonAtomic(p.state, whole);
   for (const file of [p.chatFile, p.tasksDone]) {
     const to = setAside(file, 'before-v1', now);
     if (to) kept.push(to);
