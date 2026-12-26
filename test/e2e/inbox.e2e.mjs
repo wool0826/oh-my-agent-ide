@@ -21,6 +21,15 @@ flow('one name for a waiting decision, a search that finds nothing says so, and 
   // A decision row says who asks and what kind; a Worker row joins its parts the same way.
   assert.equal(await app.evaluate("document.querySelector('#side .drow small').textContent"), 'W-01 · Command');
   assert.equal(await app.evaluate("document.querySelector('#side .row.split small').textContent"), 'W-01 · Needs your decision');
+  // Its title is the command itself. It is ringed only where its card is on screen, in the chat (T-0646).
+  assert.equal(await app.evaluate("document.querySelector('#side .drow b').textContent"), '$ npm install left-pad');
+  const ringed = (on) => app.until(`(document.querySelector('#side .drow').getAttribute('aria-current') === 'true') === ${on}`, on ? 'the decision ringed' : 'no ring');
+  await app.click('#side .drow');
+  await ringed(true);
+  await app.click('#views button[data-v="memory"]');
+  await ringed(false);
+  await app.click('#views button[data-v="chat"]');
+  await ringed(true);
   // Settings: a search without a match hides the panes and says so; clearing it brings them back.
   await app.click('[data-action="open-settings"]');
   const search = (v) => app.evaluate(`const i = document.getElementById('set-q'); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input', { bubbles: true }));

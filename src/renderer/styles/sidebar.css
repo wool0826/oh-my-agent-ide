@@ -39,7 +39,7 @@
 .side-rail .rail-btn[aria-disabled="true"] { cursor: default; }
 .side-rail .rail-btn[aria-disabled="true"]:hover { background: none; color: var(--text-secondary); }
 .side-rail .rail-btn.zero .k-run svg { animation: none; }
-.win:not(.side-min) .side-rail .rail-btn[aria-current] { box-shadow: 0 0 0 2px var(--accent); }
+.side-rail .rail-btn[aria-current] { box-shadow: 0 0 0 2px var(--accent); }
 .side-rail .rail-btn .n { min-width: calc(16px - 2 * var(--space-4)); height: 16px; padding: 0 var(--space-4); border-radius: var(--radius-full); background: linear-gradient(var(--neutral-soft), var(--neutral-soft)) var(--surface-panel-solid); color: var(--text-secondary); font-size: var(--fs-badge); line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
 .side-rail .rail-btn .n.ask { background: var(--state-ask); color: var(--text-on-ask); }
 .side-rail .rail-btn .n.err { background: var(--state-error); color: var(--text-on-accent); }

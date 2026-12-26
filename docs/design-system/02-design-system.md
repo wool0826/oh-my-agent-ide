@@ -309,7 +309,9 @@ All states below are shown in `design-system.html` (forced with `.is-hover` / `.
 - Row: glyph box 18, gap 8, padding 6/8, radius 10. Title 13/500 `--text-primary`, meta 11 `--text-secondary`, badge 11/600 tabular.
 - States: hover `--surface-hover`, pressed `--surface-pressed`, selected (`aria-current`) a 2px `--accent` ring with no fill (T-0062), zero count = title in `--text-secondary`/400 and idle glyph (no opacity).
 - Section header 11/600 `--text-tertiary`. When a decision arrives, the "Needs your decision" header turns `--accent-text` and pulses 3× (`--dur-attention`); red is for errors only.
-- Decision row (`.drow`): the glyph is a solid `--state-ask` disc with the "!" in `--text-on-ask`; the title clamps to two lines; second line "Worker · kind"; the age sits at the right.
+- Decision row (`.drow`): the glyph is a solid `--state-ask` disc with the "!" in `--text-on-ask`; the title clamps to two lines; second line "Worker · kind"; the age sits at the right. A command's title is the command itself, its credentials hidden. It is ringed only in the chat, where its card is (T-0646).
+- PR row: the PR glyph in green, `--state-error` for a conflict or failed CI, `--state-wait` for requested changes; the second line ends with the state in a word (T-0646).
+- Rail (`.side-rail`): a button carries the ring only while the screen it opens is open (Today). A button that goes to a section of the panel is never marked, nor is the section scrolled to (T-0646).
 - Worker row while it runs: its step list under the title (see "Worker steps and queue").
 - Foot (`.side-foot`): ghost icon buttons at `btn-lg` with 18 glyphs: the gear at the left (the sidebar toggle is the first control of the top strip, a `.tbtn.plain`). While the do-not-disturb hours are on, a moon (`#dnd-mark`, `#s-moon`) sits beside the gear in the same neutral colour; its tooltip and name say "Do not disturb until 07:00" and it opens Settings on the alerts. With the sidebar folded the two stack.
 

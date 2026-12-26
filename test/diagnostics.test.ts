@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { diagnosticsText, redact, tailLines } from '../src/shared/diagnostics';
+import { diagnosticsText, redact, tailLines, redactCommand } from '../src/shared/diagnostics';
 
 test('credentials are taken out, whatever shape they have', () => {
   const cases: [string, RegExp][] = [
@@ -18,6 +18,42 @@ test('credentials are taken out, whatever shape they have', () => {
     assert.doesNotMatch(out, /abcdefghijklmnop|hunter2secret|bWVAY29tcGFueS5jb206dG9r|AAAA\/\/\/\/bbbb|abc\.def-ghi_jkl123/, text);
   }
   assert.equal(redact('a plain line with a path C:\\Users\\me'), 'a plain line with a path C:\\Users\\me');
+});
+
+test('a command loses the credentials it holds, however it holds them, and nothing else (T-0646)', () => {
+  const masked: [string, string][] = [
+    ['npm publish --token npm_x', 'npm publish --token ***'],
+    ['tool --client-secret=abc --name x', 'tool --client-secret=*** --name x'],
+    ['AWS_SECRET_ACCESS_KEY=abc/d+1 aws s3 ls', 'AWS_SECRET_ACCESS_KEY=*** aws s3 ls'],
+    ["MYSQL_PWD='a b' mysql", 'MYSQL_PWD=*** mysql'],
+    ['$env:DB_PASSWORD = "x y"; npm start', '$env:DB_PASSWORD = ***; npm start'],
+    ['mysql -u root -pS3cret db', 'mysql -u root -p*** db'],
+    ['sshpass -p "a b" ssh me@host', 'sshpass -p *** ssh me@host'],
+    ['docker login -u me -p hunter2 ghcr.io', 'docker login -u me -p *** ghcr.io'],
+    ['echo hunter2 | docker login --password-stdin', 'echo *** | docker login --password-stdin'],
+    ['curl -u me:pw https://a.example/c', 'curl -u me:*** https://a.example/c'],
+    ['curl -H "Authorization: token abc def" https://x?token=zz&u=1', 'curl -H "Authorization: ***" https://x?token=***&u=1'],
+    ['curl -d "{\\"password\\":\\"x y\\"}" u', 'curl -d "{\\"password\\":\\"***\\"}" u'],
+    ['psql postgres://u:p@ss@db/x', 'psql postgres://***@db/x'],
+    ['aws configure set aws_secret_access_key wJalrX', 'aws configure set aws_secret_access_key ***'],
+    ['gh secret set FOO --body "abc"', 'gh secret set FOO --body ***'],
+    ['tool AKIAABCDEFGHIJKLMNOP', 'tool ***'],
+    ['tool --password "never closed', 'tool --password ***'],
+  ];
+  masked.push(
+    ['curl -sSu admin:pw1 https://a', 'curl -sSu admin:*** https://a'],
+    ['curl -sH "Cookie: session=abc" https://a', 'curl -sH "Cookie: ***" https://a'],
+    ['curl "https://a?x=1&y=2" --cookie sid=abc', 'curl "https://a?x=1&y=2" --cookie ***'],
+    [`curl -d '{"user":"a","pass":"it's","secret_key": "b"}' https://a`, `curl -d '{"user":"a","pass":***,"secret_key": ***}' https://a`],
+    ['SECRET_KEY_BASE=abc rails s', 'SECRET_KEY_BASE=*** rails s'],
+    ['docker run -e DB_PASSWORDS=abc -e TOKEN1=x -e GITHUB_PAT=y img', 'docker run -e DB_PASSWORDS=*** -e TOKEN1=*** -e GITHUB_PAT=*** img'],
+    ['mongosh -u root -p pw1', 'mongosh -u root -p ***'],
+    ['ConvertTo-SecureString "pw1" -AsPlainText -Force', 'ConvertTo-SecureString *** -AsPlainText -Force'],
+    ['echo "bob:pw1" | chpasswd', 'echo *** | chpasswd'],
+    ["echo 'a|b' | docker login --password-stdin", 'echo *** | docker login --password-stdin'],
+  );
+  for (const [cmd, shown] of masked) assert.equal(redactCommand(cmd), shown);
+  for (const cmd of ['npx playwright test login -p chromium', 'sort -u C:/a/b.txt', 'echo start; npm test; cat pw | docker login --password-stdin', 'curl -b cookies.txt https://a', 'npm run build -- --max-tokens 5 && git push -u origin main', 'npm test -- --passWithNoTests src/a.ts', 'docker run -p 80:80 img', 'echo hi | tee out.txt', 'npm install @scope/x@1.2.3']) assert.equal(redactCommand(cmd), cmd);
 });
 
 test('the report leaves out what identifies the company and keeps what explains a failure', () => {

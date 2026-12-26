@@ -52,6 +52,8 @@ flow('Today: the sidebar row opens the digest; results stand in until a summary 
   await app.click('#side-sec-done');
   await app.until("document.getElementById('win').classList.contains('today-on') && !!document.querySelector('" + SEC + "')", 'the Today view with its topic');
   assert.equal(await app.evaluate("document.querySelector('#side-sec-done').getAttribute('aria-current')"), 'page');
+  // On the rail too, and there on no other button (T-0646).
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#side-tabs [aria-current]')].map((b) => [b.dataset.v, b.getAttribute('aria-current')]);"), [['done', 'page']]);
   // With no summary, the card is its task rows: state, what (the title until a change is written), main files, links.
   assert.equal(await app.evaluate(`return document.querySelectorAll('${SEC} .tdy-note').length;`), 0);
   assert.deepEqual(await app.evaluate(`return [...document.querySelectorAll('${SEC} .tdy-task')].map((r) => [r.dataset.id, r.dataset.st, r.querySelector('.tdy-what b').textContent, r.querySelector('.tdy-files')?.textContent ?? '']);`),
