@@ -431,7 +431,7 @@ flow('do-not-disturb hours are set in Settings and kept as times', {}, async (ap
   assert.equal(await type('set-qto', '7:30'), 'false/null');
   assert.equal(await leave('set-qto'), '07:30|false/null');
   // "Notify when a task ends" is off here: its sound cannot be chosen or tried until the switch is on.
-  const dsound = "return [...document.querySelectorAll('.dsound-row button')].map((b) => b.disabled).join() + '|' + document.querySelector('.dsound-row').classList.contains('off');";
+  const dsound = "return [...document.querySelectorAll('[data-needs=set-nres] button')].map((b) => b.disabled).join() + '|' + document.querySelector('[data-needs=set-nres]').classList.contains('off');";
   assert.match(await app.evaluate(dsound), /^true(,true)+\|true$/);
   await app.click('#set-nres');
   assert.match(await app.evaluate(dsound), /^false(,false)+\|false$/);
@@ -721,6 +721,49 @@ flow('the repository list has columns, the sidebar sums up before a pick, and Se
   assert.match(await app.evaluate("[...document.querySelectorAll('#pre-rows .ssum .pill')].map((p) => p.textContent).join()"), /^All \d OK$/);
   const home = await app.evaluate("[document.querySelector('#set-home').value, document.querySelector('#set-home-v').textContent]");
   assert.ok(home[1].includes('…') && home[0].endsWith(home[1].split('…').pop()), `home shown as ${home[1]}`);
+});
+
+flow('a token that is none is said in the add form and marks its field until it is typed again (UI audit 26)', {}, async (app) => {
+  const type = (v) => app.evaluate(`const el = document.getElementById('acc-token'); el.value = ${JSON.stringify(v)}; el.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
+  const form = "return [document.getElementById('acc-add-err').textContent.includes('sk-ant-'), document.getElementById('acc-token').getAttribute('aria-invalid'), document.getElementById('acc-token').value, document.querySelectorAll('#toasts .toast').length];";
+  await app.click('[data-action="open-settings"]');
+  await app.click('[data-action="pane"][data-id="accounts"]');
+  await type('wrong');
+  await app.click('#acc-add-btn');
+  await app.until("!!document.querySelector('#acc-add-err .err-line')", 'the error in the form');
+  assert.deepEqual(await app.evaluate(form), [true, 'true', 'wrong', 0]);
+  await type('wrong again');
+  assert.deepEqual(await app.evaluate(form), [false, null, 'wrong again', 0]);
+  // Another way to sign in is another form: the error does not follow there, nor to the next opening.
+  await app.click('#acc-add-btn');
+  await app.until("!!document.querySelector('#acc-add-err .err-line')", 'the error again');
+  await app.click('button[data-segc="acc-kind"][data-v="login"]');
+  assert.equal(await app.evaluate("return document.getElementById('acc-add-err').textContent;"), '');
+});
+
+flow('rows under a switch that is off are dimmed and do not answer, and do again once it is on (UI audit 45)', { settings: { voiceOn: false, mascot: false, usageHold: false } }, async (app) => {
+  const rows = (id) => `return [...document.querySelectorAll('[data-needs="${id}"]')].map((r) => r.classList.contains('off') + ' ' + [...r.querySelectorAll('button, input')].every((c) => c.disabled));`;
+  await app.click('[data-action="open-settings"]');
+  for (const [pane, id, n] of [['accounts', 'set-uhold', 1], ['voice', 'set-von', 9], ['display', 'set-msc', 4]]) {
+    await app.click(`[data-action="pane"][data-id="${pane}"]`);
+    const off = await app.evaluate(rows(id));
+    assert.ok(off.length >= n && off.every((x) => x === 'true true'), `${id} off: ${off.join()}`);
+    await app.click(`#${id}`);
+    const on = await app.evaluate(rows(id));
+    assert.ok(on.length === off.length && on.every((x) => x.startsWith('false')), `${id} on: ${on.join()}`);
+  }
+});
+
+flow('Escape in the Settings search clears it first and closes Settings next, and the window has a name', {}, async (app) => {
+  const seen = "return [document.getElementById('sheet').hidden, document.getElementById('set-q')?.value, [...document.querySelectorAll('.snav-i')].filter((b) => !b.hidden).length];";
+  await app.click('[data-action="open-settings"]');
+  assert.equal(await app.evaluate("const s = document.getElementById('sheet'); return document.getElementById(s.getAttribute('aria-labelledby'))?.textContent.trim();"), 'Settings');
+  await app.evaluate("const el = document.getElementById('set-q'); el.focus(); el.value = 'jira'; el.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  assert.equal((await app.evaluate(seen))[2], 1);
+  await app.key('Escape', 'Escape', 27);
+  assert.deepEqual(await app.evaluate(seen), [false, '', 13]);
+  await app.key('Escape', 'Escape', 27);
+  await app.until("document.getElementById('sheet').hidden", 'Settings closed');
 });
 
 flow('the stay-awake switch is in Settings and holds the computer awake only while it is on and a Worker works', {}, async (app) => {
@@ -1021,10 +1064,16 @@ flow('Settings shows its thirteen panes and headings whole at the smallest windo
   flow('an Ollama server that does not answer is not added, and the form says why', {}, async (app) => {
     await app.click('[data-action="open-settings"]');
     await app.click('[data-action="pane"][data-id="ollama"]');
+    // No server yet: the heading has no figure (the accounts' limit is not one of servers).
+    assert.equal(await app.evaluate("return document.querySelectorAll('.pane[data-pane=\"ollama\"] .scap small').length;"), 0);
     await app.evaluate(fill('acc-ollama-url', 'http://127.0.0.1:9'));
     await app.click('[data-action="acc-ollama-add"]');
-    await app.until("return [...document.querySelectorAll('.toast')].some((x) => x.textContent.includes('No answer from http://127.0.0.1:9'));", 'the error toast');
+    await app.until("const el = document.getElementById('acc-ollama-res'); return el.classList.contains('err') && el.textContent.includes('No answer from http://127.0.0.1:9');", 'the error in the form');
+    assert.equal(await app.evaluate("return document.querySelectorAll('#toasts .toast').length;"), 0);
     assert.equal((await app.state()).accounts.length, 0);
+    // Another address is typed: what was said of the old one goes.
+    await app.evaluate(fill('acc-ollama-url', stub.url));
+    assert.equal(await app.evaluate("return document.getElementById('acc-ollama-res').textContent;"), '');
   });
 
   // T-0403: what an Ollama server's sessions run without a permission card is picked in its card's menu, and kept.

@@ -10,7 +10,7 @@ import { customGroup, te, themeEditor } from './themeEdit';
 import { mascotGroups } from './mascotSettings';
 import { syncMascot } from './mascot';
 import { focusSelector } from '../../shared/focusKey';
-import { midPath } from '../../shared/pathText';
+import { inFolder, midPath } from '../../shared/pathText';
 import { NO_BLOCKERS, checkFailed, mayApply, type ApplyBlockers } from '../../shared/update';
 import { updateStatus } from './updateChip';
 import { closeColorPick } from './colorPick';
@@ -21,7 +21,7 @@ import { layerClose, layerFocus, layerOpen } from './layer';
 import { glideSoon, segc, syncSegs } from './segments';
 import { clampFontSize, fontStack } from '../../shared/font';
 import { closePop, installedFonts, markFont, menuKeys, openPop, Opt, pop, whenPopClosed } from './controls';
-import { $, applyStaticText, call, cap1, esc, holdWhileComposing, ide, isMac, meterLevel, markBad, modelLabel, Pane, pct, S, scrollQuietly, setCustomCache, shortPath, swapIn, sym, t, toast, ui, when, ddTrigger, iconButton } from './core';
+import { $, applyStaticText, call, cap1, errLine, esc, holdWhileComposing, ide, isMac, meterLevel, markBad, modelLabel, Pane, pct, placeToasts, S, scrollQuietly, setCustomCache, swapIn, sym, t, toast, ui, when, ddTrigger, iconButton } from './core';
 import { patchElement } from './patch';
 import { renderMemSync } from './memory';
 import { loadPreflight, preflightRows } from './repos';
@@ -30,9 +30,9 @@ import { activeOf, allPaused, assignMode, runningOn } from '../../shared/account
 import { telegramAsking, telegramClosed, telegramDialog, telegramGroup } from './telegram';
 import { EDITORS, cleanEditor, editorLabel, editorProgram, presetTemplate, terminalsFor, type EditorId } from '../../shared/openWith';
 import { badge, editorsFound, loadEditors, terminalName } from './openWith';
-import { grp, iconBtn, readRows, row, sectionRows } from './settingsRows';
+import { grp, iconBtn, readRows, row, sectionRows, syncNeeds } from './settingsRows';
 import { loadVoicePane, voicePane } from './voiceSettings';
-import { ollamaKind, ollamaMeta, ollamaPane, ollamaPermitRows } from './ollama';
+import { ollamaForget, ollamaKind, ollamaMeta, ollamaPane, ollamaPermitRows } from './ollama';
 import { PANES, cleanPane, groupsShown, navGroups, searchHit } from '../../shared/settingsPanes';
 
 /** Apply the UI font and text size as CSS variables. Also used for the live preview in Settings. */
@@ -247,6 +247,27 @@ export function drawUpdate() {
   if (link) { const html = updateLink('upd'); if (link.innerHTML !== html) link.innerHTML = html; }
 }
 
+/** Why the account in the add form was not added; it stays in the form until something is typed or picked there. */
+let addError = '';
+
+const addErrorHtml = () => (addError ? errLine(esc(addError), '', '', false) : '');
+
+export function accAddError(text: string) {
+  if (text === addError) return;
+  addError = text;
+  const el = document.getElementById('acc-add-err');
+  if (el) el.innerHTML = addErrorHtml();
+  syncAccRows();
+}
+
+/** An account was not added: the form says why, or a toast once that form is no longer on the screen. */
+export function accAddFailed(kind: typeof ui.accKind, text: string) {
+  if (ui.settingsShown && ui.accKind === kind) accAddError(text); else toast(text, true);
+}
+
+/** A folder as a row's value: its middle left out where it is long, whole in the tooltip and for a screen reader. */
+const pathVal = (id: string, label: string, path: string) => `<span class="sval path" id="${id}" tabindex="0" aria-label="${esc(`${label}: ${path}`)}" data-tip="${esc(path)}">${esc(midPath(path))}</span>`;
+
 export function settingsHtml() {
   const s = S!;
   const st = s.settings;
@@ -277,10 +298,10 @@ export function settingsHtml() {
       ${methods.length < 2 ? '' : row(t('acc.method'), 'acc-kind', segc('acc-kind', ui.accKind, methods, t('acc.method'), 'data-change="acc-kind"'))}
       ${row(t('acc.name'), 'acc-label', `<input class="inp w" id="acc-label" placeholder="${t('acc.namePh')}">`)}
       ${row(t('acc.plan'), 'acc-plan', segc('acc-plan', 'team', PLAN_OPTS, t('acc.plan')), 'acc-plan-row')}
-      ${row(t('acc.token'), 'acc-token', `<input class="inp w" id="acc-token" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false">`, 'acc-token-row')}
-      <div class="srow end"><button class="btn btn-lg btn-primary" data-action="acc-add" id="acc-add-btn">${t('acc.addToken')}</button><button class="btn btn-lg btn-primary" data-action="acc-add-login" id="acc-login-btn">${t('acc.addLogin')}</button><button class="btn btn-lg btn-primary" data-action="acc-add-chatgpt" id="acc-chatgpt-btn">${t('acc.addChatgpt')}</button></div>`, t('acc.add'))}`;
+      ${row(t('acc.token'), 'acc-token', `<input class="inp w" id="acc-token" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" aria-describedby="acc-add-err">`, 'acc-token-row')}
+      <div class="srow end"><div class="acc-err" id="acc-add-err" role="alert">${addErrorHtml()}</div><button class="btn btn-lg btn-primary" data-action="acc-add" id="acc-add-btn">${t('acc.addToken')}</button><button class="btn btn-lg btn-primary" data-action="acc-add-login" id="acc-login-btn">${t('acc.addLogin')}</button><button class="btn btn-lg btn-primary" data-action="acc-add-chatgpt" id="acc-chatgpt-btn">${t('acc.addChatgpt')}</button></div>`, t('acc.add'))}`;
 
-  const ollama = ollamaPane({ banner: servers.length ? none : '', cards: cards(servers), count: count(servers), servers, full });
+  const ollama = ollamaPane({ banner: servers.length ? none : '', cards: cards(servers), count: servers.length ? count(servers) : '', servers, full });
 
   const models = `${grp(`
       ${row(t('set.modelList'), 'set-mlist', `<span class="sval${ui.models.error ? ' bad' : ''}" id="set-mlist">${modelsStatusHtml()}</span>${iconBtn('models-refresh', 's-refresh', t('diff.refresh'))}`)}`)}
@@ -294,7 +315,7 @@ export function settingsHtml() {
   const permissions = grp(
     ASK_RULES.map((r) => row(cap1(t(r)), `ask-${r}`, `<input class="switch ask-rule" id="ask-${r}" data-rule="${r}" type="checkbox" ${st.askOff.includes(r) ? '' : 'checked'}>`)).join(''), t('set.alwaysAsk'));
 
-  const homeRow = () => row(t('set.home'), 'set-home-v', `<input type="hidden" id="set-home" value="${esc(st.home)}"><span class="sval path" id="set-home-v" tabindex="0" aria-label="${esc(`${t('set.home')}: ${st.home}`)}" data-tip="${esc(st.home)}">${esc(midPath(st.home))}</span>${iconBtn('pick-home', 's-pencil', t('choose'))}`);
+  const homeRow = () => row(t('set.home'), 'set-home-v', `<input type="hidden" id="set-home" value="${esc(st.home)}">${pathVal('set-home-v', t('set.home'), st.home)}${iconBtn('pick-home', 's-pencil', t('choose'))}`);
   const workspace = grp(sectionRows('workspace.folders', st, { home: { row: homeRow } }), t('set.capFolders'))
     + grp(workspaceRows(), t('set.capOpen')) + grp(sectionRows('workspace.shell', st), t('set.capShell'));
 
@@ -331,8 +352,8 @@ export function settingsHtml() {
 
   const ci = ui.claude;
   const rulesText = !ci ? '…' : ci.rules.length ? ci.rules.join(', ') : t('set.claudeNoRules');
-  const memFolder = row(t('set.memFolder'), 'set-memdir', `<span class="sval" id="set-memdir" data-tip="${esc(st.home)}">${esc(shortPath(`${st.home}/memory`))}</span>${iconBtn('reveal-memory', 's-folder', t('set.open'))}`);
-  const claudeFolder = row(t('set.claudeFolder'), 'set-cdir', `<span class="sval" id="set-cdir" data-tip="${esc(ci ? ci.home : '')}">${esc(ci ? shortPath(ci.home, 2) : '…')}</span>${iconBtn('reveal-claude', 's-folder', t('set.open'))}`);
+  const memFolder = row(t('set.memFolder'), 'set-memdir', `${pathVal('set-memdir', t('set.memFolder'), inFolder(st.home, 'memory'))}${iconBtn('reveal-memory', 's-folder', t('set.open'))}`);
+  const claudeFolder = row(t('set.claudeFolder'), 'set-cdir', `${ci ? pathVal('set-cdir', t('set.claudeFolder'), ci.home) : '<span class="sval" id="set-cdir">…</span>'}${iconBtn('reveal-claude', 's-folder', t('set.open'))}`);
   const memory = grp(memFolder + sectionRows('memory.ide', st, {
     memoryRemote: { row: (r) => `${r}<div id="set-msync" hidden></div>` },
   }), t('set.ideMemory')) + grp(sectionRows('memory.claude', st, {
@@ -348,7 +369,7 @@ export function settingsHtml() {
 
   const about = `${grp(`<div id="pre-rows">${preflightRows()}</div>`, `${t('pre.title')}<button class="btn btn-icon btn-sm clear-x always" data-action="preflight-run" data-tip="${t('diff.refresh')}" aria-label="${t('diff.refresh')}"><svg><use href="#s-refresh"/></svg></button>`)}${grp(`
       ${row(t('upd.version'), 'set-ver-v', `<span class="sval" id="set-ver-v" tabindex="0">${ui.version ? `v${esc(ui.version)}` : ''}</span>`)}
-      ${sectionRows('about.updates', st, { updateSource: { row: () => `<div id="upd-rows">${updateRows()}</div>` } })}`, t('upd.group'))}${grp(`
+      ${sectionRows('about.updates', st, { updateSource: { row: () => `<div class="srows" id="upd-rows">${updateRows()}</div>` } })}`, t('upd.group'))}${grp(`
       ${row(t('set.diag'), 'set-diag', `<button class="btn btn-lg" id="set-diag" data-action="diag-export">${t('set.diagExport')}</button>`)}`)}`;
 
   const body: Record<Pane, string> = {
@@ -361,7 +382,7 @@ export function settingsHtml() {
 
   return `<header class="stopbar drag">
       <button class="btn btn-lg sback" data-action="close-settings">${sym('s-back')}${t('set.back')}${caps('Esc')}</button>
-      <h1>${sym('s-gear')}<span>${t('set.title')}</span></h1>
+      <h1 id="set-title">${sym('s-gear')}<span>${t('set.title')}</span></h1>
     </header>
     <div class="sbody">
       <nav class="snav" aria-label="${t('set.title')}">
@@ -405,6 +426,7 @@ export function openSettings(pane?: Pane) {
   if (pane) ui.pane = cleanPane(pane);
   // Each time the window opens (button, shortcut or first run), not on every re-render.
   if (!ui.settingsShown) { void loadClaudeInfo(); void loadPreflight(); void refreshEditors(); loadPane(ui.pane); }
+  const opens = !ui.settingsShown;
   closePop();
   const root = $('#sheet');
   const keep = new Map<string, string | boolean>();
@@ -422,8 +444,9 @@ export function openSettings(pane?: Pane) {
   const scroll = root.querySelector('.spanes')?.scrollTop ?? 0;
   clearTimeout(sheetTimer);
   root.classList.remove('closing');
-  if (!ui.settingsShown) swapIn(root);
+  if (opens) swapIn(root);
   ui.settingsShown = true;
+  if (opens) placeToasts();
   root.innerHTML = settingsHtml();
   renderMemSync();
   keep.forEach((v, id) => {
@@ -443,6 +466,7 @@ export function openSettings(pane?: Pane) {
   } else if (ren) { ren.focus(); ren.select(); } else if (focusId) document.getElementById(focusId)?.focus(); else if (focusSel) root.querySelector<HTMLElement>(focusSel)?.focus();
   if (!pane) scrollQuietly(root.querySelector<HTMLElement>('.spanes')!, scroll);
   syncSoundRows();
+  syncNeeds();
   markQuiet();
   syncAccRows();
   filterPanes();
@@ -502,17 +526,12 @@ export function syncAccRows() {
   show('acc-add-btn', kind === 'token');
   show('acc-login-btn', kind === 'login');
   show('acc-chatgpt-btn', kind === 'chatgpt');
+  markBad(document.getElementById('acc-token'), !!addError && kind === 'token');
 }
 
 export function syncSoundRows() {
   const kind = ($('#set-sound') as HTMLInputElement | null)?.value;
   document.querySelectorAll<HTMLElement>('.custom-row').forEach((el) => { el.hidden = kind !== 'custom'; });
-  // "Notify when a task ends" off: no task-end sound plays, so there is none to choose or to try.
-  const ends = ($('#set-nres') as HTMLInputElement | null)?.checked ?? true;
-  document.querySelectorAll<HTMLElement>('.dsound-row').forEach((el) => {
-    el.classList.toggle('off', !ends);
-    el.querySelectorAll('button').forEach((b) => { b.disabled = !ends; });
-  });
 }
 
 /** Do-not-disturb needs both times: with one only it is off, and the empty side says why. */
@@ -704,6 +723,14 @@ function closeSettingsAsk() {
   if (back) document.querySelector<HTMLElement>(`#sheet ${back}`)?.focus();
 }
 addLayer({ name: 'settings-ask', kind: 'ask', open: () => ui.settingsShown && !!settingsAsk(), close: closeSettingsAsk });
+/** Escape in a search shows every pane again before it closes Settings; what asks goes first (by name, shared/layers.ts). */
+function clearSearch() {
+  ui.setQ = '';
+  const q = document.getElementById('set-q') as HTMLInputElement | null;
+  if (q) q.value = '';
+  filterPanes();
+}
+addLayer({ name: 'settings-search', kind: 'ask', open: () => ui.settingsShown && !!ui.setQ, close: clearSearch });
 addLayer({ name: 'settings', kind: 'sheet', open: () => ui.settingsShown, close: closeSettings });
 
 export function closeSettings() {
@@ -717,6 +744,8 @@ export function closeSettings() {
   te.del = '';
   telegramClosed();
   ui.setQ = '';
+  addError = '';
+  ollamaForget();
   const sheet = $('#sheet');
   const gone = () => { sheet.hidden = true; sheet.innerHTML = ''; sheet.classList.remove('closing'); };
   const d = ms('--dur-fast');
@@ -727,6 +756,7 @@ export function closeSettings() {
   syncBell(); // the inbox under it is on screen again
   if (S) applyFont(S.settings.fontFamily, S.settings.fontSize);
   syncMascot();
+  placeToasts();
 }
 
 /** What Settings asks for: the rows of the table, and by hand the always-ask switches and the editor with its command. */

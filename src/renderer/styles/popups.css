@@ -86,6 +86,9 @@ kbd.kc > b { box-sizing: border-box; min-width: 1.6em; padding: 0 var(--space-4)
 #dlg .dlg { width: 360px; }
 .dlg-list { margin: 0; padding: 0; list-style: none; font-size: var(--fs-caption); display: flex; flex-direction: column; gap: var(--space-4); }
 .dlg-list li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Sentences to read (a warning), not names: each is whole. */
+.dlg-list.whole { gap: var(--space-8); }
+.dlg-list.whole li { overflow: visible; white-space: normal; line-height: var(--lh-body); }
 .dlg-list li.more { color: var(--text-secondary); }
 
 /* publish dialog (item 12A): parts with counts, what was hidden, a preview, and the publish states */

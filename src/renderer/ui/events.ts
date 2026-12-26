@@ -13,7 +13,9 @@ import { afterMergeLimit } from './afterMerge';
 import { setJira, setRepoSkill, syncPorts } from './repos';
 import { openMascotPicker } from './mascotSettings';
 import { pickSeg } from './segments';
-import { filterPanes, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, previewFont, saveSettingsNow, saveSoon, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './settings';
+import { accAddError, filterPanes, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, previewFont, saveSettingsNow, saveSoon, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './settings';
+import { ollamaForget } from './ollama';
+import { syncNeeds } from './settingsRows';
 import { telegramChange } from './telegram';
 import { setSeen } from './diffView';
 import { exportPartChanged } from './exportMd';
@@ -86,13 +88,12 @@ export async function windowChange(e: Event) {
   if (el.dataset.change === 'bot-mem-nightly') { void setMemNightly(el.dataset.id ?? '', (el as unknown as HTMLInputElement).checked); return; }
   if (el.dataset.change === 'bot-mcp-tool') { void setMcpTool(el.dataset.id ?? '', el.dataset.v, el.dataset.tool, (el as unknown as HTMLInputElement).checked); return; }
   if (el.dataset.change === 'repo-skill') { void setRepoSkill(el.dataset.id ?? '', el.dataset.v ?? '', (el as unknown as HTMLInputElement).checked); return; }
-  if (el.dataset.change === 'acc-kind') { ui.accKind = el.value as typeof ui.accKind; syncAccRows(); }
+  if (el.dataset.change === 'acc-kind') { ui.accKind = el.value as typeof ui.accKind; accAddError(''); syncAccRows(); }
   if (el.dataset.change === 'acc-assign') { void call('account:assign', el.dataset.id, el.value); return; }
   if (el.id === 'set-gh') el.value = hostOnly(el.value);
   // A time that does not read as one gives way to the one in use, which is what stays saved.
   if ((el.id === 'set-qfrom' || el.id === 'set-qto') && S) { el.value = typedTime(el.value, el.id === 'set-qfrom' ? S.settings.quietFrom : S.settings.quietTo); markBad(el, false); markQuiet(); }
-  if (el.id === 'set-nres') syncSoundRows();
-  if (el.closest?.('#sheet')) void saveSettingsNow();
+  if (el.closest?.('#sheet')) { syncNeeds(); void saveSettingsNow(); }
 }
 
 export function windowInput(e: Event) {
@@ -102,6 +103,8 @@ export function windowInput(e: Event) {
   if (el.id === 'set-qkey') markBad(el, normalizeQuickKey(el.value) === null);
   if (el.id === 'repo-port') syncPorts();
   if (el.id === 'set-qfrom' || el.id === 'set-qto') markBad(el, !!el.value.trim() && !cleanTime(el.value));
+  if (el.id === 'acc-token' || el.id === 'acc-label') accAddError('');
+  if (el.id === 'acc-ollama-url' || el.id === 'acc-ollama-key') ollamaForget();
   if (el.id === 'set-vol') syncSlider(el);
   if (el.classList.contains('step-v')) syncStep(el, false);
   if (el.id === 'set-fsize') previewFont();
