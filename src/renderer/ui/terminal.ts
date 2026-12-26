@@ -8,6 +8,7 @@ import { imeKey } from '../../shared/ime';
 import { pushHistory, TERM_EMPTY, type TermRun, type TermView } from '../../shared/terminal';
 import { $, esc, isMac, patchInto, S, sym, t, threadView, toast, tryCall, ui } from './core';
 import { openPop, pop } from './controls';
+import { focusLost } from './layer';
 import { setTip } from './tip';
 import { dock, dockShows, onDock, setDock } from './dock';
 import { cwdButton, outHtml } from './shell';
@@ -47,7 +48,10 @@ export function openTerm() {
 /** A tab in the folder picked; the line mode when the real terminal turns out to be off. */
 /** A new tab in the folder chosen, with `shell` by its id ('' for the default one). */
 export async function newTermTab(shell = '') {
+  const at = document.activeElement;
   if (await newTab(repoNow(), shell) || ptyOn() || !term.open) return;
+  // Still where it was opened from: not a user who went on typing elsewhere.
+  if (!focusLost() && document.activeElement !== at) return;
   $<HTMLTextAreaElement>('#tm-input').focus();
 }
 

@@ -31,6 +31,9 @@ of what the PR changed, by the rules in `test/e2e/areas.mjs` (`npm run e2e:affec
 flow comes back to you like a failing test. It does not replace the full run before the PR. A new e2e file gets its
 line in `areas.mjs` (`npm test` fails until it has one).
 
+`npm test` gives each test file 120 s (`test/hang.mjs`): one that does not end is named, ended with the processes it
+started, and counts as failed. Find what keeps it alive (its last output says); do not raise the limit.
+
 Run the one unit test you changed first:
 `npx esbuild test/<name>.test.ts --bundle --platform=node --format=esm --outfile=dist/test/<name>.test.mjs && node --test --import ./test/setup.mjs dist/test/<name>.test.mjs`
 (add `--alias:electron=./test/stubs/electron.ts` when the code imports `electron`).

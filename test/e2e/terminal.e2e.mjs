@@ -579,6 +579,21 @@ flow('a new terminal tab runs a typed line: echo hello-$((1+2)) prints hello-3',
   assert.equal(await app.evaluate("return !document.querySelector('#tm-tabs .tm-chip.ended');"), true, 'the shell still runs');
 });
 
+flow('a terminal just opened has the focus before its shell is there: what is typed waits for the shell, and a user who goes to the chat meanwhile keeps the focus there (T-0661)', {}, async (app) => {
+  await app.evaluate(PTY_SETUP);
+  // Both before the shell answers: the terminal has the focus as it opens, and the user goes on to the chat.
+  assert.equal(await app.evaluate("document.querySelector('#chat-tm').click(); const there = !!document.activeElement?.closest('#tm-x'); document.querySelector('#chat-input').focus(); return there;"), true);
+  await app.until("document.querySelectorAll('#tm-tabs .tm-tab').length === 1", 'the first shell tab', 30_000);
+  assert.equal(await app.evaluate("return document.activeElement?.id;"), 'chat-input');
+  // A second tab, typed into at once.
+  const line = process.platform === 'win32' ? 'Write-Output "early-$(1+2)"' : 'echo early-$((1+2))';
+  assert.equal(await app.evaluate(`document.querySelector('[data-action="pty-new"]').click(); document.execCommand('insertText', false, ${JSON.stringify(line)}); return document.querySelectorAll('#tm-tabs .tm-tab').length;`), 1);
+  await app.until("document.querySelectorAll('#tm-tabs .tm-tab').length === 2 && !!document.activeElement?.closest('#tm-x')", 'the second shell tab with the focus', 30_000);
+  const id = JSON.stringify(await app.evaluate("return document.querySelectorAll('#tm-tabs .tm-tab')[1].dataset.id;"));
+  await app.key('Enter', 'Enter', 13);
+  await app.until(`window.__ptyText(${id}).includes('early-3')`, 'the line typed early, run by the shell', 60_000, `return window.__ptyText(${id}).slice(-1500);`);
+});
+
 // A shell that ends at once (here its start file exits) leaves its tab, with how it ended on the screen and in the
 // log, not a screen with only a cursor. zsh reads $ZDOTDIR/.zshenv first; Windows has no such file to point at.
 const zdot = process.platform === 'win32' ? '' : fs.mkdtempSync(path.join(os.tmpdir(), 'oma-zdot-'));
