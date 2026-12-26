@@ -40,8 +40,20 @@ test('a command loses the credentials it holds, however it holds them, and nothi
     ['tool AKIAABCDEFGHIJKLMNOP', 'tool ***'],
     ['tool --password "never closed', 'tool --password ***'],
   ];
+  masked.push(
+    ['curl -sSu admin:pw1 https://a', 'curl -sSu admin:*** https://a'],
+    ['curl -sH "Cookie: session=abc" https://a', 'curl -sH "Cookie: ***" https://a'],
+    ['curl "https://a?x=1&y=2" --cookie sid=abc', 'curl "https://a?x=1&y=2" --cookie ***'],
+    [`curl -d '{"user":"a","pass":"it's","secret_key": "b"}' https://a`, `curl -d '{"user":"a","pass":***,"secret_key": ***}' https://a`],
+    ['SECRET_KEY_BASE=abc rails s', 'SECRET_KEY_BASE=*** rails s'],
+    ['docker run -e DB_PASSWORDS=abc -e TOKEN1=x -e GITHUB_PAT=y img', 'docker run -e DB_PASSWORDS=*** -e TOKEN1=*** -e GITHUB_PAT=*** img'],
+    ['mongosh -u root -p pw1', 'mongosh -u root -p ***'],
+    ['ConvertTo-SecureString "pw1" -AsPlainText -Force', 'ConvertTo-SecureString *** -AsPlainText -Force'],
+    ['echo "bob:pw1" | chpasswd', 'echo *** | chpasswd'],
+    ["echo 'a|b' | docker login --password-stdin", 'echo *** | docker login --password-stdin'],
+  );
   for (const [cmd, shown] of masked) assert.equal(redactCommand(cmd), shown);
-  for (const cmd of ['npm run build -- --max-tokens 5 && git push -u origin main', 'npm test -- --passWithNoTests src/a.ts', 'docker run -p 80:80 img', 'echo hi | tee out.txt', 'npm install @scope/x@1.2.3']) assert.equal(redactCommand(cmd), cmd);
+  for (const cmd of ['npx playwright test login -p chromium', 'sort -u C:/a/b.txt', 'echo start; npm test; cat pw | docker login --password-stdin', 'curl -b cookies.txt https://a', 'npm run build -- --max-tokens 5 && git push -u origin main', 'npm test -- --passWithNoTests src/a.ts', 'docker run -p 80:80 img', 'echo hi | tee out.txt', 'npm install @scope/x@1.2.3']) assert.equal(redactCommand(cmd), cmd);
 });
 
 test('the report leaves out what identifies the company and keeps what explains a failure', () => {

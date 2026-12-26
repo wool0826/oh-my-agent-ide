@@ -38,29 +38,35 @@ export function redactCount(text: string, mask?: string): { text: string; n: num
   return { text: out, n };
 }
 
-/** One shell word: quoted parts, `$(…)`, escapes and plain characters, or an open quote with the rest of its line. */
-const WORD = String.raw`(?:"(?:[^"\\]|\\.)*"|'[^']*'|\$\([^)\n]*\)|\\.|[^\s"'\\;|&<>()]|["'][^\n]*)+`;
-const SECRET_NAME = String.raw`(?:password|passwd|passphrase|pwd|pass|token|secret|credentials?|signature|sig|(?:api|access|secret|private)[_-]?key|[_-]key|_auth)`;
+/** A piece of a shell word: a quoted part, `$(…)`, an escape or a plain character. */
+const PIECE = String.raw`"(?:[^"\\]|\\.)*"|'[^']*'|\$\([^)\n]*\)|\\.|[^\s"'\\;|&<>()]`;
+/** One shell word, or an open quote with the rest of its line. Only for the end of a rule: more after it would backtrack. */
+const WORD = String.raw`(?:${PIECE}|["'][^\n]*)+`;
+const SECRET_NAME = String.raw`(?:password|passwd|passphrase|pwd|pass|token|secret|credentials?|signature|sig|(?:api|access|secret|private)[_-]?key|[_-]key|_auth|_pat)`;
 
 /**
  * How a command holds a credential, on top of SECRETS: only here, since in other text these shapes are mostly
  * harmless ("MAX_TOKEN=4096", "-u 1000:1000") and an export or the diagnostics would lose them.
  */
 const COMMAND_SECRETS: [RegExp, string][] = [
-  // echo pw | docker login --password-stdin, echo pw | sudo -S, and a here-string.
-  [/\b((?:echo|printf)\s)[^|\n]+(?=\|[^|\n]*(?:stdin\b|with-token\b|\bsudo\s(?:-\w+\s)*-\w*S))/g, '$1*** '],
+  // echo pw | docker login --password-stdin, echo pw | sudo -S, echo u:pw | chpasswd, and a here-string.
+  [new RegExp(String.raw`\b((?:echo|printf)\s)(?:${PIECE}|[ \t])+(?=\|[^\n;&]*(?:stdin\b|with-token\b|\bchpasswd\b|\bsudo\s(?:-\w+\s)*-\w*S))`, 'g'), '$1*** '],
   [new RegExp(String.raw`(<<<\s*)${WORD}`, 'g'), '$1***'],
   // A whole header, whatever its scheme.
-  [/((?:-H\s*|--header[\s=]+)["'][\w-]*(?:auth|token|key|secret|cookie|password)[\w-]*\s*:\s*)[^"'\n]+/gi, '$1***'],
+  [/((?:-[a-z]*H\s*|--header[\s=]+)["'][\w-]*(?:auth|token|key|secret|cookie|password)[\w-]*\s*:\s*)[^"'\n]+/gi, '$1***'],
   [/\b(Authorization:\s*)[^"'\n]+/gi, '$1***'],
   // --token x, --db-password=x, -Password x; not a flag that another flag follows.
   [new RegExp(String.raw`((?<![\w-])--?(?:[\w.-]*${SECRET_NAME}|auth)(?:=|:|\s+(?!-)))${WORD}`, 'gi'), '$1***'],
-  // GH_TOKEN=x, $env:DB_PASSWORD = "x", ?token=x, and "password" in JSON inside double quotes.
-  [new RegExp(String.raw`(${SECRET_NAME}(?:=|[ \t]+=[ \t]+))${WORD}`, 'gi'), '$1***'],
+  // GH_TOKEN=x, SECRET_KEY_BASE=x, $env:DB_PASSWORD = "x", ?token=x, and "password" in JSON, inside double quotes too.
+  [new RegExp(String.raw`(${SECRET_NAME}(?:s|\d+|_\w+)?(?:=|[ \t]+=[ \t]+))${WORD}`, 'gi'), '$1***'],
   [new RegExp(String.raw`(${SECRET_NAME}\\"\s*:\s*\\")[^"\\]*`, 'gi'), '$1***'],
-  // curl -u user:x, mysql -px, sshpass -p x, docker login -p x, redis-cli -a x, openssl pass:x.
-  [new RegExp(String.raw`((?<![\w-])(?:-[uU]\s*|--(?:proxy-)?user[\s=]+)["']?[^\s:"']+:)${WORD}`, 'g'), '$1***'],
-  [new RegExp(String.raw`(\b(?:mysql\w*|mariadb[\w-]*|sshpass|7z\w*|login)\b[^\n|;&]*?\s-p\s*)(?![\s-])${WORD}`, 'g'), '$1***'],
+  [new RegExp(String.raw`(${SECRET_NAME}["']\s*:\s*)(?:"(?:[^"\\\n]|\\.)*"|'[^'\n]*')`, 'gi'), '$1***'],
+  // curl -u user:x (not a drive, "-u C:/a"), curl -b sid=x, mysql -px, sshpass -p x, docker login -p x, redis-cli -a x,
+  // openssl pass:x, ConvertTo-SecureString x.
+  [new RegExp(String.raw`((?<![\w-])(?:-[uU]\s*|-[A-Za-z]{1,6}u\s+|--(?:proxy-)?user[\s=]+)["']?(?![A-Za-z]:[\\/])[^\s:"']+:)${WORD}`, 'g'), '$1***'],
+  [new RegExp(String.raw`(\bcurl\b[^\n|;]*?\s(?:-[A-Za-z]*b\s*|--cookie[\s=]+))(?=[^\s=]+=)${WORD}`, 'g'), '$1***'],
+  [new RegExp(String.raw`(\b(?:mysql\w*|mariadb[\w-]*|mongo\w*|sshpass|7z\w*|(?:docker|podman|nerdctl|buildah|skopeo|oc|helm(?:\s+registry)?|az(?:\s+\w+)?)\s+login)\b[^\n|;&]*?\s-p\s*)(?![\s-])${WORD}`, 'g'), '$1***'],
+  [new RegExp(String.raw`(\bConvertTo-SecureString\s+(?:-String\s+)?)(?!-)${WORD}`, 'gi'), '$1***'],
   [new RegExp(String.raw`(\bredis-cli\b[^\n|;&]*?\s-a\s*)${WORD}`, 'g'), '$1***'],
   [new RegExp(String.raw`(\bpass:)${WORD}`, 'g'), '$1***'],
   // npm config set …:_authToken x, setx API_KEY x, gh secret set NAME --body x.
