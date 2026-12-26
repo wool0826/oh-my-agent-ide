@@ -1022,7 +1022,7 @@ flow('a Worker has one menu, by the right button and Shift+F10, in the Workers l
   await app.click('#views button[data-v="worker"]');
   const row = '#wk-list .wrow[data-key="W-01"] .li-main';
   await app.until(`!!document.querySelector('${row}')`, 'the Workers list');
-  const OFF = ['open-editor editor off', 'open-with terminal off', 'open-with reveal off', 'open-worker', 'open-beside'];
+  const OFF = ['open-with editor off', 'open-with terminal off', 'open-with reveal off', 'open-worker', 'open-beside'];
   const isOff = `${menuRows}.slice(0, 5).join('|') === '${OFF.join('|')}'`;
   await app.evaluate(`const e = document.querySelector('${row}'), r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10 })); return 1;`);
   await app.until(isOff, 'the menu, the folder ways off', undefined, menuRows);

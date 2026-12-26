@@ -73,7 +73,7 @@ flow('a running card has the menu of its Worker, by the right button and Shift+F
   const card = '#board-main .bcard[data-ctx="worker"]';
   await app.until(`!!document.querySelector('${card} .bmain')`, 'the running card');
   const rows = "[...document.querySelectorAll('#ctxmenu:not([hidden]) .menu-item')].map((b) => b.dataset.action).join()";
-  const menu = `${rows}.startsWith('open-editor,open-with,open-with,open-worker,open-beside')`;
+  const menu = `${rows}.startsWith('open-with,open-with,open-with,open-worker,open-beside')`;
   await app.evaluate(`const e = document.querySelector('${card} .bmain'), r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10 })); return 1;`);
   await app.until(menu, "the Worker's menu", undefined, rows);
   await app.key('Escape', 'Escape', 27);

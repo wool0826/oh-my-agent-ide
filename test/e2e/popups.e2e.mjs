@@ -276,7 +276,7 @@ flow('a text field has Cut, Copy and Paste by the right button, and keeps its fo
   await app.until(`${rows} === 'cut,copy,paste'`, 'the menu with the text selected', undefined, rows);
   assert.deepEqual(await app.evaluate("const e = document.querySelector('#chat-input'); return [document.activeElement === e, e.selectionEnd - e.selectionStart];"), [true, 10]);
   // The arrows mark an item and Enter picks it, the focus still in the field: nothing is sent.
-  const at = "document.querySelector('#ctxmenu .menu-item[data-at]')?.dataset.v ?? ''";
+  const at = "(document.querySelector('#ctxmenu .menu-item[data-at]')?.dataset.v ?? '')";
   await app.key('ArrowDown', 'ArrowDown', 40);
   await app.key('ArrowDown', 'ArrowDown', 40);
   await app.until(`${at} === 'copy' && document.activeElement.id === 'chat-input'`, 'Copy marked', undefined, at);
