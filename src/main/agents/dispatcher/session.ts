@@ -52,7 +52,7 @@ export function sessionEvents(disp: Dispatcher): SessionEvents {
     onText: (text) => {
       // An automation's run still records it as its result, as before.
       if (isNoopReply(text)) { if (!disp.auto) disp.runs.text(text); return; }
-      const item = store.chat('dispatcher', text, undefined, disp.replyTo);
+      const item = disp.said(text, disp.replyTo);
       disp.linkTurn(item.id, null);
       disp.runs.text(text);
       // An automation's turn goes to the phone as its result card, not as an answer.

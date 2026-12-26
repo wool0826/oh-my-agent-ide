@@ -819,6 +819,12 @@ export interface ShellRelayLog {
   worktree?: string;
 }
 
+/** Who a chat message is from, when not the user or the Dispatcher itself (shared/sender.ts). `name`: a bot's, or an automation's own. */
+export interface ChatSender {
+  kind: 'auto' | 'bot';
+  name?: string;
+}
+
 export interface ChatItem {
   id: string;
   ts: string;
@@ -839,6 +845,8 @@ export interface ChatItem {
   cleared?: boolean;
   /** kind 'user': sent from the phone (decision 250). */
   via?: 'telegram';
+  /** kind 'user': an automation or a bot sent it, not the user. kind 'dispatcher': said as this bot. Unset on older messages (T-0650). */
+  by?: ChatSender;
   /** A user message sent with chips over its text: the skills picked (shared/preset.ts). */
   preset?: MessagePreset;
 }

@@ -127,6 +127,9 @@ export function autoTitle(prompt: string, max = 48): string {
   return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
 }
 
+/** It has a name given by hand, not its text's first line. */
+export const hasOwnName = (a: Pick<Automation, 'title' | 'prompt'>) => a.title !== autoTitle(a.prompt);
+
 /**
  * An automation after the user changed its text, when it runs or its limit. It stays on or off, and keeps when it
  * last ran. A name that was the text's first line follows the new text; one given by hand (by the Dispatcher) stays.
@@ -138,7 +141,7 @@ export function editedAutomation(a: Automation, prompt: string, trigger: AutoTri
   const same = sameTrigger(a.trigger, trigger);
   return {
     ...a,
-    title: a.title === autoTitle(a.prompt) ? autoTitle(text) : a.title,
+    title: hasOwnName(a) ? a.title : autoTitle(text),
     prompt: text,
     trigger,
     maxPerDay,
