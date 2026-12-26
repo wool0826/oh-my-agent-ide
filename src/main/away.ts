@@ -21,6 +21,7 @@ import {
 import { answerLabel } from '../shared/grants';
 import { mockupNote } from '../shared/mockupPick';
 import { branchPrOwned, type ListedPr } from '../shared/prOwner';
+import { decisionName } from '../shared/workerState';
 import type { AwayRun, AwayView, Decision, PrChecks, Task } from '../shared/types';
 
 const kept = () => (store.data.away ??= { on: null, last: null });
@@ -128,7 +129,7 @@ function settle(d: Decision, ans: string, by: 'rule' | 'dispatcher', reason: str
   }
   answer(d.id, ans, late);
   if (d.source === 'dispatcher') {
-    store.chat('decision', t('awm.decided', { q: oneLine(d.title, 80), a: d.parts?.length ? partsShown(d.parts) : ans }));
+    store.chat('decision', t('awm.decided', { q: oneLine(decisionName(d), 80), a: d.parts?.length ? partsShown(d.parts) : ans }));
     const mockup = mockupNote(d, ans, store.data.tasks);
     if (late) store.pushUpdate(awayCardAnswered(d.title, ans, reason) + (mockup ? `\n${mockup}` : ''), true);
   }

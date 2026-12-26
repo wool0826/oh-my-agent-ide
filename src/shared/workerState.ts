@@ -2,6 +2,8 @@
 // "Stopped with an error" and the chat's failure card read it from here. Built only from the app state.
 
 import type { Say } from './askWhy';
+import { decisionKind } from './decisionView';
+import { redactCommand } from './diagnostics';
 import { shownStalled } from './stall';
 import { stepView, type StepView } from './steps';
 import { QUEUED } from './taskStatus';
@@ -79,13 +81,23 @@ export function plainStatus(text: string | null | undefined): string {
 }
 
 /**
- * What a pending decision asks, in one line: a plan's WHAT, a command with the command itself ("Run this command?
- * npm install x"), or the question.
+ * A decision's name wherever it is one line of text: a command by its first line that is not a comment ("$ npm install
+ * x"; more lines leave "…"), without what looks like a credential (redactCommand), since the line is kept; the rest by
+ * the title. The user's answer, Away's and a deadline's are recorded in the chat under this name (T-0646).
  */
+export function decisionName(d: Pick<Decision, 'source' | 'title' | 'code'>): string {
+  if (decisionKind(d) !== 'command') return d.title;
+  // Masked as a whole, then cut: a quoted value may go on over a line's end.
+  const lines = redactCommand(String(d.code).slice(2, 4000)).split('\n').map((l) => l.trim()).filter(Boolean);
+  const at = Math.max(0, lines.findIndex((l) => !l.startsWith('#')));
+  return lines.length ? `$ ${lines[at]}${at < lines.length - 1 ? ' …' : ''}` : d.title;
+}
+
+/** What a pending decision asks, in one line: a plan's WHAT, a command by itself, another permission with its target, or the question. */
 export function askLine(d: Pick<Decision, 'source' | 'title' | 'code' | 'summary'>): string {
   if (d.summary?.what) return d.summary.what;
-  const code = d.source === 'permission' ? String(d.code ?? '').replace(/\s+/g, ' ').trim() : '';
-  return code ? `${d.title} ${code}` : d.title;
+  const target = decisionKind(d) === 'permission' ? String(d.code ?? '').replace(/\s+/g, ' ').trim() : '';
+  return target ? `${d.title} ${target}` : decisionName(d);
 }
 
 export interface WorkerLine {
