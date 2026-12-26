@@ -12,7 +12,7 @@ export const AREAS = {
   away: /away/i,
   board: /(^|\/)(board|taskBoard)\.ts$|agents\/board\//i,
   bots: /bot|(^|\/)(ime|sender)\.ts$/i,
-  chat: /(^|\/)(chat|thread|reply|chatAnswer|chatEvents|drafts|directTurn|noopReply|followUp|paste|mentions|dispatcher)\.ts$|agents\/dispatcher\/|ipc\/chat\.ts$|i18n\/chat\.ts$/i,
+  chat: /(^|\/)(chat|thread|reply|chatAnswer|chatEvents|drafts|directTurn|noopReply|followUp|paste|mentions|dispatcher|sender).ts$|agents\/dispatcher\/|ipc\/chat\.ts$|i18n\/chat\.ts$/i,
   crash: /crash/i,
   decisions: /decision|permission|boardAsks|askWhy|agents\/dispatcher\/cards\.ts$|(^|\/)(brief|grants|plan|plans|questions|sure|ime)\.ts$|i18n\/chat\.ts$/i,
   events: /(^|\/)(chatEvents|thread)\.ts$/i,
