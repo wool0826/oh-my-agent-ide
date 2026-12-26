@@ -8,6 +8,7 @@ import { EDITORS, cmdLine, editorLabel, editorLaunch, editorProgram, splitComman
 import { findTool } from '../shared/toolpath';
 import { loadSettings } from './settings';
 import { fakeMode } from './fake';
+import { resources } from './resources';
 import { e2eOpened } from './ipc/e2e';
 import { log } from './log';
 
@@ -61,6 +62,8 @@ function run(l: Launch): Promise<string | null> {
     const [file, args] = bat ? ['cmd.exe', ['/d', '/s', '/c', cmdLine(full, l.args)]] : [full, l.args];
     try {
       const p = spawn(file, args, { cwd: l.cwd, detached: true, stdio: 'ignore', windowsHide: bat, windowsVerbatimArguments: bat });
+      // The user's own program: not in the app's CPU and memory (T-0663).
+      resources.track(p.pid, null);
       // Kept for the child's life: a later error (after it started) must not go unhandled.
       p.on('error', (e) => resolve(e.message));
       p.once('spawn', () => { p.unref(); resolve(null); });
