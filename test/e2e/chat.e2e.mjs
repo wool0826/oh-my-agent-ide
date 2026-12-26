@@ -632,11 +632,11 @@ flow('in a wide window a bubble and a decision card are at most 720px wide (T-06
   assert.ok(w.bub <= 720.5 && w.bub > 600 && w.dec <= 720.5, JSON.stringify(w));
 });
 
-flow('an automation's message is a line of its own with its name, not the user's bubble, and the user's message stays one', {}, async (app) => {
+flow('a message from an automation is a line of its own with its name, not a bubble of the user, whose own message stays one', {}, async (app) => {
   await app.say('@fake say Hello.');
   await app.evaluate("await window.ide.call('auto:add', 'List the open PRs.', { kind: 'merged' }); return 1;");
   await app.evaluate("await window.ide.call('auto:run', (await window.ide.call('state')).automations[0].id); return 1;");
-  const line = await app.until("return (() => { const l = document.querySelector('#chat-thread .sender'); return l && [l.querySelector('b').textContent, l.querySelector('.sender-t').textContent].join('|'); })();", 'the automation's line');
+  const line = await app.until("return (() => { const l = document.querySelector('#chat-thread .sender'); return l && [l.querySelector('b').textContent, l.querySelector('.sender-t').textContent].join('|'); })();", 'the line of the automation');
   assert.equal(line, 'Automation|List the open PRs.');
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .bub.me').length"), 1);
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .who').length"), 0);

@@ -195,6 +195,7 @@ flow('a bot\'s trigger hands work to a Worker as the bot, its card is in Needs y
   // It is a line of the bot's own, not the user's bubble, and what the Dispatcher says in the turn has the bot's name (T-0650).
   const line = JSON.parse(await app.until("return (() => { const l = document.querySelector('#chat-thread .sender'); return l && JSON.stringify([l.querySelector('b').textContent, l.querySelector('.sender-t').textContent]); })();", 'the bot\'s line in the chat'));
   assert.deepEqual(line, ['ci-watch', 'Look at CI.']);
+  await app.until("document.querySelector('#chat-thread .who')?.textContent === 'ci-watch'", 'the name of the bot over its answer');
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .bub.me').length"), 0);
   assert.doesNotMatch(said, /Memory \(bots\//);
 

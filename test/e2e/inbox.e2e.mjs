@@ -88,8 +88,7 @@ flow('a result is cleared on its own by its ✕ or Delete and comes back with Un
 
 flow('a long result title shows three lines and the rest in its tooltip, with the time under it', {}, async (app) => {
   const title = 'Look into why the nightly build of the installer takes twice as long since the update of the packaging tool, and write down which of its steps got slower and by how much';
-  await app.say(`@fake task - ${title}
-@@fake result Done.`);
+  await app.say(`@fake task - ${title}\n@@fake result Done.`);
   await app.until("document.querySelectorAll('#chat-ins .res').length === 1", 'the result card');
   const b = "document.querySelector('#chat-ins .res .res-t b')";
   assert.ok(await app.evaluate(`${b}.scrollHeight > ${b}.clientHeight + 1`), 'the title is not cut');
