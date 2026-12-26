@@ -38,6 +38,56 @@ export function redactCount(text: string, mask?: string): { text: string; n: num
   return { text: out, n };
 }
 
+/** A piece of a shell word: a quoted part, `$(…)`, an escape or a plain character. */
+const PIECE = String.raw`"(?:[^"\\]|\\.)*"|'[^']*'|\$\([^)\n]*\)|\\.|[^\s"'\\;|&<>()]`;
+/** One shell word, or an open quote with the rest of its line. Only for the end of a rule: more after it would backtrack. */
+const WORD = String.raw`(?:${PIECE}|["'][^\n]*)+`;
+const SECRET_NAME = String.raw`(?:password|passwd|passphrase|pwd|pass|token|secret|credentials?|signature|sig|(?:api|access|secret|private)[_-]?key|[_-]key|_auth|_pat)`;
+
+/**
+ * How a command holds a credential, on top of SECRETS: only here, since in other text these shapes are mostly
+ * harmless ("MAX_TOKEN=4096", "-u 1000:1000") and an export or the diagnostics would lose them.
+ */
+const COMMAND_SECRETS: [RegExp, string][] = [
+  // echo pw | docker login --password-stdin, echo pw | sudo -S, echo u:pw | chpasswd, and a here-string.
+  [new RegExp(String.raw`\b((?:echo|printf)\s)(?:${PIECE}|[ \t])+(?=\|[^\n;&]*(?:stdin\b|with-token\b|\bchpasswd\b|\bsudo\s(?:-\w+\s)*-\w*S))`, 'g'), '$1*** '],
+  [new RegExp(String.raw`(<<<\s*)${WORD}`, 'g'), '$1***'],
+  // A whole header, whatever its scheme.
+  [/((?:-[a-z]*H\s*|--header[\s=]+)["'][\w-]*(?:auth|token|key|secret|cookie|password)[\w-]*\s*:\s*)[^"'\n]+/gi, '$1***'],
+  [/\b(Authorization:\s*)[^"'\n]+/gi, '$1***'],
+  // --token x, --db-password=x, -Password x; not a flag that another flag follows.
+  [new RegExp(String.raw`((?<![\w-])--?(?:[\w.-]*${SECRET_NAME}|auth)(?:=|:|\s+(?!-)))${WORD}`, 'gi'), '$1***'],
+  // GH_TOKEN=x, SECRET_KEY_BASE=x, $env:DB_PASSWORD = "x", ?token=x, and "password" in JSON, inside double quotes too.
+  [new RegExp(String.raw`(${SECRET_NAME}(?:s|\d+|_\w+)?(?:=|[ \t]+=[ \t]+))${WORD}`, 'gi'), '$1***'],
+  [new RegExp(String.raw`(${SECRET_NAME}\\"\s*:\s*\\")[^"\\]*`, 'gi'), '$1***'],
+  [new RegExp(String.raw`(${SECRET_NAME}["']\s*:\s*)(?:"(?:[^"\\\n]|\\.)*"|'[^'\n]*')`, 'gi'), '$1***'],
+  // curl -u user:x (not a drive, "-u C:/a"), curl -b sid=x, mysql -px, sshpass -p x, docker login -p x, redis-cli -a x,
+  // openssl pass:x, ConvertTo-SecureString x.
+  [new RegExp(String.raw`((?<![\w-])(?:-[uU]\s*|-[A-Za-z]{1,6}u\s+|--(?:proxy-)?user[\s=]+)["']?(?![A-Za-z]:[\\/])[^\s:"']+:)${WORD}`, 'g'), '$1***'],
+  [new RegExp(String.raw`(\bcurl\b[^\n|;]*?\s(?:-[A-Za-z]*b\s*|--cookie[\s=]+))(?=[^\s=]+=)${WORD}`, 'g'), '$1***'],
+  [new RegExp(String.raw`(\b(?:mysql\w*|mariadb[\w-]*|mongo\w*|sshpass|7z\w*|(?:docker|podman|nerdctl|buildah|skopeo|oc|helm(?:\s+registry)?|az(?:\s+\w+)?)\s+login)\b[^\n|;&]*?\s-p\s*)(?![\s-])${WORD}`, 'g'), '$1***'],
+  [new RegExp(String.raw`(\bConvertTo-SecureString\s+(?:-String\s+)?)(?!-)${WORD}`, 'gi'), '$1***'],
+  [new RegExp(String.raw`(\bredis-cli\b[^\n|;&]*?\s-a\s*)${WORD}`, 'g'), '$1***'],
+  [new RegExp(String.raw`(\bpass:)${WORD}`, 'g'), '$1***'],
+  // npm config set …:_authToken x, setx API_KEY x, gh secret set NAME --body x.
+  [new RegExp(String.raw`(\bsetx?\s+\S*${SECRET_NAME}\s+(?!-))${WORD}`, 'gi'), '$1***'],
+  [new RegExp(String.raw`(\bsecret\s+set\b[^\n|;&]*?\s(?:--body|-b)[\s=]+)${WORD}`, 'g'), '$1***'],
+  // user:x@ and x@ in a URL of any scheme.
+  [/\b([a-z][a-z0-9+.-]{0,20}:\/\/)[^\s/"']+@/gi, '$1***@'],
+  // Tokens known by their shape: AWS, GitLab, Slack, npm, Google, Hugging Face, Stripe, Telegram and JWT.
+  [/\b(?:(?:AKIA|ASIA)[A-Z0-9]{16}|glpat-[\w-]{16,}|xox[a-z]-[\w-]{10,}|npm_[A-Za-z0-9]{30,}|AIza[\w-]{30,}|hf_[A-Za-z0-9]{30,}|[sr]k_live_\w{16,}|\d{8,10}:[\w-]{35}|eyJ[\w-]{10,}\.[\w-]+\.[\w-]+)/g, '***'],
+  [/(hooks\.slack\.com\/services\/)[\w/]+/g, '$1***'],
+];
+
+/** A command line as it may be kept in a record: with anything that looks like a credential replaced (T-0646). */
+export function redactCommand(cmd: string): string {
+  let out = cmd;
+  for (const [re, to] of COMMAND_SECRETS) out = out.replace(re, to);
+  // What is hidden already stays as it is: a name's rule in SECRETS would take the quote after it along.
+  for (const [re, to] of SECRETS) out = out.replace(re, (hit) => (hit.includes('***') ? hit : hit.replace(re, to)));
+  return out;
+}
+
 export interface DiagnosticsInput {
   app: { version: string; platform: string; arch: string; electron: string; node: string; fake: boolean };
   /** Settings as the window sees them (no tokens), with accounts by label and kind only. */

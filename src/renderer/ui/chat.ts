@@ -843,7 +843,7 @@ export function selectedDecision(): string | null {
   return ui.decSel;
 }
 
-/** Moves the selection to card `id` in place, without drawing the inbox again; the sidebar row of it is marked too. */
+/** Moves the selection to card `id` in place, without drawing the inbox again; the sidebar row of it is marked too while the chat, where the card is, is open. */
 export function markDecision(id: string | null) {
   ui.decSel = id;
   // The tray's cards now differ from what it last drew, so its next draw is a real one.
@@ -860,7 +860,7 @@ export function markDecision(id: string | null) {
     if (el.dataset.fit === 'clamp') fit(el);
   });
   document.querySelectorAll<HTMLElement>('#side [data-action="goto-decision"]').forEach((el) => {
-    const on = el.dataset.id === id;
+    const on = ui.view === 'chat' && el.dataset.id === id;
     el.classList.toggle('sel', on);
     if (on) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
   });

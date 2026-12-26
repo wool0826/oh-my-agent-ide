@@ -10,7 +10,7 @@ import { workerState } from '../../shared/workerState';
 import { anchoredPop, ubtn } from './popup';
 import { loadUsage, onUsageDraw, usageBody, usagePeriodSeg, usageStale } from './usageTab';
 import {
-  appTotal, bytesShort, bytesText, chipCut, chipFontKey, cpuAxisMax, diskUsedPct, groupSlot, inRange, memAxisMax, pctText, pushRing, resHigh, spark,
+  appTotal, bytesShort, bytesText, chartSlots, chipCut, chipFontKey, cpuAxisMax, diskUsedPct, inRange, memAxisMax, pctText, pushRing, resHigh, REST_SLOT, spark,
   stackPaths, type Metric, type ResGroup, type ResHistory, type ResPush, type ResRange, type ResSample,
 } from '../../shared/resources';
 
@@ -23,6 +23,8 @@ const R = {
   ring: [] as ResSample[],
   /** The last reading's values, worked out once for every place (values()). */
   vals: null as Vals | null,
+  /** Each group's colour in the Monitor's chart and table (chartSlots), worked out with the values. */
+  slots: new Map<string, string>(),
   last: null as ResPush | null,
   /** The Monitor view's range and metric, and the groups whose processes its table shows. */
   range: '5m' as ResRange,
@@ -81,6 +83,10 @@ function values(): Vals {
   return v;
 }
 
+const slotOf = (id: string) => R.slots.get(id) ?? REST_SLOT;
+/** The groups with a colour of their own, and the rest. */
+const chartGroups = (s: ResSample) => ({ own: s.groups.filter((g) => slotOf(g.id) !== REST_SLOT), rest: s.groups.filter((g) => slotOf(g.id) === REST_SLOT) });
+
 function computeValues(): Vals {
   const p = R.last;
   if (!p) return {};
@@ -120,10 +126,11 @@ function computeValues(): Vals {
     v[`g-${g.id}-n`] = String(g.n);
     v[`g-${g.id}-s`] = spark(R.ring, '5m', 'cpu', gmax, SW, SH, g.id);
   }
-  // The stacked chart: the groups' bands, and for CPU the whole computer's line over them.
-  const ids = s.groups.map((g) => g.id);
+  // The stacked chart: a band for each group with a colour, one for the rest, and for CPU the whole computer's line over them.
+  R.slots = chartSlots(R.ring, R.metric, R.slots);
+  const { own, rest } = chartGroups(s);
   const max = R.metric === 'cpu' ? cpuAxisMax(R.ring, R.range) : memAxisMax(R.ring, R.range);
-  stackPaths(R.ring, R.range, R.metric, ids, max, CW, CH).forEach((d, i) => { v[`stk-${ids[i]}`] = { d }; });
+  stackPaths(R.ring, R.range, R.metric, [...own.map((g) => [g.id]), rest.map((g) => g.id)], max, CW, CH).forEach((d, i) => { v[own[i] ? `stk-${own[i].id}` : 'stk-rest'] = { d }; });
   v['stk-tl'] = { d: R.metric === 'cpu' ? spark(R.ring, R.range, 'cpu', max, CW, CH).line : '' };
   v['ax-top'] = R.metric === 'cpu' ? `${max}%` : bytesText(max);
   v['ax-mid'] = R.metric === 'cpu' ? `${max / 2}%` : bytesText(max / 2);
@@ -299,11 +306,13 @@ function tableBody(g: ResGroup, slot: string): string {
 }
 
 function monHtml(s: ResSample): string {
-  const slots = s.groups.map((g, i) => groupSlot(g.id, i));
-  const legend = s.groups.map((g, i) => `<span class="lg"><i class="${slots[i]}"></i>${esc(groupName(g))}</span>`).join('')
+  const { own, rest } = chartGroups(s);
+  const legend = own.map((g) => `<span class="lg"><i class="${slotOf(g.id)}"></i>${esc(groupName(g))}</span>`).join('')
+    + (rest.length ? `<span class="lg"><i class="${REST_SLOT}"></i>${esc(t('res.rest', { n: rest.length }))}</span>` : '')
     + (R.metric === 'cpu' ? `<span class="lg"><i class="tl"></i>${esc(t('res.pc'))}</span>` : '');
   const grid = [0.25, 0.5, 0.75, 1].map((k) => { const y = (CH - k * (CH - 2) - 1).toFixed(1); return `<line class="g" x1="0" x2="${CW}" y1="${y}" y2="${y}"/>`; }).join('');
-  const layers = s.groups.map((g, i) => `<path class="ly ${slots[i]}" data-r="stk-${esc(g.id)}"/>`).join('');
+  const layers = own.map((g) => `<path class="ly ${slotOf(g.id)}" data-r="stk-${esc(g.id)}"/>`).join('')
+    + (rest.length ? `<path class="ly ${REST_SLOT}" data-r="stk-rest"/>` : '');
   return `${monHead(rangeSeg())}
   <div class="mon scroll">
     <div class="mon-stats">
@@ -315,7 +324,7 @@ function monHtml(s: ResSample): string {
     <section class="mcard mchart" aria-label="${esc(t('res.app'))}"><div class="mch-h">${metricSeg()}<span class="mlg">${legend}</span></div>
       <div class="mplot"><span class="ax"><i data-r="ax-top"></i><i data-r="ax-mid"></i><i>0</i></span><svg class="stk" viewBox="0 0 ${CW} ${CH}" preserveAspectRatio="none" aria-hidden="true">${grid}${layers}<path class="tl" data-r="stk-tl"/></svg></div></section>
     <section class="mcard mtbl"><table><thead><tr><th><span class="sr-only">${esc(t('res.procs'))}</span></th><th>${esc(t('res.name'))}</th><th class="num">${esc(t('res.cpu'))}</th><th class="num">${esc(t('res.mem'))}</th><th class="num">${esc(t('res.procs'))}</th><th class="mtrend">${esc(t('res.trend'))}</th><th></th></tr></thead>
-      ${s.groups.map((g, i) => tableBody(g, slots[i])).join('')}</table></section>
+      ${s.groups.map((g) => tableBody(g, slotOf(g.id))).join('')}</table></section>
   </div>`;
 }
 
@@ -349,10 +358,12 @@ export function renderMonitor(force = false) {
     R.monKey = '';
     return;
   }
-  const key = `${groupsKey(s)}|${R.range}|${R.metric}|${[...R.open].join()}|${!!R.last?.disk}|${s.memCache !== undefined}|${!!s.memPressure}|${S?.settings.language}`;
+  // The values first: they work out the groups' colours, which the markup has.
+  const v = values();
+  const key = `${groupsKey(s)}|${[...R.slots.values()].join()}|${R.range}|${R.metric}|${[...R.open].join()}|${!!R.last?.disk}|${s.memCache !== undefined}|${!!s.memPressure}|${S?.settings.language}`;
   // Patched (ui/patch.ts, T-0395): what stays keeps its element, its focus and the list's scroll.
   if (force || key !== R.monKey) { patchInto(root, monHtml(s)); R.monKey = key; }
-  fill(root, values());
+  fill(root, v);
   fillKids(root);
 }
 
@@ -394,7 +405,7 @@ export function syncResWant() {
 }
 
 function take(p: ResPush) {
-  if (p.ring) R.ring = p.ring.slice(); else pushRing(R.ring, p.sample);
+  if (p.ring) { R.ring = p.ring.slice(); R.slots = new Map(); } else pushRing(R.ring, p.sample);
   R.last = p;
   R.vals = null;
   // A group gone from the readings is no longer opened.

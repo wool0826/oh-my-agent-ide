@@ -431,6 +431,8 @@ export const areaOf = (x: Task) => cleanArea(x.area) ?? x.change?.area ?? null;
 const NAMES_TASK = /\bT-\d{4,}\b/;
 /** What a task changes: the phrase the pass wrote, else (none, or one naming a task id) its title. */
 export const whatOf = (x: Task) => (x.change?.what && !NAMES_TASK.test(x.change.what) ? x.change.what : x.title);
+/** The only row of a card that would say the card's name again (a topic named by its one task): the name stands in the head alone. */
+export const saysCard = (x: Task, card: string, rows: number) => rows === 1 && whatOf(x).trim().toLowerCase() === card.trim().toLowerCase();
 /** A row's area tag, unless it only repeats the card's name. */
 export const areaTag = (x: Task, card: string) => {
   const a = areaOf(x);
@@ -486,7 +488,7 @@ export function mainFiles(files: readonly string[] | null | undefined, n = 3): {
 }
 
 /** What a row shows a task as. */
-export type RowState = 'merged' | 'running' | 'ask' | 'paused' | 'queued' | 'doc' | 'done' | 'failed';
+export type RowState = 'merged' | 'review' | 'running' | 'ask' | 'paused' | 'queued' | 'doc' | 'done' | 'failed';
 
 /**
  * By the task's phase (shared/taskPhase.ts): one waiting for the user's decision is not drawn as running. `asking`: a
@@ -498,17 +500,17 @@ export function rowState(x: Task, asking = false): RowState {
   if (p === 'ask' || p === 'paused') return p;
   if (p === 'run' || p === 'asked') return 'running';
   if (x.status === 'failed') return 'failed';
-  if (p === 'merged') return 'merged';
+  if (p === 'merged' || p === 'review') return p;
   if (x.kind !== 'code') return 'doc';
   return 'done';
 }
 
-/** The counts a tile shows. */
-export const COUNTED = ['merged', 'running', 'ask', 'paused', 'queued', 'doc'] as const;
+/** The counts a tile and a card's head show, in this order (T-0649). */
+export const COUNTED = ['merged', 'review', 'running', 'ask', 'failed', 'paused', 'queued', 'doc'] as const;
 export type Counts = Record<(typeof COUNTED)[number], number>;
 
 export function countRows(list: readonly Task[], asking: (x: Task) => boolean = () => false): Counts {
-  const c: Counts = { merged: 0, running: 0, ask: 0, paused: 0, queued: 0, doc: 0 };
+  const c: Counts = { merged: 0, review: 0, running: 0, ask: 0, failed: 0, paused: 0, queued: 0, doc: 0 };
   for (const x of list) {
     const s = rowState(x, asking(x));
     if (s in c) c[s as keyof Counts]++;

@@ -10,6 +10,7 @@ import { t } from '../i18n';
 import { nowIso, oneLine } from '../util';
 import { worthRemembering } from '../../shared/decisionMemory';
 import { shownAnswer } from '../../shared/remoteDecision';
+import { decisionName } from '../../shared/workerState';
 import { mockupNote } from '../../shared/mockupPick';
 import { away } from '../away';
 import { answerScriptCard } from '../scripts';
@@ -27,7 +28,7 @@ export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = f
   if (!d) return;
   const shown = shownAnswer(t, d, ans);
   const who = d.workerId ? `${d.workerId}: ` : '';
-  store.chat('decision', `${who}${oneLine(d.title, 80)} → ${shown}`);
+  store.chat('decision', `${who}${oneLine(decisionName(d), 80)} → ${shown}`);
   // run_script (T-0486): the run answer runs the script as shown; its [Shell run] result is the Dispatcher's next turn.
   const run = d.script ? answerScriptCard(d, ans) : null;
   // update_app (T-0519): the yes starts the update; the Dispatcher hears whether it did.

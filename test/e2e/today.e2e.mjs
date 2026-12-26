@@ -52,6 +52,8 @@ flow('Today: the sidebar row opens the digest; results stand in until a summary 
   await app.click('#side-sec-done');
   await app.until("document.getElementById('win').classList.contains('today-on') && !!document.querySelector('" + SEC + "')", 'the Today view with its topic');
   assert.equal(await app.evaluate("document.querySelector('#side-sec-done').getAttribute('aria-current')"), 'page');
+  // On the rail too, and there on no other button (T-0646).
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#side-tabs [aria-current]')].map((b) => [b.dataset.v, b.getAttribute('aria-current')]);"), [['done', 'page']]);
   // With no summary, the card is its task rows: state, what (the title until a change is written), main files, links.
   assert.equal(await app.evaluate(`return document.querySelectorAll('${SEC} .tdy-note').length;`), 0);
   assert.deepEqual(await app.evaluate(`return [...document.querySelectorAll('${SEC} .tdy-task')].map((r) => [r.dataset.id, r.dataset.st, r.querySelector('.tdy-what b').textContent, r.querySelector('.tdy-files')?.textContent ?? '']);`),
@@ -112,6 +114,8 @@ flow('Today: the sidebar row opens the digest; results stand in until a summary 
   await app.click('#today-main [data-action="today-day"][data-v="prev"]');
   await app.until(`document.querySelector('#today-main .tdy-doc')?.dataset.day === '${key(yesterday)}' && !!document.querySelector('#today-main .tdy-card[data-topic="t:mascot"]')`, 'yesterday with its Mascot topic');
   await app.until(`${text('#today-main .tdy-card[data-topic="t:mascot"] .tdy-note')} === 'Summary of Mascot: T-0001.'`, 'yesterday summarized');
+  // Another day's title is its date, as the day picker has it.
+  assert.equal(await app.evaluate("return document.querySelector('#today-main .vhead').firstElementChild.textContent.trim() === document.querySelector('#today-main .tdy-dd').textContent.trim();"), true);
   assert.equal(await app.evaluate("document.querySelector('#today-main [data-action=\"today-day\"][data-v=\"prev\"]').disabled"), true);
   await app.click('#today-main [data-action="today-day"][data-v="next"]');
   await app.until(`document.querySelector('#today-main .tdy-doc')?.dataset.day === '${key(now)}'`, 'back on today');
@@ -127,6 +131,37 @@ flow('Today: the sidebar row opens the digest; results stand in until a summary 
   // A task id's chip goes to the task: with no result card in the chat, its Worker (T-0487).
   await app.click(`${SEC} .tref[data-id="T-0003"]`);
   await app.until("!document.getElementById('win').classList.contains('today-on') && document.querySelector('main.view:not([hidden])')?.dataset.view === 'worker'", 'the Worker view');
+});
+
+// Open PRs and failed tasks (T-0649): five repositories, so the tiles need two rows in a narrow window.
+const MIXED = () => JSON.stringify({
+  version: 1, counters: { task: 6, worker: 1 },
+  workers: [{ id: 'W-01', title: 'T-0001 title', model: 'opus', accountId: null, sessionId: null, cwd: os.tmpdir(), repo: 'demo', status: 'idle', statusText: '', contextTokens: 0, taskIds: ['T-0001', 'T-0002', 'T-0003', 'T-0004', 'T-0005', 'T-0006'], createdAt: yesterday.toISOString(), lastActiveAt: today(5), knowledge: '' }],
+  tasks: [
+    task('T-0001', { topic: 'Login', prUrl: PR, prState: 'MERGED', mergedAt: today(15) }),
+    task('T-0002', { topic: 'Login', status: 'pr_open', prUrl: `${PR}0`, prState: 'OPEN' }),
+    task('T-0003', { topic: 'Login', status: 'failed' }),
+    task('T-0004', { repo: 'two' }),
+    task('T-0005', { repo: 'three', status: 'failed' }),
+    task('T-0006', { repo: 'four', kind: 'other' }),
+  ],
+});
+
+flow('Today: open PRs and failed tasks are counted, a card of one task says its name once, and the cards and tiles line up (T-0649)', { files: { get 'data/state.json'() { setNow(); return MIXED(); } } }, async (app) => {
+  await app.click('#side-sec-done');
+  const card = '#today-main .tdy-card[data-topic="t:login"]';
+  await app.until(`!!document.querySelector('${card}')`, 'the Login card');
+  const counts = (sel) => `[...document.querySelectorAll('${sel} .tdy-c')].map((c) => c.getAttribute('aria-label'))`;
+  assert.deepEqual(await app.evaluate(counts(`${card} h3`)), ['Merged 1', 'In review 1', 'Failed 1']);
+  assert.deepEqual(await app.evaluate(counts('#today-main .tdy-tile[data-v=""]')), ['Merged 1', 'In review 1', 'Failed 2', 'No code 1']);
+  assert.deepEqual(await app.evaluate(`const s = document.querySelector('${card} .tdy-task[data-id="T-0002"] .tdy-st'); return [s.dataset.st, s.getAttribute('aria-label'), s.querySelector('use').getAttribute('href')];`), ['review', 'In review', '#g-pr']);
+  // A task with no topic names its card; its row does not say it again.
+  assert.deepEqual(await app.evaluate("const c = document.querySelector('#today-main .tdy-task[data-id=\"T-0004\"]').closest('.tdy-card'); return [c.querySelector('.tdy-name').textContent, c.querySelectorAll('.tdy-what b').length, !!c.querySelector('.tref, .tdy-links')];"), ['T-0004 title', 0, true]);
+  // The cards begin and end where the head's title and buttons do, and tiles in two rows are shared evenly.
+  await app.size(760);
+  await app.until("const h = document.querySelector('#today-main .vhead'), c = document.querySelector('#today-main .tdy-cards').getBoundingClientRect(); return Math.abs(h.firstElementChild.getBoundingClientRect().left - c.left) < 1 && Math.abs(h.lastElementChild.getBoundingClientRect().right - c.right) < 1;", "the cards on the head's line");
+  await app.until("const rows = {}; for (const b of document.querySelectorAll('#today-main .tdy-tile')) { const y = Math.round(b.getBoundingClientRect().top); rows[y] = (rows[y] ?? 0) + 1; } return Object.values(rows).join() === '3,2';", 'five tiles as three and two');
+  assert.equal(await app.evaluate("const s = document.querySelector('#today-main .tdy-scroll'); return s.scrollWidth <= s.clientWidth;"), true, 'no sideways scroll');
 });
 
 flow('Today: an empty day says so, with no refresh button', { repos: ['demo'] }, async (app) => {

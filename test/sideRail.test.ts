@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { REACH, SIDE_GLYPH, SIDE_RAIL, railBadge, railOpensView, sectionAt, secShown } from '../src/shared/sideRail';
+import { SIDE_GLYPH, SIDE_RAIL, railBadge, railOpensView, secShown } from '../src/shared/sideRail';
 
 test('side rail: eight sections in four groups, bots first, then decisions, and Today with the archive last', () => {
   assert.deepEqual(SIDE_RAIL, [['bots'], ['dec'], ['run', 'pr', 'queue', 'err'], ['done', 'arch']]);
@@ -29,20 +29,6 @@ test('side rail: an empty section is not shown, except the bots, Today and a hea
   for (const sec of SIDE_RAIL.flat()) assert.equal(secShown(sec, 1), true, sec);
   for (const sec of SIDE_RAIL.flat()) assert.equal(secShown(sec, 0), sec === 'bots' || sec === 'done', sec);
   assert.equal(secShown('pr', 0, true), true);
-});
-
-test('side rail: the marked section is the last one whose top reached the panel top', () => {
-  const tops = [{ sec: 'dec' as const, top: 0 }, { sec: 'run' as const, top: 120 }, { sec: 'pr' as const, top: 400 }, { sec: 'done' as const, top: 700 }];
-  assert.equal(sectionAt(tops, 0, false), 'dec');
-  assert.equal(sectionAt(tops, 120 - REACH, false), 'run');
-  assert.equal(sectionAt(tops, 120 - REACH - 1, false), 'dec');
-  assert.equal(sectionAt(tops, 450, false), 'pr');
-});
-
-test('side rail: scrolled to the end, the last section is marked even when it never reaches the top', () => {
-  const tops = [{ sec: 'dec' as const, top: 0 }, { sec: 'err' as const, top: 300 }, { sec: 'arch' as const, top: 560 }];
-  assert.equal(sectionAt(tops, 320, true), 'arch');
-  assert.equal(sectionAt([], 0, false), 'bots');
 });
 
 test('side rail: only the Today button opens a view; the others scroll to their section', () => {
