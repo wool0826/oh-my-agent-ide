@@ -290,14 +290,6 @@ export function termMatch(get: (token: string) => string) {
   return { matchBackground: all, matchOverviewRuler: all, activeMatchBackground: cur, activeMatchColorOverviewRuler: cur };
 }
 
-/** The terminal's font: the app's mono one, with fonts that have Korean in them before its generic end. */
-export function termFont(mono: string): string {
-  const ko = '"D2Coding", "Malgun Gothic", "Apple SD Gothic Neo"';
-  const m = mono.trim();
-  if (!m) return `${ko}, monospace`;
-  return /,\s*monospace$/.test(m) ? m.replace(/,\s*monospace$/, `, ${ko}, monospace`) : `${m}, ${ko}, monospace`;
-}
-
 /**
  * Flow control: output sent and not yet drawn. `sent` says when the shell should pause (past PTY_HIGH), `drawn`
  * when it may go on (back under PTY_LOW); each says so once.

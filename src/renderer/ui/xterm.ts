@@ -9,7 +9,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { PALETTE_EVENT } from '../palette';
-import { PTY_EMPTY, PTY_REPLAY, PTY_SCROLLBACK, ptyFresh, ptyLabel, termFont, termKey, termMatch, termTheme, OpenedTabs, type PtyTab, type PtyView } from '../../shared/pty';
+import { PTY_EMPTY, PTY_REPLAY, PTY_SCROLLBACK, ptyFresh, ptyLabel, termKey, termMatch, termTheme, OpenedTabs, type PtyTab, type PtyView } from '../../shared/pty';
 import { findCount } from '../../shared/findMarks';
 import { $, esc, ide, isMac, sym, t, toast, tryCall } from './core';
 
@@ -58,7 +58,7 @@ function makeView(id: string): View {
   const term = new Terminal({
     allowProposedApi: true,
     scrollback: PTY_SCROLLBACK,
-    fontFamily: termFont(css('--font-mono')),
+    fontFamily: css('--font-mono'),
     fontSize: fontPx(),
     theme: termTheme(css),
     cursorBlink: true,
@@ -378,7 +378,7 @@ function chipHtml(tab: PtyTab) {
 let lookKey = '';
 function restyle() {
   const theme = termTheme(css);
-  const font = termFont(css('--font-mono'));
+  const font = css('--font-mono');
   const size = fontPx();
   const key = JSON.stringify([theme, font, size]);
   if (key === lookKey) return;

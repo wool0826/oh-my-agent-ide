@@ -663,6 +663,16 @@ flow('small controls take a click 24px across, chips and badges hold large text,
   await app.evaluate("document.getElementById('fx').remove(); return 1;");
 });
 
+flow('a PR pill keeps its green in a result row, and the answer row of a card in a tray reaches both its edges (T-0652)', {}, async (app) => {
+  await app.size(1280, 800);
+  await app.evaluate(FIXTURE(`<div class="res" style="grid-column: 1 / 4"><span class="body"><span class="res-t"><b>Task</b></span><span><span class="pill" data-tone="pr-open">Open</span></span></span></div><span class="pill" data-tone="pr-open" id="fx-pill">Open</span>
+    <div class="dtray" style="position: static; grid-column: 1 / 6; width: 400px"><div class="dec" id="fx-dec"><div class="btns perm" id="fx-row"><button class="btn">Deny</button></div></div></div>`));
+  const got = JSON.parse(await app.evaluate(`const color = (q) => getComputedStyle(document.querySelector(q)).color, c = document.querySelector('#fx-dec'), pad = parseFloat(getComputedStyle(c).paddingLeft), edge = parseFloat(getComputedStyle(document.querySelector('#fx-row')).marginLeft);
+    const card = c.getBoundingClientRect(), row = document.querySelector('#fx-row').getBoundingClientRect();
+    return JSON.stringify({ pill: color('#fx .res .pill') === color('#fx-pill'), left: Math.round(row.left - card.left - pad - edge - c.clientLeft), even: Math.abs((row.left - card.left) - (card.right - row.right)) < 1 });`));
+  assert.deepEqual(got, { pill: true, left: 0, even: true });
+});
+
 // An svg of only a `<use>` with no size rule is 300×150, and grew the script form's folder button (T-0418): on each
 // view and each tab of the right sidebar, no icon in a button is larger than 24px.
 flow('no icon in a button grows past 24px on any view or right sidebar tab (T-0418)', { repos: ['demo'] }, async (app) => {

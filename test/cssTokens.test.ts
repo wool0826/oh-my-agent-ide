@@ -125,3 +125,17 @@ test('css tokens: the disabled text colour is only for disabled controls', () =>
     .map((d) => `${d.file}:${d.line} ${d.selector}`);
   assert.deepEqual(misused, []);
 });
+
+// T-0652, UI audit 27: Windows draws Hangul as GulimChe where only the generic family is left.
+test('css tokens: the mono font names fonts with Hangul before the generic monospace', () => {
+  const mono = declarations('tokens.css').find((d) => d.property === '--font-mono')!.value;
+  assert.match(mono, /Consolas, "D2Coding", "Malgun Gothic", "Apple SD Gothic Neo", monospace$/);
+});
+
+// T-0396 and T-0652, UI audit 44: --surface-raised is white in light, so a control filled with it has no edge on a card.
+test('css tokens: buttons, dropdowns, steppers and the font field sit on the track fill', () => {
+  const controls = ['.btn', '.btn:hover:not(:disabled)', '.dd-btn', '.dd-btn:hover', '.dd-btn[aria-expanded="true"]', '.step', '.srow .combo .inp', '.srow .combo .inp:hover', '.bd-tpl'];
+  const fills = files.flatMap(declarations).filter((d) => d.property === 'background' && controls.includes(d.selector));
+  assert.deepEqual(fills.map((d) => d.selector).sort(), [...controls].sort());
+  assert.deepEqual(fills.filter((d) => !d.value.includes('var(--surface-track)')).map((d) => `${d.file}:${d.line} ${d.selector}`), []);
+});

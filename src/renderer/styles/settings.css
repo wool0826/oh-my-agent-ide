@@ -58,9 +58,9 @@
 .srow .inp.w { width: 280px; max-width: 100%; flex: 0 1 280px; }
 .srow .combo { flex: 0 1 280px; }
 /* The font field is a pill like the row's dropdowns (.dd-btn), and still takes typing (T-0472, audit L3). */
-.srow .combo .inp { padding-left: var(--space-12); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); font-size: var(--fs-body); }
+.srow .combo .inp { padding-left: var(--space-12); border-radius: var(--radius-full); background: var(--surface-track); box-shadow: var(--rim); font-size: var(--fs-body); }
 .srow .combo .inp::placeholder { color: var(--text-primary); }
-.srow .combo .inp:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
+.srow .combo .inp:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-track); }
 .srow .combo .combo-btn { right: var(--space-4); }
 .srow .combo .inp[aria-invalid="true"] { box-shadow: var(--rim), 0 0 0 1px var(--danger); }
 .srow .combo .inp.is-warning { box-shadow: var(--rim), 0 0 0 1px var(--warning); }

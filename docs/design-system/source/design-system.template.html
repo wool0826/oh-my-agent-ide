@@ -42,9 +42,9 @@
 @keyframes ds-pop { from { opacity: 0; transform: translateY(-3px); } }
 
 /* Buttons: one component, three sizes, five intents */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-4); height: var(--control-md); padding: 0 var(--space-12); border: 0; border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-caption); font-weight: var(--fw-medium); white-space: nowrap; cursor: pointer; transition: background var(--dur-base) var(--ease-standard), filter var(--dur-base) var(--ease-standard), transform var(--dur-instant) var(--ease-out); }
-.btn:hover:not(:disabled), .btn.is-hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
-.btn:active:not(:disabled), .btn.is-active { background: linear-gradient(var(--surface-pressed), var(--surface-pressed)), var(--surface-raised); transform: scale(.98); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-4); height: var(--control-md); padding: 0 var(--space-12); border: 0; border-radius: var(--radius-full); background: var(--surface-track); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-caption); font-weight: var(--fw-medium); white-space: nowrap; cursor: pointer; transition: background var(--dur-base) var(--ease-standard), filter var(--dur-base) var(--ease-standard), transform var(--dur-instant) var(--ease-out); }
+.btn:hover:not(:disabled), .btn.is-hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-track); }
+.btn:active:not(:disabled), .btn.is-active { background: linear-gradient(var(--surface-pressed), var(--surface-pressed)), var(--surface-track); transform: scale(.98); }
 .btn:disabled, .btn.is-disabled { opacity: .45; cursor: default; }
 .btn svg { width: var(--icon-sm); height: var(--icon-sm); }
 .btn-sm { height: var(--control-sm); padding: 0 var(--space-10); }
@@ -60,7 +60,7 @@
 .btn-ghost { background: transparent; box-shadow: none; color: var(--text-secondary); }
 .btn-ghost:hover:not(:disabled), .btn-ghost.is-hover { background: var(--surface-hover); color: var(--text-primary); }
 .btn-ghost:active:not(:disabled), .btn-ghost.is-active { background: var(--surface-pressed); color: var(--text-primary); }
-.btn-link { background: var(--surface-raised); color: var(--text-link); }
+.btn-link { background: var(--surface-track); color: var(--text-link); }
 
 /* Segmented control / tab pill: toolbar views, Worker tabs, every few-choice setting, the correction scope radios */
 .seg { position: relative; isolation: isolate; display: inline-flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2); border-radius: var(--radius-full); background: var(--surface-track); box-shadow: var(--rim); }
@@ -255,9 +255,9 @@ textarea.field { height: auto; min-height: 60px; padding: var(--space-6) var(--s
 .search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text-primary); font: inherit; outline: none; }
 .search input::placeholder { color: var(--text-tertiary); }
 .search:focus-within, .search.is-focus { outline: var(--focus-outline); outline-offset: 0; }
-.dd-btn { display: inline-flex; align-items: center; gap: var(--space-10); height: var(--control-md); min-width: 180px; max-width: 280px; padding: 0 var(--space-10) 0 var(--space-12); border: 0; border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-body); cursor: pointer; }
-.dd-btn:hover:not(:disabled), .dd-btn.is-hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
-.dd-btn[aria-expanded="true"], .dd-btn.is-active { background: linear-gradient(var(--surface-pressed), var(--surface-pressed)), var(--surface-raised); }
+.dd-btn { display: inline-flex; align-items: center; gap: var(--space-10); height: var(--control-md); min-width: 180px; max-width: 280px; padding: 0 var(--space-10) 0 var(--space-12); border: 0; border-radius: var(--radius-full); background: var(--surface-track); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-body); cursor: pointer; }
+.dd-btn:hover:not(:disabled), .dd-btn.is-hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-track); }
+.dd-btn[aria-expanded="true"], .dd-btn.is-active { background: linear-gradient(var(--surface-pressed), var(--surface-pressed)), var(--surface-track); }
 .dd-btn:disabled, .dd-btn.is-disabled { opacity: .45; cursor: default; }
 .dd-btn > span { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dd-btn svg { width: 10px; height: 14px; color: var(--text-tertiary); flex: none; }
@@ -271,7 +271,7 @@ textarea.field { height: auto; min-height: 60px; padding: var(--space-6) var(--s
 .switch:active:not(:disabled)::after, .switch.is-active::after { width: 22px; }
 .switch:checked:active:not(:disabled)::after, .switch:checked.is-active::after { transform: translateX(12px); }
 .switch:disabled { opacity: .45; cursor: default; }
-.step { display: inline-flex; align-items: stretch; flex: none; height: var(--control-md); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); overflow: hidden; }
+.step { display: inline-flex; align-items: stretch; flex: none; height: var(--control-md); border-radius: var(--radius-full); background: var(--surface-track); box-shadow: var(--rim); overflow: hidden; }
 .step button { width: var(--control-md); padding: 0; border: 0; background: none; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; }
 .step button svg { width: var(--icon-sm); height: var(--icon-sm); }
 .step button:hover:not(:disabled), .step button.is-hover { background: var(--surface-hover); color: var(--text-primary); }
@@ -1278,7 +1278,7 @@ table.t td code { white-space: nowrap; }
     ['rgba(0,0,0,.18/.2/.22/.24)', '--surface-sunken', 'Four wells → one'], ['--page', '--surface-sunken', 'Diff body'],
     ['--label, --label-2, --label-3', '--text-primary, --text-secondary, --text-tertiary', '#a7a7ad → #b4b4bb, #8d8d93 → #a1a1a8'],
     ['--sep / --win-line', '--border-subtle / --border-default', '--win-line was unused'], ['--focus (3px, 45% alpha)', '--focus-outline (2px solid) + --focus-offset', '1.77:1 → ≥5:1'],
-    ['--blue (as fill under white)', '--accent-solid · --accent-fill', '#0a84ff 3.65:1 → #0a6ae8 4.9:1'], ['--blue (as text/link)', '--text-link · --accent-text', '#64b1ff on dark, #0058c7 on light'],
+    ['--blue (as fill under white)', '--accent-solid · --accent-fill', '#0a84ff 3.65:1 → #0a6ae8 4.9:1'], ['--blue (as text/link)', '--text-link · --accent-text', '#70b7ff on dark, #0058c7 on light'],
     ['--blue (icons, tints)', '--accent · --state-run · --accent-soft', '#0a84ff → #1a8cff (dark)'],
     ['--red, #ff6961', '--danger · --danger-text · --danger-solid · --danger-fill', 'Three reds collapse into roles'],
     ['--green, #3fb950, #2ea043', '--success · --success-text · --diff-add-text', 'GitHub greens removed'], ['--orange, #b0832a', '--warning · --warning-text', ''],

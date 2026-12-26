@@ -66,6 +66,8 @@
 .ftile .tn > span > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ftile .facts { position: absolute; top: var(--space-4); right: var(--space-4); display: flex; gap: var(--space-2); }
 .ftile .facts .f-act { opacity: 0; background: var(--surface-overlay-solid); box-shadow: 0 0 0 .5px var(--border-default); color: var(--text-primary); }
+/* Over a picture: the solid base stays under the hover tint, or .btn's own hover would let the picture through. */
+.ftile .facts .f-act:hover:not(:disabled) { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-overlay-solid); }
 .ftile:is(:hover, :focus-visible, :focus-within) .f-act { opacity: 1; }
 .ftile .facts .pill { background: var(--surface-overlay-solid); }
 .ftile.gone .nm { color: var(--text-tertiary); text-decoration: line-through; }

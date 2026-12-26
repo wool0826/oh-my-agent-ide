@@ -59,6 +59,7 @@ test('themeKeys: more surface spacing lifts the panels further and the see-throu
   assert.ok(gap(100) > gap(50) && gap(50) > gap(0));
   assert.deepEqual(keyed(HARBOR).see, {});
   assert.equal(keyed({ ...HARBOR, step: 100 }).see['surface-panel'], rgba('#ffffff', 0.083));
+  assert.equal(keyed({ ...HARBOR, step: 100 }).see['surface-track'], rgba('#ffffff', 0.105), 'the fill of buttons and dropdowns');
 });
 
 test('themeKeys: no flatness changes nothing, so the built-in themes stay as tokens.css draws them', () => {

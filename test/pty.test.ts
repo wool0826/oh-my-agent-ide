@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { ANSI, Flow, keepTail, OutBatch, PTY_BATCH_MAX, PTY_BATCH_MS, ptyArgs, ptyChunks, ptyEnv, ptyEnded, ptyFresh, ptyGone, ptyLabel, ptyNote, ptyShells, ptySize, termFont, termKey, termMatch, termTheme, OpenedTabs } from '../src/shared/pty';
+import { ANSI, Flow, keepTail, OutBatch, PTY_BATCH_MAX, PTY_BATCH_MS, ptyArgs, ptyChunks, ptyEnv, ptyEnded, ptyFresh, ptyGone, ptyLabel, ptyNote, ptyShells, ptySize, termKey, termMatch, termTheme, OpenedTabs } from '../src/shared/pty';
 
 const none = () => false;
 
@@ -271,10 +271,4 @@ test('pty: every colour the terminal takes is a token of both themes', () => {
       assert.match(tokens, new RegExp(`${ref}: #[0-9a-f]{6};`), `${t} in ${theme} is a colour of six hex digits`);
     }
   }
-});
-
-test('pty: the terminal font puts fonts with Korean before the generic monospace', () => {
-  assert.equal(termFont('Menlo, Consolas, monospace'), 'Menlo, Consolas, "D2Coding", "Malgun Gothic", "Apple SD Gothic Neo", monospace');
-  assert.equal(termFont('"Fira Code"'), '"Fira Code", "D2Coding", "Malgun Gothic", "Apple SD Gothic Neo", monospace');
-  assert.equal(termFont(''), '"D2Coding", "Malgun Gothic", "Apple SD Gothic Neo", monospace');
 });
