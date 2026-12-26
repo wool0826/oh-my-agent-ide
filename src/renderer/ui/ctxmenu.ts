@@ -1,11 +1,12 @@
 // The context menu (#ctxmenu): one menu for the whole window, opened by a right click, Shift+F10 or a ⋯ button.
 // It remembers the control it was opened from, through a redraw too.
 import { focusSelector } from '../../shared/focusKey';
+import { imeKey } from '../../shared/ime';
 import { menuPlace } from '../../shared/menu';
 import { queueMenuHtml } from './queue';
 import { rerunMenuHtml, rerunnable } from './rerun';
 import { addLayer } from './close';
-import { MENU_SEP, mrow, watchPop } from './popup';
+import { MENU_SEP, menuOpenedFrom, mrow, watchPop } from './popup';
 import { $, esc, t, ui, worker, workerTask } from './core';
 import type { Task, Worker as AgentWorker } from '../../shared/types';
 import { editMenu } from './editMenu';
@@ -13,6 +14,7 @@ import { folderGone, folderThere, revealLabel, rowOpenItems } from './openWith';
 import { besideKey } from './split';
 import { canStop } from '../../shared/canStop';
 import { pauseAction } from '../../shared/pause';
+import { rovingIndex } from '../../shared/roving';
 
 /**
  * Shows the context menu and moves the focus into it (not with `enter` false); closing gives the focus back (L14). It
@@ -32,6 +34,7 @@ export function openCtxMenu(x: MenuAt, y: MenuAt, back = document.activeElement 
   ctxReturn = back;
   ctxReturnKey = back ? focusSelector(back.tagName, back.dataset) ?? '' : '';
   ctxAnchor = anchor;
+  menuOpenedFrom(anchor);
   ctxWatch?.();
   // Some paths hide the menu themselves: then there is nothing left to close, only the watch to end.
   ctxWatch = watchPop(menu, () => ctxAnchor, () => { if (menu.hidden) { ctxWatch?.(); ctxWatch = null; ctxAnchor = null; } else closeCtxMenu(); }, (n) => !!n.closest(CTX_OWNERS));
@@ -183,6 +186,24 @@ export function rowMenuKey(e: KeyboardEvent): boolean {
   return true;
 }
 
+/** The keys of a text field's open menu, before the field gets them. The focus is in the field: the item is only marked. */
+export function fieldMenuKeys(e: KeyboardEvent) {
+  const menu = $('#ctxmenu');
+  if (menu.hidden || menu.dataset.for !== 'edit' || imeKey(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+  const items = [...menu.querySelectorAll<HTMLElement>('.menu-item:not(:disabled)')];
+  const at = items.findIndex((x) => 'at' in x.dataset);
+  const to = rovingIndex(at, e.key, items.length, true);
+  const picks = e.key === 'Enter' || (e.key === ' ' && at >= 0);
+  if (to === null && !picks && e.key !== 'Escape' && e.key !== 'Tab') return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (to !== null) {
+    if (at >= 0) delete items[at].dataset.at;
+    items[to].dataset.at = '';
+  } else if (picks && at >= 0) items[at].click();
+  else closeCtxMenu();
+}
+
 /** A right click, the Menu key or Shift+F10: the menu of the text field, link, file, row or card under it. */
 export function windowMenu(e: MouseEvent) {
   const menu = $('#ctxmenu');
@@ -204,15 +225,15 @@ export function windowMenu(e: MouseEvent) {
     openAttachMenu(att.dataset.path ?? '', e.clientX || r.left + 16, e.clientY || r.bottom, att);
     return;
   }
-  // A text field: cut, copy, paste. A click leaves the focus in the field (it moving out would save what is half typed);
-  // typing on closes the menu.
+  // A text field: cut, copy, paste. The focus stays in the field (it moving out would save what is half typed), so
+  // fieldMenuKeys has the menu's keys; typing on closes the menu.
   const edit = editMenu(e.target as HTMLElement);
   if (edit) {
     e.preventDefault();
-    const r = edit.field.getBoundingClientRect(), byKey = !e.clientX && !e.clientY;
+    const r = edit.field.getBoundingClientRect();
     menu.dataset.for = 'edit';
     menu.innerHTML = edit.html;
-    openCtxMenu(e.clientX || r.left + 16, e.clientY || r.bottom, edit.field, edit.field, byKey);
+    openCtxMenu(e.clientX || r.left + 16, e.clientY || r.bottom, edit.field, edit.field, false);
     edit.field.addEventListener('input', () => { if (menu.dataset.for === 'edit') closeCtxMenu(); }, { once: true });
     return;
   }

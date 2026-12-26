@@ -275,7 +275,19 @@ flow('a text field has Cut, Copy and Paste by the right button, and keeps its fo
   await app.evaluate(right);
   await app.until(`${rows} === 'cut,copy,paste'`, 'the menu with the text selected', undefined, rows);
   assert.deepEqual(await app.evaluate("const e = document.querySelector('#chat-input'); return [document.activeElement === e, e.selectionEnd - e.selectionStart];"), [true, 10]);
+  // The arrows mark an item and Enter picks it, the focus still in the field: nothing is sent.
+  const at = "document.querySelector('#ctxmenu .menu-item[data-at]')?.dataset.v ?? ''";
+  await app.key('ArrowDown', 'ArrowDown', 40);
+  await app.key('ArrowDown', 'ArrowDown', 40);
+  await app.until(`${at} === 'copy' && document.activeElement.id === 'chat-input'`, 'Copy marked', undefined, at);
+  await app.key('Tab', 'Tab', 9);
+  await app.until("document.querySelector('#ctxmenu').hidden && document.activeElement.id === 'chat-input'", 'Tab closes only the menu');
+  await app.evaluate(right);
+  await app.key('Enter', 'Enter', 13);
+  await app.until("document.querySelector('#ctxmenu').hidden", 'Enter with nothing marked closes the menu');
+  assert.equal(await app.evaluate("return document.querySelector('#chat-input').value;"), 'some words');
   // Typing on closes it.
+  await app.evaluate(right);
   await app.cdp('Input.insertText', { text: 'x' });
   await app.until("document.querySelector('#ctxmenu').hidden", 'the menu closed');
   // The shortcuts, opened by their key: the first button has the focus, and no hint covers the title.

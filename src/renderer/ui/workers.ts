@@ -21,7 +21,7 @@ import { workerPort } from '../../shared/runEnv';
 import type { Checkpoint } from '../../shared/checkpoints';
 import { groupTasks, taskGlyph, type TaskGroup } from '../../shared/taskList';
 import { notChips, taskPrs } from '../../shared/taskPrs';
-import { openSplitHtml } from './openWith';
+import { lookAgain, openSplitHtml } from './openWith';
 import { composerAnswers, workerDecisions } from '../../shared/inbox';
 import { canStop } from '../../shared/canStop';
 import { WORKER_COMPACT_AT } from '../../shared/context';
@@ -754,6 +754,9 @@ export async function archiveWorker(id: string, asked = false) {
   const next = focusAfter([...document.querySelectorAll<HTMLElement>('#wk-list .wrow')].map((x) => x.dataset.key ?? ''), id);
   const r = await call<{ kept: 'task' | 'dirty' | null }>('worker:archive', id);
   if (!r) return;
+  // A draw while the folder was being removed still found it.
+  lookAgain(id);
+  renderSession();
   toast(r.kept === 'dirty' ? t('arch.keptDirty') : t('arch.done', { id }));
   // Its Archive button is gone: on to the next Worker of the list, or to its conversation.
   if (focusLost() || document.activeElement!.matches('[data-action="worker-archive"]')) {

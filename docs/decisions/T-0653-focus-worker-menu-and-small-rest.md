@@ -13,7 +13,8 @@
      looked for once for each state of the Worker and its task, not with every draw.
 4. **A text field's menu is Cut, Copy and Paste, drawn as the app's own menu.**
    - The commands run in the main process on the field with the focus, since a page may not read the clipboard. The focus
-     stays in the field: moving it out would save what is half typed (a token, a name).
+     stays in the field: moving it out would save what is half typed (a token, a name). So the arrows mark an item
+     (`fieldMenuKeys`) instead of focusing it.
    - Rejected: Electron's native menu, which looks like no other menu here. Undo and Select all are left to their keys.
 5. **A PR is written "PR #158" wherever it stands alone; ↗ marks only other links.**
    - Not in the merge queue and in a Worker's own list of PRs: there the column says it is a PR. A number typed as a

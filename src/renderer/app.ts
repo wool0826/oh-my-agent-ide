@@ -49,7 +49,7 @@ import { act, setHandlers } from './ui/act';
 import { closeFocused } from './ui/closeKey';
 import { renderAll } from './ui/draw';
 import { focusComposer, gotoResult, switchAway } from './ui/goto';
-import { closeCtxMenu, windowMenu } from './ui/ctxmenu';
+import { closeCtxMenu, fieldMenuKeys, windowMenu } from './ui/ctxmenu';
 import { bindComposer, bindDrop, sendChat, sendWs } from './ui/composer';
 import { keepSession, restoreSession } from './ui/session';
 import { windowChange, windowClick, windowInput } from './ui/events';
@@ -153,7 +153,8 @@ function init() {
 
   // Context menu on links, auto-answers, sidebar Worker rows and queued tasks
   document.addEventListener('contextmenu', windowMenu);
-  // A press on a field's menu leaves the focus, and with it the selection, in the field.
+  // A press or a key on a field's menu leaves the focus, and with it the selection, in the field.
+  document.addEventListener('keydown', fieldMenuKeys, true);
   $('#ctxmenu').addEventListener('mousedown', (e) => { if ($('#ctxmenu').dataset.for === 'edit') e.preventDefault(); });
   // The menu keeps the keyboard: arrows move between its items, Tab closes it (L14).
   $('#ctxmenu').addEventListener('keydown', (e) => {

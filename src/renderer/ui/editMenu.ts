@@ -31,7 +31,8 @@ export function editMenu(target: Element): { field: HTMLElement; html: string } 
 }
 
 export async function doEdit(cmd: EditCmd) {
-  // Opened by the keyboard, the menu had the focus.
-  if (field?.isConnected && document.activeElement !== field) field.focus({ preventScroll: true });
+  // A draw may have taken the field away: the command would go to whatever has the focus.
+  if (!field?.isConnected) return;
+  if (document.activeElement !== field) field.focus({ preventScroll: true });
   await call('edit:do', cmd);
 }

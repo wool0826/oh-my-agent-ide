@@ -41,6 +41,9 @@ export const folderGone = (wid: string) => goneIds.has(wid);
 /** What each Worker was in when the split button last looked for its folder. */
 const lookedAt = new Map<string, string>();
 
+/** The next draw looks for its folder again: it was just taken away, or made again. */
+export const lookAgain = (wid: string) => { lookedAt.delete(wid); };
+
 /** Looks for the folder once for each state of the Worker and its task (a merge or an archive removes it), then draws again. */
 function lookForFolder(w: Worker, redraw: () => void) {
   const at = `${w.status}:${workerTask(w)?.status ?? ''}`;

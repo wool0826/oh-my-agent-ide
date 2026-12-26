@@ -26,7 +26,7 @@ import { sureCls } from '../../shared/controlSize';
 import { $, errLine, iconButton, esc, locale, S, skel, sym, t, toast, tryCall, ui, switchHtml } from './core';
 import { autosize } from './composer';
 import { restoreFields, stashFields } from './fieldDrafts';
-import { focusFirst } from './layer';
+import { focusFirst, focusLost } from './layer';
 import { diffHtml, trialHtml, type Trial } from './botCard';
 import { TRIG_ICON, triggerLabel } from './chat';
 
@@ -701,7 +701,8 @@ export async function saveSecret(id: string, name: string | undefined, clear = f
   of(id).secret = null;
   secretsRev++;
   redraw();
-  // On to the next one without a value, else the button of the one just saved.
+  // On to the next one without a value, else the button of the one just saved; not out of a field used meanwhile.
+  if (!focusLost()) return;
   const btn = '#bots-main [data-action="bot-secret-edit"]', own = `[data-v="${CSS.escape(name)}"]`;
   focusFirst(...(clear ? [] : [`${btn}:not(${own}):has(use[href="#s-plus"])`]), btn + own);
 }

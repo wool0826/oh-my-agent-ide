@@ -104,7 +104,7 @@ export async function afterMergeAct(action: string, repo: string, redraw: () => 
   else if (action === 'am-off') { draft = null; fail(await tryCall('afterMerge:off', repo)); }
   redraw();
   // The button pressed is gone with the row's old state: the script's list is always there.
-  if (focusLost() || document.activeElement!.closest('#repo-am')) focusFirst('#repo-am [data-action="am-pick"]');
+  if (focusLost()) focusFirst('#repo-am [data-action="am-pick"]');
 }
 
 /** Another daily limit: kept in the draft, or set at once for an approved script. */
