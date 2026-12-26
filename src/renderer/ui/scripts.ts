@@ -100,12 +100,12 @@ export async function saveScript(key: string): Promise<boolean> {
     return false;
   }
   folders.delete(key);
-  dropDraft(`script-name-${key}`, input.name);
-  dropDraft(`script-cmd-${key}`, input.cmd);
+  const nameGone = dropDraft(`script-name-${key}`, input.name);
+  const cmdGone = dropDraft(`script-cmd-${key}`, input.cmd);
   if (key === 'new') {
     ui.formErr.script = '';
     ui.scriptSel = (r.v as string) ?? ui.scriptSel;
-  } else ui.scriptEdit = null;
+  } else if (nameGone && cmdGone && ui.scriptEdit === key) ui.scriptEdit = null;
   return true;
 }
 

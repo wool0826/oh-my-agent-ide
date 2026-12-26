@@ -120,8 +120,7 @@ export async function inspectorAct(a: string, el: HTMLElement, e: Event, pass: (
       const r = await tryCall('memo:update', id, { text });
       // Not saved: the memo stays open with what was typed.
       if (!r.ok) { toast(r.error, true); break; }
-      dropDraft(`memo-${id}`);
-      if (ui.memoEdit === id) ui.memoEdit = null;
+      if (dropDraft(`memo-${id}`, text) && ui.memoEdit === id) ui.memoEdit = null;
       renderChatInspector();
       break;
     }

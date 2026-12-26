@@ -22,7 +22,7 @@ function newResults(): number {
   const n = unseenCount(list, seen);
   // What opens has them all: the list shows as many pages as they take.
   if (n) ui.pages.set('results', pagesFor(n - 1, shownOf('results', PAGE.results), PAGE.results));
-  const onScreen = ui.view === 'chat' && ui.insTab === 'inbox' && !ui.insMin && !document.hidden;
+  const onScreen = ui.view === 'chat' && ui.insTab === 'inbox' && !ui.insMin && !ui.settingsShown && !document.hidden;
   if (!S || (!onScreen && seen !== null)) return n;
   const now = seenUpTo(list, seen);
   if (now !== seen) {
@@ -47,7 +47,7 @@ export function renderRail() {
   if (was && !box.contains(document.activeElement)) document.getElementById(`ins-tab-${was}`)?.focus();
 }
 
-/** The panel was opened or put away, or the window came back: the inbox may be on screen now. */
+/** The panel was opened or put away, Settings closed, or the window came back: the inbox may be on screen now. */
 export function syncBell() {
   if (S && newResults() !== drawn) renderRail();
 }

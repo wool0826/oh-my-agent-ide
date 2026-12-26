@@ -5,12 +5,13 @@ The user set the 720px bubble width and that the bell counts the results not see
 1. **A field keeps its text by carrying `data-draft="<key>"`.**
    - One module, `src/renderer/ui/fieldDrafts.ts`, over the shared `Kept` (follows T-0631): a redraw stores what its fields
      hold and puts it back. Notes, note edits, script forms and Ask of a bot use it.
-   - Saved, sent or cancelled drops the text. Text written while the save was on its way stays.
+   - Saved, sent or cancelled drops the text. Text written while the save was on its way stays, and so does
+     the open edit.
    - Rejected: a map per form, which is the copy the shared module is there to avoid.
 2. **An open note or script edit stays open when another tab is chosen.**
    - The tab switch used to close it and lose the text. Kept closed with its text, the edit would be out of sight.
 3. **The bell counts results newer than the newest one that was on screen; the mark is kept in the window's storage.**
-   - Seen means the inbox is open in the chat view and the window is not hidden. With no mark yet, old results are not new.
+   - Seen means the inbox is open in the chat view, not under Settings, and the window is not hidden. With no mark yet, old results are not new.
    - The list opens with as many pages as the count takes, newest first, so what opens matches the number.
    - Its badge has the accent colour: the ask colour is for what waits for the user. Changes the badge of T-0229; waiting decisions
      keep their counts in the tray, the toolbar and the left sidebar.

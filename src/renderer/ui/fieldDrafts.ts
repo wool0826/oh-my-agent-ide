@@ -24,11 +24,14 @@ export function restoreFields(root: ParentNode) {
 
 /**
  * Saved, sent or cancelled: nothing is kept for `key` and its field shows its own text again. With `sent` (what went),
- * text written after the send stays.
+ * text written after the send stays. Returns whether nothing is left, so the form can close.
  */
-export function dropDraft(key: string, sent?: string) {
-  const went = (text: string) => sent === undefined || text.trim() === sent.trim();
-  const d = kept.peek(key);
-  if (d && went(d.text)) kept.drop(key);
-  for (const el of document.querySelectorAll<Field>(`[data-draft="${CSS.escape(key)}"]`)) if (went(el.value)) el.value = el.defaultValue;
+export function dropDraft(key: string, sent?: string): boolean {
+  const el = document.querySelector<Field>(`[data-draft="${CSS.escape(key)}"]`);
+  // On screen the field has the newest text; what is kept is from the last redraw.
+  const text = el ? el.value : kept.peek(key)?.text;
+  if (sent !== undefined && text !== undefined && text.trim() !== sent.trim()) return false;
+  kept.drop(key);
+  if (el) el.value = el.defaultValue;
+  return true;
 }
