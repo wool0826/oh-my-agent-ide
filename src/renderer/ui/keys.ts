@@ -32,7 +32,9 @@ import { minimiseSide, openSide, sq } from './side';
 import { listRootOf, navItem, navItems } from './panes';
 import { addDiffNote, renderDiff } from './workers';
 import { act } from './act';
-import { closeFocused, closeLayer, layerShown } from './close';
+import { closeLayer, layerShown } from './close';
+import { closeFocused } from './closeKey';
+import { dlgOpen } from './popup';
 import { focusComposer, goWaiting, openWorker, switchAway } from './goto';
 import { openResultMenu } from './ctxmenu';
 import { pickFiles } from './composer';
@@ -95,16 +97,16 @@ export function windowKeys(e: KeyboardEvent) {
   if (cmdk.open) { paletteKeys(e); return; }
   if (voiceTermKey(e)) return;
   // Ctrl/Cmd+I: the next waiting decision, with Shift the previous one (T-0180). Not while Settings covers the window.
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyI' && !ui.settingsShown && $('#dlg').hidden && !shotOpen()) { e.preventDefault(); goWaiting(e.shiftKey ? -1 : 1); return; }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyI' && !ui.settingsShown && !dlgOpen()) { e.preventDefault(); goWaiting(e.shiftKey ? -1 : 1); return; }
   // Ctrl/Cmd+Shift+U: the usage popover, held open with the focus in it (T-0180), and closed again.
-  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyU' && !ui.settingsShown && $('#dlg').hidden) { e.preventDefault(); toggleUsagePin(true); return; }
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyU' && !ui.settingsShown && !dlgOpen()) { e.preventDefault(); toggleUsagePin(true); return; }
   // Ctrl/Cmd+Shift+A turns Away mode on or off (T-0316).
   // Held down, it switches once; behind a layer it stays on the screen it is on.
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyA' && S) { e.preventDefault(); if (!e.repeat) void switchAway(!S.away?.on, layerShown()); return; }
   // Ctrl/Cmd+U: the file dialog for the composer on screen, as its + button.
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyU' && $('#dlg').hidden && !shotOpen()) { const box = fileTarget(); if (box) { e.preventDefault(); pickFiles(box); return; } }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyU' && !dlgOpen()) { const box = fileTarget(); if (box) { e.preventDefault(); pickFiles(box); return; } }
   // Ctrl/Cmd+Shift+E: publish the open Worker's work (item 12A). Only on its screen, with nothing else on top.
-  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyE' && !ui.settingsShown && $('#dlg').hidden && !shotOpen() && ui.view === 'worker' && ui.wOpen && worker(ui.wSel)) { e.preventDefault(); void openPublish(ui.wSel!); return; }
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyE' && !ui.settingsShown && !dlgOpen() && ui.view === 'worker' && ui.wOpen && worker(ui.wSel)) { e.preventDefault(); void openPublish(ui.wSel!); return; }
   // An open screenshot goes to the report's previous or next one with the arrow keys.
   if (shotOpen() && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); stepShot(e.key === 'ArrowLeft' ? -1 : 1); return; }
   // + - 0 zoom an open screenshot in, out and back to fit (T-0201).
@@ -257,8 +259,8 @@ export function windowKeys(e: KeyboardEvent) {
     if (undoClear()) e.preventDefault();
   }
   // Under an open dialog or the Settings sheet, the view does not change behind it (L14).
-  const covered = ui.settingsShown || !$('#dlg').hidden;
-  if (mod && e.key === ',') { e.preventDefault(); if ($('#dlg').hidden) openSettings(); }
+  const covered = ui.settingsShown || dlgOpen();
+  if (mod && e.key === ',') { e.preventDefault(); if (!dlgOpen()) openSettings(); }
   // Ctrl/Cmd+L: to the message field of the view (K1).
   if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyL') { e.preventDefault(); if (!covered) focusComposer(); return; }
   // Ctrl/Cmd+O: the sidebar Worker row with the focus, or the Worker on screen, in the default editor (item 3A).

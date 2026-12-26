@@ -30,6 +30,7 @@ import { ringFold, STRIP_STEPS, stripLevel } from '../../shared/stripFit';
 import { ageHtml, tickDecisions } from './chat';
 import { quietUntil } from '../../shared/notifyRules';
 import { refLine, refRow } from './taskRef';
+import { addLayer } from './close';
 import { ddTrigger, $, agoHtml, awaitsDispatcher, patchInto, esc, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask, errLine, iconButton, pauseButton, taskStatus } from './core';
 import { addTipCards, hovIn, hovOut, setTip } from './tip';
 import { drawUpdateChip } from './updateChip';
@@ -633,6 +634,16 @@ export function hideUsagePop() {
   el.classList.remove('opening');
   usagePop.timer = hovOut(el, () => { el.hidden = true; });
 }
+addLayer({
+  name: 'usage', kind: 'float', open: () => usagePop.shown,
+  close: (refocus) => {
+    // From inside the popover, the focus goes back to the rings without opening it again.
+    // Opened with the warning chip, it goes back to the chip.
+    const back = usagePop.pinned && !$('#usage-warn').hidden ? $('#usage-warn') : $('#usage');
+    if (refocus && $('#usage-pop').contains(document.activeElement)) { usagePop.quiet = true; back.focus(); usagePop.quiet = false; }
+    hideUsagePop();
+  },
+});
 
 /** The pointer left the rings: close unless it reaches the popover in a moment (its buttons are in there). */
 export function hideUsageSoon() {

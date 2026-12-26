@@ -13,7 +13,7 @@ import { closePaneOf, openBesideOf } from '../ui/split';
 import { foldAll, goTo, setLayout, showFocused, startComment, startFileComment, toggleFold } from '../ui/diffView';
 import { closePublish, copyExport, exportMenuHtml, openPublish, publishGo, saveExport } from '../ui/exportMd';
 import { renderSidebar } from '../ui/sidebar';
-import { addDiffNote, archiveWorker, confirmCancel, openCheckpoints, renderCancelDialog, renderConfirmDialog, renderDiff, renderSession, renderWorkerInspector } from '../ui/workers';
+import { addDiffNote, archiveWorker, askCancel, closeCancel, closeConfirm, confirmCancel, openCheckpoints, renderDiff, renderSession, renderWorkerInspector } from '../ui/workers';
 import { jumpToTask, openWorker } from '../ui/goto';
 import { closeCtxMenu, openCtxMenu, openQueueMenu } from '../ui/ctxmenu';
 import { setFwd } from '../ui/composer';
@@ -27,7 +27,7 @@ export async function workersAct(a: string, el: HTMLElement, e: Event, pass: () 
     case 'open-worker': openWorker(id); break;
     case 'task-ref':
       // Pressed in the dialog that says why a repository cannot be removed: it goes, so the task shows.
-      if (jumpToTask(id) && ui.confirmAsk) { ui.confirmAsk = null; renderConfirmDialog(); }
+      if (jumpToTask(id) && ui.confirmAsk) closeConfirm();
       break;
     // Two Workers side by side (item 15A).
     case 'open-beside': closeCtxMenu(); openBesideOf(id); break;
@@ -166,7 +166,7 @@ export async function workersAct(a: string, el: HTMLElement, e: Event, pass: () 
       if (!r.ok) { (el as HTMLButtonElement).disabled = false; toast(r.error, true); }
       break;
     }
-    case 'task-cancel': ui.cancelAsk = { ids: [id], all: false }; renderCancelDialog(); break;
+    case 'task-cancel': askCancel({ ids: [id], all: false }); break;
     // A queued task's ⋯ (11B): its menu below the button, its right edge on the button's.
     case 'queue-menu': {
       const menu = $('#ctxmenu');
@@ -180,8 +180,8 @@ export async function workersAct(a: string, el: HTMLElement, e: Event, pass: () 
     case 'queue-move': { const v = el.dataset.v; if (v === 'next' || v === 'top' || v === 'pin') void moveTask(id, v); break; }
     case 'queue-start': void startHeld(id); break;
     case 'queue-start-now': void startNow(id); break;
-    case 'queue-clear': ui.cancelAsk = { ids: [], all: true }; renderCancelDialog(); break;
-    case 'cancel-dismiss': ui.cancelAsk = null; renderCancelDialog(); break;
+    case 'queue-clear': askCancel({ ids: [], all: true }); break;
+    case 'cancel-dismiss': closeCancel(); break;
     case 'cancel-ok': await confirmCancel(); break;
     case 'worker-archive': await archiveWorker(id); break;
     case 'worker-unarchive': await call('worker:unarchive', id); break;

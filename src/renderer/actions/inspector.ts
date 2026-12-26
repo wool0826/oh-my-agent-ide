@@ -8,7 +8,7 @@ import { revealInPanel } from '../../shared/panelWidth';
 import { addMemo, askMemoDel, removeMemo, renderChatInspector, saveSug, visibleAutos, markDecision, decisionCard } from '../ui/chat';
 import { copyRequest, rerun, rerunInComposer } from '../ui/rerun';
 import { startTry, stopTry } from '../ui/tryBranch';
-import { askRevert } from '../ui/revert';
+import { revertAsk } from '../ui/revert';
 import { $, call, S, shownOf, swapIn, t, toast, tryCall, ui } from '../ui/core';
 import { go } from '../ui/history';
 import { recheckFiles } from '../ui/files';
@@ -18,7 +18,7 @@ import { togglePanel } from '../ui/sidebar';
 import { copyText } from '../ui/copy';
 import { cancelScriptEdit, editScript, pickScriptFolder, runScript, saveScript } from '../ui/scripts';
 import { navItem, navItems } from '../ui/panes';
-import { renderConfirmDialog } from '../ui/workers';
+import { askConfirm } from '../ui/workers';
 import { closeCtxMenu, openResultMenu } from '../ui/ctxmenu';
 
 /** Puts back a cleared list: the one given (its toast's Undo), else the last one cleared (Ctrl/Cmd+Z). */
@@ -182,7 +182,7 @@ export async function inspectorAct(a: string, el: HTMLElement, e: Event, pass: (
     }
     case 'res-rerun': void rerun(id, 'again'); break;
     case 'task-try': void startTry(id); break;
-    case 'task-revert': askRevert(id); renderConfirmDialog(); break;
+    case 'task-revert': askConfirm(revertAsk(id)); break;
     case 'task-try-stop': stopTry(id); break;
     // From the board (14A) the request goes to the Dispatcher's composer, on the chat.
     case 'res-rerun-edit': if (ui.view !== 'chat') go({ view: 'chat' }); rerunInComposer(id, 'again'); break;
