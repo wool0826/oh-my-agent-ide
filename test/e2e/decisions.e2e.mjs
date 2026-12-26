@@ -66,7 +66,7 @@ flow('an always-ask rule offers no "Allow for this task", and a denial reaches t
   };`);
   assert.deepEqual(look.rows.map(([k]) => k), ['Action', 'Reason', 'Asked because', 'Step', 'Risk', 'Scope']);
   assert.deepEqual(Object.fromEntries(look.rows.filter(([k]) => k !== 'Asked because')), {
-    Action: 'Push to the remote', Reason: 'Pushing the rebased branch so the PR shows the fix', Step: '2/2 · Push the branch', Risk: 'force pushNetwork', Scope: 'Ask each time',
+    Action: 'Push to the remote', Reason: 'Pushing the rebased branch so the PR shows the fix', Step: '1/2 · Push the branch', Risk: 'force pushNetwork', Scope: 'Ask each time',
   });
   assert.equal(look.rows[2][1], 'Always asks · force push');
   assert.deepEqual([look.tips, look.guess, look.allow], [['Remote branch rewritten · others’ commits may be lost'], 0, 'btn btn-danger']);

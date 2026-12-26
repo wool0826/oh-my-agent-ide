@@ -12,8 +12,8 @@ export interface RunCard {
   since: string;
   /** In full: the card wraps it, unlike the row. */
   title: string;
-  /** The current step (0-based) and how many there are; at equals total once all are done. */
-  at: number;
+  /** How many steps are done, and how many there are. */
+  done: number;
   total: number;
   steps: RunCardStep[];
   /** What the Worker is doing right now (its last tool), what stopped it, or empty. */
@@ -39,7 +39,7 @@ export function runCard(x: Task, w: Worker, failure = ''): RunCard {
     worker: w.id,
     since: x.startedAt || x.createdAt,
     title: x.title.trim(),
-    at,
+    done: v?.done ?? 0,
     total: v?.total ?? 0,
     steps: (x.steps ?? []).map((s, i) => ({ title: s.title, state: s.doneAt ? 'done' : i === at ? 'cur' : 'todo' })),
     now: (failure || w.statusText).trim(),

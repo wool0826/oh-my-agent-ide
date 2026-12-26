@@ -130,7 +130,7 @@ flow('a Worker whose turn failed is listed as stopped with an error, says where 
   // In the chat, a row that needs the user: the task, its Worker, the step it stopped at, and Continue as an icon.
   const FAILED = '#chat-thread .evrow[data-ev="failed"]';
   await app.until(`!!document.querySelector('${FAILED} [data-action="worker-continue"]')`, 'the failure row with Continue');
-  assert.match(await app.evaluate(`document.querySelector('${FAILED}').innerText`), /T-\d+\s+Break\s+W-\d+\s+Failed 2\/3/);
+  assert.match(await app.evaluate(`document.querySelector('${FAILED}').innerText`), /T-\d+\s+Break\s+W-\d+\s+Failed 1\/3/);
   assert.match(await app.evaluate(`document.querySelector('${FAILED} .evt').dataset.tip`), /The build is broken/);
   await app.click('button[data-v="worker"]');
   const row = await app.evaluate("document.querySelector('#wk-list .wrow').innerText");
@@ -139,7 +139,7 @@ flow('a Worker whose turn failed is listed as stopped with an error, says where 
   assert.match(row, /Failed/);
   // The Worker's id is on the line above, once.
   assert.equal(row.match(/W-\d+/g).length, 1);
-  assert.match(row, /general · Stopped at 2\/3 · Build it · The build is broken/);
+  assert.match(row, /general · Stopped at 1\/3 · Build it · The build is broken/);
   assert.doesNotMatch(row, /Idle|just now ago/);
   assert.match(await app.evaluate("document.querySelector('#wk-list .vhead small').innerText"), /^1 failed$/);
   // Continue is a button beside the row's own, and sends the Worker on: the task is reopened and finishes.
@@ -561,9 +561,9 @@ flow('T-0337: a Worker compacted in the middle of its task keeps its row and ste
   assert.deepEqual(x.steps.map((st) => !!st.doneAt), [true, false, false]);
   await app.until(`window.__wkPushed['${x.workerId}'] === 'idle'`, 'the window told the Worker is idle');
   // Still under Running, with its Stepper on step 2, in the sidebar and in the Worker list.
-  await app.until(`const r = document.querySelector('#side .rg .row[data-id="${x.workerId}"]'); return !!r?.querySelector('.stp') && r.innerText.includes('2/3 · Fix');`, 'its running row with the Stepper at step 2');
+  await app.until(`const r = document.querySelector('#side .rg .row[data-id="${x.workerId}"]'); return !!r?.querySelector('.stp') && r.innerText.includes('1/3 · Fix');`, 'its running row with the Stepper and one step done');
   await app.click('button[data-v="worker"]');
-  await app.until("document.querySelector('#wk-list .wrow')?.innerText.includes('2/3 · Fix')", 'the Worker list row at step 2');
+  await app.until("document.querySelector('#wk-list .wrow')?.innerText.includes('1/3 · Fix')", 'the Worker list row with one step done');
   const log = await app.workerLog(x.workerId);
   assert.match(log, /Compacted the conversation \(300K → 75K\)\.\nTask record given back \(T-\d+, steps 1\/3\)\./);
 });
@@ -582,7 +582,7 @@ flow('a running row shows a card with its whole title, its steps and what it doe
   assert.equal(c.title, long);
   assert.deepEqual(c.steps, ['done Reproduce', 'done Fix the wait', 'cur Run e2e', 'todo Open PR']);
   assert.match(c.now, /pr checks 212 --watch/);
-  assert.equal(c.n, '3/4');
+  assert.equal(c.n, '2/4');
   assert.equal(c.clicks, 'none');
   await app.key('Escape', 'Escape', 27);
   await app.until(`!${CARD}`, 'the card closed by Esc');
@@ -891,13 +891,13 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
     assert.ok(Math.abs(Date.parse(t1.usageHold) - Date.parse(near[0].fiveHour.resetsAt)) <= 60_000, 'held until the reset');
     const row = (id) => `#side .q-row[data-id="${id}"]`;
     await app.until(`!!document.querySelector('${row(t1.id)} [data-action="queue-start-now"]')`, 'the start button on its row');
-    assert.match(await app.evaluate(`document.querySelector('${row(t1.id)}').innerText`), /· limit · (?:[A-Z][a-z]{2} )?\d{1,2}:\d\d [AP]M$/);
+    assert.match(await app.evaluate(`document.querySelector('${row(t1.id)}').innerText`), /· limit · (?:[A-Z][a-z]{2} )?\d\d:\d\d$/);
     assert.deepEqual(await app.evaluate(`const b = document.querySelector('${row(t1.id)} [data-action="queue-start-now"]'); return [b.getAttribute('aria-label'), b.dataset.tip, b.textContent.trim(), b.querySelector('use').getAttribute('href')];`),
       ['Start now: Held job', 'Start now', '', '#s-play']);
     // The hand-out card in the chat names the same reason and time as the row, not a limit that was reached (T-0585).
     const card = `#chat-thread .hrow`;
     await app.until(`[...document.querySelectorAll('${card}')].some((r) => /Held job/.test(r.textContent) && /limit · /.test(r.querySelector('small').textContent))`, 'the reason and time on the hand-out card');
-    assert.match(await app.evaluate(`return [...document.querySelectorAll('${card}')].find((r) => /Held job/.test(r.textContent)).querySelector('small').textContent;`), /^general · limit · (?:[A-Z][a-z]{2} )?\d{1,2}:\d\d [AP]M$/);
+    assert.match(await app.evaluate(`return [...document.querySelectorAll('${card}')].find((r) => /Held job/.test(r.textContent)).querySelector('small').textContent;`), /^general · limit · (?:[A-Z][a-z]{2} )?\d\d:\d\d$/);
     // A later reset moves the time on the card with the one on the row.
     const cardTime = `return [...document.querySelectorAll('${card}')].find((r) => /Held job/.test(r.textContent)).querySelector('small').textContent;`;
     const before = await app.evaluate(cardTime);
@@ -923,7 +923,7 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
     // Two tasks in one message: each row of the card has the reason and time, and each chat line says so.
     await app.say('@fake task - Pair one\n@fake task - Pair two');
     await app.until(held('Pair two'), 'both tasks of one message held');
-    await app.until(`[...document.querySelectorAll('${card}')].filter((r) => /Pair (one|two)/.test(r.textContent) && /· limit · (?:[A-Z][a-z]{2} )?\\d{1,2}:\\d\\d [AP]M$/.test(r.querySelector('small').textContent)).length === 2`, 'both rows of the card with the reason and time');
+    await app.until(`[...document.querySelectorAll('${card}')].filter((r) => /Pair (one|two)/.test(r.textContent) && /· limit · (?:[A-Z][a-z]{2} )?\\d\\d:\\d\\d$/.test(r.querySelector('small').textContent)).length === 2`, 'both rows of the card with the reason and time');
     const pair = (await app.state()).tasks.filter((x) => /^Pair/.test(x.title));
     for (const x of pair) assert.ok((await app.state()).chat.some((c) => c.kind === 'event' && c.ref === x.id && /near the usage limit, it starts about /.test(c.text)), `the chat event of ${x.title}`);
     for (const x of pair) await app.evaluate(`await window.ide.call('queue:startNow', '${x.id}'); return 1;`);

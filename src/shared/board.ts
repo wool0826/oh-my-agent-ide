@@ -21,7 +21,7 @@ export function boardWaiting<T extends Task>(tasks: T[]): T[] {
 }
 
 /**
- * The Working column leaves out a Worker whose decision waits for the user: its card is in "Waiting on me", so each
+ * The Running column leaves out a Worker whose decision waits for the user: its card is in "Needs your decision", so each
  * task is in one column and the counts add up (T-0352).
  */
 export function boardWorking<W extends { id: string }>(workers: W[], decisions: { status: string; workerId?: string | null }[]): W[] {

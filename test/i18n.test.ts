@@ -6,8 +6,8 @@ test('a count picks the singular or the plural word in English, and Korean has o
   assert.equal(tr('en', 'toast.cancelled', { n: 1 }), 'Cancelled 1 task.');
   assert.equal(tr('en', 'toast.cancelled', { n: 2 }), 'Cancelled 2 tasks.');
   assert.equal(tr('en', 'toast.cancelled', { n: 0 }), 'Cancelled 0 tasks.');
-  assert.equal(tr('en', 'ins.busy', { n: 1 }), '1 Worker at work');
-  assert.equal(tr('en', 'ins.busy', { n: 3 }), '3 Workers at work');
+  assert.equal(tr('en', 'ins.busy', { n: 1 }), '1 Worker running');
+  assert.equal(tr('en', 'ins.busy', { n: 3 }), '3 Workers running');
   assert.equal(tr('en', 'st.subagents', { n: '1' }), 'Waiting for 1 subagent to report');
   assert.equal(tr('ko', 'toast.cancelled', { n: 1 }), '작업 1개를 취소했어요.');
   assert.equal(tr('ko', 'toast.cancelled', { n: 2 }), '작업 2개를 취소했어요.');

@@ -13,7 +13,7 @@ const steps = (titles: string[], done: number) => titles.map((title, i) => ({ ti
 test('runCard: a one-line title with its branch and PR', () => {
   const c = runCard(T({ steps: steps(['Reproduce', 'Fix the wait', 'Run e2e', 'Open PR'], 2), branch: 'fix/swipe-e2e-mac', prUrl: 'https://github.com/o/r/pull/212', startedAt: '2026-11-27T10:05:00Z' }), W({ statusText: 'gh pr checks 212 --watch' }));
   assert.deepEqual(c, {
-    task: 'T-0149', worker: 'W-03', since: '2026-11-27T10:05:00Z', title: 'Fix the swipe e2e on macOS', at: 2, total: 4,
+    task: 'T-0149', worker: 'W-03', since: '2026-11-27T10:05:00Z', title: 'Fix the swipe e2e on macOS', done: 2, total: 4,
     steps: [{ title: 'Reproduce', state: 'done' }, { title: 'Fix the wait', state: 'done' }, { title: 'Run e2e', state: 'cur' }, { title: 'Open PR', state: 'todo' }],
     now: 'gh pr checks 212 --watch', branch: 'fix/swipe-e2e-mac', pr: '#212', err: false,
   });
@@ -24,7 +24,7 @@ test('runCard: a long title is kept whole, with no branch, PR or steps', () => {
   const c = runCard(T({ title: `  ${title} ` }), W());
   assert.equal(c.title, title);
   assert.equal(c.since, AT);
-  assert.deepEqual([c.at, c.total, c.steps, c.now, c.branch, c.pr, c.err], [0, 0, [], '', '', '', false]);
+  assert.deepEqual([c.done, c.total, c.steps, c.now, c.branch, c.pr, c.err], [0, 0, [], '', '', '', false]);
 });
 
 test('runCard: stopped by an error, it says what stopped it at the current step', () => {
@@ -36,7 +36,7 @@ test('runCard: stopped by an error, it says what stopped it at the current step'
 
 test('runCard: all steps done counts every one done', () => {
   const c = runCard(T({ steps: steps(['A', 'B'], 2) }), W());
-  assert.deepEqual([c.at, c.total], [2, 2]);
+  assert.deepEqual([c.done, c.total], [2, 2]);
   assert.ok(c.steps.every((s) => s.state === 'done'));
 });
 

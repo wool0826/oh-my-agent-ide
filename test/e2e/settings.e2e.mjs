@@ -468,9 +468,9 @@ flow('do-not-disturb hours are set in Settings and kept as times', {}, async (ap
       [[false, false], [true, false], [false, true]]);
     await app.until("!document.querySelector('#usage-warn').hidden", 'the limit chip');
     // From the time the account was given, not from now: the two can fall on either side of a minute.
-    const back = await app.evaluate("const d = new Date(" + JSON.stringify(accounts[1].limitedUntil) + "); return d.toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });");
+    const back = await app.evaluate("const d = new Date(" + JSON.stringify(accounts[1].limitedUntil) + "); return d.toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });");
     // The label names the whole moment and its zone.
-    const full = await app.evaluate("return new Intl.DateTimeFormat('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'shortOffset' }).format(new Date(" + JSON.stringify(accounts[1].limitedUntil) + "));");
+    const full = await app.evaluate("return new Intl.DateTimeFormat('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'shortOffset' }).format(new Date(" + JSON.stringify(accounts[1].limitedUntil) + "));");
     assert.deepEqual(await app.evaluate("const c = document.querySelector('#usage-warn'); return [c.dataset.tone, c.textContent, c.getAttribute('aria-label')];"),
       ['danger', `Limit · ${back}`, `Usage warning · Team B · Limit · ${full}`]);
     assert.doesNotMatch(await app.evaluate("document.querySelector('#usage').textContent"), /%/);
@@ -588,10 +588,10 @@ flow('do-not-disturb hours are set in Settings and kept as times', {}, async (ap
     await app.until("!document.querySelector('#usage-warn').hidden && !document.querySelector('#usage-warn').hasAttribute('data-early') && document.querySelector('#usage-warn').textContent.startsWith('5h 91%')", 'the warning chip');
     assert.deepEqual(await app.evaluate("const c = document.querySelector('#usage-warn'); return [c.dataset.tone, c.getAttribute('aria-label').startsWith('Usage warning · Team A')];"), ['warning', true]);
     const chip = await app.evaluate("document.querySelector('#usage-warn').textContent");
-    // A forecast past midnight names its day ("Fri 12:14 AM"), so the flow passes at any hour.
-    assert.match(chip, /^5h 91% · (?:[A-Z][a-z]{2} )?\d{1,2}:\d\d [AP]M$/);
-    const runsOut = await app.evaluate("return new Date(Date.now() + 23 * 60_000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });");
-    const mins = (hm) => { const [, h, m, ap] = /(\d+):(\d+) ([AP])M/.exec(hm); return ((Number(h) % 12) + (ap === 'P' ? 12 : 0)) * 60 + Number(m); };
+    // A forecast past midnight names its day ("Fri 00:14"), so the flow passes at any hour.
+    assert.match(chip, /^5h 91% · (?:[A-Z][a-z]{2} )?\d\d:\d\d$/);
+    const runsOut = await app.evaluate("return new Date(Date.now() + 23 * 60_000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });");
+    const mins = (hm) => { const [, h, m] = /(\d+):(\d+)/.exec(hm); return Number(h) * 60 + Number(m); };
     const off = Math.abs(mins(chip.split(' · ')[1]) - mins(runsOut)) % (24 * 60);
     assert.ok(Math.min(off, 24 * 60 - off) <= 2, 'the forecast about 23 min away');
     // One OS notification for the crossing, none for a later reading in the same window.
@@ -607,9 +607,9 @@ flow('do-not-disturb hours are set in Settings and kept as times', {}, async (ap
     // The forecast sits under its own window's bar, from the window average (two readings are too close for a pace),
     // and its tooltip names the date and the zone.
     const fc = await app.evaluate("const f = document.querySelector('#usage-pop .ua[data-id=\"a\"] .uw .ufc.warn'); return { text: f.textContent, basis: f.dataset.basis, title: f.dataset.tip, win: f.parentElement.querySelector('.wl').textContent };");
-    assert.match(fc.text, /^Runs out (\w{3} )?\d{1,2}:\d\d\s[AP]M$/);
+    assert.match(fc.text, /^Runs out (\w{3} )?\d\d:\d\d$/);
     assert.deepEqual([fc.basis, fc.win], ['window', '5h']);
-    assert.match(fc.title, /^Window average · \w{3}, \w{3} \d{1,2}, \d{4}, \d{1,2}:\d\d\s[AP]M (GMT|UTC)/);
+    assert.match(fc.title, /^Window average · \w{3}, \w{3} \d{1,2}, \d{4}, \d\d:\d\d (GMT|UTC)/);
     const far = await app.evaluate("const r = document.querySelector('.content').getBoundingClientRect(); return { x: Math.round(r.left + 40), y: Math.round(r.bottom - 60) };");
     await app.hover('#usage .uacct');
     await app.hover(far);
@@ -652,7 +652,7 @@ flow('do-not-disturb hours are set in Settings and kept as times', {}, async (ap
     // Team A at 86% with 70 min to its reset: the last 14% go in well under an hour.
     await use('a', 86, 70);
     await app.until("!document.querySelector('#usage-warn').hidden", 'the chip ahead of the threshold');
-    assert.deepEqual(await app.evaluate("const c = document.querySelector('#usage-warn'); return [c.hasAttribute('data-early'), /^5h 86% · (?:[A-Z][a-z]{2} )?\\d{1,2}:\\d\\d [AP]M$/.test(c.textContent), c.querySelector('use')?.getAttribute('href')];"), [true, true, '#s-alert']);
+    assert.deepEqual(await app.evaluate("const c = document.querySelector('#usage-warn'); return [c.hasAttribute('data-early'), /^5h 86% · (?:[A-Z][a-z]{2} )?\\d\\d:\\d\\d$/.test(c.textContent), c.querySelector('use')?.getAttribute('href')];"), [true, true, '#s-alert']);
     // Without the run-out forecast there is nothing to show under the threshold; with it again, the chip is back.
     await app.evaluate("await window.ide.call('settings:save', { usageForecast: false }); return 1;");
     await app.until("document.querySelector('#usage-warn').hidden", 'no chip without the forecast');

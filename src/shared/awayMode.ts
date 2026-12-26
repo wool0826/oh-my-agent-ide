@@ -6,6 +6,7 @@ import { cmdTags } from './brief';
 import { BOT_DRY_RUN_TOOL } from './botBuild';
 import { ghApi, methodIn } from './ghApi';
 import { ASK_RULES, type AskRule } from './grants';
+import { hourMinute } from './clockText';
 import { canMerge } from './prMerge';
 import { recommendedOf } from './recommend';
 import { recommendedAnswer } from './decisionParts';
@@ -851,9 +852,7 @@ export function autoLimits(away: boolean): AutoLimits {
 
 /** The local time a run ends, as the Dispatcher is told it ("14:05"), or null for "until turned off". */
 function hhmmOf(iso: string | null): string | null {
-  if (!iso) return null;
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? null : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return iso ? hourMinute(iso) || null : null;
 }
 
 /**

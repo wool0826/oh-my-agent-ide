@@ -84,7 +84,7 @@ test('brief: a permission keeps its plan step on its own row, why it was asked, 
   const steps = [{ title: 'Rebase on main', doneAt: 'x' }, { title: 'Push the branch', doneAt: null }];
   const input = { command: 'git push --force origin feature' };
   const b = permissionBrief(ko, { tool: 'Bash', input, rule: alwaysAskRule('Bash', input, []), steps, asked: 'Always asked.' });
-  assert.deepEqual([b.what, b.why, b.step, b.asked], ['원격에 푸시', '', '2/2 · Push the branch', 'Always asked']);
+  assert.deepEqual([b.what, b.why, b.step, b.asked], ['원격에 푸시', '', '1/2 · Push the branch', 'Always asked']);
   assert.deepEqual(b.tags, [{ kind: 'rule', label: tr('ko', 'ask.forcePush'), tip: tr('ko', 'risk.forcePush') }, { kind: 'network' }]);
   assert.equal(riskyBrief(b), true);
   assert.equal(needsGuess(b), true);

@@ -57,7 +57,7 @@ function stateIcon(st: BotState) {
 }
 
 /** A time as these screens show it: 24-hour, whatever the language. */
-const clock = (at: string) => clockText(at, { locale: locale(), h24: true });
+const clock = (at: string) => clockText(at, { locale: locale() });
 
 /** The state in words: "Usage limit · 09:00" while its run waits for a limit or an account (T-0339). */
 function stateText(bot: Bot, st: BotState) {
@@ -77,7 +77,7 @@ function botRow(x: { bot: Bot; home: BotHome; state: BotState }, sel: boolean) {
 
 type Home = { bot: Bot; home: BotHome; state: BotState };
 
-/** The dots of Needs you and Working share a colour: a working bot shows the turning glyph of running rows instead. */
+/** The dots of Needs your decision and Running share a colour: a working bot shows the turning glyph of running rows instead. */
 const sideDot = (st: BotState) => (st === 'working' ? ic('run') : dot(st));
 const sideBtn = (action: string, icon: string, label: string, attrs = '') => iconButton(action, icon, label, { cls: 'row-act', attrs });
 
@@ -290,7 +290,7 @@ function lastChip(bot: Bot) {
   if (!r) return '';
   const word = r.result === 'done' || r.result === 'failed' || r.result === 'skipped' ? t(`bot.last.${r.result}`) : resultWord(r.result, r);
   const when = dayWord(new Date(r.at), new Date()) === 'today' ? runWords(r.at, true) : runWords(r.at);
-  return `<button type="button" class="bh-trig bh-last" data-action="bot-tab" data-v="runs" data-tip="${esc(fullClockText(r.at, { locale: locale(), h24: true }))}"><span class="achip">${sym(r.ok ? 'e-check' : 'e-failed')}<span>${esc(t('bot.last', { t: when, r: word }))}</span></span></button>`;
+  return `<button type="button" class="bh-trig bh-last" data-action="bot-tab" data-v="runs" data-tip="${esc(fullClockText(r.at, { locale: locale() }))}"><span class="achip">${sym(r.ok ? 'e-check' : 'e-failed')}<span>${esc(t('bot.last', { t: when, r: word }))}</span></span></button>`;
 }
 
 /** "v2 · W-03" (T-0341): a builder at work on the bot, the version it makes; it opens the builder's Worker, or its task while queued. */

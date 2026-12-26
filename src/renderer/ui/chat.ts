@@ -55,7 +55,7 @@ import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
 import { strip, syncStrip } from './strip';
 import { pastedFiles, planPaste } from '../../shared/paste';
 import { refsHtml } from './taskRef';
-import { clockText } from '../../shared/clockText';
+import { clockText, hourMinute } from '../../shared/clockText';
 import { isUsageHeld } from '../../shared/usageHold';
 import { $, iconButton, spinner, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, threadView, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
@@ -292,8 +292,8 @@ const iconBtn = (icon: string, label: string, data: string) => iconButton('', ic
 /** The hand-out runs of the thread drawn last, by their first line (shared/handouts.ts). */
 let runs = new Map<string, ChatItem[]>();
 
-const HAND_PILL: Record<HandoutState, [string, Key]> = { ask: ['ask', 'st.waitingMe'], run: ['accent', 'st.running'], paused: ['', 'task.paused'], failed: ['danger', 'st.failed'], queued: ['warning', 'st.queued'], done: ['success', 'task.done'], stopped: ['', 'task.stopped'] };
-const HAND_ICON: Record<HandoutState, [string, string]> = { ask: ['ask', 'ask'], run: ['run', 'run'], paused: ['pause', 'pause'], failed: ['err', 'err'], queued: ['wait', 'wait'], done: ['done', 'done'], stopped: ['idle', 'idle'] };
+const HAND_PILL: Record<HandoutState, [string, Key]> = { ask: ['ask', 'st.waitingMe'], run: ['accent', 'st.running'], asked: ['warning', 'st.awaitDispatcher'], paused: ['', 'task.paused'], failed: ['danger', 'st.failed'], queued: ['warning', 'st.queued'], done: ['success', 'task.done'], stopped: ['', 'task.stopped'] };
+const HAND_ICON: Record<HandoutState, [string, string]> = { ask: ['ask', 'ask'], run: ['run', 'run'], asked: ['wait', 'wait'], paused: ['pause', 'pause'], failed: ['err', 'err'], queued: ['wait', 'wait'], done: ['done', 'done'], stopped: ['idle', 'idle'] };
 
 /** Each task of a run with where it stands now; tasks no longer in the state are left out. */
 function handoutRows(run: ChatItem[]) {
@@ -326,7 +326,7 @@ function handoutHtml(c: ChatItem) {
     const w = worker(x.workerId);
     const v = stepView(x);
     const detail = st === 'ask' && d ? oneLine(askLine(d), 100)
-      : (st === 'run' || st === 'paused') && v && !v.allDone ? stepText(t, v)
+      : (st === 'run' || st === 'asked' || st === 'paused') && v && !v.allDone ? stepText(t, v)
       : st === 'failed' && v && !v.allDone ? stepText(t, v, true)
       // Held near the usage limit (T-0579): the reason with its time, as on the queue row, not a limit that was reached.
       : st === 'queued' && isUsageHeld(x) ? t('ql.near', { time: clockText(x.usageHold!, { locale: locale() }) })
@@ -351,7 +351,7 @@ let evTimes = new Map<string, number>();
 const evIcon = (icon: EvIcon, tone: EvTone, label: string) => `<span class="evi" role="img" aria-label="${esc(label)}" data-tip="${esc(label)}">${sym(`e-${icon}`, TONE_COLOR[tone])}</span>`;
 
 /** An event's time as 24-hour HH:MM (the day is in its tooltip and in the thread's stamps). */
-const clock = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const clock = (iso: string) => hourMinute(iso);
 
 /**
  * One event as a row (option A of T-0140): its icon, the task's id, a short title cut with an ellipsis, the Worker,
@@ -377,9 +377,9 @@ function evRowHtml(c: ChatItem, then = false) {
   const b = evBadge(e);
   let go = '';
   if (e.k === 'failed' && x && w) {
-    // Still where it failed: the badge says the step, and it can go on from there.
+    // Still where it failed: the badge says how many steps were done, and it can go on from there.
     const v = stepView(x);
-    if (x.status === 'failed' && !x.stopped && v && !v.allDone) Object.assign(b, { key: 'evb.failedAt', vars: { ...b.vars, n: v.at + 1, max: v.total } });
+    if (x.status === 'failed' && !x.stopped && v && !v.allDone) Object.assign(b, { key: 'evb.failedAt', vars: { ...b.vars, n: v.done, max: v.total } });
     if (x.status === 'failed' && !x.stopped && workerTask(w)?.id === x.id && lastFailed(w, x)) go = iconBtn('s-play', t('wk.continueWho', { id: w.id }), `data-action="worker-continue" data-id="${esc(w.id)}"`);
   }
   const chip = e.task ? `<span class="evid">${esc(e.task)}</span>` : '';
@@ -1536,7 +1536,7 @@ export function triggerLabel(a: Pick<Automation, 'trigger'>) {
 /** When a run happens, in words: "Today 09:00", "Tomorrow 09:00", "Mon 09:00", "Nov 30 09:00"; short, no time after today. */
 export function runWords(iso: string, short = false) {
   const d = new Date(iso);
-  const time = d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit', hourCycle: 'h23' });
+  const time = hourMinute(d);
   const w = dayWord(d, new Date());
   if (w === 'today') return short ? time : t('time.today', { t: time });
   if (w === 'tomorrow' || w === 'yesterday') return t(`day.${w}${short ? 'Short' : ''}` as Key, { t: time });

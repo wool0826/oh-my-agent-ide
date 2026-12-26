@@ -48,7 +48,7 @@ flow('two PRs merge in order, the second on the base the first one left', {
   assert.equal(app.gh().prs[pr(2)].state, 'OPEN');
   assert.deepEqual(asked(app), ['merge 1', 'update 2']);
   // In line, its own Merge button says so and does nothing; the sidebar opens the queue.
-  assert.equal(await app.evaluate("document.querySelector('#side .h-act[data-action=\"worker-filter\"]')?.textContent"), 'Queue 1');
+  assert.equal(await app.evaluate("document.querySelector('#side .h-act[data-action=\"worker-filter\"]')?.textContent"), 'Merge queue 1');
   // The checks of the new head pass: it is merged, at the commit they ran on.
   await app.ghPr(pr(2), { checks: check('SUCCESS') });
   await app.until(mergedCount(2), 'both PRs merged');
@@ -79,7 +79,7 @@ flow('a PR whose checks fail after the update leaves the queue, and the next one
   await app.click('#views button[data-v="chat"]');
   // A row for it, maybe inside a fold of the events around it: opened to find it.
   await app.until(`document.querySelectorAll('#chat-thread .evs-h[aria-expanded="false"]').forEach((b) => b.click());
-    return [...document.querySelectorAll('#chat-thread .evrow[data-ev="queueLeft"]')].some((r) => /Change 2/.test(r.innerText) && /Left queue/.test(r.innerText) && /checks failed/.test(r.querySelector('.evt').dataset.tip));`, 'the chat event');
+    return [...document.querySelectorAll('#chat-thread .evrow[data-ev="queueLeft"]')].some((r) => /Change 2/.test(r.innerText) && /Left merge queue/.test(r.innerText) && /checks failed/.test(r.querySelector('.evt').dataset.tip));`, 'the chat event');
 });
 
 flow('a PR that conflicts with the new base leaves the queue and goes to its Worker', {

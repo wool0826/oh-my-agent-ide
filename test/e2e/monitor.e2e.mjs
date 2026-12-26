@@ -296,7 +296,7 @@ flow('the usage tab shows what a period\'s tasks cost by task, Worker, repositor
   assert.deepEqual([await app.evaluate(FC('a')), await app.evaluate(FC('b'))], ['ok:Lasts until reset', 'none:No forecast']);
   await app.evaluate(`await window.ide.call('e2e:usage', 'a', 80, ${JSON.stringify(new Date(Date.now() + 2 * 3600_000).toISOString())}); return 1;`);
   await app.until(`return ((c) => c?.dataset.fc === 'out')(document.querySelector('#mon-main [data-u="accounts"] tr[data-id="a"] .ufc'));`, "Team A's run-out");
-  assert.match(await app.evaluate(FC('a')), /^out:Runs out (?:[A-Z][a-z]{2} )?\d{1,2}:\d\d [AP]M$/);
+  assert.match(await app.evaluate(FC('a')), /^out:Runs out (?:[A-Z][a-z]{2} )?\d\d:\d\d$/);
   await app.evaluate("await window.ide.call('settings:save', { usageForecast: false }); return 1;");
   await app.until("!document.querySelector('#mon-main [data-u=\"accounts\"] .ufc')", 'no forecast column without the setting');
   assert.deepEqual(await app.evaluate(CELLS('[data-u="accounts"] thead th')), ['Account', '5h', '7d', 'Cost']);

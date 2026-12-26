@@ -30,9 +30,9 @@ test('runTasks: each task once, in order; "Created" lines name none', () => {
 test('handoutState: what needs the user wins over running; a stop is not a failure', () => {
   const x = (status: Parameters<typeof handoutState>[0]['status'], stopped = false) => ({ status, stopped });
   assert.equal(handoutState(x('running'), false), 'run');
-  // Waiting for the user reads as waiting even before its decision is found; waiting for the Dispatcher is at work.
+  // Waiting for the user reads as waiting even before its decision is found; waiting for the Dispatcher is said as such.
   assert.equal(handoutState(x('waiting'), false), 'ask');
-  assert.equal(handoutState({ status: 'waiting', waitingOn: 'dispatcher' }, false), 'run');
+  assert.equal(handoutState({ status: 'waiting', waitingOn: 'dispatcher' }, false), 'asked');
   assert.equal(handoutState(x('paused'), false), 'paused');
   assert.equal(handoutState(x('waiting'), true), 'ask');
   assert.equal(handoutState(x('running'), true), 'ask');

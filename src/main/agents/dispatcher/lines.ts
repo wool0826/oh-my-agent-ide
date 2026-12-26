@@ -14,6 +14,7 @@ import { isUsageHeld } from '../../../shared/usageHold';
 import { localStamp } from '../../../shared/schedule';
 import { resultView, taskMark, taskReport } from '../../../shared/taskReport';
 import { newWorkLine } from '../../../shared/routing';
+import { hourMinute } from '../../../shared/clockText';
 import { stepView } from '../../../shared/steps';
 import { statusWord } from '../../../shared/workerState';
 import { commandNote } from '../../../shared/longCommand';
@@ -28,7 +29,7 @@ function statusLine(x: Task) {
 export function clock(iso: string) {
   const d = new Date(iso);
   const p = (n: number) => String(n).padStart(2, '0');
-  const time = `${p(d.getHours())}:${p(d.getMinutes())}`;
+  const time = hourMinute(d);
   return d.toDateString() === new Date().toDateString() ? time : `${p(d.getMonth() + 1)}-${p(d.getDate())} ${time}`;
 }
 

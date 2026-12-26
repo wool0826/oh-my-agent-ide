@@ -3,6 +3,7 @@
 // and the Dispatcher hears it as a "[Decision answer]". Never on a card only the user may decide, nor on a run_script
 // card. Main keeps the clock (main/decisionDeadlines.ts); the rules are here.
 
+import { hourMinute } from './clockText';
 import { applyStep, partsAnswer } from './decisionParts';
 import { recommendedOf } from './recommend';
 import type { Decision, DecisionDeadline, DecisionPart } from './types';
@@ -100,8 +101,7 @@ export function deadlineLeft(at: string, now: number): { key: 'dec.ddl.m' | 'dec
 /** The deadline as a clock time for a message that stays as sent: "14:30", or "12/20 14:30" on another day. */
 export function deadlineClock(at: string, now: number): string {
   const d = new Date(at), today = new Date(now);
-  const pad = (x: number) => String(x).padStart(2, '0');
-  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const time = hourMinute(d);
   return d.toDateString() === today.toDateString() ? time : `${d.getMonth() + 1}/${d.getDate()} ${time}`;
 }
 

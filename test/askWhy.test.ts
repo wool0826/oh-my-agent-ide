@@ -160,15 +160,15 @@ test('askWhy: Korean reasons fill every placeholder', () => {
 test('askWhy: a permission purpose is the current plan step and the Worker\'s words, never the command again', () => {
   const steps = [{ title: 'Read the code', doneAt: '2026-11-25T00:00:00Z' }, { title: 'Run the tests', doneAt: null }, { title: 'Open the PR', doneAt: null }];
   const said = 'Running the unit tests to check the fix.\n\nThen I will open the PR.';
-  assert.equal(permissionPurpose(en, { steps, said }), 'Step 2/3 · “Run the tests” · Running the unit tests to check the fix.');
-  assert.equal(permissionPurpose(ko, { steps }), '2/3단계 · “Run the tests”');
+  assert.equal(permissionPurpose(en, { steps, said }), '1/3 steps · “Run the tests” · Running the unit tests to check the fix.');
+  assert.equal(permissionPurpose(ko, { steps }), '1/3단계 · “Run the tests”');
   assert.equal(permissionPurpose(en, { said }), 'Purpose: Running the unit tests to check the fix.');
   // Nothing known: no line at all. Every step done, or a plan with no open step, says nothing either.
   assert.equal(permissionPurpose(en, {}), null);
   assert.equal(permissionPurpose(en, { steps: steps.map((s) => ({ ...s, doneAt: 'x' })) }), null);
   // The Bash call's own description says what the command does, which the reason shows already.
   assert.equal(permissionPurpose(en, { said: 'Run the unit tests.', input: { command: 'npm test', description: 'Run the unit tests' } }), null);
-  assert.equal(permissionPurpose(en, { steps, said: 'Run the tests.' }), 'Step 2/3 · “Run the tests”');
+  assert.equal(permissionPurpose(en, { steps, said: 'Run the tests.' }), '1/3 steps · “Run the tests”');
 });
 
 test('askWhy: the Worker\'s first sentence drops Markdown, questions and scraps, and is clipped', () => {

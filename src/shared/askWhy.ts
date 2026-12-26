@@ -120,7 +120,7 @@ export function firstSentence(text: string | null | undefined, max = 160): strin
 export function permissionPurpose(say: Say, a: { steps?: { title: string; doneAt: string | null }[] | null; said?: string | null; input?: unknown }): string | null {
   const steps = a.steps ?? [];
   const at = steps.findIndex((s) => !s.doneAt);
-  const step = at >= 0 && steps[at].title.trim() ? { n: at + 1, total: steps.length, step: clip(steps[at].title, 60) } : null;
+  const step = at >= 0 && steps[at].title.trim() ? { n: steps.filter((s) => s.doneAt).length, total: steps.length, step: clip(steps[at].title, 60) } : null;
   let note = firstSentence(a.said);
   const desc = (a.input as any)?.description;
   if (note && typeof desc === 'string' && norm(desc) && (norm(note) === norm(desc) || norm(desc).includes(norm(note)))) note = null;
