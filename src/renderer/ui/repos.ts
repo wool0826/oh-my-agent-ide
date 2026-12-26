@@ -7,7 +7,7 @@ import type { Task } from '../../shared/types';
 import { prsInReview } from '../../shared/prs';
 import { ghRepoRef, type Issue } from '../../shared/issues';
 import { jiraBase, type JiraIssue } from '../../shared/jira';
-import { checkItem, type Check } from '../../shared/preflight';
+import { checkItem, failedChecks, type Check } from '../../shared/preflight';
 import { PAGE } from '../../shared/paging';
 import { refJump } from '../../shared/taskRefs';
 import { PORT_MAX, PORT_MIN, PORT_STEPS, parseBasePort, portStep, runEnv, workerPort } from '../../shared/runEnv';
@@ -16,7 +16,7 @@ import { go } from './history';
 import { afterMergeHtml, amRowPill } from './afterMerge';
 import { segc, syncSegs } from './segments';
 import { togglePanel } from './sidebar';
-import { onStatusRedraw, redrawKeepingFocus, statusRows } from './status';
+import { onStatusRedraw, openStatus, redrawKeepingFocus, statusRows } from './status';
 
 export let jira: undefined | 'loading' | JiraIssue[] | { error: string };
 
@@ -59,18 +59,27 @@ export function grantsHtml(x: Task) {
 
 export let preflight: undefined | 'loading' | Check[];
 
+/** The next run of the checks opens what failed. */
+let showFailed = false;
+export function showFailedChecks() { showFailed = true; }
+
+const preflightItems = (checks: readonly Check[]) => {
+  const accounts = S?.accounts.map((a) => a.label) ?? [];
+  return checks.map((c) => checkItem(c, t, accounts));
+};
+
 export async function loadPreflight() {
   preflight = 'loading';
   drawPreflight();
   preflight = (await call<Check[]>('preflight:run')) ?? [];
+  if (showFailed) { showFailed = false; openStatus('pre', preflightItems(failedChecks(preflight))); }
   drawPreflight();
 }
 
 /** The Status group: a summary line, and the checks under it when it is opened (decision 247). */
 export function preflightRows() {
   if (preflight === undefined || preflight === 'loading') return `<div class="srow" role="status" aria-label="${t('pre.checking')}"><span class="skel pre"><i></i></span></div>`;
-  const accounts = S?.accounts.map((a) => a.label) ?? [];
-  return statusRows('pre', t('pre.checks'), preflight.map((c) => checkItem(c, t, accounts)));
+  return statusRows('pre', t('pre.checks'), preflightItems(preflight));
 }
 
 onStatusRedraw('pre', () => drawPreflight());

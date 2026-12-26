@@ -323,3 +323,28 @@ flow('a kept edit is shown also when its file cannot be read, and one saved on t
   await openFile(app, 'repos/app.md', 'written by a Worker');
   assert.equal(await app.evaluate(`return ${editor}.value;`), '# app\n\n- written by a Worker\n');
 });
+
+flow('the open memory file fills the panel with its buttons at the foot, and one that was not read says so (T-0651)', TWO_FILES, async (app) => {
+  await app.click('#views button[data-v="memory"]');
+  await openFile(app, 'repos/app.md', 'original line');
+  for (const [w, h] of [[1280, 820], [900, 560]]) {
+    await app.size(w, h);
+    const gap = await app.evaluate("const b = (s) => document.querySelector(s).getBoundingClientRect(); return { foot: b('#mem-ins').bottom - b('#mem-ins .ins-act').bottom, between: b('#mem-ins .ins-act').top - b('#mem-edit').bottom, over: document.querySelector('#mem-ins').scrollHeight - document.querySelector('#mem-ins').clientHeight };");
+    assert.ok(gap.foot >= 0 && gap.foot <= 32 && gap.between >= 0 && gap.between <= 32 && gap.over <= 1, `${w}x${h}: ${JSON.stringify(gap)}`);
+  }
+  // Not read: the editor says so in place of an empty file, and there is nothing to save.
+  await app.evaluate("await window.ide.call('e2e:failNext', 'memory:read', 1); return 1;");
+  await app.click('#mem-list [data-id="repos/web.md"]');
+  await app.until(`${editor}?.dataset.id === 'repos/web.md' && ${editor}.placeholder === 'Memory could not be read'`, 'the editor saying the file was not read');
+  assert.deepEqual(await app.evaluate(`return [${editor}.readOnly, document.querySelector('#mem-ins [data-action="mem-save"]').disabled];`), [true, true]);
+  await openFile(app, 'repos/app.md', 'original line');
+  await openFile(app, 'repos/web.md', 'web line');
+  assert.equal(await app.evaluate("return document.querySelector('#mem-ins [data-action=\"mem-save\"]').disabled;"), false);
+});
+
+flow('a memory list that was not read says so and is not called empty (T-0651)', TWO_FILES, async (app) => {
+  await app.evaluate("await window.ide.call('e2e:failNext', 'memory:list', 1); return 1;");
+  await app.click('#views button[data-v="memory"]');
+  await app.until("document.querySelector('#mem-list').textContent.includes('Memory could not be read')", 'the list saying it was not read');
+  assert.equal(await app.evaluate("return document.querySelector('#mem-list').textContent.includes('Memory is empty');"), false);
+});

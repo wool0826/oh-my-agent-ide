@@ -185,23 +185,33 @@ flow('a menu closes on Escape with the keyboard back on its button, on a press o
 });
 
 flow('without an account the empty chat lists the steps to get started, and the composer waits for one', { env: { OMA_E2E_NO_ACCOUNT: '1' } }, async (app) => {
-  // The first run opens Settings on Accounts; behind it, the chat has the steps.
-  await app.until("!!document.querySelector('[data-action=\"close-settings\"]')", 'Settings at the first run');
-  await app.click('[data-action="close-settings"]');
-  await app.until("document.querySelectorAll('#chat-thread .setup-step').length === 3", 'the three steps');
+  // The first start is the steps in the chat; Settings stays closed (T-0651). The checks run a moment after the start.
+  await app.until("document.querySelectorAll('#chat-thread .setup-step').length === 3 && !!document.querySelector('.setup-step.done')", 'the three steps, the checks run');
+  assert.equal(await app.evaluate("return document.getElementById('sheet').hidden;"), true, 'Settings does not open by itself');
   const steps = await app.evaluate("[...document.querySelectorAll('.setup-step')].map((s) => s.className.replace('setup-step', '').trim() + ': ' + s.innerText.replace(/\\s+/g, ' ').trim())");
   // git and gh are fine here; the account is the step to take, with the primary button; the repository comes after.
   assert.deepEqual(steps, ['done: Check git and gh OK', 'cur: 2 Add a Claude account Add an account', ': 3 Add a repository Add repository']);
   assert.equal(await app.evaluate("document.querySelector('.setup-step.cur .btn').classList.contains('btn-primary')"), true);
   assert.deepEqual(await app.evaluate("const i = document.querySelector('#chat-input'); return [i.disabled, i.placeholder];"), [true, 'No account']);
-  // The account step opens Settings on Accounts.
+  // The account step opens Settings on Accounts: the add form right under the empty list, the caret in its token.
   await app.click('.setup-step.cur [data-action="open-settings"]');
-  await app.until("document.querySelector('.snav-i.on')?.dataset.id === 'accounts'", 'the Accounts pane');
+  await app.until("document.querySelector('.snav-i.on')?.dataset.id === 'accounts' && document.activeElement?.id === 'acc-token'", 'the Accounts pane with the caret in the token');
   await app.click('[data-action="close-settings"]');
   // The repository step opens the add form in the Repositories view; each field has its name above it.
   await app.click('[data-action="setup-repo"]');
   await app.until("document.activeElement?.id === 'repo-add-url'", 'the address field');
   assert.deepEqual(await app.evaluate("['repo-add-url', 'repo-add-desc'].map((id) => document.querySelector('label[for=\"' + id + '\"]')?.textContent)"), ['Address', 'Description (optional)']);
+});
+
+flow('a failed check is the first step of a first start, and its button opens what failed (T-0651)', { env: { OMA_E2E_NO_ACCOUNT: '1' }, gh: { signedOut: ['github.com'] } }, async (app) => {
+  await app.until("!!document.querySelector('.setup-step.cur [data-action=\"setup-tools\"].btn-primary')", 'the checks as the step to take');
+  await app.click('.setup-step [data-action="setup-tools"]');
+  await app.until("document.querySelector('.snav-i.on')?.dataset.id === 'about' && !!document.querySelector('#pre-rows .sdet')", 'the failed check open on About');
+});
+
+flow('a start with nothing to set up has no steps to get started (T-0651)', {}, async (app) => {
+  await app.until("!!document.querySelector('#chat-thread .starts')", 'the empty chat');
+  assert.deepEqual(await app.evaluate("return [document.querySelectorAll('.setup-step').length, document.getElementById('sheet').hidden];"), [0, true]);
 });
 
 flow('attached files with long names stay one-line chips that keep their extension', {}, async (app) => {

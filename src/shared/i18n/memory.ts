@@ -4,6 +4,7 @@ export const en = {
   // memory
   'mem.search': 'Search memory',
   'mem.emptyTitle': 'Memory is empty',
+  'mem.readFailed': 'Memory could not be read',
   'mem.pickTitle': 'Pick a memory file',
   'mem.promote': 'PR to CLAUDE.md',
   'mem.promoteHint': 'PR: repo notes → CLAUDE.md',
@@ -28,6 +29,7 @@ export const en = {
 export const ko: Record<keyof typeof en, string> = {
   'mem.search': '메모리 검색',
   'mem.emptyTitle': '메모리가 비어 있어요',
+  'mem.readFailed': '메모리를 읽지 못했어요',
   'mem.pickTitle': '메모리 파일을 고르세요',
   'mem.promote': 'CLAUDE.md 반영 PR',
   'mem.promoteHint': 'PR: 저장소 메모 → CLAUDE.md',

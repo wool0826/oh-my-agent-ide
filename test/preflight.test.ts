@@ -25,6 +25,10 @@ test('what failed is listed first', () => {
   assert.equal(failedCount(checks), 1);
 });
 
+test('a missing account is not a failed check of this computer', () => {
+  assert.equal(failedCount([{ id: 'git', ok: true, detail: '' }, { id: 'account', ok: false, detail: '0' }]), 0);
+});
+
 test('a missing tool gets its install command for the OS; one that is there but failing does not', () => {
   assert.equal(fixCommand({ id: 'gh', missing: true }, 'darwin'), 'brew install gh');
   assert.equal(fixCommand({ id: 'gh', missing: true }, 'win32'), 'winget install --id GitHub.cli -e');

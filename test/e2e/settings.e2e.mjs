@@ -277,7 +277,13 @@ flow('a custom theme starts from a built-in one, and a colour picked by hand sho
   await app.click('[data-action="open-settings"]');
   await app.click('[data-action="pane"][data-id="display"]');
   await app.until("!!document.querySelector('#tc-group .lbl.muted') && !document.querySelector('#tc-group .tc-row')", 'no custom themes yet');
+  // Two buttons (T-0651): Import has the file only, New theme what to start from only.
+  const start = () => app.evaluate("return [document.querySelector('#te .te-hd h3').textContent, !!document.querySelector('#te [data-te-drop]'), document.querySelectorAll('#te .te-from').length > 1];");
   await app.click('#tc-group [data-te="import"]');
+  assert.deepEqual(await start(), ['Import', true, false]);
+  await app.click('#te [data-te="back"]');
+  await app.click('#tc-group [data-te="new"]');
+  assert.deepEqual(await start(), ['New theme', false, true]);
   await app.click('#te [data-te="from"][data-id="ocean"]');
   await app.until("document.querySelector('#te-name')?.value === 'Ocean'", 'a theme started from Ocean');
   const accentOf = "(/--accent:(#[0-9a-f]+)/.exec(document.querySelector('#te .te-ba .to .tmini').getAttribute('style'))?.[1] ?? '')";
@@ -326,7 +332,7 @@ flow('the keyboard over Settings: Tab closes an open list, Escape closes one lay
 
   // The colour picker: Tab goes round its own controls; Escape after a colour picked focuses the swatch drawn again.
   await app.click('[data-action="pane"][data-id="display"]');
-  await app.click('#tc-group [data-te="import"]');
+  await app.click('#tc-group [data-te="new"]');
   await app.click('#te [data-te="from"][data-id="ocean"]');
   await app.until("document.querySelector('#te-name')?.value === 'Ocean'", 'a theme started from Ocean');
   await app.click('#te [data-te="color"][data-tok="accent"]');
@@ -366,7 +372,7 @@ flow('the keyboard over Settings: Tab closes an open list, Escape closes one lay
 flow('a key-colour theme makes every token from three colours, and flatness takes depth away for all or per part', {}, async (app) => {
   await app.click('[data-action="open-settings"]');
   await app.click('[data-action="pane"][data-id="display"]');
-  await app.click('#tc-group [data-te="import"]');
+  await app.click('#tc-group [data-te="new"]');
   await app.click('#te [data-te="keys"]');
   await app.until("!!document.querySelector('#te-key-bg') && /3/.test(document.querySelector('#te .och.o-key')?.textContent ?? '')", 'a key-colour theme from the theme in effect');
   const pv = "document.querySelector('#te .te-ba .to .tmini')";

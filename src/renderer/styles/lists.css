@@ -152,4 +152,6 @@
 .msync > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msync.bad b { color: var(--warning-text); }
 .msync-err { font-family: var(--font-mono); font-size: var(--fs-caption2); line-height: var(--lh-code); color: var(--text-secondary); padding: var(--space-8) var(--space-16); border-top: .5px solid var(--border-subtle); overflow-wrap: anywhere; user-select: text; }
-.memedit { flex: 1; min-height: 300px; max-height: none; field-sizing: fixed; font-family: var(--font-mono); font-size: var(--fs-code); }
+/* The open memory file fills the panel and scrolls inside, so its buttons stay at the panel's foot (T-0651).
+   Two classes: textarea.inp (cards.css, loaded later) would cap its height. */
+.inp.memedit { flex: 1; max-height: none; field-sizing: fixed; font-family: var(--font-mono); font-size: var(--fs-code); }
