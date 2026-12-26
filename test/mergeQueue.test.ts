@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { E2E_COMMAND, E2E_MS, MERGE_QUEUE, MERGE_SENT_MS, checkCommands, e2eEnd, enqueue, installsPackages, headEntry, heldInTurn, releaseHeld, localConflictBody, localStep, mergeRefusal, ownMergeTarget, selfMergeRefusal, turnOn, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, queuePlace, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
+import { E2E_COMMAND, E2E_MS, MERGE_QUEUE, MERGE_SENT_MS, checkCommands, e2eEnd, enqueue, installsPackages, headEntry, heldInTurn, releaseHeld, leftDetail, handBackBody, localStep, mergeRefusal, ownMergeTarget, selfMergeRefusal, turnOn, outputTail, requestEntry, requestedText, testsBody, inPhase, knownQueue, leave, leftKey, leftNote, merged, mergeGoing, newlyLeft, nextStep, phaseKey, prune, queueRows, queuedPrs, queuePlace, readyToQueue, removeEntry, tickAfter, updateRefused, updating, type QueueFacts } from '../src/shared/mergeQueue';
 import { tr } from '../src/shared/i18n';
 import type { MergeQueueEntry, PrChecks, Task } from '../src/shared/types';
 
@@ -428,12 +428,23 @@ test('mergeQueue: a conflict or failing test goes back to the Worker with what t
   assert.match(tests, /not ok 3 - x/);
   assert.match(tests, /origin\/main.*push, and call request_merge again/);
   const localTests = testsBody({ cmd: 'npm run build', tail: 'x', base: 'master', local: true });
-  assert.match(localTests, /Merge master into your branch/);
+  assert.match(localTests, /Merge `master` into your branch/);
   assert.doesNotMatch(localTests, /push|origin/);
-  const conflict = localConflictBody('master');
+  const conflict = handBackBody({ state: 'conflict', files: ['a.ts'] }, { base: 'master', local: true })!;
   assert.match(conflict, /conflicts with master/);
   assert.match(conflict, /call request_merge again/);
   assert.doesNotMatch(conflict, /push|origin/);
+  assert.equal(handBackBody({ state: 'fail', cmd: 'npm test', tail: 'not ok 3 - x' }, { base: 'main', local: false }), tests);
+  // Nothing for the Worker to fix: git or the runner failed, or no test ran.
+  for (const r of [{ state: 'error', detail: 'no disk' }, { state: 'e2eError', detail: 'no Electron' }, null]) assert.equal(handBackBody(r, { base: 'main', local: false }), null);
+});
+
+test('mergeQueue: what stopped a merge in its tests is named the same for a PR and a local-only branch', () => {
+  assert.equal(leftDetail({ state: 'fail', cmd: 'npm test', tail: 'x' }), 'npm test');
+  assert.equal(leftDetail({ state: 'error', detail: 'no disk' }), 'no disk');
+  assert.equal(leftDetail({ state: 'e2eError', detail: 'no Electron' }), 'no Electron');
+  assert.equal(leftDetail({ state: 'conflict', files: ['a.ts', 'b.ts'] }), 'a.ts, b.ts');
+  assert.equal(leftDetail(null), '');
 });
 
 test('mergeQueue: a local branch shows by its branch in the queue, and can be put back once its Worker is done', () => {

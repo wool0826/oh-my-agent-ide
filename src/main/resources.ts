@@ -1,84 +1,25 @@
 // The resource monitor's readings (T-0390): the computer's CPU and memory, the drive, and the CPU, memory and process
 // count of the IDE, the Dispatcher, Codex and each Worker. One reading a tick: the OS process table once, the cores'
 // times, the memory in use (shared/sysMem.ts); sent to the window on its own channel (`res-sample`), never in the app's state, so nothing
-// else is drawn again. Rules and numbers are in shared/resources.ts.
+// else is drawn again. Rules and numbers are in shared/resources.ts. Whose each process is (T-0663) is remembered in
+// shared/procTree.ts from the table (main/procTable.ts), which is therefore read for a hidden window too.
 import os from 'node:os';
 import fs from 'node:fs';
-import { spawn, execFile, type ChildProcess } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { app, type BrowserWindow } from 'electron';
 import { log } from './log';
 import { paths } from './paths';
+import { ProcTable } from './procTable';
 import { fakeMode } from './fake';
 import { store } from './store';
 import {
-  DISK_EVERY_MS, DISPATCHER, EVERY_CHIP_MS, EVERY_FULL_MS, FAKE_CORES, FAKE_DISK, IDE, PS_ARGS, WIN_END, WIN_QUERY,
-  cpuTimes, diskRoot, fakeSample, groupProcs, groupsOf, machineCpu, parsePsProcs, parseWinProcs, pushRing,
-  type CpuTimes, type ProcRow, type ResDisk, type ResHistory, type ResPush, type ResSample,
+  DISK_EVERY_MS, DISPATCHER, EVERY_CHIP_MS, EVERY_FULL_MS, FAKE_CORES, FAKE_DISK, FOLLOW_MS, IDE,
+  cpuTimes, diskRoot, fakeSample, groupsOf, machineCpu, pushRing,
+  type CpuTimes, type ResDisk, type ResHistory, type ResPush, type ResSample,
 } from '../shared/resources';
+import { ProcTree } from '../shared/procTree';
 import { memFields, sysMem, type MemInput, type SysMem } from '../shared/sysMem';
 import { QUEUED } from '../shared/taskStatus';
-
-/** How long one process table may take before that reading goes without it. */
-const TABLE_MS = 10_000;
-
-/**
- * Windows: one PowerShell kept running and asked for the table each tick, as starting one costs far more than the
- * query (about 40 ms warm for 250 processes). It is started again after it fails or exits.
- */
-class WinTable {
-  private ps: ChildProcess | null = null;
-  private buf = '';
-  private wait: ((text: string | null) => void) | null = null;
-
-  read(): Promise<string | null> {
-    if (this.wait) return Promise.resolve(null);
-    const ps = this.ps ?? this.start();
-    if (!ps?.stdin) return Promise.resolve(null);
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => { this.wait = null; this.stop(); resolve(null); }, TABLE_MS);
-      timer.unref?.();
-      this.wait = (text) => { clearTimeout(timer); this.wait = null; resolve(text); };
-      this.buf = '';
-      try { ps.stdin!.write(`${WIN_QUERY}\n`); } catch { this.wait(null); }
-    });
-  }
-
-  private start(): ChildProcess | null {
-    try {
-      const ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', '-'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
-      ps.stdout!.setEncoding('utf8');
-      ps.stdout!.on('data', (d: string) => {
-        this.buf += d;
-        const end = this.buf.indexOf(WIN_END);
-        if (end >= 0 && this.wait) this.wait(this.buf.slice(0, end));
-      });
-      ps.stdin!.on('error', () => { /* gone: the next read starts another */ });
-      // Only the running one's end fails the read on its way: one stopped before may exit while the next is asked.
-      const gone = () => { if (this.ps !== ps) return; this.ps = null; this.wait?.(null); };
-      ps.on('error', (e) => { log.warn('[resources] powershell', e.message); gone(); });
-      ps.on('exit', gone);
-      this.ps = ps;
-      return ps;
-    } catch (e) {
-      log.warn('[resources] powershell', (e as Error).message);
-      return null;
-    }
-  }
-
-  stop() {
-    const ps = this.ps;
-    this.ps = null;
-    this.wait?.(null);
-    try { ps?.stdin?.end(); ps?.kill(); } catch { /* already gone */ }
-  }
-}
-
-/** macOS and Linux: ps, started each tick (cheap there). */
-function psTable(): Promise<string | null> {
-  return new Promise((resolve) => {
-    execFile('ps', PS_ARGS, { timeout: TABLE_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (err, out) => resolve(err ? null : out));
-  });
-}
 
 /** A command's output, or null when it fails or takes more than 5 s. */
 function run(cmd: string, args: string[]): Promise<string | null> {
@@ -118,32 +59,43 @@ function appNames(): Map<number, string> {
   return out;
 }
 
+/** A timer may fire this much early: the reading it is for is due. */
+const DUE_SLACK_MS = 100;
+
 class Resources {
   private win: BrowserWindow | null = null;
-  /** The processes started for someone: a session's Claude Code (its label) or the Codex server. */
-  private roots = new Map<number, string>();
+  /** Whose each process is: the app's own from its start, a session's Claude Code (its label), the Codex server. */
+  private tree = new ProcTree();
   private ring: ResSample[] = [];
   private last: ResPush | null = null;
   private prevCpu: CpuTimes | null = null;
-  private prevProcs: Map<number, number> | null = null;
   private prevAt = 0;
+  /** Since when the processes' CPU time counts for the next reading. */
+  private takenAt = 0;
   private disk: ResDisk | null = null;
   private diskAt = 0;
-  private table = process.platform === 'win32' ? new WinTable() : null;
+  private table = new ProcTable();
   private timer: NodeJS.Timeout | null = null;
   private full = false;
   private busy = false;
   private stopped = false;
   private fakeAt = 0;
 
-  /** A process started for `owner` (a session's label, CODEX): its tree is counted as that group's until it exits. */
-  track(pid: number | undefined, owner: string) {
-    if (!pid) return;
-    this.roots.set(pid, owner);
+  constructor() {
+    this.tree.track(process.pid, IDE, Date.now(), true);
   }
 
+  /**
+   * A process just started for `owner` (a session's label, CODEX): it and all it starts are that group's for as long as
+   * they run. null: a program the user opened from the app, which is not the app's.
+   */
+  track(pid: number | undefined, owner: string | null) {
+    if (pid) this.tree.track(pid, owner, Date.now());
+  }
+
+  /** It ended: its pid may be another program's from now on. */
   untrack(pid: number | undefined) {
-    if (pid) this.roots.delete(pid);
+    if (pid) this.tree.ended(pid, Date.now());
   }
 
   private fakeHooked = false;
@@ -164,7 +116,7 @@ class Resources {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    this.table?.stop();
+    this.table.stop();
   }
 
   /** The popover or the Monitor view shows the readings (`full`), or only the chip: every 5 s or every 15 s. */
@@ -185,7 +137,7 @@ class Resources {
     this.timer = setTimeout(() => { void this.tick(); }, ms);
   }
 
-  /** The window is on screen: readings nobody sees are not taken (a hidden or minimised window). */
+  /** The window is on screen: for a hidden or minimised one there are no readings, only the processes are followed. */
   private seen() {
     const w = this.win;
     return !!w && !w.isDestroyed() && w.isVisible() && !w.isMinimized();
@@ -195,13 +147,35 @@ class Resources {
     if (this.busy) return;
     this.busy = true;
     try {
-      if (this.seen()) await this.read();
+      if (!this.seen()) await this.skip();
+      else if (Date.now() >= this.prevAt + this.every() - DUE_SLACK_MS) await this.read();
+      else await this.follow();
     } catch (e) {
       log.warn('[resources]', (e as Error).message);
     } finally {
       this.busy = false;
-      this.schedule(this.full ? EVERY_FULL_MS : EVERY_CHIP_MS);
+      const left = this.prevAt + this.every() - Date.now();
+      this.schedule(this.table.keeps ? this.every() : left > DUE_SLACK_MS ? Math.min(left, FOLLOW_MS) : FOLLOW_MS);
     }
+  }
+
+  private every() {
+    return this.full ? EVERY_FULL_MS : EVERY_CHIP_MS;
+  }
+
+  /** Takes the process table, so what starts next is known by who started it. False when it could not be read. */
+  private async follow(): Promise<boolean> {
+    const rows = await this.table.read();
+    if (rows.length) this.tree.read(rows, Date.now());
+    return rows.length > 0;
+  }
+
+  /** Nobody sees the window: whose each process is stays known, and the next reading counts from here. */
+  private async skip() {
+    if (!(await this.follow())) return;
+    this.tree.take();
+    this.takenAt = Date.now();
+    this.prevCpu = cpuTimes(os.cpus());
   }
 
   /** One reading of everything, kept and sent. */
@@ -211,14 +185,12 @@ class Resources {
     const times = cpuTimes(os.cpus());
     const cpu = machineCpu(this.prevCpu, times);
     this.prevCpu = times;
-    const [m, text] = await Promise.all([readSysMem(), this.table ? this.table.read() : psTable()]);
-    const rows: ProcRow[] = text === null ? [] : this.table ? parseWinProcs(text) : parsePsProcs(text);
-    const dt = this.prevAt ? at - this.prevAt : 0;
+    const [m, ok] = await Promise.all([readSysMem(), this.follow()]);
     const names = appNames();
-    const by = groupProcs(rows, process.pid, this.roots);
-    const { groups, procs } = groupsOf(by, rows.length ? this.prevProcs : null, dt, cores, (r) => names.get(r.pid) ?? r.name);
-    // A failed table leaves nothing to compare: the next reading starts again, as the first one does.
-    this.prevProcs = rows.length ? new Map(rows.map((r) => [r.pid, r.cpuMs])) : null;
+    // A failed table gives no groups: the next one counts from the last that came, over the time since then.
+    const now = Date.now();
+    const { groups, procs } = groupsOf(ok ? this.tree.take() : new Map(), this.takenAt ? now - this.takenAt : 0, cores, (r) => names.get(r.pid) ?? r.name);
+    if (ok) this.takenAt = now;
     this.prevAt = at;
     await this.readDisk(at);
     const sample: ResSample = { at, cpu, ...memFields(m), groups };

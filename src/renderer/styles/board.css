@@ -29,6 +29,7 @@
 .bcard.sel .bmain:focus-visible { outline: none; }
 .bmain b { font-size: var(--fs-caption); font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
 .bm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-6); font-variant-numeric: tabular-nums; }
+.bm > span { min-width: 0; max-width: 100%; }
 .bm > i { font-style: normal; color: var(--text-tertiary); }
 .bm .sym { width: var(--icon-sm); height: var(--icon-sm); }
 .bm :is(.bpin, .bport, .bk) { display: inline-flex; align-items: center; gap: var(--space-2); }

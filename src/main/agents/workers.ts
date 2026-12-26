@@ -531,7 +531,7 @@ export class WorkerManager {
   followUp(dep: Task) { return queue.followUp(this, dep); }
   recheckLocalWaits() { return localChain.recheckLocalWaits(this); }
   startUnmerged(id: string) { return localChain.startUnmerged(this, id); }
-  uiMerged(task: Task) { return uiOverlap.uiMerged(this, task); }
+  uiMerged(tasks: readonly Task[]) { return uiOverlap.uiMerged(this, tasks); }
   sweepWaiting(now?: number) { return queue.sweepWaiting(this, now); }
   /** Tasks held near the usage limit start when their hold is over (T-0579). */
   sweepNear(now?: number) { return queue.sweepNear(this, now); }
