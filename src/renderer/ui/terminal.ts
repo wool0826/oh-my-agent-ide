@@ -7,8 +7,7 @@ import { AT_END_DOCK, following } from '../../shared/trayRoom';
 import { imeKey } from '../../shared/ime';
 import { pushHistory, TERM_EMPTY, type TermRun, type TermView } from '../../shared/terminal';
 import { $, esc, isMac, patchInto, S, sym, t, threadView, toast, tryCall, ui } from './core';
-import { openPop, pop } from './controls';
-import { focusLost } from './layer';
+import { openPop, pop, whenPopClosed } from './controls';
 import { setTip } from './tip';
 import { dock, dockShows, onDock, setDock } from './dock';
 import { cwdButton, outHtml } from './shell';
@@ -48,10 +47,9 @@ export function openTerm() {
 /** A tab in the folder picked; the line mode when the real terminal turns out to be off. */
 /** A new tab in the folder chosen, with `shell` by its id ('' for the default one). */
 export async function newTermTab(shell = '') {
-  const at = document.activeElement;
-  if (await newTab(repoNow(), shell) || ptyOn() || !term.open) return;
-  // Still where it was opened from: not a user who went on typing elsewhere.
-  if (!focusLost() && document.activeElement !== at) return;
+  // Only when the terminal still had the focus: not from a user who went on typing elsewhere.
+  let had = false;
+  if (await newTab(repoNow(), shell, () => { had = true; }) || ptyOn() || !term.open || !had) return;
   $<HTMLTextAreaElement>('#tm-input').focus();
 }
 
@@ -93,8 +91,9 @@ export function pickTermFolder(owner: HTMLElement) {
     localStorage.setItem(REPO_KEY, v);
     term.key = '';
     renderTerm();
-    // A shell runs where it started: a folder picked opens a new tab there.
-    if (ptyOn()) void newTermTab(); else $<HTMLTextAreaElement>('#tm-input').focus();
+    // A shell runs where it started: a folder picked opens a new tab there. After the list is gone, which gives the
+    // focus back to its button.
+    whenPopClosed(() => { if (ptyOn()) void newTermTab(); else $<HTMLTextAreaElement>('#tm-input').focus(); });
   }, 200);
 }
 

@@ -107,11 +107,17 @@ function makeView(id: string): View {
     void navigator.clipboard.readText().then((s) => { if (s) term.paste(s); }, () => {});
     term.focus();
   });
-  term.onData((d) => { if (v.id) ide.ptySend('write', v.id, d); else v.typed += d; });
+  term.onData((d) => { if (v.id && !restarting.has(v.id)) ide.ptySend('write', v.id, d); else v.typed += d; });
   term.onBinary((d) => { if (v.id) ide.ptySend('write', v.id, d); });
   term.onResize(({ cols, rows }) => { if (v.id) ide.ptySend('resize', v.id, cols, rows); });
   $('#tm-x').append(el);
   return v;
+}
+
+/** What was typed while the shell was not there yet goes to it. */
+function sendTyped(v: View) {
+  if (v.typed) ide.ptySend('write', v.id, v.typed);
+  v.typed = '';
 }
 
 function copy(v: View) {
@@ -192,9 +198,10 @@ let coming: View | null = null;
 
 /**
  * Opens a tab in `repo` ('' for the IDE home) and shows it. It gets the focus at once, never when its shell is there:
- * by then the user may be typing somewhere else (T-0661).
+ * by then the user may be typing somewhere else (T-0661). When it cannot open and still has the focus, `back` is told
+ * and the focus goes to the tab showing or to where it was.
  */
-export async function newTab(repo: string, shell = ''): Promise<boolean> {
+export async function newTab(repo: string, shell = '', back?: () => void): Promise<boolean> {
   if (pty.opening) return false;
   pty.opening = true;
   const v = makeView('');
@@ -223,8 +230,7 @@ export async function newTab(repo: string, shell = ''): Promise<boolean> {
     if (v.term.cols !== cols || v.term.rows !== rows) ide.ptySend('resize', v.id, v.term.cols, v.term.rows);
     for (const p of stray.get(v.id) ?? []) put(v, p);
     stray.delete(v.id);
-    if (v.typed) ide.ptySend('write', v.id, v.typed);
-    v.typed = '';
+    sendTyped(v);
     pty.active = v.id;
     ok = true;
     return true;
@@ -234,7 +240,10 @@ export async function newTab(repo: string, shell = ''): Promise<boolean> {
     pty.opening = false;
     syncViews(pty.view.tabs);
     hooks.render();
-    if (!ok && focusLost()) from?.focus();
+    if (!ok && focusLost()) {
+      if (pty.view.tabs.length) focusPty(); else from?.focus();
+      back?.();
+    }
   }
 }
 
@@ -270,12 +279,14 @@ export async function restartTab(id: string) {
   const v = views.get(id);
   const tab = pty.view.tabs.find((x) => x.id === id);
   if (!v || !tab || tab.live || restarting.has(id)) return;
+  let ok = false;
   restarting.add(id);
   selectTab(id);
   v.term.reset();
   if (!$('#tm-find').hidden) { v.search.clearDecorations(); termFindStep(0); }
   try {
     const r = await tryCall('pty:restart', { id, cols: v.term.cols, rows: v.term.rows });
+    ok = r.ok;
     if (!r.ok) {
       toast(r.error, true);
       const a = await tryCall<{ replay: string; end: number }>('pty:attach', id);
@@ -283,6 +294,7 @@ export async function restartTab(id: string) {
     }
   } finally {
     restarting.delete(id);
+    if (ok) sendTyped(v); else v.typed = '';
   }
 }
 

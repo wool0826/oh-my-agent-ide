@@ -11,8 +11,8 @@ import path from 'node:path';
 
 /** How long one test file may take. The slowest takes about 8 s on a busy PC. */
 export const LIMIT_MS = Number(process.env.OMA_TEST_LIMIT_MS) || 120_000;
-/** After it was ended, how long until the whole run is given up. */
-const GRACE_MS = 15_000;
+/** After it was ended, how long until its output is let go, and as long again until the whole run is given up. */
+const GRACE_MS = 5_000;
 const TICK_MS = 500;
 
 /** A process that has not ended: its id cannot be another's while we hold its handle. */
@@ -42,24 +42,28 @@ export function watchFiles() {
     // Counted in ticks, so a PC that slept meanwhile does not end a file that is fine.
     let ms = 0;
     let last = Date.now();
-    let ended = false;
+    let stage = 0;
     const timer = setInterval(() => {
       const now = Date.now();
       ms += Math.min(now - last, TICK_MS * 4);
       last = now;
       if (ms < LIMIT_MS) return;
       const file = path.relative(process.cwd(), p.spawnargs?.at(-1) ?? '').replaceAll('\\', '/');
-      if (!ended) {
-        ended = true;
+      // Output still open once its process is gone: a process it left running holds it.
+      const letGo = () => { p.stdout?.destroy(); p.stderr?.destroy(); };
+      if (stage === 0) {
+        stage = 1;
         if (alive(p)) {
           say(`✖ ${file} did not end within ${LIMIT_MS / 1000} s: ended, with the processes it started`);
           endTree(p.pid);
         } else {
           say(`✖ ${file} ended, but a process it left running held its output open for ${LIMIT_MS / 1000} s`);
-          p.stdout?.destroy();
-          p.stderr?.destroy();
+          letGo();
         }
-      } else if (ms > LIMIT_MS + GRACE_MS) {
+      } else if (stage === 1 && ms > LIMIT_MS + GRACE_MS) {
+        stage = 2;
+        letGo();
+      } else if (ms > LIMIT_MS + GRACE_MS * 2) {
         say(`✖ ${file} could not be ended: the run stops here`);
         process.exit(1);
       }
@@ -78,7 +82,7 @@ export function guardFile() {
   setTimeout(() => {
     const running = left().map((p) => `\n  still running: ${command(p)}`).join('');
     process.stderr.write(`About to be ended after ${LIMIT_MS / 1000} s. Kept alive by: ${process.getActiveResourcesInfo().join(', ') || 'nothing'}${running}\n`);
-  }, LIMIT_MS * 0.9).unref();
+  }, Math.max(0, LIMIT_MS * 0.9 - performance.now())).unref();
   process.on('exit', () => {
     for (const p of left()) {
       process.stderr.write(`Left running, ended now: ${command(p)}\n`);

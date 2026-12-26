@@ -592,6 +592,12 @@ flow('a terminal just opened has the focus before its shell is there: what is ty
   const id = JSON.stringify(await app.evaluate("return document.querySelectorAll('#tm-tabs .tm-tab')[1].dataset.id;"));
   await app.key('Enter', 'Enter', 13);
   await app.until(`window.__ptyText(${id}).includes('early-3')`, 'the line typed early, run by the shell', 60_000, `return window.__ptyText(${id}).slice(-1500);`);
+  // The folder already chosen, picked again: a third tab, which has the focus, not the folder button.
+  await app.click('#tm-cwd');
+  await app.until("!!document.querySelector('.menu.pop .menu-item[aria-selected=true]')", 'the folder list');
+  await app.click('.menu.pop .menu-item[aria-selected="true"]');
+  await app.until("document.querySelectorAll('#tm-tabs .tm-tab').length === 3", 'the third shell tab', 30_000);
+  assert.equal(await app.evaluate("return !!document.activeElement?.closest('#tm-x');"), true);
 });
 
 // A shell that ends at once (here its start file exits) leaves its tab, with how it ended on the screen and in the

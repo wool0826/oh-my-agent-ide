@@ -14,4 +14,4 @@
    - The shell answers half a second or more later. The focus moved into it then, so a user who had gone on to the chat
      typed the rest of the sentence into the shell (also what failed the one e2e flow of this run).
    - What is typed into the terminal before its shell is there waits and goes to the shell first.
-   - A restarted tab does the same. A tab that could not open gives the focus back to where it was.
+   - A restarted tab does the same. A tab that could not open gives the focus to the tab showing, or back to where it was.
