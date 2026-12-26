@@ -7,6 +7,7 @@
    - Buttons, dropdowns, steppers, the font field and the bot templates. Raised is white in light and has no edge on a
      white card. The rule T-0396 made for decision cards only is removed, since `.btn` itself now does it.
    - Rejected: a new token for controls. The track's value already fits both themes (dark moves from .075 to .07).
+   - The surface spacing of a custom theme now scales the track too, so buttons keep following it as they did on raised.
    - Link, file and PR chips, bubbles and picture tiles keep `--surface-raised`: the finding is about buttons and
      dropdowns.
 3. **The contrast report checks a button in a card, and two dark text colours are a little lighter for it.**

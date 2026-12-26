@@ -55,8 +55,8 @@ export const SHADOWS: Record<Look, Layer[][]> = {
 };
 /** The see-through surfaces over the canvas: [token, colour, alpha]. */
 export const SEE_SURFACES: Record<Look, [string, string, number][]> = {
-  dark: [['surface-panel', '#ffffff', 0.055], ['surface-card', '#ffffff', 0.04], ['surface-raised', '#ffffff', 0.075], ['surface-hover', '#ffffff', 0.045], ['surface-selected', '#ffffff', 0.09]],
-  light: [['surface-panel', '#ffffff', 0.62], ['surface-card', '#ffffff', 0.72], ['surface-raised', '#ffffff', 0.9], ['surface-hover', '#000000', 0.045], ['surface-selected', '#000000', 0.07]],
+  dark: [['surface-panel', '#ffffff', 0.055], ['surface-card', '#ffffff', 0.04], ['surface-raised', '#ffffff', 0.075], ['surface-track', '#ffffff', 0.07], ['surface-hover', '#ffffff', 0.045], ['surface-selected', '#ffffff', 0.09]],
+  light: [['surface-panel', '#ffffff', 0.62], ['surface-card', '#ffffff', 0.72], ['surface-raised', '#ffffff', 0.9], ['surface-track', '#000000', 0.06], ['surface-hover', '#000000', 0.045], ['surface-selected', '#000000', 0.07]],
 };
 /** The top sheen of panels and of the window: [token, alpha of white]. */
 export const SHEENS: Record<Look, [string, number][]> = {
