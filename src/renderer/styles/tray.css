@@ -38,6 +38,10 @@
 .dtray-fold svg { rotate: 90deg; transition: rotate var(--dur-fast) var(--ease-out); }
 .dtray.fold .dtray-fold svg { rotate: -90deg; }
 .dtray.fold .dtray-box { display: none; }
+/* Folded, the handle lies over the head's top edge, so what the head shows is in the middle of the bar. */
+.dtray.fold .dtray-grab { position: absolute; inset: 0 0 auto; height: var(--space-4); }
+.dtray.fold .dtray-h { padding-block: var(--space-4); }
+.dtray.fold.open::before { border-radius: var(--radius-2xl); }
 /* A sized tray takes its height in one step (held while it closes) and only its rows move, up from the composer (A12);
    its shadow rides on the rows. */
 .dtray.sized { height: 0; align-content: end; transition: grid-template-rows var(--dur-slow) var(--ease-standard), height 0s var(--dur-slow); }

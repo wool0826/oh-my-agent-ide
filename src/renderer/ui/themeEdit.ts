@@ -9,6 +9,7 @@ import { BUILTIN_THEMES, GROUPS, GROUP_KEY, THEME_TOKENS, contrastIssues, findTh
 import { THEME_FILE_MAX, exportVsTheme, parseVsTheme, type ParseError } from '../../shared/vsTheme';
 import { closeColorPick, openColorPick } from './colorPick';
 import { call, esc, iconButton, S, sym, t, toast, tryCall, ui } from './core';
+import { focusFirst } from './layer';
 import { segc } from './segments';
 import { openSettings, syncSlider } from './settings';
 import { grp } from './settingsRows';
@@ -232,13 +233,19 @@ function closeEditor() {
   openSettings();
 }
 
+/** The list the editor was started from is gone: the focus goes on to its first field. */
+function drawStarted() {
+  redraw();
+  focusFirst('#te [data-te-key]', '#te-name');
+}
+
 /** Starts a theme from another one: its colours, its edits, the groups it keeps at the base, its keys and its flatness. */
 function startFrom(id: string) {
   const d = findTheme(id, customs()) as ThemeDef & Partial<CustomTheme>;
   const names = customs().map((c) => c.name);
   te.err = '';
   te.draft = { id: null, name: freeName(themeName(d), names), type: d.type, colors: { ...d.colors }, syntax: { ...d.syntax }, edits: { ...d.edits }, off: [...(d.off ?? [])], file: '', read: 0, ignored: 0, keys: d.keys && { ...d.keys }, flat: copyFlat(d.flat) };
-  redraw();
+  drawStarted();
 }
 
 /** Starts a key-colour theme from the colours of the theme in effect. */
@@ -247,7 +254,7 @@ function startKeys() {
   const keys = keysFrom((x) => tokenValue(r, x));
   te.err = '';
   te.draft = { id: null, name: freeName(t('theme.custom'), customs().map((c) => c.name)), ...fromKeys(keys), edits: {}, off: [], file: '', read: 0, ignored: 0, keys, flat: noFlat() };
-  redraw();
+  drawStarted();
 }
 
 /** A key changed: the theme's colours and type follow. */

@@ -1,6 +1,8 @@
 // What the controls of the window's frame do: the view tabs, both sidebars' buttons, the strip (sleep, Away mode, the
 // palette, find), links, "Show more" and the confirm dialog.
 import { type View } from '../../shared/history';
+import type { EditCmd } from '../../shared/editMenu';
+import { doEdit } from '../ui/editMenu';
 import { renderChatInspector, setAway } from '../ui/chat';
 import { closeShortcuts } from '../ui/shortcuts';
 import { call, Pane, S, shownOf, t, toast, ui } from '../ui/core';
@@ -46,6 +48,7 @@ export async function frameAct(a: string, el: HTMLElement, e: Event, pass: () =>
       if (e instanceof MouseEvent && e.detail > 0 && !opensLink(lastPress(), { ...selectionMark(), x: e.clientX, y: e.clientY })) break;
       getSelection()?.removeAllRanges();
       await call('open:external', el.dataset.href); break;
+    case 'edit-do': await doEdit(el.dataset.v as EditCmd); break;
     case 'copy-url': await navigator.clipboard.writeText(el.dataset.href ?? '').then(() => toast(t('sel.copied')), () => toast(t('copy.failed'), true)); break;
     case 'page-more': {
       // A "Show more" button (moreBtn): the next page of its list. Focus moves to the button that replaces it,

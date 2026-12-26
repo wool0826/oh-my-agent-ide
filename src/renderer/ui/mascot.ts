@@ -8,6 +8,7 @@ import { clampPt, clampX, dragTo, dropRestMs, fallMs, feetArea, floorAt, floorLi
 import { railOpensView, type SideSec } from '../../shared/sideRail';
 import { S, call, esc, t, ui } from './core';
 import { closePop, openPop, pop, type Opt } from './controls';
+import { TEXT_FIELD } from './field';
 import { openSettings } from './settings';
 import { ms, still } from './motion';
 import { dropStrips, stripOf } from './mascotAnim';
@@ -26,8 +27,6 @@ const PANELS = '.side-rail, .side-panel, .inspector:not([hidden]), .ins-rail';
 const COMPOSERS = '#chat-form, #ws-form, #wp-form';
 /** How near the floor's base a composer's bottom must be to count as one it steps up onto. */
 const LOW = 48;
-/** A text field the user may be typing in. */
-const FIELD = 'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea, [contenteditable="true"], [contenteditable=""]';
 
 const m = {
   packs: null as PackView[] | null,
@@ -818,7 +817,7 @@ export function bindMascot() {
   addEventListener('oma-mascot-cheer', () => playOnce('cheer'));
   // Out on the floor: see-through while the user types next to it or the pointer comes at something clickable under it.
   addEventListener('keydown', (e) => {
-    const f = (e.target as Element | null)?.closest?.(FIELD);
+    const f = (e.target as Element | null)?.closest?.(TEXT_FIELD);
     if (f && m.el && near(f.getBoundingClientRect(), 48)) shy(2000);
   }, { capture: true, passive: true });
   addEventListener('pointermove', (e) => {

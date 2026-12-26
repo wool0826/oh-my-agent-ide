@@ -33,9 +33,12 @@ flow('Telegram is turned on after a warning, paired by code and confirmed, teste
   await app.until("return !!document.querySelector('[data-action=\"tg-warn-yes\"]')", 'the warning');
   await app.click('[data-action="tg-warn-no"]');
   assert.equal(await app.evaluate("return document.getElementById('tg-on').checked + '|' + !!document.getElementById('tg-tok');"), 'false|false');
+  // The buttons of the warning are gone: the focus is back on the switch (T-0653).
+  await app.until("document.activeElement?.id === 'tg-on'", 'the focus on the switch');
   await app.click('#tg-on');
   await app.click('[data-action="tg-warn-yes"]');
   await app.until("return document.getElementById('tg-st')?.dataset.tone === 'warning' && !!document.getElementById('tg-tok')", 'the token field');
+  await app.until("document.activeElement?.id === 'tg-tok'", 'the focus in the token field');
 
   // The token goes to the main process once; the field is emptied and a code opens.
   await app.evaluate(`const el = document.getElementById('tg-tok'); el.value = ${JSON.stringify(tg.token)}; el.dispatchEvent(new Event('change', { bubbles: true })); return 1;`);

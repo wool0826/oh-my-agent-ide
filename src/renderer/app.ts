@@ -9,7 +9,6 @@ import { gettingStarted } from '../shared/firstStart';
 import { checkAway, markSeen, bindBranches, renderChatInspector, tickDispatcher, tickDecisions } from './ui/chat';
 import { bindQueueDrag, queueKeys } from './ui/queue';
 import { bindBoard, boardKeys, renderBoard } from './ui/board';
-import { rerunnable } from './ui/rerun';
 import { markBrokenShot, wireShotZoom } from './ui/shotview';
 import { closePop, menuKeys, whenPopClosed } from './ui/controls';
 import { initVoice, voiceSubmit } from './ui/voice';
@@ -50,7 +49,7 @@ import { act, setHandlers } from './ui/act';
 import { closeFocused } from './ui/closeKey';
 import { renderAll } from './ui/draw';
 import { focusComposer, gotoResult, switchAway } from './ui/goto';
-import { closeCtxMenu, openQueueMenu, openResultMenu, windowMenu } from './ui/ctxmenu';
+import { closeCtxMenu, windowMenu } from './ui/ctxmenu';
 import { bindComposer, bindDrop, sendChat, sendWs } from './ui/composer';
 import { keepSession, restoreSession } from './ui/session';
 import { windowChange, windowClick, windowInput } from './ui/events';
@@ -143,33 +142,19 @@ function init() {
   // Enter in an input runs the action named in data-enter.
   document.addEventListener('keydown', windowKeys);
 
-  // A queued task moves with Alt+arrows and P where it has the focus; Shift+F10 opens its menu there, on the Mac too.
-  $('#side').addEventListener('keydown', (e) => {
-    if (queueKeys(e)) return;
-    const row = (e.target as HTMLElement).closest<HTMLElement>('.q-row[data-id]');
-    if (row && e.shiftKey && e.key === 'F10' && !e.altKey && !e.ctrlKey && !e.metaKey) {
-      e.preventDefault();
-      const r = row.getBoundingClientRect();
-      openQueueMenu(row.dataset.id!, r.left + 16, r.bottom);
-    }
-  });
+  // A queued task moves with Alt+arrows and P where it has the focus.
+  $('#side').addEventListener('keydown', queueKeys);
   bindQueueDrag();
   bindSideRail();
   bindRove();
-  // The board (14A): arrows between cards; on a waiting card the queue's keys and Shift+F10, on a done card its menu.
+  // The board (14A): arrows between cards; on a waiting card the queue's keys.
   bindBoard();
-  $('#board-main').addEventListener('keydown', (e) => {
-    if (queueKeys(e) || boardKeys(e)) return;
-    const card = (e.target as HTMLElement).closest<HTMLElement>('.bcard[data-ctx]');
-    if (!card || !e.shiftKey || e.key !== 'F10' || e.altKey || e.ctrlKey || e.metaKey) return;
-    e.preventDefault();
-    const r = card.getBoundingClientRect();
-    if (card.dataset.ctx === 'queue') openQueueMenu(card.dataset.id!, r.left + 16, r.bottom);
-    else if (rerunnable(card.dataset.task)) openResultMenu(card.dataset.task!, r.left + 16, r.bottom);
-  });
+  $('#board-main').addEventListener('keydown', (e) => { if (!queueKeys(e)) boardKeys(e); });
 
   // Context menu on links, auto-answers, sidebar Worker rows and queued tasks
   document.addEventListener('contextmenu', windowMenu);
+  // A press on a field's menu leaves the focus, and with it the selection, in the field.
+  $('#ctxmenu').addEventListener('mousedown', (e) => { if ($('#ctxmenu').dataset.for === 'edit') e.preventDefault(); });
   // The menu keeps the keyboard: arrows move between its items, Tab closes it (L14).
   $('#ctxmenu').addEventListener('keydown', (e) => {
     if (menuKeys(e, $('#ctxmenu'))) e.stopPropagation();

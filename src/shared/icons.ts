@@ -75,6 +75,8 @@ export const ICONS: Record<string, Icon> = {
   's-x-xs': { body: '<path d="M9.4 9.4l5.2 5.2M14.6 9.4l-5.2 5.2"/>', box: '7 7 10 10' },
   's-tick': { body: '<path d="M4.5 12.5l5 5 10-11"/>' },
   's-copy': { body: '<rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 8.5v-3a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/>' },
+  's-cut': { body: '<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>' },  // Lucide scissors
+  's-paste': { body: '<path d="M11 14h10"/><path d="M16 4h2a2 2 0 0 1 2 2v1.344"/><path d="m17 18 4-4-4-4"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113"/><rect x="8" y="2" width="8" height="4" rx="1"/>' },  // Lucide clipboard-paste
   's-branch': { body: '<line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>' },  // Lucide git-branch
   's-minus': { body: '<path d="M5 12h14"/>' },  // Lucide minus
   's-mic': { body: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>' },  // Lucide mic

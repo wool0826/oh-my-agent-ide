@@ -21,7 +21,7 @@ import {
 import { answerLabel } from '../shared/grants';
 import { mockupNote } from '../shared/mockupPick';
 import { branchPrOwned, type ListedPr } from '../shared/prOwner';
-import { decisionName } from '../shared/workerState';
+import { askLine, decisionName } from '../shared/workerState';
 import type { AwayRun, AwayView, Decision, PrChecks, Task } from '../shared/types';
 
 const kept = () => (store.data.away ??= { on: null, last: null });
@@ -119,10 +119,12 @@ function settle(d: Decision, ans: string, by: 'rule' | 'dispatcher', reason: str
   d.away = { by, reason };
   // A card with several questions keeps the recommendations it was settled with (T-0500).
   if (d.parts?.length) d.parts = applyStep(d, { act: 'rec' })?.parts ?? d.parts;
+  // Every plan card is titled "Plan review": its own first line says which one it was.
+  const title = d.source === 'plan' ? askLine(d) : d.title;
   const run = kept().on;
-  if (run) setRun(withEntry(run, { id: d.id, source: d.source, workerId: d.workerId, taskId: d.taskId, title: d.title, code: d.code, at: nowIso(), by, answer: ans, reason }));
+  if (run) setRun(withEntry(run, { id: d.id, source: d.source, workerId: d.workerId, taskId: d.taskId, title, code: d.code, at: nowIso(), by, answer: ans, reason }));
   if (d.workerId) {
-    const what = oneLine(d.source === 'permission' ? d.code ?? d.title : d.title, 140);
+    const what = oneLine(d.source === 'permission' ? d.code ?? title : title, 140);
     store.log(d.workerId, 'auto', by === 'rule'
       ? t('log.awayRule', { what, a: shown(d, ans) })
       : t('log.awayJudged', { what, a: shown(d, ans), why: reason || '—' }));

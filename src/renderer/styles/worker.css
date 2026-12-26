@@ -12,6 +12,7 @@
 .osplit > .osplit-more { padding: 0 var(--space-8) 0 var(--space-6); border-left: 1px solid var(--border-subtle); border-radius: 0 var(--radius-full) var(--radius-full) 0; color: var(--text-secondary); }
 .osplit-more svg { width: var(--icon-chev); height: var(--icon-chev); rotate: 90deg; }
 .osplit > button:hover, .osplit-more[aria-expanded="true"] { background: var(--surface-hover); }
+.osplit > button[aria-disabled="true"] { opacity: .45; background: none; cursor: default; }
 .osplit > button:focus-visible { outline: var(--focus-outline); outline-offset: 0; }
 @container (max-width: 690px) { .osplit-l { display: none; } .osplit > .osplit-main { padding: 0 var(--space-8); } }
 /* An editor's two-letter badge: the menu, the split button, Settings. */

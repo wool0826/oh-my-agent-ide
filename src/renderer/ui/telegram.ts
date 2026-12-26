@@ -4,6 +4,7 @@ import type { Key } from '../../shared/i18n';
 import { codeLeft, showPairCode, type TelegramView } from '../../shared/remote';
 import { REMOTE_EVENTS, type RemoteEvent } from '../../shared/remoteNotice';
 import { call, esc, iconButton, keepFocus, keepInputs, patchInto, S, sym, t, toast, tryCall, switchHtml } from './core';
+import { focusFirst, focusLost } from './layer';
 import { dlgHead, tile } from './popup';
 import { segc } from './segments';
 
@@ -11,6 +12,8 @@ const TONE: Record<TelegramView['status'], string> = { off: '', token: 'warning'
 
 /** The warning before turning it on is open. */
 let asking = false;
+/** Just turned on from the warning: the focus goes on to the bot token as soon as its field is there. */
+let toToken = false;
 let tick = 0;
 
 const view = (): TelegramView | undefined => S?.telegram;
@@ -68,6 +71,14 @@ export function drawTelegram() {
   if (!el || !v) return;
   keepFocus(el, () => keepInputs(el, () => patchInto(el, groupInner(v))));
   syncTick();
+  landOnToken();
+}
+
+function landOnToken() {
+  if (!toToken || !document.getElementById('tg-tok')) return;
+  toToken = false;
+  // Not when the user has moved on meanwhile.
+  if (focusLost() || document.activeElement?.id === 'tg-on') focusFirst('#tg-tok');
 }
 
 /** The time left on the code counts down once a second while it shows. */
@@ -130,8 +141,15 @@ export async function telegramChange(el: HTMLInputElement, redraw: () => void): 
 export async function telegramAction(a: string, el: HTMLElement, redraw: () => void): Promise<boolean> {
   const v = view();
   switch (a) {
-    case 'tg-warn-yes': asking = false; redraw(); await call('telegram:enable', true); return true;
-    case 'tg-warn-no': asking = false; redraw(); return true;
+    case 'tg-warn-yes':
+      asking = false;
+      redraw();
+      focusFirst('#tg-on');
+      toToken = true;
+      await call('telegram:enable', true);
+      landOnToken();
+      return true;
+    case 'tg-warn-no': asking = false; redraw(); focusFirst('#tg-on'); return true;
     case 'tg-clear': case 'tg-disconnect': await call('telegram:disconnect'); return true;
     case 'tg-code': await call('telegram:code'); return true;
     case 'tg-confirm': await call('telegram:confirm'); return true;
@@ -149,7 +167,7 @@ export async function telegramAction(a: string, el: HTMLElement, redraw: () => v
 }
 
 /** Settings closed: no dialog is left open for next time. */
-export function telegramClosed() { asking = false; }
+export function telegramClosed() { asking = toToken = false; }
 
 /** The warning before the switch goes on is open. */
 export const telegramAsking = () => asking;

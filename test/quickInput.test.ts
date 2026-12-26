@@ -87,6 +87,12 @@ test('quickInput: typing keeps the prompts that hold it and marks the match', ()
   assert.deepEqual(matchParts('first\nsecond', ''), [{ text: 'first', hit: false }]);
 });
 
+test('quickInput: a row marks each of several words, the longest where two start together', () => {
+  assert.deepEqual(matchParts('Deploy the app', ['app', 'deploy']), [{ text: 'Deploy', hit: true }, { text: ' the ', hit: false }, { text: 'app', hit: true }]);
+  assert.deepEqual(matchParts('tests', ['test', 'tests']), [{ text: 'tests', hit: true }]);
+  assert.deepEqual(matchParts('tests', []), [{ text: 'tests', hit: false }]);
+});
+
 test('quickInput: a prompt age is now, minutes, hours, yesterday or a date', () => {
   const now = new Date(2026, 10, 28, 15, 0);
   const at = (d: Date) => d.toISOString();

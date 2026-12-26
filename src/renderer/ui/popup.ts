@@ -8,7 +8,7 @@ import { dropPlace } from '../../shared/tip';
 import { addLayer } from './close';
 import { $, iconButton, sym, t } from './core';
 import { layerClose, layerOpen } from './layer';
-import { hovIn, hovOut } from './tip';
+import { hovIn, hovOut, quietly } from './tip';
 
 export const caps = capsHtml;
 export const menuHead = menuHeadHtml;
@@ -58,7 +58,7 @@ export function openDlg(d: Dlg): boolean {
   root.innerHTML = d.html;
   root.classList.add('opening');
   root.hidden = false;
-  root.querySelector<HTMLElement>(d.focus)?.focus();
+  quietly(() => root.querySelector<HTMLElement>(d.focus)?.focus());
   return true;
 }
 

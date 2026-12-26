@@ -67,6 +67,21 @@ flow('a done card runs its task again at the back of the queue', { settings: { m
   await app.until("document.querySelector('#views [data-v=\"chat\"]').getAttribute('aria-selected') === 'true' && !document.querySelector('#chat-reply').hidden", 'the chat with the rerun chip');
 });
 
+flow('a running card has the menu of its Worker, by the right button and Shift+F10 (T-0653)', { settings: { maxWorkers: 1 } }, async (app) => {
+  await app.say('@fake task - Port the parser\n@@fake wait 20000\n@@fake result Ported.');
+  await app.click('#views [data-v="board"]');
+  const card = '#board-main .bcard[data-ctx="worker"]';
+  await app.until(`!!document.querySelector('${card} .bmain')`, 'the running card');
+  const rows = "[...document.querySelectorAll('#ctxmenu:not([hidden]) .menu-item')].map((b) => b.dataset.action).join()";
+  const menu = `${rows}.startsWith('open-editor,open-with,open-with,open-worker,open-beside')`;
+  await app.evaluate(`const e = document.querySelector('${card} .bmain'), r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10 })); return 1;`);
+  await app.until(menu, "the Worker's menu", undefined, rows);
+  await app.key('Escape', 'Escape', 27);
+  await app.evaluate(`document.querySelector('${card} .bmain').focus(); return 1;`);
+  await app.key('F10', 'F10', 121, 8);
+  await app.until(menu, 'the same menu from the keyboard', undefined, rows);
+});
+
 flow('a card and a sidebar Worker row keep their size while the pointer comes and goes (T-0401)', { settings: { maxWorkers: 1 } }, async (app) => {
   await app.say('@fake task - Write the release notes\n@@fake result Wrote the release notes.');
   await app.until("window.ide.call('state').then((s) => s.tasks.some((x) => x.status === 'done'))", 'the task done');

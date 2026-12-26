@@ -99,12 +99,12 @@ function runCard(w: Worker): Card {
   // The steps as the sidebar's row draws them (T-0381): a window on the plan, coloured by the state.
   const state = x ? stepState(w, x) : null;
   const more = state ? `<span class="bsteps">${stepperHtml(x!, state, seenSteps)}</span>` : '';
-  return card('run', w.id, `data-action="open-worker" data-id="${esc(w.id)}"`, x?.title ?? w.title, parts.join(DOT), { tip: state ? stepsTip(x!) : '', more, acts: pauseButton(w, { cls: 'btn btn-icon btn-sm btn-ghost', own: true }) });
+  return card('run', w.id, `data-action="open-worker" data-id="${esc(w.id)}"`, x?.title ?? w.title, parts.join(DOT), { ctx: ` data-ctx="worker" data-id="${esc(w.id)}"`, tip: state ? stepsTip(x!) : '', more, acts: pauseButton(w, { cls: 'btn btn-icon btn-sm btn-ghost', own: true }) });
 }
 
 function prCard(x: Task): Card {
   const ci = x.prChecks ? ciPill(x.prChecks) : null;
-  const meta = `<span>#${esc(prNum(x.prUrl))}</span>${ci ? `${DOT}<span class="${ci[0]}">${esc(t(ci[1]))}</span>` : ''}`;
+  const meta = `<span>PR #${esc(prNum(x.prUrl))}</span>${ci ? `${DOT}<span class="${ci[0]}">${esc(t(ci[1]))}</span>` : ''}`;
   return card('pr', x.id, openTask(x), x.title, meta, { tip: x.repo ?? '', acts: tryActs(x) });
 }
 

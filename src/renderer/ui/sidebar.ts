@@ -160,7 +160,7 @@ export function renderSidebar() {
   // Its icon's colour and its word say what holds the PR up, by the rules of the result card (prMark).
   const prRows = prs.map((x) => {
     const m = prMark(x, s.mergeQueue, ui.mergeSent.get(x.id), Date.now());
-    return `<div tabindex="0" role="button" class="row${selCls(x.workerId)}" data-action="open-worker" data-id="${x.workerId ?? ''}">${ic(PR_GLYPH[m.tone], 'pr')}<span class="t"><b>${esc(x.title)}</b><small>${esc(`${x.repo ?? ''} #${prNum(x.prUrl)} · ${t(m.key)}`)}</small></span></div>`;
+    return `<div tabindex="0" role="button" class="row${selCls(x.workerId)}" data-action="open-worker" data-id="${x.workerId ?? ''}">${ic(PR_GLYPH[m.tone], 'pr')}<span class="t"><b>${esc(x.title)}</b><small>${esc(`${x.repo ?? ''} PR #${prNum(x.prUrl)} · ${t(m.key)}`)}</small></span></div>`;
   }).join('');
   // The queue as a line: the tasks waiting for a slot in the order they start, each with its place; then the ones
   // something else holds (a merge, a usage limit). The second line says what starts each (shared/queueWhy.ts).

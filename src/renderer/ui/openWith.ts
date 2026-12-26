@@ -35,12 +35,29 @@ export function terminalName(id: TerminalId) {
 
 export const revealLabel = () => t(isMac ? 'open.revealMac' : ide.platform === 'win32' ? 'open.revealWin' : 'open.revealLinux');
 
-/** The split button: open in the default editor, and the menu of the other ways. */
-export function openSplitHtml(w: Worker) {
+/** The Workers whose folder was not there when it was last looked for. */
+const goneIds = new Set<string>();
+export const folderGone = (wid: string) => goneIds.has(wid);
+/** What each Worker was in when the split button last looked for its folder. */
+const lookedAt = new Map<string, string>();
+
+/** Looks for the folder once for each state of the Worker and its task (a merge or an archive removes it), then draws again. */
+function lookForFolder(w: Worker, redraw: () => void) {
+  const at = `${w.status}:${workerTask(w)?.status ?? ''}`;
+  if (lookedAt.get(w.id) === at) return;
+  lookedAt.set(w.id, at);
+  const was = folderGone(w.id);
+  void folderThere(w.id).then(() => { if (folderGone(w.id) !== was) redraw(); });
+}
+
+/** The split button: open in the default editor, and the menu of the other ways. Off when the folder is gone. */
+export function openSplitHtml(w: Worker, redraw: () => void) {
+  lookForFolder(w, redraw);
+  const gone = folderGone(w.id);
   const d = defaultEditor();
   const say = t('open.in', { name: d.name });
   const open = ui.openMenu === w.id;
-  return `<button type="button" class="osplit-main" data-action="open-editor" data-id="${esc(w.id)}" aria-label="${esc(say)}" data-tip="${esc(`${say} · ${keyLabel()}`)}">${badge(d.id, d.badge)}<span class="osplit-l">${t('open.label')}</span></button><button type="button" class="osplit-more" data-action="open-menu" data-id="${esc(w.id)}" aria-haspopup="menu" aria-expanded="${open}" aria-label="${esc(t('open.menu'))}" data-tip="${esc(t('open.menu'))}">${sym('s-chev')}</button>`;
+  return `<button type="button" class="osplit-main"${gone ? ' aria-disabled="true"' : ` data-action="open-editor" data-id="${esc(w.id)}"`} aria-label="${esc(gone ? `${say} · ${t('open.gone')}` : say)}" data-tip="${esc(`${say} · ${gone ? t('open.gone') : keyLabel()}`)}">${badge(d.id, d.badge)}<span class="osplit-l">${t('open.label')}</span></button><button type="button" class="osplit-more" data-action="open-menu" data-id="${esc(w.id)}" aria-haspopup="menu" aria-expanded="${open}" aria-label="${esc(t('open.menu'))}" data-tip="${esc(t('open.menu'))}">${sym('s-chev')}</button>`;
 }
 
 /** A row of the menus here. `icon` is a symbol's name, or an editor's badge as ready markup. */
@@ -65,12 +82,12 @@ export function openMenuHtml(w: Worker, gone: boolean) {
     branch ? item('open-copy', w.id, 's-branch', t('open.copyBranch'), ' data-v="branch"') : ''}`;
 }
 
-/** The first items of a sidebar Worker row's right-click menu: the default editor, the terminal, the file manager. */
+/** The first items of a Worker's right-click menu: the default editor, the terminal, the file manager. */
 export function rowOpenItems(w: Worker) {
-  const d = defaultEditor();
-  return `${item('open-with', w.id, badge(d.id, d.badge), t('open.in', { name: d.name }), ' data-v="editor"', false, keyLabel())}${
-    item('open-with', w.id, 's-term', t('open.inTerminal'), ' data-v="terminal"')}${
-    item('open-with', w.id, 's-folder', revealLabel(), ' data-v="reveal"')}${MENU_SEP}`;
+  const d = defaultEditor(), off = folderGone(w.id);
+  return `${item('open-with', w.id, badge(d.id, d.badge), t('open.in', { name: d.name }), ' data-v="editor"', off, keyLabel())}${
+    item('open-with', w.id, 's-term', t('open.inTerminal'), ' data-v="terminal"', off)}${
+    item('open-with', w.id, 's-folder', revealLabel(), ' data-v="reveal"', off)}${MENU_SEP}`;
 }
 
 /** Opens Worker `wid`'s folder; a failure is a toast, with the way to Settings when the editor is missing. */
@@ -87,7 +104,10 @@ export async function openFolder(wid: string, what: string, toSettings: () => vo
 /** Whether Worker `wid`'s folder is still there (gone once its worktree was cleaned up after the merge). */
 export async function folderThere(wid: string) {
   const w = S?.workers.find((x) => x.id === wid);
-  return !!w && !!(await call<boolean>('open:exists', w.cwd));
+  if (!w) return false;
+  const there = await call<boolean>('open:exists', w.cwd);
+  if (there) goneIds.delete(wid); else if (there === false) goneIds.add(wid);
+  return !!there;
 }
 
 /** What "Copy path" and "Copy branch name" put on the clipboard. */

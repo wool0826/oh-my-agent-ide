@@ -5,6 +5,7 @@ import { sortScripts } from '../../shared/scripts';
 import type { AfterMerge, Repo, ShellScript } from '../../shared/types';
 import { ddTrigger, esc, S, sym, t, toast, tryCall, when } from './core';
 import { openPop, type Opt } from './controls';
+import { focusFirst, focusLost } from './layer';
 import { segc } from './segments';
 
 /** A script picked and not yet approved, for one repository. */
@@ -102,6 +103,8 @@ export async function afterMergeAct(action: string, repo: string, redraw: () => 
   } else if (action === 'am-resume') fail(await tryCall('afterMerge:resume', repo));
   else if (action === 'am-off') { draft = null; fail(await tryCall('afterMerge:off', repo)); }
   redraw();
+  // The button pressed is gone with the row's old state: the script's list is always there.
+  if (focusLost() || document.activeElement!.closest('#repo-am')) focusFirst('#repo-am [data-action="am-pick"]');
 }
 
 /** Another daily limit: kept in the draft, or set at once for an approved script. */

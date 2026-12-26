@@ -17,7 +17,8 @@
 .bcol-h .ic { width: var(--icon-lg); height: var(--icon-lg); }
 .bcol-h b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .bcol-h small { color: var(--text-tertiary); font-size: inherit; font-weight: 600; font-variant-numeric: tabular-nums; }
-.bcards { display: flex; flex-direction: column; gap: var(--space-6); min-height: 0; overflow-y: auto; }
+/* The bar has a room of its own, over the gap beside the column. */
+.bcards { display: flex; flex-direction: column; gap: var(--space-6); min-height: 0; margin-right: calc(-1 * var(--space-8)); overflow-y: auto; scrollbar-gutter: stable; }
 .bcard { position: relative; flex: none; display: flex; min-width: 0; border-radius: var(--radius-lg); background: var(--surface-card); box-shadow: var(--rim); }
 .bcard:hover, .bcard:focus-within { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-card); }
 .bcard.sel { box-shadow: inset 0 0 0 2px var(--accent); }

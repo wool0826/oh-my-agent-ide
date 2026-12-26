@@ -58,6 +58,15 @@ flow('text typed in a repository\'s fields stays while its panel is drawn again 
   assert.deepEqual(await app.evaluate("const el = document.getElementById('repo-desc'); return [el.value, el === window.__desc, document.activeElement === el];"), ['Not saved yet', true, true], 'the same field, its text and its focus');
 });
 
+flow('Cancel of the add form gives the focus back to the button that opened it (T-0653)', { repos: ['demo'] }, async (app) => {
+  await app.size(1440, 900);
+  await openRepos(app);
+  await app.press('#repo-main [data-action="repo-add-open"]');
+  await app.until("document.activeElement?.id === 'repo-add-url'", 'the form, its field focused');
+  await app.press('[data-action="repo-add-cancel"]');
+  await app.until("document.activeElement?.matches('#repo-main [data-action=\"repo-add-open\"]')", 'the focus on Add', undefined, 'document.activeElement?.outerHTML.slice(0, 200)');
+});
+
 flow('Escape closes the add form\'s drawer and the button opens it again (T-0628)', { repos: ['demo'] }, async (app) => {
   await app.size(900, 700);
   await openRepos(app);

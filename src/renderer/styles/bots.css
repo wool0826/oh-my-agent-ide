@@ -15,7 +15,7 @@
   .win:not(.side-min) .bots.bl-side > .bot-list { display: none; }
   .win:not(.side-min) .bots.bl-side > .bl-sr { display: block; }
 }
-.bot-list { display: flex; flex-direction: column; gap: var(--space-4); min-height: 0; overflow-y: auto; padding: var(--space-12) var(--space-8); box-shadow: inset -.5px 0 0 var(--border-subtle); }
+.bot-list { display: flex; flex-direction: column; gap: var(--space-4); min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding: var(--space-12) 0 var(--space-12) var(--space-8); box-shadow: inset -.5px 0 0 var(--border-subtle); }
 .bl-h { display: flex; align-items: center; gap: var(--space-6); padding: 0 var(--space-8) var(--space-6); }
 .bl-h b { font-size: var(--fs-headline); font-weight: 700; }
 .bl-h small { color: var(--text-tertiary); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
@@ -66,7 +66,7 @@
 .bsc-list li { display: flex; align-items: center; gap: var(--space-6); min-width: 0; }
 .bsc-list b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-medium); }
 .bsc-list span { flex: none; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
-.bot-home { display: flex; flex-direction: column; gap: var(--space-12); min-width: 0; min-height: 0; overflow-y: auto; padding: var(--space-16) var(--space-20); }
+.bot-home { display: flex; flex-direction: column; gap: var(--space-12); min-width: 0; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding: var(--space-16) var(--space-12) var(--space-16) var(--space-20); }
 .bh-head { display: flex; align-items: center; gap: var(--space-10); min-width: 0; }
 .bh-ico { flex: none; display: grid; place-items: center; width: var(--control-lg); height: var(--control-lg); border-radius: var(--radius-lg); background: var(--accent-soft); color: var(--accent-text); }
 .bh-ico .sym { width: var(--icon-lg); height: var(--icon-lg); }
@@ -169,11 +169,11 @@
 .bt-files { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; }
 .bot-home .bt-code i { width: 3em; padding-right: var(--space-10); text-align: right; }
 @media (max-width: 900px) {
-  .bots { display: flex; flex-direction: column; overflow-y: auto; }
+  .bots { display: flex; flex-direction: column; overflow-y: auto; scrollbar-gutter: stable; }
   .bot-list { display: flex; flex: none; overflow: visible; padding-bottom: var(--space-4); box-shadow: inset 0 -.5px 0 var(--border-subtle); }
   .bl-rows { flex-direction: row; flex-wrap: wrap; }
   .bl-rows .bot-row { flex: 0 1 auto; max-width: 100%; }
-  .bot-home { flex: none; overflow: visible; padding: var(--space-12); }
+  .bot-home { flex: none; overflow: visible; padding: var(--space-12) var(--space-4) var(--space-12) var(--space-12); }
   .bh-secs, .bt-grid { grid-template-columns: minmax(0, 1fr); }
 }
 /* The bot dialog: labels in a column beside their fields; the templates are cards with a ring on the one picked. */

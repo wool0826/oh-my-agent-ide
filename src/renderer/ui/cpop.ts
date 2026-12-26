@@ -7,6 +7,7 @@ import { rovingIndex } from '../../shared/roving';
 import { addLayer } from './close';
 import { $, call, esc, sym, t, ui } from './core';
 import type { Box } from './chat';
+import { markedHtml } from './viewParts';
 
 /** One row: an icon, its text (parts marked where they match), and a word or a value at its end. */
 export interface CpopRow {
@@ -72,10 +73,7 @@ export function closeCpop(box: Box) {
 }
 for (const box of ['chat', 'ws'] as const) addLayer({ name: `composer-${box}`, kind: 'popup', open: () => cpopOpen(box), close: () => closeCpop(box) });
 
-function labelHtml(l: CpopRow['label']) {
-  if (typeof l === 'string') return esc(l);
-  return l.map((p) => (p.hit ? `<b class="hl">${esc(p.text)}</b>` : esc(p.text))).join('');
-}
+const labelHtml = (l: CpopRow['label']) => (typeof l === 'string' ? esc(l) : markedHtml(l));
 
 function draw(box: Box) {
   const o = open[box]!;

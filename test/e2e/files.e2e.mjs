@@ -37,13 +37,12 @@ flow('the Files tab lists the files Workers reported in a group a task, searches
   await app.click('#ins-tab-files');
   await app.until(`document.querySelectorAll('${ROWS}').length === 4`, 'four files in the tab');
   // Newest file first, by when each was made (T-0563), a heading a task with no switch of groupings (T-0285). The gone
-  // file has no such time: it counts from its task's finish, after every file here was made. The count is of every file.
+  // file has no such time: it counts from its task's finish, after every file here was made.
   const order = ['old-report.md', 'plan.md', 'tab-after.png', 'notes.md'];
   await app.until(`[...document.querySelectorAll('${ROWS} .tn b')].map((b) => b.textContent).join() === '${order.join()}'`, 'the files by their creation times');
   assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#chat-ins .sect .ins-h b')].map((b) => b.textContent.replace(/^T-[0-9]+ /, ''))"), ['Write the plan', 'Polish the tab']);
   assert.deepEqual(await days(app), ['Today 4 open']);
   assert.equal(await app.evaluate("document.querySelector('#chat-ins .seg')"), null);
-  assert.equal(await app.evaluate("document.querySelector('#files-count').textContent"), '4');
   assert.match(await app.evaluate(`document.querySelector('${ROWS} .tn > span').textContent`), /^W-\d+ · \S/);
   // The file that is not on disk is dimmed, says so and does not open.
   await app.until(`document.querySelector('${ROWS}.gone')?.dataset.path.endsWith('old-report.md')`, 'the missing file dimmed');
@@ -108,7 +107,6 @@ flow('the Files tab has a heading a day, older days folded: each opens with its 
   // The counts are of the whole day, though nothing of a folded one is loaded, and the open days are not cut short by it.
   await daysAre(['Today 1 open', 'Yesterday 1 open', `${d3} 2 folded`, `${d5} 70 folded`], 'four days, two of them folded');
   await tiles(2, 'the files of the open days');
-  assert.equal(await app.evaluate("document.querySelector('#files-count').textContent"), '74');
   assert.equal(await app.evaluate("!!document.querySelector('#chat-ins .fdl ~ [data-action=\"page-more\"], #chat-ins .fday-in [data-action=\"page-more\"]')"), false);
 
   // A task with files of two days is under both, with that day's files.

@@ -3,7 +3,8 @@ import { FONT_SIZE_DEFAULT } from '../../shared/font';
 import { $, call, Pane, playSound, S, t, toast, tryCall, ui } from '../ui/core';
 import { midPath } from '../../shared/pathText';
 import { setJira, showFailedChecks } from '../ui/repos';
-import { accAddError, accAddFailed, closeSettings, loadModels, openSettings, previewFont, readSettingsForm, saveSettingsNow, showPane } from '../ui/settings';
+import { focusFirst, focusLost } from '../ui/layer';
+import { accAddError, accAddFailed, closeSettings, closeSettingsAsk, loadModels, openSettings, previewFont, readSettingsForm, saveSettingsNow, showPane } from '../ui/settings';
 
 export async function settingsAct(a: string, el: HTMLElement, e: Event, pass: () => void) {
   const id = el.dataset.id ?? '';
@@ -49,7 +50,7 @@ export async function settingsAct(a: string, el: HTMLElement, e: Event, pass: ()
     case 'acc-menu': ui.accMenu = ui.accMenu === id ? null : id; ui.accRename = null; openSettings(); break;
     case 'acc-dismiss': ui.accMenu = null; ui.accRename = null; openSettings(); break;
     case 'acc-rename': ui.accMenu = null; ui.accRename = id; openSettings(); break;
-    case 'acc-rename-cancel': ui.accRename = null; openSettings(); break;
+    case 'acc-rename-cancel': closeSettingsAsk(); break;
     case 'acc-rename-save': {
       const nv = ($('#acc-rename') as HTMLInputElement | null)?.value.trim();
       if (nv) {
@@ -57,8 +58,7 @@ export async function settingsAct(a: string, el: HTMLElement, e: Event, pass: ()
         // Not saved: the field stays open with the name typed.
         if (!r.ok) { toast(r.error, true); break; }
       }
-      if (ui.accRename === id) ui.accRename = null;
-      openSettings();
+      if (ui.accRename === id) closeSettingsAsk(); else openSettings();
       break;
     }
     case 'acc-refresh': ui.accMenu = null; openSettings(); await call('usage:refresh'); break;
@@ -66,8 +66,12 @@ export async function settingsAct(a: string, el: HTMLElement, e: Event, pass: ()
     case 'acc-permit': ui.accMenu = null; openSettings(); await call('account:permit', id, el.dataset.v); break;
     case 'acc-resume-all': await call('account:resumeAll'); break;
     case 'acc-remove': ui.accMenu = null; ui.accRemove = id; openSettings(); break;
-    case 'acc-remove-cancel': ui.accRemove = null; openSettings(); break;
-    case 'acc-remove-ok': ui.accRemove = null; openSettings(); await call('account:remove', id); break;
+    case 'acc-remove-cancel': closeSettingsAsk(); break;
+    case 'acc-remove-ok':
+      closeSettingsAsk();
+      await call('account:remove', id);
+      if (focusLost()) focusFirst('#sheet [data-action="acc-menu"]', '#acc-label');
+      break;
     case 'pick-home': {
       const p = await call<string | null>('settings:pickHome');
       if (p) {

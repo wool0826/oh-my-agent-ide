@@ -90,6 +90,7 @@ flow('an edit not saved yet stays through a search, a hit of the same file and t
   // A search draws the list again: the editor stays the same element, with its text and caret.
   await app.evaluate("document.getElementById('mem-edit').__kept = 1; const q = document.getElementById('mem-q'); q.value = 'original'; q.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
   await app.until("document.querySelectorAll('#mem-list .hit').length === 2", 'the hits of both files');
+  assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#mem-list .hit .hl')].map((b) => b.textContent)"), ['original', 'original'], 'the word looked for is marked');
   assert.deepEqual(await app.evaluate("const e = document.getElementById('mem-edit'); return { same: e.__kept === 1, kept: e.value.endsWith('UNSAVED'), caret: e.selectionStart === e.value.length };"), { same: true, kept: true, caret: true });
 
   // The hit of the open file does not read the file over the edit.

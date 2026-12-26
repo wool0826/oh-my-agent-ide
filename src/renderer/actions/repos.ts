@@ -6,6 +6,7 @@ import { issueMessage } from '../../shared/issues';
 import { jiraMessage } from '../../shared/jira';
 import { $, call, S, t, toast, tryCall, ui } from '../ui/core';
 import { go } from '../ui/history';
+import { focusFirst } from '../ui/layer';
 import { afterMergeAct, pickAfterMerge } from '../ui/afterMerge';
 import { addRepo, jira, loadJira, loadPreflight, openRepoAdd, refreshRepoSkills, renderRepos } from '../ui/repos';
 import { copyStatus, toggleStatus } from '../ui/status';
@@ -97,7 +98,7 @@ export async function reposAct(a: string, el: HTMLElement, e: Event, pass: () =>
     case 'repo-add-cancel':
       // During a clone, Cancel stops it; the form stays with what was typed.
       if (ui.repoAdding) { await call('repo:addCancel'); break; }
-      ui.repoAdd = false; renderRepos(); break;
+      ui.repoAdd = false; renderRepos(); focusFirst('[data-action="repo-add-open"]'); break;
     case 'repo-add-pick': {
       const p = await call<string | null>('repo:pickFolder');
       if (p) { $<HTMLInputElement>('#repo-add-url').value = p; $<HTMLInputElement>('#repo-add-url').focus(); }

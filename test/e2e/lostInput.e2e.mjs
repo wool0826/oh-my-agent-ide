@@ -43,6 +43,8 @@ flow('Settings: a token, an account name, a voice word and a theme that could no
   assert.equal(await app.evaluate("return document.querySelector('#acc-rename')?.value ?? null;"), 'Night shift');
   await app.click('[data-action="acc-rename-save"]');
   await app.until("!document.querySelector('#acc-rename')", 'the name saved');
+  // The field is gone: the focus goes to the account's menu button (T-0653).
+  await app.until("document.activeElement?.matches('#sheet [data-action=\"acc-menu\"][data-id=\"a\"]')", "the focus on the account's menu button");
   assert.equal((await app.state()).accounts[0].label, 'Night shift');
 
   await app.click('[data-action="pane"][data-id="integrations"]');

@@ -179,7 +179,7 @@ export function shellBlockHtml(c: ChatItem) {
   const m = r.merge;
   const am = m ? S?.afterMerge?.[m.repo] : undefined;
   // An after-merge run (shared/afterMerge.ts): the PR it followed, today's count, and Resume while its failure pauses the script.
-  const mergeOf = m ? `<span class="pill">${sym(m.pr ? 's-pr' : 's-merge')}${m.pr ? `#${prNum(m.pr)}` : esc(m.task)}</span>` : '';
+  const mergeOf = m ? `<span class="pill">${sym(m.pr ? 's-pr' : 's-merge')}${m.pr ? `PR #${prNum(m.pr)}` : esc(m.task)}</span>` : '';
   if (m?.notRun) {
     const why = m.notRun === 'changed' ? 'am.changed' : m.notRun === 'paused' ? 'am.paused' : 'am.limitHit';
     return `<div class="sh-run" data-id="${esc(c.id)}" data-am="${m.notRun}" role="group" aria-label="${esc(t('shell.blockAria', { cmd: r.cmd }))}"><header><span class="sh-bang" aria-hidden="true">${sym('s-merge')}</span><b class="sh-name">${esc(r.script ?? '')}</b><code${lines.length > 1 ? ` data-tip="${esc(r.cmd)}" data-tip-kind="code"` : ''}>${esc(lines[0])}${lines.length > 1 ? ` <span class="sh-more">${t('script.moreLines', { n: lines.length - 1 })}</span>` : ''}</code><span class="sh-in">${t('shell.in', { where: esc(where) })}</span>${mergeOf}<span class="pill" data-tone="warning">${t('am.notRun')}</span></header><footer><span class="sh-dlv">${sym('s-alert')}${t(why)}</span><span class="gap"></span><button type="button" class="linkbtn" data-action="am-review" data-id="${esc(m.repo)}">${t('am.review')}</button></footer></div>`;
