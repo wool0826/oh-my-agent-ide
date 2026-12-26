@@ -5,17 +5,16 @@ import { answerLabel } from '../../shared/grants';
 import type { Key } from '../../shared/i18n';
 import type { AwayEntry } from '../../shared/types';
 import { awayDigest, awayRows } from '../../shared/away';
-import { addLayer } from './close';
 import { $, call, esc, hhmm, isMac, prNum, S, sym, t, taskStatus, toast, switchHtml } from './core';
 import { setTip } from './tip';
-import { watchPop } from './popup';
-import { POP_GAP } from '../../shared/menu';
+import { anchoredPop } from './popup';
 import { tookText } from './workers';
 
 // Read when the button is drawn, not while the modules load: this one can load before core.ts (T-0587).
 const awayKey = () => (isMac ? '⇧⌘A' : 'Ctrl+Shift+A');
 
-let unwatch: (() => void) | null = null;
+/** The popover under the toggle. */
+const awayPop = anchoredPop({ name: 'away', kind: 'popup', stays: true, gone: (el) => { el.innerHTML = ''; } });
 
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -34,10 +33,9 @@ export function renderAway() {
   const label = on && n ? `${t('awm.mode')} · ${t('awm.count', { n })}` : t('awm.mode');
   b.setAttribute('aria-label', label);
   setTip(b, label, awayKey());
-  if (popOpen()) drawPop();
+  // Drawn again it may be taller (the paused line), so it is placed again.
+  if (awayPop.isOpen()) { drawPop(); awayPop.place(); }
 }
-
-export const popOpen = () => !$('#away-pop').hidden;
 
 /** Time left of a run that ends by itself, as "1h 12m". */
 function leftText(until: string): string {
@@ -81,39 +79,11 @@ function drawPop() {
   if (focus) el.querySelector<HTMLElement>(focus)?.focus();
 }
 
-/** Under the toggle, its right edge on the toggle's, inside the window. */
-function place() {
-  const el = $('#away-pop');
-  const r = $('#away-btn').getBoundingClientRect();
-  el.style.top = `${r.bottom + POP_GAP}px`;
-  el.style.right = `${Math.max(8, innerWidth - r.right)}px`;
-}
-
-export function openAwayPop() {
-  const el = $('#away-pop');
-  drawPop();
-  el.hidden = false;
-  place();
-  $('#away-btn').setAttribute('aria-expanded', 'true');
-  unwatch?.();
-  unwatch = watchPop(el, () => $('#away-btn'), () => closeAwayPop());
-  el.querySelector<HTMLElement>('#away-on')?.focus();
-}
-
-export function closeAwayPop(refocus = false) {
-  unwatch?.();
-  unwatch = null;
-  const el = $('#away-pop');
-  if (el.hidden) return;
-  el.hidden = true;
-  el.innerHTML = '';
-  $('#away-btn').setAttribute('aria-expanded', 'false');
-  if (refocus) $('#away-btn').focus();
-}
-addLayer({ name: 'away', kind: 'popup', open: popOpen, close: closeAwayPop });
-
 export function toggleAwayPop() {
-  if (popOpen()) closeAwayPop(); else openAwayPop();
+  if (awayPop.isOpen()) { awayPop.close(); return; }
+  drawPop();
+  awayPop.open($('#away-pop'), () => $('#away-btn'));
+  $('#away-on').focus();
 }
 
 /** The run whose "Away is on" toast was shown: once a run, when the user first writes or answers at the desk (T-0387 F5). */

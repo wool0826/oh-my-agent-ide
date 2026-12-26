@@ -98,7 +98,8 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   `src/renderer/ui/`; the window's own listeners are there too (`events`, `keys`, `ctxmenu`), registered in `init()`.
 - **Popups and dialogs.** A new popup registers itself with `addLayer` (`src/renderer/ui/close.ts`) in its own file, so
   Escape, Ctrl/Cmd+W, Back and Forward know it; a dialog opens with `openDlg` and closes with `closeDlg`
-  (`src/renderer/ui/popup.ts`). There is no list to edit (T-0636).
+  (`src/renderer/ui/popup.ts`). There is no list to edit (T-0636). A popup on a button, a field or a swatch is an
+  `anchoredPop` from the same file (T-0637): it registers the layer, places the popup, closes it and gives the focus back.
 - **CSS.** The stylesheet is one file per screen area in `src/renderer/styles/` (`chat.css`, `sidebar.css`,
   `board.css`, …; T-0586). `index.css` there names them in load order, which is the cascade; the build joins them in
   that order into `dist/renderer/styles.css`. Add rules to the area's file next to the group for the same component

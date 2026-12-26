@@ -3,18 +3,17 @@
 // it with `data-r="<key>"`, and each reading only writes those values (`fill`), so nothing is drawn again and nothing
 // flickers. A place's markup is drawn anew only when what it lists changes (the groups, a group opened).
 import { $, S, esc, ic, ide, patchInto, sym, t, ui, worker, workerTask } from './core';
-import { hovIn, hovOut } from './tip';
 import { workerIcon } from './sidebar';
 import { workerState } from '../../shared/workerState';
-import { addLayer } from './close';
-import { ubtn, watchPop } from './popup';
-import { POP_GAP } from '../../shared/menu';
+import { anchoredPop, ubtn } from './popup';
 import { loadUsage, onUsageDraw, usageBody, usagePeriodSeg, usageStale } from './usageTab';
-import { dropPlace } from '../../shared/tip';
 import {
   appTotal, bytesShort, bytesText, chipCut, chipFontKey, cpuAxisMax, diskUsedPct, groupSlot, inRange, memAxisMax, pctText, pushRing, resHigh, spark,
   stackPaths, type Metric, type ResGroup, type ResHistory, type ResPush, type ResRange, type ResSample,
 } from '../../shared/resources';
+
+/** The popover under the chip. */
+const resPop = anchoredPop({ name: 'resources', kind: 'popup', stays: true, refocus: 'inside', closed: syncResWant });
 
 const R = {
   /** The Monitor view's tab: the PC's resources, or what the tasks cost (ui/usageTab.ts). */
@@ -27,9 +26,6 @@ const R = {
   range: '5m' as ResRange,
   metric: 'cpu' as Metric,
   open: new Set<string>(),
-  pop: false,
-  unwatch: null as (() => void) | null,
-  popTimer: 0,
   /** What each place was last drawn for: drawn again only when it changes. */
   popKey: '',
   monKey: '',
@@ -237,7 +233,7 @@ function fitChip(again = false) {
   if ((again || font !== R.chipFont || !chip.style.flexBasis) && sizeChip(chip, inner)) R.chipFont = font;
   const cut = chipCut(chip.clientWidth, inner.scrollWidth);
   if (cut) chip.classList.add('cut');
-  if (cut && R.pop) hideResPop();
+  if (cut) hideResPop();
 }
 
 // ---------- the popover ----------
@@ -265,39 +261,18 @@ function drawPop() {
 
 /** The chip's press: the popover opens under it, or closes. `keys`: it came from the keyboard, which goes into it. */
 export function toggleResPop(keys = false) {
-  if (R.pop) { hideResPop(); return; }
+  if (resPop.isOpen()) { hideResPop(); return; }
   const el = $('#res-pop');
-  const chip = $('#res-btn');
-  clearTimeout(R.popTimer);
-  R.pop = true;
   R.popKey = '';
   drawPop();
-  el.hidden = false;
-  const at = dropPlace(chip.getBoundingClientRect(), el.offsetWidth, el.offsetHeight, innerWidth, innerHeight, POP_GAP);
-  el.style.left = `${at.left}px`;
-  el.style.top = `${at.top}px`;
-  hovIn(el);
-  chip.setAttribute('aria-expanded', 'true');
-  R.unwatch = watchPop(el, () => chip, () => hideResPop());
+  resPop.open(el, () => $('#res-btn'));
   syncResWant();
   if (keys) el.querySelector<HTMLElement>('button')?.focus();
 }
 
-export function hideResPop(back = false) {
-  if (!R.pop) return;
-  R.pop = false;
-  R.unwatch?.();
-  R.unwatch = null;
-  const el = $('#res-pop');
-  const chip = $('#res-btn');
-  chip.setAttribute('aria-expanded', 'false');
-  if (back && el.contains(document.activeElement)) chip.focus();
-  clearTimeout(R.popTimer);
-  R.popTimer = hovOut(el, () => { el.hidden = true; });
-  syncResWant();
+export function hideResPop() {
+  resPop.close();
 }
-
-addLayer({ name: 'resources', kind: 'popup', open: () => R.pop, close: hideResPop });
 
 // ---------- the Monitor view ----------
 
@@ -412,7 +387,7 @@ export function toggleResGroup(id: string | undefined) {
 
 /** Main reads every 5 s while the popover or the Monitor view shows the readings, else every 15 s. */
 export function syncResWant() {
-  const full = R.pop || ui.view === 'monitor';
+  const full = resPop.isOpen() || ui.view === 'monitor';
   if (full === R.wantSent) return;
   R.wantSent = full;
   void ide.call('res:want', full).catch(() => { R.wantSent = null; });
@@ -425,7 +400,7 @@ function take(p: ResPush) {
   // A group gone from the readings is no longer opened.
   for (const id of R.open) if (!p.sample.groups.some((g) => g.id === id)) R.open.delete(id);
   drawChip();
-  if (R.pop) drawPop();
+  if (resPop.isOpen()) drawPop();
   renderMonitor();
 }
 
@@ -464,7 +439,7 @@ export function initResources() {
     R.last ??= h.last;
     R.vals = null;
     drawChip();
-    if (R.pop) drawPop();
+    if (resPop.isOpen()) drawPop();
     renderMonitor();
   }).catch(() => { /* the next reading draws it */ });
   syncResWant();
@@ -473,7 +448,7 @@ export function initResources() {
 /** The language changed: every place is drawn again in it. */
 /** The app's state changed (a Worker's task): the open places write their labels again. */
 export function resStateChanged() {
-  if (R.pop) drawPop();
+  if (resPop.isOpen()) drawPop();
   if (ui.view === 'monitor' && R.tab === 'usage') usageStale();
   renderMonitor();
 }
@@ -484,6 +459,6 @@ export function redrawResources() {
   R.monKey = '';
   const chip = document.getElementById('res-btn');
   if (chip && R.last) drawChip();
-  if (R.pop) drawPop();
+  if (resPop.isOpen()) drawPop();
   renderMonitor(true);
 }

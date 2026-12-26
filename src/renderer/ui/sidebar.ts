@@ -30,15 +30,14 @@ import { ringFold, STRIP_STEPS, stripLevel } from '../../shared/stripFit';
 import { ageHtml, tickDecisions } from './chat';
 import { quietUntil } from '../../shared/notifyRules';
 import { refLine, refRow } from './taskRef';
-import { addLayer } from './close';
 import { ddTrigger, $, agoHtml, awaitsDispatcher, patchInto, esc, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask, errLine, iconButton, pauseButton, taskStatus } from './core';
-import { addTipCards, hovIn, hovOut, setTip } from './tip';
+import { addTipCards, setTip } from './tip';
 import { drawUpdateChip } from './updateChip';
-import { POP_GAP } from '../../shared/menu';
-import { dropPlace, tipLeave } from '../../shared/tip';
+import { tipLeave } from '../../shared/tip';
 import { runCard } from '../../shared/runCard';
 import { runCardHtml } from './runCard';
 import { closePop, openPop, pop, whenPopClosed } from './controls';
+import { anchoredPop, dropUnder } from './popup';
 import { ms, scrollMotion, slideFrom, still } from './motion';
 import { queueCtx } from './workers';
 import { shownStalled } from '../../shared/stall';
@@ -572,7 +571,24 @@ function usagePopHtml() {
  * The usage popover: every account's numbers while the pointer or the focus is on the rings or on the popover.
  * `keys`: the focus in it came with the keyboard, so it holds the popover open; a click's focus does not.
  */
-export const usagePop = { shown: false, hover: null as string | null, timer: 0, hideTimer: 0, html: '', later: false, quiet: false, keys: false, pinned: false };
+export const usagePop = { get shown() { return usageDrop.isOpen(); }, hover: null as string | null, timer: 0, hideTimer: 0, html: '', later: false, keys: false, pinned: false };
+
+/** It follows the rings when the window is resized. Opened with the warning chip, it gives the focus back to the chip. */
+const usageDrop = anchoredPop({
+  name: 'usage', kind: 'float', stays: true, follows: true, refocus: 'inside',
+  owns: (n) => $('#usage-warn').contains(n) || (usageListOpen() && !!pop.el?.contains(n)),
+  back: () => (usagePop.pinned && !$('#usage-warn').hidden ? $('#usage-warn') : $('#usage')),
+  closed: () => {
+    if (usageListOpen()) closePop();
+    clearTimeout(usagePop.hideTimer);
+    clearTimeout(usagePop.timer);
+    usagePop.hover = null;
+    usagePop.keys = false;
+    usagePop.pinned = false;
+    $('#usage-warn').setAttribute('aria-expanded', 'false');
+    $('#usage-pop').classList.remove('opening');
+  },
+});
 
 /** A list longer than the window scrolls under the foot, which then has its shadow. */
 const markOver = (el: HTMLElement) => el.classList.toggle('over', el.scrollHeight > el.clientHeight + 1);
@@ -603,47 +619,22 @@ export function showUsagePop() {
   clearTimeout(usagePop.hideTimer);
   if (usagePop.shown || !S?.accounts.length) return;
   const el = $('#usage-pop');
-  clearTimeout(usagePop.timer);
   usagePop.html = usagePopHtml();
   el.innerHTML = usagePop.html;
-  usagePop.shown = true;
-  document.getElementById('usage')?.setAttribute('aria-expanded', 'true');
-  el.hidden = false;
-  const at = dropPlace($('#usage').getBoundingClientRect(), el.offsetWidth, el.offsetHeight, innerWidth, innerHeight, POP_GAP);
-  el.style.left = `${at.left}px`;
-  el.style.top = `${at.top}px`;
-  markOver(el);
-  hovIn(el);
+  usageDrop.open(el, () => $('#usage'), (e, rings) => {
+    // The interval's list closes on a resize. Closed here first, it gives the focus back to its chip, which holds the popover open.
+    if (usageListOpen()) closePop(true);
+    dropUnder(e, rings);
+    markOver(e);
+  });
   // The bars fill once, as it opens; a refresh of its numbers afterwards redraws them in place.
   el.classList.add('opening');
   usagePop.timer = window.setTimeout(() => el.classList.remove('opening'), ms('--dur-slow'));
 }
 
 export function hideUsagePop() {
-  clearTimeout(usagePop.hideTimer);
-  if (!usagePop.shown) return;
-  usagePop.shown = false;
-  usagePop.hover = null;
-  usagePop.keys = false;
-  usagePop.pinned = false;
-  if (usageListOpen()) closePop();
-  $('#usage-warn').setAttribute('aria-expanded', 'false');
-  document.getElementById('usage')?.setAttribute('aria-expanded', 'false');
-  const el = $('#usage-pop');
-  clearTimeout(usagePop.timer);
-  el.classList.remove('opening');
-  usagePop.timer = hovOut(el, () => { el.hidden = true; });
+  usageDrop.close();
 }
-addLayer({
-  name: 'usage', kind: 'float', open: () => usagePop.shown,
-  close: (refocus) => {
-    // From inside the popover, the focus goes back to the rings without opening it again.
-    // Opened with the warning chip, it goes back to the chip.
-    const back = usagePop.pinned && !$('#usage-warn').hidden ? $('#usage-warn') : $('#usage');
-    if (refocus && $('#usage-pop').contains(document.activeElement)) { usagePop.quiet = true; back.focus(); usagePop.quiet = false; }
-    hideUsagePop();
-  },
-});
 
 /** The pointer left the rings: close unless it reaches the popover in a moment (its buttons are in there). */
 export function hideUsageSoon() {

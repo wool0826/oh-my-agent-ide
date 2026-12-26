@@ -1,5 +1,5 @@
 // The Settings window.
-import { MENU_SEP, caps, dlgHead, mrow, tile, watchPop } from './popup';
+import { MENU_SEP, anchoredPop, caps, dlgHead, mrow, tile } from './popup';
 import { WARN_LEVELS, clampWarnAt } from '../../shared/usageForecast';
 import { HOLD_LEVELS, clampHoldAt } from '../../shared/usageHold';
 import type { ClaudeInfo, ModelList, AccountView, SoundName, Lang, SettingsView } from '../../shared/types';
@@ -627,41 +627,39 @@ export function openSettings(pane?: Pane) {
   const over = root.querySelector<HTMLElement>('.dlg[aria-modal="true"]');
   if (over) layerFocus(over, over.querySelector<HTMLElement>('.dlg-btns .btn'));
   else layerFocus(root, root.querySelector<HTMLElement>('.snav-i.on') ?? root.querySelector<HTMLElement>('.snav-i'));
-  watchAccMenu(root);
+  syncAccMenu(root);
   if (!ui.version) void call<string>('app:version').then((v) => { if (v) { ui.version = v; for (const el of root.querySelectorAll('#ver-n, #set-ver-v')) el.textContent = `v${v}`; } });
   void installedFonts().then(() => { const f = document.getElementById('set-font') as HTMLInputElement | null; if (f) markFont(f); });
 }
 
-/** The account whose menu was open at the last draw, and the way to stop watching that menu. */
-let accMenuWas: string | null = null;
-let accWatch: (() => void) | null = null;
+/** The account whose menu was open at the last draw. */
+let accMenuWas = '';
 
 /**
- * An account's menu closes as every menu does (a press outside, a scroll that moves it, a resize). The keyboard goes
- * to its first row when it opens and back to its button when it closes.
+ * An account's menu is drawn with its card (`ui.accMenu`), at its button by the styles, and is of the kind of what asks
+ * inside Settings: Back closes it and Settings stays. However it closes, the keyboard goes back to its button, unless
+ * its choice asks for a name or a yes.
  */
-function watchAccMenu(root: HTMLElement) {
-  accWatch?.();
-  accWatch = null;
+const accPop = anchoredPop({
+  name: 'account-menu', kind: 'ask', refocus: 'always',
+  back: () => (ui.settingsShown && !ui.accRename && !ui.accRemove ? accButton() : null),
+  closed: () => { if (ui.settingsShown && ui.accMenu) { ui.accMenu = null; openSettings(); } },
+});
+const accButton = () => document.querySelector<HTMLElement>(`#sheet [data-action="acc-menu"][data-id="${CSS.escape(accMenuWas)}"]`);
+
+/** Settings has been drawn: the menu in it opens, goes on in its new element, or has closed. */
+function syncAccMenu(root: HTMLElement) {
   const menu = root.querySelector<HTMLElement>('.acc-more .menu');
-  if (menu) {
-    accWatch = watchPop(menu, () => menu.parentElement, () => {
-      accWatch?.();
-      accWatch = null;
-      if (!ui.settingsShown || !ui.accMenu) return;
-      ui.accMenu = null;
-      openSettings();
-    });
-    // The keys of every menu (C4): arrows, Home and End move; Tab leaves and closes it.
-    menu.addEventListener('keydown', (e) => {
-      if (menuKeys(e, menu)) { e.stopPropagation(); return; }
-      if (e.key === 'Tab') { ui.accMenu = null; openSettings(); }
-    });
-    if (accMenuWas !== ui.accMenu) menu.querySelector<HTMLElement>('.menu-item')?.focus();
-  } else if (accMenuWas && !ui.accRename && !ui.accRemove) {
-    root.querySelector<HTMLElement>(`[data-action="acc-menu"][data-id="${CSS.escape(accMenuWas)}"]`)?.focus();
-  }
+  if (!menu || !ui.accMenu) { accPop.close(); return; }
+  const opens = !accPop.isOpen() || accMenuWas !== ui.accMenu;
   accMenuWas = ui.accMenu;
+  accPop.open(menu, accButton, () => { /* placed by the styles */ });
+  // The keys of every menu (C4): arrows, Home and End move; Tab leaves and closes it.
+  menu.addEventListener('keydown', (e) => {
+    if (menuKeys(e, menu)) { e.stopPropagation(); return; }
+    if (e.key === 'Tab') accPop.close();
+  });
+  if (opens) menu.querySelector<HTMLElement>('.menu-item')?.focus();
 }
 
 export function syncSlider(el: HTMLInputElement) {
@@ -861,14 +859,14 @@ function loadPane(id: Pane) {
 }
 
 /** What is open or asks inside Settings, the top one first. */
-const settingsAsk = () => (ui.accRemove || ui.accMenu || ui.accRename ? 'account' : telegramAsking() ? 'telegram' : ui.restartAsk ? 'restart' : te.del && ui.pane === 'display' ? 'theme' : null);
+const settingsAsk = () => (ui.accRemove || ui.accRename ? 'account' : telegramAsking() ? 'telegram' : ui.restartAsk ? 'restart' : te.del && ui.pane === 'display' ? 'theme' : null);
 
 /** Closes what asks inside Settings (an account's, the Telegram warning, the restart, a theme's delete), one at a time; Settings stays. */
 function closeSettingsAsk() {
   // The focus goes back to what asked: the switch, or the theme's delete button.
   let back = '';
   switch (settingsAsk()) {
-    case 'account': ui.accRemove = ui.accMenu = ui.accRename = null; break;
+    case 'account': ui.accRemove = ui.accRename = null; break;
     case 'telegram': telegramClosed(); back = '#tg-on'; break;
     case 'restart': ui.restartAsk = false; break;
     case 'theme': back = `[data-te="del"][data-id="${CSS.escape(te.del)}"]`; te.del = ''; break;
@@ -886,9 +884,7 @@ export function closeSettings() {
   closeColorPick();
   ui.settingsShown = false;
   ui.accMenu = ui.accRename = ui.accRemove = null;
-  accMenuWas = null;
-  accWatch?.();
-  accWatch = null;
+  accPop.close();
   ui.restartAsk = false;
   te.del = '';
   telegramClosed();

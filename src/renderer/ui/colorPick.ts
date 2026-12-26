@@ -1,14 +1,12 @@
 // A small colour picker (T-0244): saturation and brightness, hue and opacity, a hex field and a reset, in a popover
 // under the swatch that opened it. Its gradients are worked out here, so styles.css keeps to tokens.
 import { fromHsva, isHex, toHsva, type Hsva } from '../../shared/contrast';
-import { addLayer } from './close';
 import { esc, iconButton, markBad, t } from './core';
-import { dlgHead, watchPop } from './popup';
+import { anchoredPop, dlgHead, type Place } from './popup';
 import { MENU_EDGE, POP_GAP } from '../../shared/menu';
 
 interface Picker {
   el: HTMLElement;
-  anchor: HTMLElement;
   c: Hsva;
   change: (hex: string) => void;
   reset: () => string;
@@ -16,19 +14,15 @@ interface Picker {
 
 let cur: Picker | null = null;
 let frame = 0;
-let unwatch: (() => void) | null = null;
+// A swatch is drawn again with each colour picked, so it does not carry whether its picker is open.
+const picker = anchoredPop({ name: 'colour', kind: 'menu', silent: true, closed: () => { cur = null; cancelAnimationFrame(frame); } });
 
 const clamp = (n: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, n));
 const CHECKS = 'repeating-conic-gradient(#8a8a8a 0 25%, #f2f2f2 0 50%) 0 0 / 8px 8px';
 const HUES = 'linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)';
 
 export function closeColorPick() {
-  if (!cur) return;
-  cur.el.remove();
-  cur = null;
-  cancelAnimationFrame(frame);
-  unwatch?.();
-  unwatch = null;
+  picker.close();
 }
 
 /** The swatch that opened the picker: a colour picked draws the swatches again, so it may be a new element. */
@@ -36,15 +30,13 @@ function swatch(a: HTMLElement) {
   return a.isConnected ? a : document.querySelector<HTMLElement>(`[data-te="${CSS.escape(a.dataset.te ?? '')}"][data-tok="${CSS.escape(a.dataset.tok ?? '')}"]`);
 }
 
-// Closed by the keys, it gives the focus back to its swatch (C14).
-addLayer({
-  name: 'colour', kind: 'menu', open: () => !!cur,
-  close: (refocus) => {
-    const a = cur?.anchor;
-    closeColorPick();
-    if (refocus && a) swatch(a)?.focus();
-  },
-});
+/** Under the swatch or, without the room there, over it; the left edges in line, inside the window. */
+const bySwatch: Place = (el, a) => {
+  const r = a.getBoundingClientRect();
+  const below = innerHeight - r.bottom - POP_GAP - MENU_EDGE >= el.offsetHeight;
+  el.style.top = `${below ? r.bottom + POP_GAP : Math.max(8, r.top - el.offsetHeight - POP_GAP)}px`;
+  el.style.left = `${clamp(r.left, 8, innerWidth - el.offsetWidth - 8)}px`;
+};
 
 /** Draws the knobs, gradients and field for the colour now. */
 function paint(sendHex = true) {
@@ -118,14 +110,9 @@ export function openColorPick(anchor: HTMLElement, token: string, value: string,
     <div class="cp-sv" role="slider" tabindex="0" data-cp="sv" aria-label="${esc(t('theme.sv'))}"><i class="cp-knob"></i></div>
     ${slider('h', t('theme.hue'), 360)}${slider('a', t('theme.alpha'), 100)}
     <div class="cp-row"><i class="cp-cur"></i><input class="inp mono cp-hex" spellcheck="false" autocomplete="off" aria-label="${esc(t('theme.hex'))}"><output class="cp-a"></output></div>`;
-  document.body.appendChild(el);
-  cur = { el, anchor, c: toHsva(value), change, reset };
+  cur = { el, c: toHsva(value), change, reset };
   paint(false);
-
-  const r = anchor.getBoundingClientRect();
-  const below = innerHeight - r.bottom - POP_GAP - MENU_EDGE >= el.offsetHeight;
-  el.style.top = `${below ? r.bottom + POP_GAP : Math.max(8, r.top - el.offsetHeight - POP_GAP)}px`;
-  el.style.left = `${clamp(r.left, 8, innerWidth - el.offsetWidth - 8)}px`;
+  picker.open(el, () => swatch(anchor), bySwatch);
 
   el.addEventListener('pointerdown', (e) => {
     const box = (e.target as HTMLElement).closest<HTMLElement>('.cp-sv, .cp-bar');
@@ -161,8 +148,5 @@ export function openColorPick(anchor: HTMLElement, token: string, value: string,
     cur.c = toHsva(cur.reset());
     paint(false);
   });
-  // The popups' shared rule (watchPop, C14): a click outside, a resize or a scroll that moves its swatch closes it.
-  const a = cur!.anchor;
-  unwatch = watchPop(el, () => swatch(a), closeColorPick);
   el.querySelector<HTMLElement>('.cp-sv')!.focus();
 }
