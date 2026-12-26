@@ -4,6 +4,7 @@ import { focusSelector } from '../../shared/focusKey';
 import { menuPlace } from '../../shared/menu';
 import { queueMenuHtml } from './queue';
 import { rerunMenuHtml, rerunnable } from './rerun';
+import { addLayer } from './close';
 import { MENU_SEP, mrow, watchPop } from './popup';
 import { $, esc, t, ui, worker, workerTask } from './core';
 import type { Task, Worker as AgentWorker } from '../../shared/types';
@@ -95,6 +96,7 @@ export function closeCtxMenu(refocus = false) {
   if (refocus) own?.focus();
   ctxReturn = null;
 }
+addLayer({ name: 'menu', kind: 'menu', open: () => !$('#ctxmenu').hidden, close: closeCtxMenu });
 
 /** The control the open menu belongs to: the one it was opened from, or the one a draw put in its place. */
 function menuOwner(): HTMLElement | null {

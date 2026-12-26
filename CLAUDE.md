@@ -96,6 +96,9 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   `default: pass();` stays, before any `await` (`npm test` checks both). A new file there gets its handler in
   `setHandlers` of `app.ts` and its line in `ACTIONS` of `test/e2e/areas.mjs`. What draws a screen is in
   `src/renderer/ui/`; the window's own listeners are there too (`events`, `keys`, `ctxmenu`), registered in `init()`.
+- **Popups and dialogs.** A new popup registers itself with `addLayer` (`src/renderer/ui/close.ts`) in its own file, so
+  Escape, Ctrl/Cmd+W, Back and Forward know it; a dialog opens with `openDlg` and closes with `closeDlg`
+  (`src/renderer/ui/popup.ts`). There is no list to edit (T-0636).
 - **CSS.** The stylesheet is one file per screen area in `src/renderer/styles/` (`chat.css`, `sidebar.css`,
   `board.css`, …; T-0586). `index.css` there names them in load order, which is the cascade; the build joins them in
   that order into `dist/renderer/styles.css`. Add rules to the area's file next to the group for the same component

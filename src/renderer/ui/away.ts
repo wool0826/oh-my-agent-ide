@@ -5,6 +5,7 @@ import { answerLabel } from '../../shared/grants';
 import type { Key } from '../../shared/i18n';
 import type { AwayEntry } from '../../shared/types';
 import { awayDigest, awayRows } from '../../shared/away';
+import { addLayer } from './close';
 import { $, call, esc, hhmm, isMac, prNum, S, sym, t, taskStatus, toast, switchHtml } from './core';
 import { setTip } from './tip';
 import { watchPop } from './popup';
@@ -109,6 +110,7 @@ export function closeAwayPop(refocus = false) {
   $('#away-btn').setAttribute('aria-expanded', 'false');
   if (refocus) $('#away-btn').focus();
 }
+addLayer({ name: 'away', kind: 'popup', open: popOpen, close: closeAwayPop });
 
 export function toggleAwayPop() {
   if (popOpen()) closeAwayPop(); else openAwayPop();

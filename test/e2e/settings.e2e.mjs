@@ -254,6 +254,17 @@ flow('a VS Code theme file is imported, checked, fixed, saved, applied, renamed,
   // Settings drawn again on its own (as when its rule files arrive late): the delete button keeps the focus.
   await app.evaluate("document.activeElement.dataset.was = '1'; const b = document.createElement('span'); b.dataset.action = 'acc-dismiss'; document.getElementById('sheet').append(b); b.dispatchEvent(new MouseEvent('click', { bubbles: true })); return 1;");
   await app.until(`!document.querySelector('[data-te="del"][data-was]') && !!document.activeElement?.matches('[data-te="del"][data-id="${id}"]')`, 'the delete button focused after Settings is drawn again');
+  // Settings closed while it asks: the question does not wait there for the next time, and Escape closes Settings at once (T-0636).
+  await app.click(`#tc-group [data-te="del"][data-id="${id}"]`);
+  await app.until("!!document.querySelector('#tc-group [data-te=\"del-yes\"]')", 'the delete asked again');
+  await app.evaluate("document.querySelector('#sheet [data-action=\"close-settings\"]').click(); return 1;");
+  await app.until("document.getElementById('sheet').hidden", 'Settings closed with the question open');
+  await app.click('[data-action="open-settings"]');
+  await app.until("!!document.getElementById('set-q')?.offsetParent && !document.querySelector('#tc-group [data-te=\"del-yes\"]')", 'Settings again, asking nothing');
+  await app.key('Escape', 'Escape', 27);
+  await app.until("document.getElementById('sheet').hidden", 'one Escape closed Settings');
+  await app.click('[data-action="open-settings"]');
+  await app.click('[data-action="pane"][data-id="display"]');
   // Deleted after asking once: the page goes back to Dark.
   await app.click(`#tc-group [data-te="del"][data-id="${id}"]`);
   await app.click(`#tc-group [data-te="del-yes"][data-id="${id}"]`);
@@ -329,11 +340,24 @@ flow('the keyboard over Settings: Tab closes an open list, Escape closes one lay
   await app.until("!document.querySelector('.cpick')", 'the picker closed');
   await app.until("!!document.activeElement?.matches('[data-te=\"color\"][data-tok=\"accent\"]')", 'the focus on the swatch');
 
-  // Settings closed with the picker open takes the picker with it.
+  // Ctrl/Cmd+W closes the picker as Escape does, and Settings only on the next press (T-0636).
   await app.click('#te [data-te="color"][data-tok="accent"]');
   await app.until("!!document.querySelector('.cpick')", 'the picker again');
   await app.evaluate("document.querySelector('.cpick [data-cp=\"sv\"]').focus(); return 1;");
-  await app.key('KeyW', 'w', 87, process.platform === 'darwin' ? 4 : 2);
+  const closeKey = () => app.key('KeyW', 'w', 87, process.platform === 'darwin' ? 4 : 2);
+  await closeKey();
+  await app.until("!document.querySelector('.cpick') && !!document.activeElement?.matches('[data-te=\"color\"][data-tok=\"accent\"]')", 'the picker closed, the focus on the swatch');
+  assert.equal(await app.evaluate("!!document.getElementById('set-q')?.offsetParent"), true, 'Settings still open');
+  await closeKey();
+  await app.until("!document.getElementById('set-q')?.offsetParent", 'Settings closed');
+
+  // Settings closed with the picker open takes the picker with it.
+  await app.click('[data-action="open-settings"]');
+  await app.click('[data-action="pane"][data-id="display"]');
+  await app.until("!!document.querySelector('#te [data-te=\"color\"][data-tok=\"accent\"]')", 'the theme editor again');
+  await app.click('#te [data-te="color"][data-tok="accent"]');
+  await app.until("!!document.querySelector('.cpick')", 'the picker once more');
+  await app.evaluate("document.querySelector('#sheet [data-action=\"close-settings\"]').click(); return 1;");
   await app.until("!document.getElementById('set-q')?.offsetParent", 'Settings closed');
   assert.equal(await app.evaluate("!!document.querySelector('.cpick')"), false, 'no picker left behind');
 });

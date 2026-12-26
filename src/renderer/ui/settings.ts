@@ -18,6 +18,7 @@ import { midPath } from '../../shared/pathText';
 import { NO_BLOCKERS, checkFailed, cleanSource, mayApply, type ApplyBlockers } from '../../shared/update';
 import { updateStatus } from './updateChip';
 import { closeColorPick } from './colorPick';
+import { addLayer } from './close';
 import { layerClose, layerFocus, layerOpen } from './layer';
 import { DECISION_SOUNDS, DONE_SOUNDS } from '../../shared/sounds';
 import { MAX_WORKERS_MAX, MAX_WORKERS_MIN, WAIT_SLOT_MAX, clampMaxWorkers, clampWaitSlot } from '../../shared/slots';
@@ -859,21 +860,25 @@ function loadPane(id: Pane) {
   if (id === 'voice') void loadVoicePane();
 }
 
-/**
- * Escape over Settings closes what asks on top of it first (the Telegram warning, the restart, a theme's delete),
- * one at a time, and Settings stays. True when there was one.
- */
-export function closeSettingsAsk() {
+/** What is open or asks inside Settings, the top one first. */
+const settingsAsk = () => (ui.accRemove || ui.accMenu || ui.accRename ? 'account' : telegramAsking() ? 'telegram' : ui.restartAsk ? 'restart' : te.del && ui.pane === 'display' ? 'theme' : null);
+
+/** Closes what asks inside Settings (an account's, the Telegram warning, the restart, a theme's delete), one at a time; Settings stays. */
+function closeSettingsAsk() {
   // The focus goes back to what asked: the switch, or the theme's delete button.
   let back = '';
-  if (telegramAsking()) { telegramClosed(); back = '#tg-on'; }
-  else if (ui.restartAsk) ui.restartAsk = false;
-  else if (te.del) { back = `[data-te="del"][data-id="${CSS.escape(te.del)}"]`; te.del = ''; }
-  else return false;
+  switch (settingsAsk()) {
+    case 'account': ui.accRemove = ui.accMenu = ui.accRename = null; break;
+    case 'telegram': telegramClosed(); back = '#tg-on'; break;
+    case 'restart': ui.restartAsk = false; break;
+    case 'theme': back = `[data-te="del"][data-id="${CSS.escape(te.del)}"]`; te.del = ''; break;
+    default: return;
+  }
   openSettings();
   if (back) document.querySelector<HTMLElement>(`#sheet ${back}`)?.focus();
-  return true;
 }
+addLayer({ name: 'settings-ask', kind: 'ask', open: () => ui.settingsShown && !!settingsAsk(), close: closeSettingsAsk });
+addLayer({ name: 'settings', kind: 'sheet', open: () => ui.settingsShown, close: closeSettings });
 
 export function closeSettings() {
   void saveSettingsNow(); // reads the form before it goes away
@@ -885,6 +890,7 @@ export function closeSettings() {
   accWatch?.();
   accWatch = null;
   ui.restartAsk = false;
+  te.del = '';
   telegramClosed();
   ui.setQ = '';
   const sheet = $('#sheet');
