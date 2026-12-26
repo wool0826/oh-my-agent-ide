@@ -18,9 +18,9 @@ import { MENU_SEP, closeDlg, dlgHead, dlgOpen, drawDlg, menuHead, openDlg, tile 
 import { segc, syncSegs } from './segments';
 import { modelOpts } from './settings';
 import { go, revealBotsSide } from './history';
-import { RUNS_SHOWN, forgetSure, keepTyping, knownMax, resultWord, sideRuns, tabsHtml } from './botTabs';
+import { RUNS_SHOWN, askReady, forgetSure, keepTyping, knownMax, resultWord, sideRuns, tabsHtml } from './botTabs';
 import { lastRun, shownTab, stateMark } from '../../shared/botRuns';
-import { botsBadge, dotStage, draftRows, failLine, failReason, landingTab, limitWait, minutesUntil, nextRun, runsToday, sideCap, sideOrder, sideRows, timeLeft, worstState, type DraftRow } from '../../shared/botSide';
+import { botsBadge, dotStage, draftRows, failLine, failReason, landingTab, limitWait, minutesUntil, nextRun, planRows, runsToday, sideCap, sideOrder, sideRows, timeLeft, worstState, type DraftRow } from '../../shared/botSide';
 import { builderAt } from '../../shared/botBuild';
 import { analysesToday, type WatchRun } from '../../shared/botWatch';
 import { clockText, fullClockText } from '../../shared/clockText';
@@ -56,12 +56,15 @@ function stateIcon(st: BotState) {
   return `<span class="bmark ${m === 'alert' ? 'bad' : 'warn'}" role="img" aria-label="${label}" data-tip="${label}">${sym(m === 'lock' ? 's-lock' : m === 'key' ? 's-key' : 's-alert')}</span>`;
 }
 
-/** The state in words: "Usage limit · 9:00 AM" while its run waits for a limit or an account (T-0339). */
+/** A time as these screens show it: 24-hour, whatever the language. */
+const clock = (at: string) => clockText(at, { locale: locale(), h24: true });
+
+/** The state in words: "Usage limit · 09:00" while its run waits for a limit or an account (T-0339). */
 function stateText(bot: Bot, st: BotState) {
   const w = st === 'limit' ? limitWait(bot.id, S!.botWait) : null;
   if (!w) return t(`bot.st.${st}` as Key);
   const word = t(w.off ? 'bot.st.off' : 'bot.st.limit');
-  return w.until ? `${word} · ${clockText(w.until, { locale: locale() })}` : word;
+  return w.until ? `${word} · ${clock(w.until)}` : word;
 }
 
 /** A bot's row in the Bots view's list (the sidebar's is sideRow): its dot, name, repository and state, a mark when its script is in trouble, and how many wait for the user. */
@@ -86,10 +89,10 @@ function failText(bot: Bot, runs: WatchRun[] | undefined) {
   return `${word} ×${f.times}`;
 }
 
-/** "7m" within the hour, else the clock time. */
+/** "in 7m" within the hour, else the clock time. */
 function whenText(at: string) {
   const m = minutesUntil(at, Date.now());
-  return m === null ? clockText(at, { locale: locale() }) : m === 0 ? t('bot.side.now') : t('bot.side.inMin', { n: m });
+  return m === null ? clock(at) : m === 0 ? t('bot.side.now') : t('bot.side.after', { n: m });
 }
 
 /** The time left in words: "Now", "7m", "3h 5m", "1d 2h". */
@@ -127,8 +130,9 @@ window.setInterval(() => {
 let sideDraw: () => void = () => {};
 
 /**
- * A bot's row in the sidebar: its dot, name, repository and state (why its script fails, in red), the mark of a
- * script in trouble, how many wait for the user and when it runs next; pointed at, Run now and Pause instead of the time.
+ * A bot's row in the sidebar: its dot, name, then its state (why its script fails, in red), when it runs next and,
+ * with several bots, the repository (T-0647: what is cut off first says least); the mark of a script in trouble and how
+ * many wait for the user. Pointed at, Run now and Pause.
  * It opens the tab that tells most (shared/botSide.ts landingTab); its card says the rest.
  */
 function sideRow(x: Home, sel: boolean) {
@@ -137,16 +141,17 @@ function sideRow(x: Home, sel: boolean) {
   const runs = sideRuns(bot, sideDraw);
   // A failing script says why instead of its state: the red line and the alert say it fails already.
   const why = state === 'error' ? failText(bot, runs) : '';
-  const small = `${bot.repo} · ${why || stateText(bot, state)}`;
-  const tone = state === 'error' ? ' class="err"' : state === 'approval' || state === 'setup' ? ' class="warn"' : '';
   // Waiting for a limit, its row says until when instead of its next run.
   const next = state === 'limit' ? null : nextRun(bot, x.home.planned);
-  const when = next ? `<span class="bot-when">${sym('e-clock')}<span>${esc(whenText(next))}</span></span>` : '';
-  const canRun = botAutos(bot, S!.automations).length > 0 || !!bot.watch;
-  const run = sideBtn('bot-run', 's-play', t('bot.runNow'), ` data-id="${id}"${canRun ? '' : ' disabled'}`);
+  const small = [why || stateText(bot, state), next ? whenText(next) : '', S!.bots.length > 1 ? bot.repo : ''].filter(Boolean).join(' · ');
+  const tone = state === 'error' ? ' class="err"' : state === 'approval' || state === 'setup' ? ' class="warn"' : '';
+  const run = iconButton('bot-run', 's-play', t('bot.runNow'), { cls: 'row-act', attrs: ` data-id="${id}"`, off: cannotRun(bot) });
   const pause = sideBtn('bot-pause', 'e-pause', t('bot.pause'), pauseAttrs(bot));
-  return `<div class="row split bot-row${sel ? ' sel' : ''}" data-id="${id}" data-tip-card="bot:${id}"><button type="button" class="row-main" data-action="bot-open" data-id="${id}" data-v="${landingTab(state, bot)}"${sel ? ' aria-current="true"' : ''}>${sideDot(state)}<span class="t"><b>${esc(bot.name)}</b><small${tone}>${esc(small)}</small></span>${stateIcon(state)}${needsBadge(x.home.needs.length)}${when}</button><span class="row-acts">${run}${pause}</span></div>`;
+  return `<div class="row split bot-row${sel ? ' sel' : ''}" data-id="${id}" data-tip-card="bot:${id}"><button type="button" class="row-main" data-action="bot-open" data-id="${id}" data-v="${landingTab(state, bot)}"${sel ? ' aria-current="true"' : ''}>${sideDot(state)}<span class="t"><b>${esc(bot.name)}</b><small${tone}>${esc(small)}</small></span>${stateIcon(state)}${needsBadge(x.home.needs.length)}</button><span class="row-acts">${run}${pause}</span></div>`;
 }
+
+/** Why Run now has nothing to run: the bot has neither a trigger nor a script (T-0647); '' when it has. */
+const cannotRun = (bot: Bot) => (botAutos(bot, S!.automations).length || bot.watch ? '' : t('bot.noTriggers'));
 
 /**
  * Pause is one toggle with one icon (T-0352): pressed while the bot is paused. Run now alone has the play icon.
@@ -212,7 +217,7 @@ function botCard(id: string) {
   const rows: [string, string, string?, boolean?][] = [];
   if (w) rows.push([t('bot.side.last'), w.lastRunAt ? agoHtml(w.lastRunAt, 'text') : '—', '', true]);
   const next = nextRun(bot, home.planned);
-  rows.push([t('bot.side.next'), next ? clockText(next, { locale: locale() }) : '—']);
+  rows.push([t('bot.side.next'), next ? clock(next) : '—']);
   if (w && runs) {
     const d = runsToday(runs, Date.now(), RUNS_SHOWN);
     rows.push([t('bot.side.today'), t('bot.side.todayV', { runs: `${d.runs}${d.more ? '+' : ''}`, changes: d.changes })]);
@@ -276,13 +281,16 @@ function waitWhy(x: Task) {
   return x.prUrl ? `PR #${prNum(x.prUrl)} · ${what}` : what;
 }
 
-/** "Last Fri 3:02 PM · Done" (T-0339): the bot's last run, a script's or a trigger's; it opens the Runs tab. */
+/** "Every 15 min", "Every 2h": how often a script runs by itself (T-0647). */
+const everyText = (min: number) => (min % 60 ? t('bot.everyMin', { n: min }) : t('auto.everyN', { n: min / 60 }));
+
+/** "Last Fri 15:02 · Done" (T-0339): the bot's last run, a script's or a trigger's; it opens the Runs tab. */
 function lastChip(bot: Bot) {
   const r = lastRun(bot, bot.watch ? sideRuns(bot, sideDraw) : undefined);
   if (!r) return '';
   const word = r.result === 'done' || r.result === 'failed' || r.result === 'skipped' ? t(`bot.last.${r.result}`) : resultWord(r.result, r);
   const when = dayWord(new Date(r.at), new Date()) === 'today' ? runWords(r.at, true) : runWords(r.at);
-  return `<button type="button" class="bh-trig bh-last" data-action="bot-tab" data-v="runs" data-tip="${esc(fullClockText(r.at, { locale: locale() }))}"><span class="achip">${sym(r.ok ? 'e-check' : 'e-failed')}<span>${esc(t('bot.last', { t: when, r: word }))}</span></span></button>`;
+  return `<button type="button" class="bh-trig bh-last" data-action="bot-tab" data-v="runs" data-tip="${esc(fullClockText(r.at, { locale: locale(), h24: true }))}"><span class="achip">${sym(r.ok ? 'e-check' : 'e-failed')}<span>${esc(t('bot.last', { t: when, r: word }))}</span></span></button>`;
 }
 
 /** "v2 · W-03" (T-0341): a builder at work on the bot, the version it makes; it opens the builder's Worker, or its task while queued. */
@@ -348,29 +356,38 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
   const beside = shownTab(bot, ui.botTab) !== 'overview' ? `${last}${build}` : '';
   const head = `<header class="bh-head"><span class="bh-ico">${sym('s-bot')}</span><span class="bh-t"><b id="bh-name" role="heading" aria-level="2">${esc(bot.name)}</b><small>${esc(sub)}</small></span>
     <span class="pill bh-st" data-st="${x.state}"${x.state === 'setup' ? ' data-tone="warning"' : ''}>${dot(x.state)}${esc(stateText(bot, x.state))}</span>${beside}<span class="gap"></span>
-    ${iconBtn('bot-run', 's-play', t('bot.runNow'), ` data-id="${esc(bot.id)}"${autos.length || bot.watch ? '' : ' disabled'}`)}${pause}${iconBtn('bot-edit', 's-gear', t('bot.settings'), ` data-id="${esc(bot.id)}"`)}</header>`;
-  const trigs = autos.length || last || build
-    ? autos.map((a) => `<button type="button" class="bh-trig${a.enabled ? '' : ' off'}" data-action="bot-trig-menu" data-id="${esc(a.id)}" aria-haspopup="listbox" aria-expanded="false" data-tip="${esc(a.prompt)}">${autoChip(a)}</button>`).join('') + last + build
+    ${iconButton('bot-run', 's-play', t('bot.runNow'), { place: 'head', attrs: ` data-id="${esc(bot.id)}"`, off: cannotRun(bot) })}${pause}${iconBtn('bot-edit', 's-gear', t('bot.settings'), ` data-id="${esc(bot.id)}"`)}</header>`;
+  // A schedule is in Planned alone (T-0647); here are the events, what is not planned (off, or the bot paused) and the script's interval.
+  const listed = new Set(home.planned.map((r) => r.auto.id));
+  const every = bot.watch?.every;
+  const own = every ? `<span class="achip">${sym('e-clock')}<span>${esc(everyText(every))}</span></span>` : '';
+  const trigs = autos.length || own || last || build
+    ? own + autos.filter((a) => !listed.has(a.id)).map((a) => `<button type="button" class="bh-trig${a.enabled ? '' : ' off'}" data-action="bot-trig-menu" data-id="${esc(a.id)}" aria-haspopup="listbox" aria-expanded="false" data-tip="${esc(a.prompt)}">${autoChip(a)}</button>`).join('') + last + build
     : `<span class="bh-none">${t('bot.noTriggers')}</span>`;
-  // A secret without a value (T-0339): set from here, in the Script tab.
-  const setup = (bot.watch?.missing ?? []).map((n) => {
+  // What the script needs to run: a program not installed (T-0647), and a secret without a value (T-0339), set in the Tools tab.
+  const clis = (bot.watch?.noCli ?? []).map((n) => `<div tabindex="0" role="button" class="row" data-action="bot-tab" data-v="tools">${sym('s-term', 'bh-clock')}<span class="t"><b>${esc(n)}</b><small>${esc(`${t('bot.tools.cli')} · ${t('bot.tools.notFound')}`)}</small></span></div>`);
+  const secrets = (bot.watch?.missing ?? []).map((n) => {
     const label = t('bot.secret.set', { name: n });
     return `<div class="row">${sym('s-key', 'bh-clock')}<span class="t"><b>${esc(n)}</b><small>${esc(t('bot.noValue'))}</small></span><button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="bot-secret-go" data-id="${esc(bot.id)}" data-v="${esc(n)}" aria-label="${esc(label)}" data-tip="${esc(label)}">${sym('s-plus')}</button></div>`;
   });
-  const needs = [...setup, ...home.needs.map((r) => r.decision
+  const needs = [...clis, ...secrets, ...home.needs.map((r) => r.decision
     ? `<div tabindex="0" role="button" class="row" data-action="goto-decision" data-id="${esc(r.decision.id)}">${ic('ask')}<span class="t"><b>${esc(askLine(r.decision))}</b><small>${esc([r.task.title, r.task.workerId].filter(Boolean).join(' · '))}</small></span></div>`
     : taskRow(r.task, 'ask', `${r.task.workerId ?? ''} · ${taskLabel(r.task)}`))];
   const waiting = home.waiting.map((x2) => taskRow(x2, x2.status === 'pr_open' ? 'pr' : 'wait', waitWhy(x2)));
   const progress = home.progress.map((x2) => taskRow(x2, 'run', [x2.workerId, taskLabel(x2)].filter(Boolean).join(' · ')));
-  const planned = home.planned.map((r) => `<div tabindex="0" role="button" class="row" data-action="bot-auto" data-id="${esc(r.auto.id)}">${sym(TRIG_ICON[r.auto.trigger.kind === 'daily' && r.auto.trigger.weekdays ? 'weekdays' : r.auto.trigger.kind as TriggerChoice], 'bh-clock')}<span class="t"><b>${esc(runWords(r.at))}</b><small>${esc(triggerLabel(r.auto))}</small></span></div>`);
+  // A schedule opens its menu (On, Run now), as its chip did; the script its tab.
+  const planned = planRows(bot, home.planned).map((r) => {
+    const act = r.auto ? `data-action="bot-trig-menu" data-id="${esc(r.auto.id)}" aria-haspopup="listbox" aria-expanded="false" data-tip="${esc(r.auto.prompt)}"` : 'data-action="bot-tab" data-v="script"';
+    return `<div tabindex="0" role="button" class="row" ${act}>${sym('e-clock', 'bh-clock')}<span class="t"><b>${esc(runWords(r.at))}</b><small>${esc(r.auto ? triggerLabel(r.auto) : everyText(r.every))}</small></span></div>`;
+  });
   const c = botCounts(bot, s.tasks);
   // The foot is the run counts alone (T-0352): the memory file and its size are the Memory tab's.
-  const foot = `<footer class="bh-foot"><span class="gap"></span><span class="bh-n">${esc([t('bot.done', { n: c.done }), t('bot.failed', { n: c.failed }), t('bot.tasks', { n: c.total })].join(' · '))}</span></footer>`;
+  const foot = `<footer class="bh-foot"><span class="gap"></span><span class="bh-n">${esc([t('bot.tasks', { n: c.total }), t('bot.done', { n: c.done }), t('bot.failed', { n: c.failed })].join(' · '))}</span></footer>`;
   const recent = botRecent(bot, s.tasks).map(recentRow);
   const band = x.state === 'error' && bot.watch ? errBand(bot) : '';
   const secs = [sec('needs', t('ins.decisions'), 'ask', needs), sec('waiting', t('bot.sec.waiting'), 'wait', waiting), sec('progress', t('bot.sec.progress'), 'run', progress),
     sec('planned', t('bot.sec.planned'), 'idle', planned), sec('recent', t('bot.sec.recent'), 'done', recent)];
-  const overview = `<div class="bh-trigs">${trigs}</div>${band}
+  const overview = `${trigs ? `<div class="bh-trigs">${trigs}</div>` : ''}${band}
     ${sectionsHtml(secs)}${foot}`;
   return `<section class="bot-home" aria-labelledby="bh-name">${head}${tabsHtml(bot, overview, redrawBots, nextRun(bot, home.planned))}${askHtml(bot)}</section>`;
 }
@@ -379,7 +396,7 @@ function homeHtml(x: { bot: Bot; home: BotHome; state: BotState }) {
 function askHtml(bot: Bot) {
   const label = t('bot.ask', { name: bot.name });
   return `<div class="composer sq-c bh-ask" role="group" aria-label="${esc(label)}"><textarea class="field input" id="bh-ask" rows="1" data-draft="ask-${esc(bot.id)}" data-id="${esc(bot.id)}" placeholder="${esc(label)}" aria-label="${esc(label)}" spellcheck="false"></textarea>
-    <button type="button" class="send" data-action="bot-ask" data-id="${esc(bot.id)}" aria-label="${esc(t('send'))}" data-tip="${esc(t('send'))}">${sym('s-up')}</button></div>`;
+    <button type="button" class="send" data-action="bot-ask" data-id="${esc(bot.id)}" aria-label="${esc(t('send'))}" data-tip="${esc(t('send'))}" disabled>${sym('s-up')}</button></div>`;
 }
 
 /** Sends what is typed under the bot's home; the answer comes in the Dispatcher's chat, which opens. Kept when it failed. */
@@ -400,7 +417,7 @@ export async function askBot(id: string) {
   // Only what was asked goes: a question typed after it stays, in the box or kept for the bot.
   dropDraft(`ask-${id}`, text);
   const now = askBox();
-  if (now) autosize(now);
+  if (now) { autosize(now); askReady(now); }
   go({ view: 'chat' });
 }
 
@@ -584,7 +601,7 @@ export function openBotDialog(id: string | null, way: NewBotWay = 'template') {
     const tpl = way === 'template' ? BOT_TEMPLATES.ciWatch : null;
     dlg = formFor(newKey(way), {
       id: null, template: tpl ? 'ciWatch' : 'custom', builder: way === 'builder', request: '', fix: null, name: tpl ? freeBotName(tpl.name, S!.bots) : '', repo, job: tpl?.job ?? '',
-      permission: tpl?.permission ?? 'auto', model: '', precheck: '', telegram: true, triggers: tpl ? templateTriggers('ciWatch', repo) : [], sure: false, err: '', busy: false,
+      permission: tpl?.permission ?? 'auto', model: '', precheck: '', telegram: S!.telegram?.status === 'connected', triggers: tpl ? templateTriggers('ciWatch', repo) : [], sure: false, err: '', busy: false,
     });
   }
   showDialog(b ? '#bd-job' : way === 'builder' ? '#bd-req' : '#bd-name');
@@ -669,7 +686,7 @@ function botDlgHtml(d: Dlg) {
   const add = `<button type="button" class="btn btn-icon btn-sm" data-action="bot-trig-add" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('bot.addTrigger'))}" data-tip="${esc(t('bot.addTrigger'))}">${sym('s-plus')}</button>`;
   const trigs = `<span class="bd-l">${t('bot.triggers')}</span><div class="bd-trigs">${d.triggers.map(trigChip).join('')}${add}</div>`;
   // T-0345: a command run before each scheduled or event run; one that fails skips the run.
-  const pre = `<label class="bd-l" for="bd-pre">${t('bot.precheck')}</label><input class="inp mono" id="bd-pre" value="${esc(d.precheck)}" placeholder="${esc(PRECHECK_EXAMPLE)}" spellcheck="false" autocomplete="off" maxlength="${PRECHECK_MAX}">`;
+  const pre = `<label class="bd-l" for="bd-pre">${t('bot.precheck')}</label><input class="inp mono" id="bd-pre" value="${esc(d.precheck)}" spellcheck="false" autocomplete="off" maxlength="${PRECHECK_MAX}">`;
   const perm = `<span class="bd-l">${t('bot.permission')}</span><span class="bd-v">${segc('bd-perm', d.permission, BOT_PERMISSIONS.map((value) => ({ value, label: t(`bot.perm.${value}`) })), t('bot.permission'))}</span>`;
   const model = `<span class="bd-l">${t('bot.model')}</span><span class="bd-v">${ddTrigger(`${sym('s-cpu')}<span>${esc(d.model ? modelLabel(d.model) : t('bot.model.default'))}</span>`, t('bot.model'), { place: 'row', attrs: ' data-action="bot-model"' })}</span>`;
   // Run from (T-0347): the command line that runs it from a terminal, and the phone (`/bot <name>`, its results there too).
@@ -683,9 +700,6 @@ function botDlgHtml(d: Dlg) {
     <footer class="pp-ft dlg-btns">${remove}<span class="gap"></span><button type="button" class="btn" data-action="bot-dlg-cancel">${t('cancel')}</button><button type="button" class="btn btn-primary" data-action="bot-save"${d.busy ? ' disabled' : ''}>${t(d.fix ? 'send' : isNew ? 'bot.create' : 'save')}</button></footer>
   </div>`;
 }
-
-/** What a precheck looks like, as the empty field's example (T-0352). */
-const PRECHECK_EXAMPLE = 'gh run list --status failure --limit 1 --json databaseId';
 
 /** How this app is started from a terminal (main/botCli.ts), read once. */
 let launch: { launch: string[]; platform: string } | null = null;
@@ -880,6 +894,7 @@ export async function removeBot() {
 
 export async function runBot(id: string) {
   const b = S!.bots.find((x) => x.id === id);
+  if (b && cannotRun(b)) return;
   const r = await tryCall('bot:run', id);
   if (r.ok) { if (b) toast(t('bot.ran', { name: b.name })); } else toast(r.error, true);
 }

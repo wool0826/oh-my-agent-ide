@@ -6,7 +6,7 @@ import { imeKey } from '../../shared/ime';
 import { refreshFind } from './find';
 import { sureCls } from '../../shared/controlSize';
 import type { Automation, Memo, PrChecks } from '../../shared/types';
-import type { AutoAnswer, ChatItem, Decision, DecisionPart, DecisionRef, MemorySuggestion, PlanDoc, PlanSize, RiskTag, Task } from '../../shared/types';
+import type { AutoAnswer, ChatItem, ChatSender, Decision, DecisionPart, DecisionRef, MemorySuggestion, PlanDoc, PlanSize, RiskTag, Task } from '../../shared/types';
 import { entryShown } from '../../shared/memoryEdit';
 import { ALLOW, ALLOW_TASK, DENY } from '../../shared/types';
 import { stepView } from '../../shared/steps';
@@ -25,6 +25,7 @@ import { cardDiff, diffKey, linkSource, resultZones, type ResultZone } from '../
 import { mdInline } from '../../shared/markdown';
 import { busyPrs, gateCi, mergeWait, newFailures, type MergeWait } from '../../shared/prMerge';
 import { mergeGoing, queuedPrs, queuePlace } from '../../shared/mergeQueue';
+import { namesAnswer, senderWords } from '../../shared/sender';
 import { choiceOf, isEventKind, takesBranch, type TriggerChoice } from '../../shared/automations';
 import { canPick, openComparisons } from '../../shared/compare';
 import { awayDigest, awayRows, type AwayDigest } from '../../shared/away';
@@ -214,15 +215,16 @@ export function spendHtml(s: Spend | null | undefined, short = false, task?: Tas
   return `<span class="spend${over ? ' over' : ''}" data-tip="${esc(tip)}">${over ? sym('s-alert') : ''}${esc(text)}</span>`;
 }
 
-/** How a finished task went, beside its title: how long it took and how much of its plan it did. */
-function resultMeta(x: Task | null) {
-  if (!x?.finishedAt) return '';
+/** How a finished task went, beside its title: how long it took and how much of its plan it did. `at`: the time that opens the line in the result list. */
+function resultMeta(x: Task | null, at = '') {
+  if (!x?.finishedAt) return at ? `<span class="rmeta">${at}</span>` : '';
   const mins = taskMinutes(x);
   const v = stepView(x);
-  const parts = [mins !== null ? tookText(mins) : '', v ? t('sum.steps', { done: v.done, total: v.total }) : ''].filter(Boolean);
+  const took = [mins !== null ? tookText(mins) : '', v ? t('sum.steps', { done: v.done, total: v.total }) : ''].filter(Boolean).join(' · ');
   // A revert and the task it reverts point at each other (T-0493), as do a mock-up and the task built from it (T-0520).
   const links = [revertLinks(x), mockupLinks(x)].filter(Boolean).join(' ');
-  return parts.length || links ? `<span class="rmeta">${esc(parts.join(' · '))}${parts.length && links ? ' · ' : ''}${links}</span>` : '';
+  const parts = [at, esc(took), links].filter(Boolean);
+  return parts.length ? `<span class="rmeta">${parts.join(' · ')}</span>` : '';
 }
 
 /** A report cut to about n characters without cutting a URL or a Markdown link in two: the word it would cut goes. */
@@ -424,9 +426,17 @@ function userBub(c: ChatItem, text: string) {
   return `${sentMentions(text, c.preset)}<div class="bub me" data-src="${esc(c.id)}">${userText(text, (f) => sentFiles(f, `me:${c.id}`))}${viaMark(c)}${mark}</div>`;
 }
 
+/** What an automation or a bot sent, as a line of its own rather than the user's bubble (T-0650): who, what and when. */
+function senderLine(c: ChatItem, by: ChatSender) {
+  const auto = by.kind === 'auto';
+  const kind = t(auto ? 'chat.byAuto' : 'chat.byBot');
+  const name = by.name || kind;
+  return `<div class="sender" role="group" aria-label="${esc(name)}"><span class="evi" role="img" aria-label="${esc(kind)}" data-tip="${esc(kind)}">${sym(auto ? 'e-clock' : 's-bot')}</span><b>${esc(name)}</b><span class="sender-t">${refsHtml(linkify(esc(senderWords(c.text))))}</span><time datetime="${esc(c.ts)}" data-tip="${esc(hhmm(c.ts))}">${clock(c.ts)}</time></div>`;
+}
+
 export function chatItemHtml(c: ChatItem) {
   switch (c.kind) {
-    case 'user': return userBub(c, c.text);
+    case 'user': return c.by ? senderLine(c, c.by) : userBub(c, c.text);
     case 'dispatcher': return replyable(`<div class="bub ai">${md(c.text)}${markBtnHtml({ box: 'chat', chatId: c.id, who: 'dispatcher', ts: c.ts, text: c.text }, 'corner')}</div>`, 'chat', 'Dispatcher', c.text, c.id, c.id);
     case 'event': return isHandout(c) ? handoutHtml(c) : `<span class="event">${sym('s-cpu', 'c-run')}<span>${refsHtml(linkify(esc(c.text)))}</span></span>`;
     case 'decision': return `<span class="event mine">${sym('s-check', 'c-done')}<span><b>${t('chat.decided')}</b> ${esc(c.text)}</span></span>`;
@@ -648,6 +658,7 @@ export function renderChat(force = false, older = false) {
     if (canRoot(c)) one = rootAttr(one, c.id);
     // Which message it is, for a search that goes to one (find.ts).
     one = one.replace(/^<(\w+)(?=[\s>])/, `<$1 data-msg="${esc(c.id)}"`);
+    if (namesAnswer(c, items[i - 1]?.c)) pieces.push(`<span class="who">${esc(c.by!.name!)}</span>`);
     pieces.push(one);
   }
   if (br !== null) pieces.push(br + '</div>');
@@ -1435,7 +1446,7 @@ export function renderChatInspector() {
         const run = tryActs(x) + revertActs(x) + rerunActs(x);
         // The narrow row keeps the card's order without its labels; its cost ends the links' line.
         const zones = zonesHtml({ files: p.files, prs: p.prs, links: p.links || p.spend ? resultFoot(p.links, p.spend) : '' });
-        return `<div class="res${run ? ' can-run' : ''}" data-task="${esc(c.ref ?? '')}" data-nav="res:${esc(c.id)}" data-id="${esc(c.id)}"${run ? ' data-ctx="result"' : ''} tabindex="-1"><span class="tile">${resultGlyph(x, c.kind === 'error')}</span><span class="body"><span class="res-t"><b>${esc(x?.title ?? t('task'))}</b><time datetime="${esc(c.ts)}" data-tip="${esc(hhmm(c.ts))}">${when(c.ts)}</time></span>${resultMeta(x)}${resultSummary(c)}${zones}</span><span class="row-acts">${run}${rowXHtml('result', c.id)}</span></div>`;
+        return `<div class="res" data-task="${esc(c.ref ?? '')}" data-nav="res:${esc(c.id)}" data-id="${esc(c.id)}"${run ? ' data-ctx="result"' : ''} tabindex="-1"><span class="tile">${resultGlyph(x, c.kind === 'error')}</span><span class="body"><span class="res-t"><b>${esc(x?.title ?? t('task'))}</b></span>${resultMeta(x, `<time datetime="${esc(c.ts)}" data-tip="${esc(hhmm(c.ts))}">${when(c.ts)}</time>`)}${resultSummary(c)}${zones}</span><span class="row-acts">${run}${rowXHtml('result', c.id)}</span></div>`;
       }).join('')}${results.more}</div></div>`;
     }
     if (autos.items.length) html += `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${t('ins.auto')}</b><span class="gap"></span>${clearAllHtml('auto')}</div><div class="group">${autos.items.map(aaHtml).join('')}${autos.more}</div></div>`;
@@ -1522,10 +1533,10 @@ export function triggerLabel(a: Pick<Automation, 'trigger'>) {
   return narrow ? `${name} · ${narrow}` : name;
 }
 
-/** When a run happens, in words: "Today 9:00 AM", "Tomorrow 9:00 AM", "Mon 9:00 AM", "Nov 30 9:00 AM"; short, no time after today. */
+/** When a run happens, in words: "Today 09:00", "Tomorrow 09:00", "Mon 09:00", "Nov 30 09:00"; short, no time after today. */
 export function runWords(iso: string, short = false) {
   const d = new Date(iso);
-  const time = d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
+  const time = d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit', hourCycle: 'h23' });
   const w = dayWord(d, new Date());
   if (w === 'today') return short ? time : t('time.today', { t: time });
   if (w === 'tomorrow' || w === 'yesterday') return t(`day.${w}${short ? 'Short' : ''}` as Key, { t: time });

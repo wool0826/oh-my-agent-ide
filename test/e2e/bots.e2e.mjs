@@ -36,6 +36,8 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   await app.until("document.getElementById('bd-name').value === 'release' && document.querySelectorAll('#dlg .bd-trig').length === 1 && document.getElementById('bd-perm').value === 'plan'", 'the Release template filled in');
   assert.deepEqual(await app.evaluate(motion), ['none', 'none']);
   assert.equal(await app.evaluate("document.activeElement?.dataset.v"), 'release');
+  // With no Telegram connected a new bot does not report there (T-0647).
+  assert.equal(await app.evaluate("return document.getElementById('bd-tg').checked;"), false);
   // A name that cannot name a file is refused in the dialog, which stays open with what was typed.
   await app.evaluate(set('#bd-name', 'Release Notes!'));
   await app.click('#dlg [data-action="bot-save"]');
@@ -56,14 +58,16 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   const autos = s.automations.filter((a) => a.botId === bot.id);
   assert.deepEqual(autos.map((a) => a.trigger.kind), ['weekly', 'ciFailed']);
   assert.equal(autos[1].trigger.repo, 'demo');
-  // Its home: the header, two chips, four sections with the weekly run planned, the memory file in the footer.
-  assert.equal(await app.evaluate("document.querySelectorAll('#bots-main .bh-trig').length"), 2);
+  // Its home: the header, a chip for the event (the weekly run is in Planned alone, T-0647), the sections, the run counts in the footer.
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bots-main .bh-trig')].map((b) => b.dataset.id);"), [autos[1].id]);
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#bots-main .bh-sec')].map((x) => x.dataset.sec + ':' + x.querySelector('h3 small').textContent);"), ['needs:0', 'waiting:0', 'progress:0', 'recent:0', 'planned:1']);
   // The empty ones are their headings in one line (T-0342); Planned, the only one with rows, takes the width below.
   assert.deepEqual(await app.evaluate("return [[...document.querySelectorAll('#bots-main .bh-zero > .bh-sec')].map((x) => x.dataset.sec), document.querySelectorAll('#bots-main .bh-zero .bh-rows, #bots-main .bh-zero .bh-none').length, new Set([...document.querySelectorAll('#bots-main .bh-zero h3')].map((h) => Math.round(h.getBoundingClientRect().top))).size];"), [['needs', 'waiting', 'progress', 'recent'], 0, 1]);
   assert.match(await app.evaluate("document.querySelector('#bots-main .bh-head small').textContent"), /^demo · .+ · Plan first$/);
   // The foot is the run counts alone; the memory file and its size are the Memory tab's (T-0352).
   assert.deepEqual(await app.evaluate("return [document.querySelector('#bots-main .bh-foot').children.length, !!document.querySelector('#bots-main .bh-foot .bh-n'), !!document.querySelector('#bots-main .bh-mem, #bots-main .bh-memn')];"), [2, true, false]);
+  // The failed runs are counted apart, not in Done (T-0647).
+  assert.equal(await app.evaluate("return document.querySelector('#bots-main .bh-foot .bh-n').textContent;"), '0 tasks · 0 done · 0 failed');
   await waitFor(() => fs.existsSync(path.join(app.home, 'memory', 'bots', 'release.md')), 'the memory file');
   assert.match(fs.readFileSync(path.join(app.home, 'memory', 'bots', 'release.md'), 'utf8'), /^# Bot release\n/);
   // The sidebar lists it with its dot, selected while its home is on screen.
@@ -76,11 +80,11 @@ flow('a bot made from a template has its home, its sidebar row, its automations 
   await app.click('#side-sec-bots [data-action="bots-fold"]');
   await app.until("!!document.querySelector('#side-sec-bots .bot-row') && !document.querySelector('#side-sec-bots .bot-fdots')", 'open again');
 
-  // A chip opens its menu (T-0343): the next run, On, Run now and Edit; Edit opens the automation in the chat's Automations.
-  await app.click('#bots-main .bh-trig');
-  await app.until("[...document.querySelectorAll('.menu.pop .menu-item[data-v]')].map((b) => b.dataset.v).join() === 'on,run' && /^Next/.test(document.querySelector('.menu.pop .menu-hd')?.textContent ?? '')", 'the chip menu');
+  // Its planned run opens the trigger's menu (T-0343, T-0647): the next run, On and Run now.
+  await app.click('#bots-main .bh-sec[data-sec="planned"] .row');
+  await app.until("[...document.querySelectorAll('.menu.pop .menu-item[data-v]')].map((b) => b.dataset.v).join() === 'on,run' && /^Next/.test(document.querySelector('.menu.pop .menu-hd')?.textContent ?? '')", 'the planned run\'s menu');
   assert.equal(await app.evaluate("return document.querySelector('.menu.pop .menu-item[data-v=\"on\"]').getAttribute('aria-selected');"), 'true');
-  // On turns it off; off, it has no next run.
+  // On turns it off; off, it is not planned but a chip, with no next run.
   await app.click('.menu.pop .menu-item[data-v="on"]');
   await app.until(`window.ide.call('state').then((s) => s.automations.find((a) => a.id === ${JSON.stringify(autos[0].id)}).enabled === false)`, 'the weekly trigger off');
   await app.until("!document.querySelector('.menu.pop') && document.querySelector('#bots-main .bh-trig')?.classList.contains('off')", 'the menu closed, the chip off');
@@ -192,6 +196,11 @@ flow('a bot\'s trigger hands work to a Worker as the bot, its card is in Needs y
   // The chat shows the automation's message, not the bot's job and memory.
   const said = await app.evaluate("return (await window.ide.call('state')).chat.filter((c) => c.kind === 'user').map((c) => c.text).join('\\n');");
   assert.match(said, /^\[Automation: ci-watch: Look at CI\.\]/);
+  // It is a line of the bot's own, not the user's bubble, and what the Dispatcher says in the turn has the bot's name (T-0650).
+  const line = JSON.parse(await app.until("return (() => { const l = document.querySelector('#chat-thread .sender'); return l && JSON.stringify([l.querySelector('b').textContent, l.querySelector('.sender-t').textContent]); })();", 'the bot\'s line in the chat'));
+  assert.deepEqual(line, ['ci-watch', 'Look at CI.']);
+  await app.until("document.querySelector('#chat-thread .who')?.textContent === 'ci-watch'", 'the name of the bot over its answer');
+  assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .bub.me').length"), 0);
   assert.doesNotMatch(said, /Memory \(bots\//);
 
   await app.click('#views [data-v="bots"]');
@@ -247,12 +256,16 @@ flow('a question asked under a bot\'s home is a turn of its own: the chat opens 
   await app.click('#views [data-v="bots"]');
   await app.until("!!document.querySelector('#bots-main .bot-home .bh-ask #bh-ask')", 'Ask release under the home');
   assert.deepEqual(await app.evaluate("const a = document.querySelector('#bh-ask'); const b = document.querySelector('.bh-ask [data-action=\"bot-ask\"]'); return [a.getAttribute('aria-label'), a.placeholder, b.getAttribute('aria-label'), !!b.dataset.tip];"), ['Ask release', 'Ask release', 'Send', true]);
+  // Nothing to send yet (T-0647).
+  assert.equal(await app.evaluate("return document.querySelector('.bh-ask [data-action=\"bot-ask\"]').disabled;"), true);
   // What is typed, and the focus, stay through a redraw the user did not ask for: the bot paused from elsewhere.
   await app.evaluate("document.querySelector('#bh-ask').focus(); return 1;");
   await app.cdp('Input.insertText', { text: '@fake say The notes are in the draft PR.' });
+  await app.until("!document.querySelector('.bh-ask [data-action=\"bot-ask\"]').disabled", 'Send on with words in the box');
   await app.evaluate(`await window.ide.call('bot:pause', ${JSON.stringify(bot.id)}, true); return 1;`);
   await app.until("!!document.querySelector('#bots-main [data-action=\"bot-pause\"][data-v=\"0\"]')", 'the home drawn again, paused');
   await app.until("document.querySelector('#bh-ask').value === '@fake say The notes are in the draft PR.' && document.activeElement === document.querySelector('#bh-ask')", 'the words and the focus kept');
+  assert.equal(await app.evaluate("return document.querySelector('.bh-ask [data-action=\"bot-ask\"]').disabled;"), false);
   // Enter sends it, to a paused bot too, and the chat opens where its answer comes.
   await app.key('Enter', 'Enter', 13);
   await app.until("document.querySelector('#views [data-v=\"chat\"]').getAttribute('aria-selected') === 'true'", 'the chat opened');
@@ -292,9 +305,10 @@ flow('what is typed in Ask <bot> waits for that bot while another one is open (T
   await app.evaluate("document.querySelector('#bh-ask').focus(); return 1;");
   await app.cdp('Input.insertText', { text: 'Which tag is next?' });
   await open('triage');
-  assert.equal(await app.evaluate("return document.querySelector('#bh-ask').value;"), '');
+  // Send follows the box shown (T-0647).
+  assert.deepEqual(await app.evaluate("return [document.querySelector('#bh-ask').value, document.querySelector('.bh-ask .send').disabled];"), ['', true]);
   await open('release');
-  assert.equal(await app.evaluate("return document.querySelector('#bh-ask').value;"), 'Which tag is next?');
+  assert.deepEqual(await app.evaluate("return [document.querySelector('#bh-ask').value, document.querySelector('.bh-ask .send').disabled];"), ['Which tag is next?', false]);
 });
 
 flow('a bot runs from the command line with --bot-run <name>, its line and Telegram in the dialog\'s Run from; a name it does not know is said in the chat (T-0347)', { repos: ['demo'] }, async (app) => {
@@ -342,6 +356,8 @@ flow('a Report only bot\'s task reads and reports: its Worker\'s writes are refu
   await app.evaluate("await window.ide.call('bot:add', { name: 'triage', repo: 'demo', job: 'Look.', permission: 'auto', telegram: false, triggers: [] }); return 1;");
   await app.click('#views [data-v="bots"]');
   await app.until("document.querySelector('#bh-name')?.textContent === 'triage'", 'the bot home');
+  // With neither a trigger nor a script, Run now is off and says why (T-0647).
+  assert.deepEqual(await app.evaluate("const b = document.querySelector('#bots-main .bh-head [data-action=\"bot-run\"]'); return [b.getAttribute('aria-disabled'), b.getAttribute('aria-label')];"), ['true', 'Run now · No triggers']);
   await app.click('#bots-main [data-action="bot-edit"]');
   await app.until("!!document.querySelector('#dlg #bd-pre') && [...document.querySelectorAll('#dlg [data-segc=\"bd-perm\"]')].map((b) => b.dataset.v).join() === 'auto,plan,report'", 'the settings with three permissions and a precheck');
   await app.click('#dlg [data-segc="bd-perm"][data-v="report"]');
@@ -416,7 +432,7 @@ flow('a bot\'s run held by a usage limit says so with the reset time on its side
   await app.until(`window.ide.call('state').then((s) => s.botWait?.bots.join() === ${JSON.stringify(id)} && !s.botWait.off)`, 'the run held');
   assert.equal(Date.parse((await state(app)).botWait.until), reset);
   await app.click('#views [data-v="bots"]');
-  await app.until("/^demo · Usage limit · .+/.test(document.querySelector('#side-sec-bots .bot-row small')?.textContent ?? '') && !!document.querySelector('#side-sec-bots .bot-row .bdot.k-wait')", 'the wait on the sidebar row');
+  await app.until("/^Usage limit · .+/.test(document.querySelector('#side-sec-bots .bot-row small')?.textContent ?? '') && !!document.querySelector('#side-sec-bots .bot-row .bdot.k-wait')", 'the wait on the sidebar row');
   await app.until("document.querySelector('#bots-main .bh-st')?.dataset.st === 'limit' && /^Usage limit · .+/.test(document.querySelector('#bots-main .bh-st').textContent)", 'the wait on its home');
   // Not counted on the rail: nothing for the user to do.
   assert.equal(await app.evaluate("return document.querySelector('#side-tabs .rail-btn[data-v=\"bots\"] .n');"), null);
@@ -590,6 +606,9 @@ flow('a bot builder\'s proposal is a card with its settings, secrets and files t
   await app.until(`!!document.querySelector('${CARD} .bc-trial .pill[data-tone="success"]')`, 'the dry run passed');
   assert.match(await app.evaluate(`document.querySelector('${CARD} .bc-out').textContent`), /"up":true,"org":"acme"/);
   assert.deepEqual(await app.evaluate(`return [...document.querySelectorAll('${CARD} .bc-trial .pill[data-tone="warning"]')].map((x) => x.textContent);`), ['API_TOKEN', 'oma-no-such-cli · Not found']);
+  // The result shows beside the button pressed, and the whole result is scrolled to, above the answer row (T-0647).
+  assert.equal(await app.evaluate(`return document.querySelector('${CARD} .bc-btns .bc-sum .pill')?.dataset.tone;`), 'success');
+  await app.until(`const r = document.querySelector('${CARD} .bc-trial').getBoundingClientRect(), f = document.querySelector('${CARD} .bc-btns').getBoundingClientRect(); return r.bottom <= f.top + 1;`, 'the result above the answer row');
   // Its files open in the file manager, from the staged copy, not the builder's draft.
   await app.click(`${CARD} [data-action="bot-card-files"]`);
   await app.until(`window.ide.call('e2e:opened').then((o) => o.some(([k, p]) => k === 'open:path' && p === ${JSON.stringify(d.bot.dir)}))`, 'the staged copy opened');
@@ -855,7 +874,7 @@ flow('a bot with a script has Overview, Runs and Script tabs: its runs and a cha
   // Its secret has no value: Needs setup, with a key on its sidebar row, counted on the rail, and the secret in Needs
   // your decision, whose button opens the secret's field on the Tools tab (T-0339, T-0343). Its timer does not run it.
   await app.click('#views [data-v="bots"]');
-  await app.until("document.querySelector('#side-sec-bots .bot-row small.warn')?.textContent === 'demo · Needs setup' && document.querySelector('#side-sec-bots .bot-row .bmark.warn use')?.getAttribute('href') === '#s-key'", 'Needs setup on the sidebar row');
+  await app.until("document.querySelector('#side-sec-bots .bot-row small.warn')?.textContent === 'Needs setup' && document.querySelector('#side-sec-bots .bot-row .bmark.warn use')?.getAttribute('href') === '#s-key'", 'Needs setup on the sidebar row');
   await app.until("document.querySelector('#side-tabs .rail-btn[data-v=\"bots\"] .n:not(.err)')?.textContent === '1'", 'the rail counting it');
   await app.click('#side-sec-bots .bot-row .row-main');
   await app.until("document.querySelector('#bots-main .bh-st')?.dataset.st === 'setup' && document.querySelector('#bots-main .bh-st').textContent === 'Needs setup' && document.querySelector('#bots-main .bh-sec[data-sec=\"needs\"] h3 small')?.textContent === '1'", 'Needs setup on its home');
@@ -882,7 +901,8 @@ flow('a bot with a script has Overview, Runs and Script tabs: its runs and a cha
   await app.until("!!document.querySelector('#side-sec-bots .bot-row .bmark.bad[aria-label]')", 'the alert on the sidebar row');
   // The row says why it fails (T-0317), its card counts the day's runs, the rail's Bots button counts it in red, and
   // the row opens its Runs.
-  await app.until("/^demo · Exit 1 ×3$/.test(document.querySelector('#side-sec-bots .bot-row small.err')?.textContent ?? '')", 'the reason on the row');
+  // What fails first, then its next run (T-0647); one bot has no need of its repository.
+  await app.until("/^Exit 1 ×3 · /.test(document.querySelector('#side-sec-bots .bot-row small.err')?.textContent ?? '')", 'the reason on the row');
   assert.equal(await app.evaluate("return document.querySelector('#side-tabs .rail-btn[data-v=\"bots\"] .n.err')?.textContent;"), '1');
   // A screen reader hears that count too (T-0321).
   assert.equal(await app.evaluate("return document.querySelector('#side-tabs .rail-btn[data-v=\"bots\"]').getAttribute('aria-label');"), 'Bots 1, Needs you 1');
@@ -1232,6 +1252,14 @@ flow('a bot\'s script gets its env values, shows what it requires on its Tools t
   await app.until("document.querySelector('#bh-name')?.textContent === 'errors'", 'its home');
   // The tabs come with the installed script, in a state update that may reach the page after the home (T-0370).
   await app.until("!!document.querySelector('#bh-tabs [data-v=\"script\"]')", 'its Script tab');
+
+  // The program it misses is a row of Needs you, and its interval a chip (T-0647). Run by its timer it would only fail: it needs setting up.
+  await app.until("document.querySelector('#bots-main .bh-sec[data-sec=\"needs\"] .row[data-v=\"tools\"] b')?.textContent === 'oma-no-such-cli'", 'the missing program in Needs you');
+  assert.equal(await app.evaluate("return document.querySelector('#bots-main .bh-trigs > .achip')?.textContent;"), 'Every 15 min');
+  await call('bot:pause', id, false);
+  await app.until("document.querySelector('#bots-main .bh-st')?.dataset.st === 'setup' && document.querySelector('#bots-main .bh-sec[data-sec=\"planned\"] h3 small').textContent === '0'", 'Needs setup, nothing planned');
+  assert.deepEqual(await call('bot:runs', id), []);
+  await call('bot:pause', id, true);
 
   // Its Script tab has its settings in two boxes, Run and Analysis, the model in Analysis and values left out dimmed (T-0343).
   await tab(app, 'script');

@@ -116,7 +116,7 @@ let clisRev = 0;
 const mcpBusy = new Set<string>();
 const mcpAsked = new Set<string>();
 const MCP_TONE: Record<McpStatus, string> = { connected: 'success', signin: 'warning', unreachable: 'danger' };
-const clisLoaded = (b: Bot) => load(clisOf, b.id, `${b.watch!.version}|${b.watch!.sha256}|${clisRev}`, () => tryCall<{ name: string; found: boolean }[]>('bot:clis', b.id));
+const clisLoaded = (b: Bot) => load(clisOf, b.id, `${b.watch!.version}|${b.watch!.sha256}|${(b.watch!.noCli ?? []).join()}|${clisRev}`, () => tryCall<{ name: string; found: boolean }[]>('bot:clis', b.id));
 
 const clock = (at: string) => clockText(at, { locale: locale() });
 const fullClock = (at: string) => fullClockText(at, { locale: locale() });
@@ -702,6 +702,11 @@ export async function saveSecret(id: string, name: string | undefined, clear = f
   redraw();
 }
 
+/** Send in Ask <bot> is off while nothing is typed, as in the chat (T-0647). */
+export function askReady(box: HTMLTextAreaElement) {
+  box.parentElement!.querySelector<HTMLButtonElement>('.send')!.disabled = !box.value.trim();
+}
+
 /**
  * What is typed in Ask <bot> (T-0347), kept for each bot (T-0644): put back after a redraw, with the caret and the focus
  * when it is still the same bot's box.
@@ -715,6 +720,7 @@ function keepAsk(root: HTMLElement): () => void {
     const again = root.querySelector<HTMLTextAreaElement>('#bh-ask');
     restoreFields(root);
     if (!again) return;
+    askReady(again);
     if (!was || was.id !== again.dataset.id) {
       if (again.value || again.style.height) autosize(again);
       return;

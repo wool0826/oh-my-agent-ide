@@ -147,6 +147,10 @@
 :is(.dec, .bot-home) .bc-diff .del i { color: var(--diff-del-text); }
 :is(.dec, .bot-home) .bc-diff .bc-gap { background: var(--diff-hunk-bg); color: var(--text-tertiary); }
 :is(.dec, .bot-home) .bc-trial { display: flex; flex-direction: column; gap: var(--space-6); }
+/* Scrolled into view when its result comes (T-0647), clear of the answer row over the tray's foot; that row has the outcome too. */
+.dtray .dec .bc-trial { scroll-margin-bottom: calc(var(--control-lg) + var(--space-20)); }
+.dec .bc-sum { display: inline-flex; min-width: 0; max-width: 100%; }
+.dec .bc-sum .pill { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dec .bc-btns { justify-content: flex-start; align-items: center; flex-wrap: wrap; }
 .dec .bc-btns .gap { flex: 1; }
 .dec.botp:not(.sel, .full):not(#sec-dec .pk:only-child .dec) > .bc-body { display: none; }
@@ -162,7 +166,7 @@
    wraps, or a larger text size, makes the button taller instead of spilling out of it. */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-4); min-height: var(--control-md); padding: var(--space-2) var(--space-12); border: 0; border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--rim); color: var(--text-primary); font-size: var(--fs-caption); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast) var(--ease-standard), filter var(--dur-fast) var(--ease-standard), scale var(--dur-instant) var(--ease-out); }
 .btn:hover:not(:disabled) { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-raised); }
-.btn:disabled { opacity: .45; cursor: default; }
+.btn:disabled, .btn-icon[aria-disabled="true"] { opacity: .45; cursor: default; }
 .btn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .btn svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 .btn-sm { min-height: var(--ctl-row); padding: var(--space-2) var(--space-10); }
@@ -230,8 +234,8 @@ textarea.inp.grow { min-height: var(--control-md); overflow-y: auto; overflow-wr
 .res .tile { font-size: var(--fs-title); margin-top: 1px; }
 .res .body { flex: 1; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .res .res-t { display: flex; align-items: baseline; gap: var(--space-8); }
-.res .res-t b { flex: 1; min-width: 0; color: var(--text-primary); }
-.res .res-t time { flex: none; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+/* Up to three lines; the tooltip of cut text (ui/tip.ts) has the rest (T-0650). */
+.res .res-t b { flex: 1; min-width: 0; color: var(--text-primary); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .res .body b { font-size: var(--fs-caption); font-weight: 600; overflow-wrap: anywhere; }
 .res .body span { font-size: var(--fs-caption2); color: var(--text-secondary); overflow-wrap: anywhere; }
 
@@ -251,10 +255,8 @@ textarea.inp.grow { min-height: var(--control-md); overflow-y: auto; overflow-wr
    is on the row, while it or a button in it has the focus, and while it is selected. Under .res and .aa only: the
    sidebar's rows have a .row-acts of their own, in the row's line. */
 .res { position: relative; }
-.res .res-t { margin-right: calc(var(--ctl-row) + var(--space-2)); }
-/* A task that can run again (4B) adds Run again and ⋯ before the ✕: they take the time's place while shown. */
-.res.can-run .res-t { margin-right: calc(2 * var(--ctl-row) + var(--space-4)); }
-.res.can-run:is(:hover, :focus-within, .sel) .res-t time { visibility: hidden; }
+/* A result's float over the end of its title, which has the row's width to itself (T-0650). */
+.res > .row-acts { background: var(--surface-raised-solid); border-radius: var(--radius-full); box-shadow: var(--rim); z-index: 1; }
 .aa .q { padding-right: calc(2 * var(--ctl-row) + var(--space-4)); }
 :is(.res, .aa) > .row-acts { position: absolute; top: var(--space-6); right: var(--space-6); display: flex; gap: var(--space-2); opacity: 0; transition: opacity var(--dur-fast) var(--ease-standard); }
 :is(.res, .aa):is(:hover, :focus-within, .sel) > .row-acts { opacity: 1; }

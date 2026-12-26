@@ -53,3 +53,11 @@ test('clockText: an unreadable time is empty', () => {
   assert.equal(clockText('soon', seoul('en-US')), '');
   assert.equal(fullClockText('soon', { locale: 'en-US' }), '');
 });
+
+test('clockText: h24 gives 24-hour time in every language, midnight as 00', () => {
+  const h24 = (locale: string) => ({ ...seoul(locale), h24: true });
+  assert.equal(n(clockText('2026-11-29T12:48:00Z', h24('en-US'))), '21:48');
+  assert.equal(n(clockText('2026-12-02T08:00:00Z', h24('ko-KR'))), '수 17:00');
+  assert.equal(n(clockText('2026-11-29T15:05:00Z', h24('en-US'))), 'Mon 00:05');
+  assert.match(n(fullClockText('2026-11-29T12:48:00Z', h24('en-US'))), /21:48/);
+});

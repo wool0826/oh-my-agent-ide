@@ -104,7 +104,7 @@ export function notifyUser(disp: Dispatcher, text: string, links: string[], file
   const v = notifyVerdict(disp.notes, text, now);
   if (!v.ok) return { error: v.why };
   disp.notes.push({ at: now, key: noteKey(text) });
-  store.chat('dispatcher', `🔔 ${noteText(text, [...links, ...files])}`);
+  disp.said(`🔔 ${noteText(text, [...links, ...files])}`);
   // The files go after the note as photos and documents (T-0492); the note's text stays as it was.
   return notifyPhone(noteMessage(text, links), files);
 }
