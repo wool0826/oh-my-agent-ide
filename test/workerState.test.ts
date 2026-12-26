@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tr } from '../src/shared/i18n';
 import type { Say } from '../src/shared/askWhy';
-import { askLine, lastFailed, plainStatus, stateCounts, statusWord, stepText, workerLine, workerState } from '../src/shared/workerState';
+import { askLine, decisionName, lastFailed, plainStatus, stateCounts, statusWord, stepText, workerLine, workerState } from '../src/shared/workerState';
 import type { Task, TaskStep, Worker } from '../src/shared/types';
 
 const en: Say = (k, v) => tr('en', k, v);
@@ -110,11 +110,23 @@ test('the heading counts states: done includes open PRs, and a Worker waiting fo
   assert.deepEqual(stateCounts([]), { ask: 0, run: 0, asked: 0, failed: 0, stalled: 0, queued: 0, done: 0 });
 });
 
-test('askLine: a command is named with the command, a plan with what it is for, a question as asked', () => {
-  assert.equal(askLine({ source: 'permission', title: 'Run this command?', code: 'npm install\n  csv-stringify', summary: null }), 'Run this command? npm install csv-stringify');
+test('askLine: a command is the command itself, another permission its target, a plan what it is for, a question as asked', () => {
+  assert.equal(askLine({ source: 'permission', title: 'Run this command?', code: '$ npm install csv-stringify', summary: null }), '$ npm install csv-stringify');
+  assert.equal(askLine({ source: 'permission', title: 'Allow Write?', code: 'Write src/a.ts', summary: null }), 'Allow Write? Write src/a.ts');
   assert.equal(askLine({ source: 'permission', title: 'Allow these files?', code: null, summary: null }), 'Allow these files?');
   assert.equal(askLine({ source: 'question', title: 'Split the PR?', code: 'ignored', summary: null }), 'Split the PR?');
   assert.equal(askLine({ source: 'plan', title: 'Review the plan', code: null, summary: { what: 'Rename the field', how: 'One commit', output: 'A PR' } as never }), 'Rename the field');
+});
+
+test('decisionName: a command by its first line without its secrets, everything else by its title', () => {
+  const cmd = (code: string) => decisionName({ source: 'permission', title: 'Run this command?', code });
+  assert.equal(cmd('$ npm ci'), '$ npm ci');
+  assert.equal(cmd('$ # install first\nnpm ci\n\nnpm test'), '$ npm ci …');
+  assert.equal(cmd('$ deploy --password "a\nb" now'), '$ deploy --password *** now');
+  assert.equal(cmd('$ '), 'Run this command?');
+  assert.equal(decisionName({ source: 'permission', title: 'Allow Write?', code: 'Write src/a.ts' }), 'Allow Write?');
+  assert.equal(decisionName({ source: 'plan', title: 'Review the plan', code: null }), 'Review the plan');
+  assert.equal(decisionName({ source: 'dispatcher', title: 'Run the script "deploy"?', code: 'npm run deploy' }), 'Run the script "deploy"?');
 });
 
 test('a Worker flagged as stalled says so while it sits idle on its open task, with the step it is on', () => {

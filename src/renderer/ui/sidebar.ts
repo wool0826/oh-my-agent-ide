@@ -21,7 +21,7 @@ import { activeOf, allPaused } from '../../shared/accountPause';
 import { accountWarning, chipWarning, forecastLines, winName, type EarlyState } from '../../shared/usageForecast';
 import { isUsageHeld } from '../../shared/usageHold';
 import { clockText, fullClockText } from '../../shared/clockText';
-import { queuedPrs, readyToQueue } from '../../shared/mergeQueue';
+import { prMark, queuedPrs, readyToQueue, type PrMark } from '../../shared/mergeQueue';
 import { groupByRepo } from '../../shared/sidebar';
 import { type WorkerFilter } from '../../shared/history';
 import { applyWidths } from './resize';
@@ -45,7 +45,7 @@ import { badgeText } from '../../shared/waiting';
 import { afterQueueDrawn, startHeldButton, startNowButton } from './queue';
 import { skillTags } from './skills';
 import { botsRail, botsSideHtml } from './bots';
-import { SIDE_GLYPH, SIDE_RAIL, railBadge, railOpensView, sectionAt, secShown, type SideSec } from '../../shared/sideRail';
+import { SIDE_GLYPH, SIDE_RAIL, railBadge, railOpensView, secShown, type SideSec } from '../../shared/sideRail';
 import { previewTitle } from '../../shared/tryBranch';
 
 const APP_NAME = 'Oh My Agent IDE';
@@ -70,6 +70,9 @@ export function renderDnd() {
   const label = t('dnd.until', { t: until });
   if (mark.dataset.tip !== label) { mark.dataset.tip = label; mark.setAttribute('aria-label', label); }
 }
+
+/** The colour of a PR row's icon by its state: held up in red or orange, else the green of an open PR. */
+const PR_GLYPH: Record<PrMark['tone'], string> = { bad: 'err', warn: 'wait', open: 'pr' };
 
 /** Workers already logged as drawn with another task than main's, so each disagreement is logged once. */
 const warned = new Set<string>();
@@ -119,11 +122,12 @@ export function renderSidebar() {
   const sec = (id: SideSec, title: string, rows: string, cls = '', ctl = false) => secShown(id, rows ? 1 : 0, ctl)
     ? `<section class="side-sec ${cls}" id="side-sec-${id}" data-sec="${id}"><h4 aria-level="3">${title}</h4>${rows}</section>` : '';
   const decRows = pending.map((d) => {
-    // The title names the command or the question itself (two lines at most); the second line says who and what
+    // The title is the command or the question itself (two lines at most); the second line says who and what
     // kind, beside the age. Why it is asked is on the card and in the tooltip: here it was cut after a few letters.
     const kind = t(`dec.kind.${decisionKind(d)}` as Key);
     const small = [d.workerId ?? 'Dispatcher', kind].join(' · ');
-    const sel = ui.decSel === d.id;
+    // Ringed only where its card is on screen: in the chat (T-0646).
+    const sel = ui.view === 'chat' && ui.decSel === d.id;
     return `<div tabindex="0" role="button" class="row drow${sel ? ' sel' : ''}"${sel ? ' aria-current="true"' : ''} data-action="goto-decision" data-id="${d.id}"${d.reason ? ` data-tip="${esc(reasonText(d.reason))}"` : ''}>${ic('ask')}<span class="t"><b>${esc(oneLine(askLine(d), 160))}</b><small>${esc(small)}</small></span>${ageHtml(d)}</div>`;
   }).join('');
   const workerRow = (w: Worker, grouped = false) => {
@@ -152,7 +156,11 @@ export function renderSidebar() {
   const runRows = groupByRepo(running, (w) => w.repo).map((g) =>
     `<div class="rg"><div class="rg-h">${ic('repo', 'box')}<b>${esc(g.repo ?? t('general'))}</b><span class="n">${g.items.length}</span></div>${g.items.map((w) => workerRow(w, true)).join('')}</div>`).join('');
   const errRows = failed.map((w) => workerRow(w)).join('');
-  const prRows = prs.map((x) => `<div tabindex="0" role="button" class="row${selCls(x.workerId)}" data-action="open-worker" data-id="${x.workerId ?? ''}">${ic('pr')}<span class="t"><b>${esc(x.title)}</b><small>${esc(`${x.repo ?? ''} #${prNum(x.prUrl)} · ${t('st.inReview')}`)}</small></span></div>`).join('');
+  // Its icon's colour and its word say what holds the PR up, by the rules of the result card (prMark).
+  const prRows = prs.map((x) => {
+    const m = prMark(x, s.mergeQueue, ui.mergeSent.get(x.id), Date.now());
+    return `<div tabindex="0" role="button" class="row${selCls(x.workerId)}" data-action="open-worker" data-id="${x.workerId ?? ''}">${ic(PR_GLYPH[m.tone], 'pr')}<span class="t"><b>${esc(x.title)}</b><small>${esc(`${x.repo ?? ''} #${prNum(x.prUrl)} · ${t(m.key)}`)}</small></span></div>`;
+  }).join('');
   // The queue as a line: the tasks waiting for a slot in the order they start, each with its place; then the ones
   // something else holds (a merge, a usage limit). The second line says what starts each (shared/queueWhy.ts).
   const qctx = queueCtx();
@@ -224,24 +232,23 @@ export function renderSidebar() {
   keepFocus(side, () => { side.innerHTML = botsSideHtml(renderSidebar) + sec('dec', t('side.decisions'), decRows, `sec-dec${blink}`) + sec('run', t('side.running'), runRows) + sec('pr', prTitle, prRows, '', !!prAct) + sec('queue', qTitle, qRows) + sec('err', t('side.errors'), errRows) + misc; });
   tickDecisions($('#side'));
   afterQueueDrawn();
-  // The marked section went away (its last row left): the mark moves to the one now at the panel's top, before the
-  // rail is drawn with it.
-  if (!side.querySelector(`[data-sec="${curSec}"]`)) followScroll();
   renderRail(counts, firstTask ? 'rail:run' : '');
 }
 
 const SEC_LABEL: Record<SideSec, Key> = { bots: 'nav.bots', dec: 'side.decisions', run: 'side.running', pr: 'side.prs', queue: 'side.queue', err: 'side.errors', done: 'today.title', arch: 'side.archived' };
 
-/** The section the rail marks: the one at the panel's top, or the one last jumped to. */
-let curSec: SideSec = SIDE_RAIL[0][0];
-/** Until then, the panel's scrolling is a jump on its way and does not move the mark. */
-let followLock = 0;
+/** The section a rail button last scrolled the panel to, until the user scrolls it: pressed again, it puts the panel away. */
+let jumped: SideSec | null = null;
+/** Until then, the panel's scrolling is a jump on its way, not the user's own. */
+let jumpLock = 0;
 /** Until then, a new decision rings its button and blinks its heading, through every redraw. */
 let blinkUntil = 0;
 
 /** The rail (T-0248): one button a section in its state colour, its count on the corner, the running glyph turning. Drawn after the panel, whose sections it goes to. */
 function renderRail(counts: Record<SideSec, number>, runCardKey: string) {
   const box = $('#side-tabs');
+  // The ring is for the screen that is open (T-0646): only the button that opens one can carry it.
+  const onToday = ui.view === 'today';
   const blink = Date.now() < blinkUntil;
   // The Bots button (T-0317): the bot in its worst bot's colour, counting the bots that wait for the user.
   const bots = botsRail();
@@ -258,66 +265,40 @@ function renderRail(counts: Record<SideSec, number>, runCardKey: string) {
     const count = badge ? `<span class="n${badge === 'plain' ? '' : ` ${badge}`}" aria-hidden="true">${shown}</span>` : '';
     const glyph = sec === 'bots' ? `<span class="ic k-${bots.kind}" aria-hidden="true">${sym('s-bot')}</span>` : ic(SIDE_GLYPH[sec]);
     // Today's button opens its view (T-0444); the others scroll to their section.
-    return `<button type="button" class="rail-btn${cls}" data-action="${railOpensView(sec) ? 'open-today' : 'side-jump'}" data-v="${sec}" ${tip} aria-label="${esc(label)}" aria-controls="side"${off}${sec === curSec && !ui.sideMin ? ' aria-current="location"' : ''}>${glyph}${count}</button>`;
+    return `<button type="button" class="rail-btn${cls}" data-action="${railOpensView(sec) ? 'open-today' : 'side-jump'}" data-v="${sec}" ${tip} aria-label="${esc(label)}" aria-controls="side"${off}${railOpensView(sec) && onToday ? ' aria-current="page"' : ''}>${glyph}${count}</button>`;
   };
   const was = document.activeElement instanceof HTMLElement && box.contains(document.activeElement) ? document.activeElement.dataset.v : null;
   box.innerHTML = SIDE_RAIL.map((g) => g.map(item).join('')).join('<span class="rail-sep" aria-hidden="true"></span>');
   if (was) box.querySelector<HTMLElement>(`[data-v="${was}"]`)?.focus({ preventScroll: true });
 }
 
-/** Only an open panel has a section in view to mark. */
-function markRail() {
-  for (const b of document.querySelectorAll<HTMLElement>('#side-tabs .rail-btn')) {
-    if (b.dataset.v === curSec && !ui.sideMin) b.setAttribute('aria-current', 'location'); else b.removeAttribute('aria-current');
-  }
-}
-
 /** The rail's counts as last drawn (the mascot's status bubble shows the same numbers). */
 export const sideCounts: Partial<Record<SideSec, number>> = {};
 
 /**
- * A rail button: opens the panel when it is put away, and scrolls it to the button's section. The button of the
- * section marked on an open panel puts the panel away again (T-0256).
+ * A rail button: opens the panel when it is put away, and scrolls it to the button's section. Pressed again with the
+ * panel still there, it puts the panel away (T-0256). Nothing is marked: a section is no screen (T-0646).
  */
-
 export function jumpTo(sec: SideSec, fold = true) {
   const box = $('#side');
   // A section not shown, so a dimmed button (T-0388): nothing to open or scroll to.
   const el = box.querySelector<HTMLElement>(`[data-sec="${sec}"]`);
   if (!el) return;
-  // The rail's button of the section already marked folds the panel; the mascot (`fold` false) only scrolls to it.
-  if (fold && !ui.sideMin && sec === curSec) { togglePanel('side'); markRail(); return; }
+  // The mascot (`fold` false) only scrolls to it.
+  if (fold && !ui.sideMin && sec === jumped) { jumped = null; togglePanel('side'); return; }
   if (ui.sideMin) togglePanel('side');
-  curSec = sec;
-  markRail();
+  jumped = sec;
   // Until the smooth scroll ends ('scrollend' below lets go sooner).
-  followLock = Date.now() + (still() ? 100 : 3 * ms('--dur-slow'));
+  jumpLock = Date.now() + (still() ? 100 : 3 * ms('--dur-slow'));
   box.scrollTo({ top: el.offsetTop, behavior: scrollMotion() });
 }
 
-/** Marks the section at the panel's top (shared/sideRail.ts, sectionAt). */
-function followScroll() {
-  const box = $('#side');
-  const tops = [...box.querySelectorAll<HTMLElement>('[data-sec]')].map((el) => ({ sec: el.dataset.sec as SideSec, top: el.offsetTop }));
-  const scrolls = box.scrollHeight > box.clientHeight + 2;
-  const sec = sectionAt(tops, box.scrollTop, scrolls && box.scrollTop + box.clientHeight >= box.scrollHeight - 2);
-  if (sec !== curSec) { curSec = sec; markRail(); }
-}
-
-/** While the panel scrolls, the rail marks the section at its top. */
+/** The user's own scrolling takes the panel off the section a rail button went to. */
 export function bindSideRail() {
   const box = $('#side');
-  let ticking = false;
-  box.addEventListener('scroll', () => {
-    if (ticking || Date.now() < followLock) return;
-    ticking = true;
-    requestAnimationFrame(() => {
-      ticking = false;
-      followScroll();
-    });
-  }, { passive: true });
-  // The jump has arrived: from here on the user's own scrolling moves the mark.
-  box.addEventListener('scrollend', () => { followLock = 0; });
+  box.addEventListener('scroll', () => { if (Date.now() >= jumpLock) jumped = null; }, { passive: true });
+  // The jump has arrived: from here on the scrolling is the user's.
+  box.addEventListener('scrollend', () => { jumpLock = 0; });
 }
 
 /** A new decision: its heading blinks and its rail button rings, three times. */

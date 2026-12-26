@@ -5,7 +5,7 @@ import type { Key } from './i18n';
 import { ACTIVE } from './taskStatus';
 import type { MergeQueueEntry, MergeQueueLeft, MergeQueuePhase, PrChecks, Repo, Task } from './types';
 import { baseRef } from './localRepo';
-import { busyPrs, conflictBody, gateCi, mayQueue, ownChecks, readyToMerge } from './prMerge';
+import { busyPrs, conflictBody, gateCi, mayQueue, mergeWait, ownChecks, readyToMerge } from './prMerge';
 import { protectedBranchWhy } from './taskBranch';
 import { stripAnsi } from './runOutput';
 
@@ -406,6 +406,27 @@ const LEFT_KEY: Record<MergeQueueLeft, Key> = {
 
 /** The text (its key) for where a PR is in the queue, and for why one left. */
 export const phaseKey = (phase: MergeQueuePhase): Key => PHASE_KEY[phase];
+
+/** A PR's state in one word and the tone of its icon: held up by a fault (bad) or by its reviewer (warn), else open. */
+export interface PrMark { tone: 'bad' | 'warn' | 'open'; key: Key }
+
+/**
+ * An open PR's state where there is room for one word, the sidebar's row (T-0646), by the rules of the result card's
+ * badges and Merge button (mergeGoing, mergeWait): where its merge is, else what holds it up, else "in review". A
+ * conflict comes first, since it stays when the checks end.
+ */
+export function prMark(x: Pick<Task, 'prUrl' | 'prChecks'>, queue: readonly MergeQueueEntry[], sentAt: number | undefined, now: number): PrMark {
+  const going = x.prUrl ? mergeGoing(queue, x.prUrl, sentAt, now) : null;
+  if (going) return { tone: 'open', key: phaseKey(going) };
+  const c = x.prChecks;
+  switch (c?.conflicts ? 'conflicts' : c && mergeWait(c)) {
+    case 'conflicts': return { tone: 'bad', key: 'pr.conflicts' };
+    case 'ciFailed': return { tone: 'bad', key: 'pr.ciFailing' };
+    case 'changes': return { tone: 'warn', key: 'pr.changes' };
+    case 'ci': return { tone: 'open', key: 'pr.ciPending' };
+    default: return { tone: 'open', key: 'st.inReview' };
+  }
+}
 export const leftKey = (why: MergeQueueLeft): Key => LEFT_KEY[why];
 
 const LEFT_NOTE: Record<MergeQueueLeft, string> = {
