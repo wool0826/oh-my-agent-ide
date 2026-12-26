@@ -134,6 +134,8 @@ flow('a Worker whose turn failed is listed as stopped with an error, says where 
   assert.match(await app.evaluate(`document.querySelector('${FAILED} .evt').dataset.tip`), /The build is broken/);
   await app.click('button[data-v="worker"]');
   const row = await app.evaluate("document.querySelector('#wk-list .wrow').innerText");
+  // More rows than fit keep their height: the list scrolls.
+  assert.equal(await app.evaluate("const r = document.querySelector('#wk-list .wrow'), l = r.parentElement, h = r.offsetHeight; for (let i = 0; i < 40; i++) { const c = r.cloneNode(true); c.classList.add('fx-row'); l.append(c); } const same = r.offsetHeight === h && l.scrollHeight > l.clientHeight; l.querySelectorAll('.fx-row').forEach((c) => c.remove()); return same;"), true, 'rows not squeezed');
   assert.match(row, /Failed/);
   assert.match(row, /W-\d+ · general · Stopped at 2\/3 · Build it · The build is broken/);
   assert.doesNotMatch(row, /Idle|just now ago/);
@@ -182,6 +184,7 @@ flow('the Worker composer names the question its text answers, and its × sends 
   await app.until(`!${CHIP}.hidden && ${CHIP}.querySelector('span').innerText === 'Which side?'`, 'the answer chip naming the question');
   await app.click('#ws-answer [data-action="dec-as-message"]');
   await app.until(`${CHIP}.hidden && !!document.querySelector('#ws-tray [data-action="dec-answer-it"]')`, 'no chip, and Answer it in the tray head');
+  assert.match(await app.evaluate("document.querySelector('#ws-input').placeholder"), /W-\d+/, 'a normal message goes to the Worker');
   await app.evaluate("const el = document.querySelector('#ws-input'); el.value = 'Not yet.'; el.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#ws-form').requestSubmit(); return 1;");
   await app.until("!!document.querySelector('#ws-thread .bub.me')", 'the text sent as a message');
   assert.equal((await app.state()).decisions.filter((d) => d.status === 'pending').length, 1);
@@ -357,6 +360,24 @@ flow('a paused task shows the pause icon and Paused in the sidebar, the Workers 
   assert.doesNotMatch(await app.evaluate(`return document.querySelector('${row}').innerText;`), /Idle/);
 });
 
+const waitingState = () => {
+  const s = JSON.parse(pausedState());
+  s.counters.task = 2;
+  s.tasks.push({ ...s.tasks[0], id: 'T-0002', title: 'Next work', workerId: null, status: 'blocked', steps: [], afterTaskId: 'T-0001' });
+  s.chat.push({ ...s.chat[0], id: 'c2', ref: 'T-0002', text: 'T-0002 waits' });
+  return JSON.stringify(s);
+};
+
+flow('a hand-out that waits for a Worker names its repository and opens its place in the queue (T-0644)', { repos: ['demo'], files: { get 'data/state.json'() { return waitingState(); } } }, async (app) => {
+  const row = '#chat-thread .hrow[data-id="T-0002"]';
+  await app.until("!!document.querySelector('#chat-thread .hand')", 'the hand-out');
+  if (await app.evaluate("return document.querySelector('#chat-thread .hand-h').getAttribute('aria-expanded') !== 'true'")) await app.click('#chat-thread .hand-h');
+  await app.until(`!!document.querySelector('${row}')`, 'its row');
+  assert.match(await app.evaluate(`return document.querySelector('${row} small').textContent;`), /^demo/);
+  await app.click(row);
+  await app.until("document.querySelector('#views [data-v=\"worker\"]').getAttribute('aria-selected') === 'true' && document.querySelector('#wk-ins').textContent.includes('Next work')", 'the task in the queue');
+});
+
 flow('the hand-outs of one turn fold into one block with a row per task', {}, async (app) => {
   await app.say('@fake task - One\n@@fake result One.\n@fake task - Two\n@@fake permission npm run two\n@@fake result Two.');
   await app.until("document.querySelectorAll('#chat-thread .hand .hrow').length === 2", 'one block with two rows');
@@ -442,6 +463,10 @@ flow('two Workers side by side: Ctrl+\\ opens one beside, F6 and a click switch,
   await app.until(`${selected(a)} && ${beside(b)} && !document.querySelector('#ws-diff').hidden`, `${a} selected on its changes`);
   await app.click('#wp-thread');
   await app.until(`${selected(b)} && ${beside(a)}`, `${b} selected again by a click`);
+  assert.ok((await app.evaluate("document.querySelector('#ws-input').placeholder")).includes(b), 'the composer names its Worker');
+  // The same gap on the left, between and on the right; close buttons of one size.
+  assert.deepEqual(await app.evaluate("const r = (q) => document.querySelector(q).getBoundingClientRect(), c = r('.content.panes'), l = r('#wk-session'), p = r('#wk-pair'), i = document.querySelector('#win').matches('.ins-min, .ins-over') ? c.right : r('#wk-ins').left; const [a, b] = l.left < p.left ? [l, p] : [p, l]; return [a.left - c.left, b.left - a.right, i - b.right].map(Math.round);"), [8, 8, 8]);
+  assert.equal(await app.evaluate("document.querySelector('#wp-head .pclose').offsetWidth === document.querySelector('#ws-close').offsetWidth"), true);
   // The other pane's ⋯ opens its menu, as the selected one's does, and closes it again (T-0630).
   for (const head of ['#wp-head', '#ws-more']) {
     const more = head === '#ws-more' ? head : `${head} [data-action="export-menu"]`;
@@ -723,6 +748,8 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
   const seen = () => app.evaluate("return document.querySelector('#ws-diff .seen-n').textContent;");
   const open = () => app.evaluate("return [...document.querySelectorAll('#ws-diff .df.open .df-t .p')].map((p) => p.textContent);");
   assert.equal(await seen(), '0 / 3 seen');
+  // The branch and its base are one line, in line with the list below.
+  assert.equal(await app.evaluate("const b = document.querySelector('#ws-diff .diff-br'), r = (e) => e.getBoundingClientRect(); return r(b).height < 1.8 * parseFloat(getComputedStyle(b).fontSize) && Math.abs(r(b).left - r(document.querySelector('#ws-diff .dlist')).left) < 1;"), true, 'one line, not indented');
   assert.equal((await open()).length, 3, 'files not seen are open');
 
   // A lock file is not drawn until asked.
@@ -762,13 +789,19 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
   // S lays a wide pane side by side; a narrow one goes back to one column and cannot be split.
   const split = '#ws-diff [data-action="diff-layout"][data-v="split"]';
   await app.until(`!document.querySelector('${split}').disabled`, 'room for side by side');
+  assert.equal(await app.evaluate(`document.querySelector('${split}').dataset.tip ?? null`), null);
   await app.key('KeyS', 's', 83);
   await app.until("!!document.querySelector('#ws-diff .df-b.s') && !document.querySelector('#ws-diff .df-b.u')", 'side by side');
   await app.size(1000);
   await app.until(`document.querySelector('${split}').disabled && !document.querySelector('#ws-diff .df-b.s')`, 'one column in a narrow pane', 20_000, `return document.querySelector('#ws-diff').clientWidth + ' wide, split disabled: ' + document.querySelector('${split}').disabled;`);
+  assert.equal(await app.evaluate(`document.querySelector('${split}').dataset.tip`), 'Split · pane too narrow');
   assert.equal(await app.evaluate("return document.querySelector('#ws-diff').scrollWidth <= document.querySelector('#ws-diff').clientWidth;"), true, 'nothing scrolls sideways');
   await app.size(1800);
   await app.until("!!document.querySelector('#ws-diff .df-b.s')", 'side by side again when wide');
+  // Back in the conversation, the composer still says whose it is.
+  await app.click('#ws-tab-chat');
+  await app.until("!document.querySelector('#ws-thread').hidden", 'the conversation');
+  assert.ok((await app.evaluate("document.querySelector('#ws-input').placeholder")).includes(w.id));
   await app.evaluate("localStorage.removeItem('oma.diffLayout'); return 1;");
 });
 

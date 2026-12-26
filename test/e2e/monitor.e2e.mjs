@@ -3,6 +3,7 @@
 // this computer for real. Each flow starts the built app on its own empty profile. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { flow } from './harness.mjs';
 
@@ -156,6 +157,28 @@ flow('on a Mac\'s strip the chip shows whole, leaves a short strip with no blank
   const larger = await app.evaluate(basis);
   await app.evaluate("await window.ide.call('settings:save', { fontSize: 16 }); return 1;");
   await app.until(`return document.getElementById('res-btn').style.flexBasis !== ${JSON.stringify(larger)} && ${WHOLE_CHIP}`, 'the whole chip in the 16px text size setting');
+});
+
+// Seven Workers that have each done a task, so the fake readings have nine groups (T-0649).
+const SEVEN = () => {
+  const at = new Date().toISOString();
+  const ids = [1, 2, 3, 4, 5, 6, 7];
+  return JSON.stringify({
+    version: 1, counters: { task: 7, worker: 7 },
+    workers: ids.map((i) => ({ id: `W-0${i}`, title: `Task ${i}`, model: 'opus', accountId: null, sessionId: null, cwd: os.tmpdir(), repo: 'demo', status: 'idle', statusText: '', contextTokens: 0, taskIds: [`T-000${i}`], createdAt: at, lastActiveAt: at, knowledge: '' })),
+    tasks: ids.map((i) => ({ id: `T-000${i}`, title: `Task ${i}`, prompt: 'Do it.', kind: 'code', repo: 'demo', workerId: `W-0${i}`, status: 'done', branch: null, prUrl: null, prState: null, summary: null, files: [], createdAt: at, updatedAt: at, finishedAt: at, reviewSyncedAt: null, seenCommentIds: [], afterTaskId: null })),
+  });
+};
+
+flow('the Monitor chart gives the five groups that use the most a colour each and adds up the rest (T-0649)', { files: { get 'data/state.json'() { return SEVEN(); } } }, async (app) => {
+  await app.key('Digit7', '7', 55, MOD);
+  await app.until("document.querySelectorAll('#mon-main tbody.mgrp').length === 9", 'the Monitor with nine groups');
+  const legend = await app.evaluate("return [...document.querySelectorAll('#mon-main .mlg .lg')].map((l) => [l.textContent, l.querySelector('i').className, getComputedStyle(l.querySelector('i')).backgroundColor]);");
+  assert.deepEqual(legend.map((l) => l[0]), ['W-03', 'W-04', 'W-05', 'W-06', 'W-07', '4 others', 'This PC']);
+  assert.equal(new Set(legend.slice(0, 6).map((l) => l[2])).size, 6, 'no colour twice');
+  // The chart has a band for each legend entry, and a group's trend line has its colour there.
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#mon-main .stk .ly')].map((p) => [p.dataset.r, p.classList[1], !!p.getAttribute('d')]);"), [...legend.slice(0, 5).map((l) => [`stk-${l[0]}`, l[1], true]), ['stk-rest', 'cx', true]]);
+  assert.deepEqual(await app.evaluate("return ['IDE', 'W-01', 'W-07'].map((id) => [...document.querySelector(`#mon-main tbody.mgrp[data-id=\"${id}\"] .mtrend .spk`).classList].find((c) => /^c[0-9x]$/.test(c)));"), ['cx', 'cx', legend[4][1]]);
 });
 
 flow('the Monitor view shows the figures, the chart and the groups, opens a group and keeps up in place', { repos: ['web-app'], settings: { maxWorkers: 2 } }, async (app) => {

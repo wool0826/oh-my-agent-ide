@@ -12,7 +12,7 @@ import { uiOverlapLine } from '../../shared/uiOverlap';
 import { queueLine, queueWhy, type QueueCtx } from '../../shared/queueWhy';
 import { leftKey, phaseKey, queueRows, type QueueRow } from '../../shared/mergeQueue';
 import { policyChip } from '../../shared/mergePolicy';
-import { patchLines } from '../../shared/diffComment';
+import { REVIEW_HEAD, patchLines } from '../../shared/diffComment';
 import { seenCount } from '../../shared/diffView';
 import { fileCardHtml, fileListHtml, followLine, isOpen, layoutNow, seenSet } from './diffView';
 import { lastLines } from '../../shared/runOutput';
@@ -266,7 +266,7 @@ export function logPieces(w: Worker, log: WorkerLogItem[], seen = -1, start = -1
 }
 
 /** What a running Worker is doing: one element by key, so a new status changes its text and its dots keep their beat. */
-const typingHtml = (w: Worker) => (w.status === 'running' || w.status === 'starting' ? `<div class="typing" data-key="typing"><span class="dots"><i></i><i></i><i></i></span>${esc(oneLine(w.statusText, 90))}</div>` : '');
+const typingHtml = (w: Worker) => (w.status === 'running' || w.status === 'starting' ? `<div class="typing" data-key="typing"><span class="dots"><i></i><i></i><i></i></span><span class="what">${esc(oneLine(w.statusText, 90))}</span></div>` : '');
 
 /** The Worker's tabs: Chat, and Changes with a repository. Two panes side by side say "Changes" short (15A). */
 export function wTabsOf(w: Worker) {
@@ -309,10 +309,6 @@ export function renderSession(force = false, older = false) {
   const two = panesShown();
   $('#ws-tabs').hidden = false;
   patchInto($('#ws-tabs'), tabs.map((v) => `<button type="button" role="tab" id="ws-tab-${v}" aria-controls="${v === 'chat' ? 'ws-thread' : 'ws-diff'}" aria-selected="${ui.wTab === v}" tabindex="${ui.wTab === v ? 0 : -1}" data-action="ws-tab" data-v="${v}">${wTabLabel(v, two)}</button>`).join(''));
-  // The composer says whose it is, as the Dispatcher's and a bot's do (T-0352).
-  const ph = t('pane.to', { id: w.id });
-  const input = $<HTMLTextAreaElement>('#ws-input');
-  if (input.placeholder !== ph) input.placeholder = ph;
   $('#ws-thread').hidden = ui.wTab !== 'chat';
   $('#ws-diff').hidden = ui.wTab !== 'changes';
   if (ui.wTab === 'changes') { if (force || !ui.diffs.has(w.id)) renderDiff(w); return; }
@@ -350,11 +346,14 @@ const TASK_GROUP_KEY: Record<TaskGroup, Key> = { open: 'sum.gOpen', stopped: 'su
 /** A task's state as the icon in front of its title, named for a screen reader and on hover. */
 const taskIcon = (x: Task) => `<span class="tst" role="img" aria-label="${esc(taskLabel(x))}" data-tip="${esc(taskLabel(x))}">${ic(taskGlyph(x))}</span>`;
 
+/** A checkpoint's label as shown: review comments by what they are, not by the words the Worker reads. */
+const ckptName = (label: string) => label.replace(REVIEW_HEAD, t('evk.review'));
+
 /** "Put the files back to 14:02?" under the Changes tab's header, once a checkpoint is picked. */
 export function ckptAskHtml(w: Worker) {
   const a = ui.ckptAsk;
   if (!a || a.wid !== w.id) return '';
-  return `<div class="ckpt-ask" role="alertdialog" aria-label="${t('ckpt.title')}"><header class="pp-hd"><span class="pp-ico dan">${sym('s-undo')}</span><b>${esc(t('ckpt.ask', { t: hhmm(a.at) }))}</b><small>${esc(a.label)}</small></header><footer class="pp-ft"><button class="btn" data-action="ckpt-cancel">${t('cancel')}</button><button class="btn btn-danger-fill" data-action="ckpt-restore">${t('ckpt.restore')}</button></footer></div>`;
+  return `<div class="ckpt-ask" role="alertdialog" aria-label="${t('ckpt.title')}"><header class="pp-hd"><span class="pp-ico dan">${sym('s-undo')}</span><b>${esc(t('ckpt.ask', { t: hhmm(a.at) }))}</b><small>${esc(ckptName(a.label))}</small></header><footer class="pp-ft"><button class="btn" data-action="ckpt-cancel">${t('cancel')}</button><button class="btn btn-danger-fill" data-action="ckpt-restore">${t('ckpt.restore')}</button></footer></div>`;
 }
 
 /** The Worker's checkpoints as a list under the button: picking one asks before anything changes. */
@@ -363,7 +362,7 @@ export async function openCheckpoints(owner: HTMLElement, wid: string) {
   // Not read (call() said why): that is not "no checkpoints".
   if (!list) return;
   if (!list.length) { toast(t('ckpt.none')); return; }
-  openPop(owner, list.map((c) => ({ value: c.ref, label: c.label || t('ckpt.title'), sub: hhmm(c.at) })), '', (ref) => {
+  openPop(owner, list.map((c) => ({ value: c.ref, label: ckptName(c.label) || t('ckpt.title'), tag: hhmm(c.at) })), '', (ref) => {
     const c = list.find((x) => x.ref === ref);
     const w = worker(wid);
     if (!c || !w) return;
@@ -404,9 +403,9 @@ export function renderDiff(w: Worker, root = $('#ws-diff')) {
   const nNotes = ui.diffNotes.get(w.id)?.length ?? 0;
   const { layout, canSplit } = layoutNow(root);
   const anyOpen = v.files.some((f) => isOpen(w.id, f));
-  const seg = segHtml({ label: t('diff.layout'), action: 'diff-layout', cur: layout, opts: [{ v: 'unified', label: t('diff.unified') }, { v: 'split', label: t('diff.split'), disabled: !canSplit }] });
+  const seg = segHtml({ label: t('diff.layout'), action: 'diff-layout', cur: layout, opts: [{ v: 'unified', label: t('diff.unified') }, { v: 'split', label: t('diff.split'), disabled: !canSplit, tip: canSplit ? undefined : `${t('diff.split')} · ${t('diff.narrow')}` }] });
   const files = v.files.length;
-  const head = `<div class="diff-h"><span class="br">${esc(v.branch || 'HEAD')} <small>→ ${esc(v.base)}</small></span>${nNotes ? `<button class="btn btn-primary" data-action="diff-notes-send">${t('diff.noteSend', { n: nNotes })}</button>` : ''}${files ? `<span class="seen-n">${esc(t('diff.seenOf', { n: seenCount(v.files, seenSet(w.id)), m: files }))}</span>${seg}<button type="button" class="btn btn-icon" data-action="diff-fold-all" aria-label="${t(anyOpen ? 'diff.foldAll' : 'diff.unfoldAll')}" data-tip="${t(anyOpen ? 'diff.foldAll' : 'diff.unfoldAll')}">${sym('s-updown')}</button>` : ''}<button type="button" class="btn btn-icon" data-action="ckpt-menu" data-id="${w.id}" aria-haspopup="listbox" aria-label="${t('ckpt.title')}" data-tip="${t('ckpt.title')}">${sym('s-undo')}</button><button type="button" class="btn btn-icon" data-action="diff-refresh" data-id="${w.id}" aria-label="${t('diff.refresh')}" data-tip="${t('diff.refresh')}">${sym('s-refresh')}</button></div>`;
+  const head = `<div class="diff-h"><span class="diff-br">${esc(v.branch || 'HEAD')} <small>→ ${esc(v.base)}</small></span>${nNotes ? `<button class="btn btn-primary" data-action="diff-notes-send">${t('diff.noteSend', { n: nNotes })}</button>` : ''}${files ? `<span class="seen-n">${esc(t('diff.seenOf', { n: seenCount(v.files, seenSet(w.id)), m: files }))}</span>${seg}<button type="button" class="btn btn-icon" data-action="diff-fold-all" aria-label="${t(anyOpen ? 'diff.foldAll' : 'diff.unfoldAll')}" data-tip="${t(anyOpen ? 'diff.foldAll' : 'diff.unfoldAll')}">${sym('s-updown')}</button>` : ''}<button type="button" class="btn btn-icon" data-action="ckpt-menu" data-id="${w.id}" aria-haspopup="listbox" aria-label="${t('ckpt.title')}" data-tip="${t('ckpt.title')}">${sym('s-undo')}</button><button type="button" class="btn btn-icon" data-action="diff-refresh" data-id="${w.id}" aria-label="${t('diff.refresh')}" data-tip="${t('diff.refresh')}">${sym('s-refresh')}</button></div>`;
   if (!files) { root.innerHTML = `${head}${ckptAskHtml(w)}${emptyLine(t('diff.none'))}`; return; }
   const cards = v.files.map((f) => fileCardHtml(w, f, layout === 'split')).join('');
   keepInputs(root, () => { root.innerHTML = `${head}${ckptAskHtml(w)}${v.truncated ? `<div class="diff-note">${t('diff.truncated')}</div>` : ''}${fileListHtml(w, v.files)}<div class="dfs">${cards}</div>`; });
@@ -612,8 +611,9 @@ export function renderComposerDecision() {
   });
   if (!open.length) wsTrayDrawn = '';
   tickDecisions(el);
-  // The hint says how the text answers; with a normal message there is none.
-  const ph = target ? decisionHint(target) : '';
+  // The hint says how the text answers; a normal message's says whose composer it is, as the Dispatcher's and a bot's
+  // do (T-0352). Only this function sets it (T-0645).
+  const ph = target ? decisionHint(target) : w ? t('pane.to', { id: w.id }) : '';
   if (inp.placeholder !== ph) inp.placeholder = ph;
   drawAnswerChip(target);
   updateSendButton();

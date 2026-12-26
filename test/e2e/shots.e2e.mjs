@@ -184,6 +184,8 @@ flow('a result card shows one before/after pair of its screenshots, with switche
   assert.deepEqual(await app.evaluate(`[...document.querySelectorAll('${DLG} .shot-segs .seg')].map((g) => g.getAttribute('aria-label'))`), ['Version', 'Width', 'Theme']);
   const pairs = ['Light', 'Dark'].flatMap((th) => ['Wide', 'Narrow'].flatMap((w) => ['Before', 'After'].map((r) => `${r} · inbox · ${w} · ${th}`)));
   assert.deepEqual(await app.evaluate(`[...document.querySelectorAll('${DLG} .shot-strip button')].map((b) => b.getAttribute('aria-label'))`), pairs);
+  // The 2px ring of the picture shown has room inside the strip.
+  assert.ok(await app.evaluate(`const s = document.querySelector('${DLG} .shot-strip'), a = s.getBoundingClientRect(), b = s.querySelector('button').getBoundingClientRect(); return b.left - a.left >= 2 && b.top - a.top >= 2;`), 'room for the ring');
   await app.click(`${DLG} [data-action="shot-axis"][data-v="before"]`);
   await app.until("document.querySelector('#shot-t')?.textContent === 'Before · inbox · Narrow · Dark'", 'the before shot');
   await app.click(`${DLG} [data-action="shot-axis"][data-v="wide"]`);

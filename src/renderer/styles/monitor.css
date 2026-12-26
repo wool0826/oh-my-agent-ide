@@ -2,10 +2,10 @@
    Loaded in the order of index.css (T-0586). */
 /* The Monitor (T-0390, ui/resources.ts): the seventh view. The computer's figures as cards, the app's groups stacked
    on a chart (CPU under the computer's own line, or memory), and a table of the groups whose processes open under
-   them. No right sidebar, as on the board. Group colours: the IDE, the Dispatcher, then three by turns. */
+   them. No right sidebar, as on the board. Group colours: one each for the five that use the most, a neutral one for the rest. */
 #mon-main { padding: 0 var(--space-12) var(--space-12); }
 #mon-main .vhead { padding-inline: var(--space-8); }
-.mon { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-8); --c0: var(--text-tertiary); --c1: var(--avatar-3); --c2: var(--avatar-1); --c3: var(--avatar-2); --c4: var(--avatar-4); }
+.mon { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-8); --c0: var(--avatar-1); --c1: var(--avatar-4); --c2: var(--avatar-2); --c3: var(--avatar-3); --c4: var(--kind-pref); --cx: var(--text-tertiary); }
 .mon-wait { padding: var(--space-24); text-align: center; font-size: var(--fs-caption); color: var(--text-tertiary); }
 .mcard { padding: var(--space-12); border-radius: var(--radius-xl); background: color-mix(in srgb, var(--surface-panel) 70%, transparent); box-shadow: var(--rim); min-width: 0; }
 .mon-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-8); }
@@ -39,6 +39,7 @@
 .lg i.c2 { background: var(--c2); } .stk .ly.c2 { fill: var(--c2); } .spk.c2 .l { stroke: var(--c2); } .spk.c2 .a { fill: var(--c2); }
 .lg i.c3 { background: var(--c3); } .stk .ly.c3 { fill: var(--c3); } .spk.c3 .l { stroke: var(--c3); } .spk.c3 .a { fill: var(--c3); }
 .lg i.c4 { background: var(--c4); } .stk .ly.c4 { fill: var(--c4); } .spk.c4 .l { stroke: var(--c4); } .spk.c4 .a { fill: var(--c4); }
+.lg i.cx { background: var(--cx); } .stk .ly.cx { fill: var(--cx); } .spk.cx .l { stroke: var(--cx); } .spk.cx .a { fill: var(--cx); }
 /* Cell padding on two properties (T-0414): a group's own processes are a nested row, as tight as the sidebar's (.sub .row). */
 .mtbl { --cell-y: var(--space-8); --cell-x: var(--space-10); padding: var(--space-8) var(--space-12); overflow-x: auto; }
 .mtbl table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
