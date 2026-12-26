@@ -6,6 +6,7 @@ import { bigFile, diffLayout, numberedLines, seenKey, sizeText, splitRows, stepF
 import { highlightDiff, langOf, type Tok } from '../../shared/highlight';
 import type { DiffFile, Worker } from '../../shared/types';
 import { $, esc, sym, t, ui, checkHtml } from './core';
+import { dlgOpen } from './popup';
 
 const keyOf = (wid: string, path: string) => `${wid}:${path}`;
 
@@ -225,7 +226,7 @@ export function bindDiffKeys(current: () => Worker | null, redraw: (w: Worker) =
     if (!['KeyJ', 'KeyK', 'KeyV', 'KeyS'].includes(e.code)) return;
     const root = $('#ws-diff');
     const w = current();
-    if (!w || root.hidden || !root.offsetParent || !$('#dlg').hidden || ui.settingsShown) return;
+    if (!w || root.hidden || !root.offsetParent || dlgOpen() || ui.settingsShown) return;
     const el = e.target as HTMLElement;
     if (el.closest('input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable=""], [contenteditable="true"], .xterm')) return;
     const v = ui.diffs.get(w.id);

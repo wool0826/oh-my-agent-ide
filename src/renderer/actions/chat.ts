@@ -5,7 +5,7 @@ import { Box, olderChat, renderChat, rootEl, renderChips, spendHtml } from '../u
 import { leaveRerun } from '../ui/rerun';
 import { MENU_SEP, menuHead, mrow } from '../ui/popup';
 import { pickShellFolder, pickShellTo, toggleShellAsk } from '../ui/shell';
-import { $, call, esc, renderReply, S, setSendErr, t, toast, tryCall, ui } from '../ui/core';
+import { $, call, renderReply, S, setSendErr, t, toast, tryCall, ui } from '../ui/core';
 import { dropMentionChip, openMentionChips } from '../ui/mentions';
 import { go } from '../ui/history';
 import { jumpToChat } from '../ui/palette';
@@ -13,7 +13,7 @@ import { diffAction, foldCode } from '../ui/chatDiff';
 import { copyText } from '../ui/copy';
 import { dropPreset } from '../ui/slash';
 import { openSkills } from '../ui/skills';
-import { olderLog, renderConfirmDialog } from '../ui/workers';
+import { askClearContext, olderLog } from '../ui/workers';
 import { flashCard } from '../ui/goto';
 import { closeCtxMenu, openCtxMenu } from '../ui/ctxmenu';
 
@@ -86,8 +86,7 @@ export async function chatAct(a: string, el: HTMLElement, e: Event, pass: () => 
       // The Dispatcher's context is gone for good: ask first (B2). The meter has the focus again, for the dialog to
       // give back.
       closeCtxMenu(true);
-      ui.confirmAsk = { title: t('ctx.clearTitle'), body: `<p>${esc(t('ctx.clearBody'))}</p>`, ok: t('ctx.clear'), action: 'ctx-clear', id: '' };
-      renderConfirmDialog();
+      askClearContext();
       break;
     case 'chat-stop': {
       const b = el as HTMLButtonElement;

@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- queryLocalFonts is not in the DOM types yet. */
 import { FONT_SUGGESTIONS, normalizeFontFamily } from '../../shared/font';
 import { rovingIndex } from '../../shared/roving';
+import { addLayer } from './close';
 import { esc, markBad, t } from './core';
 import { setTip } from './tip';
 import { MENU_SEP, mrow, watchPop } from './popup';
@@ -37,6 +38,7 @@ export function closePop(focusOwner = false) {
   pop.hover = null;
   hover?.(null);
 }
+addLayer({ name: 'list', kind: 'menu', open: () => !!pop.el, close: closePop });
 
 export function placePop(el: HTMLElement, anchor: HTMLElement, minWidth: number) {
   const r = anchor.getBoundingClientRect();

@@ -1,8 +1,7 @@
 // The list of keyboard shortcuts (K1): opened with Ctrl/Cmd+/ or from the palette, closed with Escape.
 import { type Key } from '../../shared/i18n';
-import { $, esc, isMac, S, t, ui } from './core';
-import { dlgHead, tile } from './popup';
-import { layerClose, layerOpen } from './layer';
+import { esc, isMac, S, t } from './core';
+import { closeDlg, dlgHead, dlgOpen, openDlg, tile } from './popup';
 import { publishKeys } from './exportMd';
 
 /** One row: what it does, then its keys. A key list of strings is shown as separate keys; '+' joins them on Windows. */
@@ -71,34 +70,16 @@ export function shortcutsHtml() {
   ].join(''));
 }
 
-/** Draws the sheet in the shared dialog layer (#dlg); its Tab stays inside, as for every modal dialog. */
-/** Read from the layer itself: the other dialogs redraw #dlg without telling this module. */
-export function shortcutsOpen() {
-  const root = $('#dlg');
-  return !root.hidden && root.dataset.key === 'keys';
-}
+export const shortcutsOpen = () => dlgOpen('keys');
+export const closeShortcuts = () => closeDlg('keys');
 
 export function openShortcuts() {
-  const root = $('#dlg');
-  if (ui.confirmAsk || ui.cancelAsk || !root.hidden) return;
-  // Another dialog may have taken this one's place without closing it: start from where the focus is now.
-  layerClose('keys', false);
-  layerOpen('keys');
-  root.dataset.key = 'keys';
-  root.innerHTML = `<div class="dlg-back" data-action="keys-close"></div>
+  if (dlgOpen()) return;
+  openDlg({
+    key: 'keys', focus: '.pp-hd .ubtn', close: closeShortcuts,
+    html: `<div class="dlg-back" data-action="keys-close"></div>
   <div class="dlg keys" role="dialog" aria-modal="true" aria-labelledby="keys-t">
     ${dlgHead({ id: 'keys-t', title: t('keys.title'), lead: tile('s-key'), close: 'keys-close' })}<div class="pp-bd">${shortcutsHtml()}</div>
-  </div>`;
-  root.classList.add('opening');
-  root.hidden = false;
-  root.querySelector<HTMLButtonElement>('.pp-hd .ubtn')?.focus();
-}
-
-export function closeShortcuts() {
-  if (!shortcutsOpen()) return;
-  const root = $('#dlg');
-  root.hidden = true;
-  root.innerHTML = '';
-  root.dataset.key = '';
-  layerClose('keys');
+  </div>`,
+  });
 }

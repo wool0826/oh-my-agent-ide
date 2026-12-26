@@ -17,7 +17,7 @@ import { jumpTo, togglePanel } from '../ui/sidebar';
 import { stepStrip } from '../ui/strip';
 import { lastPress, selectionMark } from '../ui/press';
 import { opensLink } from '../../shared/linkClick';
-import { confirmOk, renderConfirmDialog } from '../ui/workers';
+import { closeConfirm, confirmOk } from '../ui/workers';
 import { renderAll } from '../ui/draw';
 
 export async function frameAct(a: string, el: HTMLElement, e: Event, pass: () => void) {
@@ -60,7 +60,7 @@ export async function frameAct(a: string, el: HTMLElement, e: Event, pass: () =>
       document.querySelector<HTMLElement>(`[data-action="page-more"][data-page="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
       break;
     }
-    case 'confirm-dismiss': ui.confirmAsk = null; renderConfirmDialog(); break;
+    case 'confirm-dismiss': closeConfirm(); break;
     case 'keys-close': closeShortcuts(); break;
     case 'hs-step': stepStrip(el); break;
     case 'confirm-ok': await confirmOk(); break;

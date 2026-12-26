@@ -3,8 +3,7 @@
 // gathers the data, saves the file and publishes (main/exportMd.ts).
 import { EXPORT_DEFAULT, EXPORT_PARTS, exportCounts, exportFileName, exportMarkdown, previewLines, type ExportPart, type ExportSource, type ExportWords } from '../../shared/exportMd';
 import { $, call, errLine, esc, isMac, locale, spinner, sym, t, toast, checkHtml } from './core';
-import { dlgHead, mrow, tile } from './popup';
-import { layerClose, layerOpen } from './layer';
+import { closeDlg, dlgHead, dlgOpen, drawDlg, mrow, openDlg, tile } from './popup';
 
 type PublishResult = { ok: true; url: string } | { ok: false; why: 'login' | 'failed'; msg?: string };
 
@@ -56,39 +55,20 @@ interface Publish { wid: string; src: ExportSource; parts: ExportPart[]; state: 
 let pub: Publish | null = null;
 let runs = 0;
 
-/** Read from the layer itself, as the shortcut list is: other dialogs redraw #dlg without telling this module. */
-export function publishOpen() {
-  const root = $('#dlg');
-  return !root.hidden && root.dataset.key === 'publish';
-}
-
 export async function openPublish(wid: string) {
-  const root = $('#dlg');
-  if (!root.hidden) return;
+  if (dlgOpen()) return;
   const src = await source(wid);
-  if (!src || !root.hidden) return;
+  if (!src || dlgOpen()) return;
   pub = { wid, src, parts: [...EXPORT_DEFAULT], state: 'ready', run: 0 };
-  layerClose('publish', false);
-  layerOpen('publish');
-  root.dataset.key = 'publish';
-  root.classList.add('opening');
-  root.hidden = false;
-  renderPublish();
-  root.querySelector<HTMLElement>('.dlg-btns .btn-primary')?.focus();
+  openDlg({ key: 'publish', html: publishHtml(pub), focus: '.dlg-btns .btn-primary', close: closePublish });
 }
 
 export function closePublish() {
-  if (!publishOpen()) return;
   // Closed while publishing: the session stops, so nothing is published that the user cannot see.
   if (pub?.state === 'busy') void call('worker:publishCancel');
   pub = null;
-  const root = $('#dlg');
-  root.hidden = true;
-  root.innerHTML = '';
-  root.dataset.key = '';
-  layerClose('publish');
+  closeDlg('publish');
 }
-
 
 function partsHtml(p: Publish) {
   const n = exportCounts(p.src);
@@ -123,12 +103,10 @@ function footHtml(p: Publish) {
   return `${fail}<footer class="pp-ft dlg-btns pub-btns"><button type="button" class="btn" data-action="export-close">${t('cancel')}</button>${go}</footer>`;
 }
 
-export function renderPublish() {
-  const root = $('#dlg');
-  if (!pub || !publishOpen()) return;
-  // Drawn again in place (publishing, done, failed): the dialog does not play its opening again.
-  if (root.querySelector('.dlg.pub')) root.classList.remove('opening');
-  root.innerHTML = `<div class="dlg-back" data-action="export-close"></div>
+const renderPublish = () => { if (pub) drawDlg('publish', publishHtml(pub)); };
+
+function publishHtml(pub: Publish) {
+  return `<div class="dlg-back" data-action="export-close"></div>
   <div class="dlg pub" role="dialog" aria-modal="true" aria-labelledby="pub-t">
     ${dlgHead({ id: 'pub-t', title: t('export.title'), lead: tile('s-export', 'acc'), close: 'export-close' })}
     <div class="pp-bd"><div class="xrows">${partsHtml(pub)}</div>
