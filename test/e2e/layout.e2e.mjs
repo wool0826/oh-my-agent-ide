@@ -526,7 +526,7 @@ flow('the view tabs turn into icons whenever their names do not fit the strip, a
   await app.evaluate(FIXTURE(`<div class="content panes" style="grid-column: 1 / -1; width: 520px; height: 64px"><div class="wk-session"><div class="shead">
     <span class="st"><b>W-01 A task with a long title</b><small>repo · agent/t-0001</small></span><div class="seg seg-lg ws-tabs" role="tablist"><button>Chat</button><button>Changes</button><button>Summary</button></div>
     <div class="osplit"><button class="osplit-main"><span class="ebadge">VS</span><span class="osplit-l">Open</span></button><button class="osplit-more">v</button></div>
-    <button class="btn btn-icon btn-lg" id="fx-more">⋯</button><button class="btn btn-icon pclose" id="fx-close">x</button></div></div><div class="wk-session"></div></div>`));
+    <button class="btn btn-icon btn-lg" id="fx-more">⋯</button><button class="btn btn-icon btn-lg pclose" id="fx-close">x</button></div></div><div class="wk-session"></div></div>`));
   const head = JSON.parse(await app.evaluate(`const h = document.querySelector('#fx .shead').getBoundingClientRect(), box = (q) => document.querySelector(q).getBoundingClientRect();
     return JSON.stringify({ more: box('#fx-more').right <= h.right + 0.5, close: box('#fx-close').right <= h.right + 0.5, tabsBelow: box('#fx .ws-tabs').top > box('#fx-close').bottom - 0.5 });`));
   assert.deepEqual(head, { more: true, close: true, tabsBelow: true });
