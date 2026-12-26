@@ -9,7 +9,7 @@ import type { AccountWait } from './usage';
  * One automation firing: which automation, its chat message (`run`), and when it fired as the computer shows it.
  * `bot`: the bot the automation is a trigger of (shared/bots.ts), whose tasks the turn makes.
  */
-export interface AutoRun { id: string; title: string; run: string; at: string; bot?: string; /** When it fired (ISO), for the bot's runs (T-0339). */ iso?: string; /** The user asked the bot from its home (T-0347): no automation, `id` ''. */ ask?: boolean }
+export interface AutoRun { id: string; title: string; run: string; at: string; bot?: string; /** When it fired (ISO), for the bot's runs (T-0339). */ iso?: string; /** The automation's title is a name of its own, not its text's first line. */ named?: boolean; /** The user asked the bot from its home (T-0347): no automation, `id` ''. */ ask?: boolean }
 /** A run whose turn ended: what the Dispatcher said in it, and whether the turn ended well. */
 export interface RunDone extends AutoRun { ok: boolean; text: string }
 

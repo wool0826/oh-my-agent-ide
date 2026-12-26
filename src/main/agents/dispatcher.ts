@@ -26,6 +26,7 @@ import { FakeSession } from './fakeSession';
 import { withoutFakeScript } from '../../shared/fakeScript';
 import { fakeMode } from '../fake';
 import { AutoRuns, otherWaits, type AutoRun } from '../../shared/autoRuns';
+import { runSender, turnSender } from '../../shared/sender';
 import { rememberPicks } from '../../shared/skills';
 import { mockupNote } from '../../shared/mockupPick';
 import { WAKE_DELAY_MS } from './dispatcher/news';
@@ -150,11 +151,19 @@ export class Dispatcher {
     return this.auto;
   }
 
+  /** The Dispatcher's words in the chat, with the bot whose turn it is (T-0650). */
+  said(text: string, replyTo?: string | null) {
+    const item = store.chat('dispatcher', text, undefined, replyTo);
+    const by = turnSender(this.runs.bots(), bots.list());
+    if (by) item.by = by;
+    return item;
+  }
+
   /** create_task's scope, as one line of the Dispatcher's in the chat before the handout (T-0423). */
   sayScope(scope: TaskScope | null) {
     if (!scope) return;
     const text = scopeLine(scope, { target: t('scope.target'), change: t('scope.change'), keep: t('scope.keep') });
-    const item = store.chat('dispatcher', text, undefined, this.replyTo);
+    const item = this.said(text, this.replyTo);
     this.linkTurn(item.id, null);
     // As the Dispatcher's own words go: into an automation's result, and to the phone.
     this.runs.text(text);
@@ -188,6 +197,7 @@ export class Dispatcher {
     const to = threadTarget(store.data.chat, replyTo);
     const item = store.chat('user', full, undefined, to);
     if (via === 'telegram') item.via = 'telegram';
+    if (via === 'auto') item.by = runSender(auto, bots.list());
     if (preset) item.preset = preset;
     const remote = via === 'telegram' || (via === 'auto' && this.lastVia === 'telegram');
     if (via !== 'auto') this.lastVia = via;

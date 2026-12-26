@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appsPr, atLimit, autoTitle, choiceOf, clampPerDay, countRun, editedAutomation, eventContext, eventWatches, freshEvents, automationMessage, isDue, matchesEvent, nextRun, normalizeTrigger, needsLogin, parseEvents, parseTime, runsToday, SEEN_MAX, watchArgs, type AutoEvent, type EventWatch, type Look } from '../src/shared/automations';
+import { appsPr, atLimit, autoTitle, choiceOf, clampPerDay, countRun, editedAutomation, eventContext, eventWatches, freshEvents, automationMessage, hasOwnName, isDue, matchesEvent, nextRun, normalizeTrigger, needsLogin, parseEvents, parseTime, runsToday, SEEN_MAX, watchArgs, type AutoEvent, type EventWatch, type Look } from '../src/shared/automations';
 import type { Automation, Repo, Task } from '../src/shared/types';
 
 test('a time of day is read loosely and written as HH:MM', () => {
@@ -44,6 +44,8 @@ test('due means switched on and past its time', () => {
 test('the title is the first line, and the message carries what set it off', () => {
   assert.equal(autoTitle('Check outdated dependencies\nand open one PR'), 'Check outdated dependencies');
   assert.equal(autoTitle('x'.repeat(80)).length, 48);
+  assert.equal(hasOwnName({ title: 'Check outdated dependencies', prompt: 'Check outdated dependencies\nand open one PR' }), false);
+  assert.equal(hasOwnName({ title: 'Deps', prompt: 'Check outdated dependencies' }), true);
   assert.equal(automationMessage({ title: 'Deps', prompt: ' Check them. ' }), '[Automation: Deps]\nCheck them.');
   assert.equal(automationMessage({ title: 'Notes', prompt: 'Update the notes.' }, 'PR https://x/pull/1 was merged.'), '[Automation: Notes]\nPR https://x/pull/1 was merged.\nUpdate the notes.');
 });
