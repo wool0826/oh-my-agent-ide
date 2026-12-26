@@ -1071,6 +1071,9 @@ flow('Settings shows its thirteen panes and headings whole at the smallest windo
     await app.until("const el = document.getElementById('acc-ollama-res'); return el.classList.contains('err') && el.textContent.includes('No answer from http://127.0.0.1:9');", 'the error in the form');
     assert.equal(await app.evaluate("return document.querySelectorAll('#toasts .toast').length;"), 0);
     assert.equal((await app.state()).accounts.length, 0);
+    // Another address is typed: what was said of the old one goes.
+    await app.evaluate(fill('acc-ollama-url', stub.url));
+    assert.equal(await app.evaluate("return document.getElementById('acc-ollama-res').textContent;"), '');
   });
 
   // T-0403: what an Ollama server's sessions run without a permission card is picked in its card's menu, and kept.

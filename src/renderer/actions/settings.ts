@@ -3,7 +3,7 @@ import { FONT_SIZE_DEFAULT } from '../../shared/font';
 import { $, call, Pane, playSound, S, t, toast, tryCall, ui } from '../ui/core';
 import { midPath } from '../../shared/pathText';
 import { setJira } from '../ui/repos';
-import { accAddError, closeSettings, loadModels, openSettings, previewFont, readSettingsForm, saveSettingsNow, showPane } from '../ui/settings';
+import { accAddError, accAddFailed, closeSettings, loadModels, openSettings, previewFont, readSettingsForm, saveSettingsNow, showPane } from '../ui/settings';
 
 export async function settingsAct(a: string, el: HTMLElement, e: Event, pass: () => void) {
   const id = el.dataset.id ?? '';
@@ -25,20 +25,23 @@ export async function settingsAct(a: string, el: HTMLElement, e: Event, pass: ()
     }
     case 'acc-add': {
       const r = await tryCall('account:add', $<HTMLInputElement>('#acc-label').value, 'token', $<HTMLInputElement>('#acc-token').value, $<HTMLInputElement>('#acc-plan').value);
-      accAddError(r.ok ? '' : r.error);
-      if (r.ok) { $<HTMLInputElement>('#acc-token').value = ''; $<HTMLInputElement>('#acc-label').value = ''; toast(t('toast.accAdded')); }
+      if (!r.ok) { accAddFailed('token', r.error); break; }
+      accAddError('');
+      $<HTMLInputElement>('#acc-token').value = ''; $<HTMLInputElement>('#acc-label').value = ''; toast(t('toast.accAdded'));
       break;
     }
     case 'acc-add-login': {
       const r = await tryCall('account:add', $<HTMLInputElement>('#acc-label').value || t('acc.loginName'), 'login', '', $<HTMLInputElement>('#acc-plan').value);
-      accAddError(r.ok ? '' : r.error);
-      if (r.ok) { $<HTMLInputElement>('#acc-label').value = ''; ui.accKind = 'token'; toast(t('toast.loginAdded')); }
+      if (!r.ok) { accAddFailed('login', r.error); break; }
+      accAddError('');
+      $<HTMLInputElement>('#acc-label').value = ''; ui.accKind = 'token'; toast(t('toast.loginAdded'));
       break;
     }
     case 'acc-add-chatgpt': {
       const r = await tryCall('account:addChatgpt', $<HTMLInputElement>('#acc-label').value);
-      accAddError(r.ok ? '' : r.error);
-      if (r.ok) { $<HTMLInputElement>('#acc-label').value = ''; ui.accKind = 'token'; toast(t('toast.chatgptAdded')); void loadModels('now'); }
+      if (!r.ok) { accAddFailed('chatgpt', r.error); break; }
+      accAddError('');
+      $<HTMLInputElement>('#acc-label').value = ''; ui.accKind = 'token'; toast(t('toast.chatgptAdded')); void loadModels('now');
       break;
     }
     case 'acc-menu': ui.accMenu = ui.accMenu === id ? null : id; ui.accRename = null; openSettings(); break;

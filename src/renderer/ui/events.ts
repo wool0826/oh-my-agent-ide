@@ -14,6 +14,7 @@ import { setJira, setRepoSkill, syncPorts } from './repos';
 import { openMascotPicker } from './mascotSettings';
 import { pickSeg } from './segments';
 import { accAddError, filterPanes, markQuiet, openModelPicker, openSettings, openThemeList, openWorkspacePicker, previewFont, saveSettingsNow, saveSoon, syncAccRows, syncSlider, syncSoundRows, themeModeChanged } from './settings';
+import { ollamaForget } from './ollama';
 import { syncNeeds } from './settingsRows';
 import { telegramChange } from './telegram';
 import { setSeen } from './diffView';
@@ -103,6 +104,7 @@ export function windowInput(e: Event) {
   if (el.id === 'repo-port') syncPorts();
   if (el.id === 'set-qfrom' || el.id === 'set-qto') markBad(el, !!el.value.trim() && !cleanTime(el.value));
   if (el.id === 'acc-token' || el.id === 'acc-label') accAddError('');
+  if (el.id === 'acc-ollama-url' || el.id === 'acc-ollama-key') ollamaForget();
   if (el.id === 'set-vol') syncSlider(el);
   if (el.classList.contains('step-v')) syncStep(el, false);
   if (el.id === 'set-fsize') previewFont();

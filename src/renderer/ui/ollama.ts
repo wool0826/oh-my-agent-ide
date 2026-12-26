@@ -9,7 +9,7 @@ import { $, esc, iconButton, t, toast, tryCall, ui } from './core';
 import { loadModels } from './settings';
 import { grp, row } from './settingsRows';
 
-/** The last test of the add form: what the server said, or why it failed (or was not added). Cleared when the server is added. */
+/** The last test of the add form: what the server said, or why it failed (or was not added). Cleared when the server is added, its address or key is typed again, or Settings closes. */
 let tested: { ok: boolean; text: string; warn?: string } | null = null;
 
 const iconBtn = (action: string, glyph: string, label: string, attrs = '') => iconButton(action, glyph, label, { place: 'set', attrs });
@@ -98,7 +98,12 @@ export async function ollamaAction(action: string, el: HTMLElement, redraw: () =
     case 'acc-ollama-add': {
       const label = ($('#acc-ollama-label') as HTMLInputElement | null)?.value ?? '';
       const r = await tryCall<string>('account:addOllama', label, formUrl(), formKey());
-      if (!r.ok) { tested = { ok: false, text: r.error }; redrawResult(); return true; }
+      if (!r.ok) {
+        tested = { ok: false, text: r.error };
+        // Settings closed meanwhile: a toast says it.
+        if (!redrawResult()) { tested = null; toast(r.error, true); }
+        return true;
+      }
       tested = null;
       // The form is drawn again with what was typed kept (openSettings): a server that is in is not offered twice.
       for (const field of ['acc-ollama-label', 'acc-ollama-url', 'acc-ollama-key']) { const f = document.getElementById(field) as HTMLInputElement | null; if (f) f.value = ''; }
@@ -112,13 +117,21 @@ export async function ollamaAction(action: string, el: HTMLElement, redraw: () =
   }
 }
 
-/** Only the result line changes after a test, so what was typed in the form stays. */
-function redrawResult() {
+/** What the last test said is no longer about what is in the form. */
+export function ollamaForget() {
+  if (!tested) return;
+  tested = null;
+  redrawResult();
+}
+
+/** Only the result line changes after a test, so what was typed in the form stays; false when it is not on the screen. */
+function redrawResult(): boolean {
   const row = document.getElementById('acc-ollama-res')?.parentElement;
-  if (!row || !tested) return;
+  if (!row || !ui.settingsShown) return false;
   row.querySelector('#acc-ollama-warn')?.remove();
   const out = row.querySelector<HTMLElement>('#acc-ollama-res')!;
-  out.textContent = tested.text;
-  out.classList.toggle('err', !tested.ok);
-  if (tested.warn) out.insertAdjacentHTML('afterend', `<span class="pill" data-tone="warning" id="acc-ollama-warn">${esc(tested.warn)}</span>`);
+  out.textContent = tested?.text ?? '';
+  out.classList.toggle('err', !!tested && !tested.ok);
+  if (tested?.warn) out.insertAdjacentHTML('afterend', `<span class="pill" data-tone="warning" id="acc-ollama-warn">${esc(tested.warn)}</span>`);
+  return true;
 }

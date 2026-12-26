@@ -30,7 +30,7 @@ import { EDITORS, cleanEditor, editorLabel, editorProgram, presetTemplate, termi
 import { badge, editorsFound, loadEditors, terminalName } from './openWith';
 import { grp, iconBtn, readRows, row, sectionRows, syncNeeds } from './settingsRows';
 import { loadVoicePane, voicePane } from './voiceSettings';
-import { ollamaKind, ollamaMeta, ollamaPane, ollamaPermitRows } from './ollama';
+import { ollamaForget, ollamaKind, ollamaMeta, ollamaPane, ollamaPermitRows } from './ollama';
 import { PANES, cleanPane, groupsShown, navGroups, searchHit } from '../../shared/settingsPanes';
 
 /** Apply the UI font and text size as CSS variables. Also used for the live preview in Settings. */
@@ -255,6 +255,11 @@ export function accAddError(text: string) {
   const el = document.getElementById('acc-add-err');
   if (el) el.innerHTML = addErrorHtml();
   syncAccRows();
+}
+
+/** An account was not added: the form says why, or a toast once that form is no longer on the screen. */
+export function accAddFailed(kind: typeof ui.accKind, text: string) {
+  if (ui.settingsShown && ui.accKind === kind) accAddError(text); else toast(text, true);
 }
 
 /** A folder as a row's value: its middle left out where it is long, whole in the tooltip and for a screen reader. */
@@ -737,6 +742,7 @@ export function closeSettings() {
   telegramClosed();
   ui.setQ = '';
   addError = '';
+  ollamaForget();
   const sheet = $('#sheet');
   const gone = () => { sheet.hidden = true; sheet.innerHTML = ''; sheet.classList.remove('closing'); };
   const d = ms('--dur-fast');
