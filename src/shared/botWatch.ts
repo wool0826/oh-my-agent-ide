@@ -449,6 +449,11 @@ export function needsSetup(w: Pick<BotWatch, 'missing' | 'noCli'>): boolean {
   return !!(w.missing?.length || w.noCli?.length);
 }
 
+/** When the script runs next once its programs were looked for (`noCli`: not found): now that the last missing one is there, else as it was. */
+export function runAfterSetup(w: Pick<BotWatch, 'noCli' | 'nextRunAt'>, noCli: readonly string[], now: Date): string | null {
+  return w.noCli?.length && !noCli.length ? now.toISOString() : w.nextRunAt;
+}
+
 /**
  * The bots whose watch starts now, in the free slots: due, not paused or blocked, nothing left to set up (needsSetup),
  * not running, the longest overdue first, so two short timers never keep a third bot waiting.

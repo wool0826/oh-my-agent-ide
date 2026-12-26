@@ -3,6 +3,7 @@
 1. **A script whose required program is not installed is "Needs setup", and its timer does not start it.**
    - Until now it looked idle and only its last run said "CLI missing". It is now like a secret without a value (follows T-0340, T-0339): the state, the sidebar row, the rail's count and a row in Needs you that opens the Tools tab.
    - The PATH is looked at again on every tick, and the script runs at once when the program is there. Run now still records a run that says "CLI missing".
+   - Only the folders of the PATH the app started with are looked in, as before: a program whose installer adds a new folder to the PATH is found after the app restarts.
    - Rejected: showing the state from the last failed run, which stays wrong after the program is installed.
 2. **A planned schedule is a row of Planned and no longer a chip too (changes T-0421).**
    - Its row opens the trigger's menu (On, Run now), as the chip did. Events, schedules that are off and those of a paused bot keep their chip, as Planned does not list them.

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { BOT_RUNS_KEEP, botState, withRun } from '../src/shared/bots';
 import { lastRun, stateMark } from '../src/shared/botRuns';
 import { STATE_RANK, botsBadge, limitWait, nextRun, sideOrder } from '../src/shared/botSide';
-import { dueWatches, missingSecrets, watchTrouble, type WatchRun } from '../src/shared/botWatch';
+import { dueWatches, missingSecrets, runAfterSetup, watchTrouble, type WatchRun } from '../src/shared/botWatch';
 import { botWaitOf, limitedBots } from '../src/shared/autoRuns';
 import { MEM_BUDGET, budgetLabel, overBudget } from '../src/shared/memoryBudget';
 import type { Bot, BotRun, BotWatch } from '../src/shared/types';
@@ -33,6 +33,14 @@ test('botWatch: a required program not installed is Needs setup, before failing'
   assert.equal(watchTrouble(watch({ noCli: ['sentry-cli'], fails: 5 })), 'setup');
   assert.equal(watchTrouble(watch({ noCli: ['sentry-cli'], blocked: true })), 'approval');
   assert.equal(watchTrouble(watch({ noCli: [], fails: 5 })), 'error');
+});
+
+test('botWatch: a script runs at once when its last missing program is there, else as planned', () => {
+  const now = new Date('2026-12-12T10:00:00.000Z');
+  const at = '2026-12-12T10:40:00.000Z';
+  assert.equal(runAfterSetup({ noCli: ['a', 'b'], nextRunAt: at }, [], now), now.toISOString());
+  assert.equal(runAfterSetup({ noCli: ['a', 'b'], nextRunAt: at }, ['b'], now), at);
+  assert.equal(runAfterSetup({ nextRunAt: at }, [], now), at);
 });
 
 test('botWatch: a script with a secret to set or a program missing is not run by its timer', () => {

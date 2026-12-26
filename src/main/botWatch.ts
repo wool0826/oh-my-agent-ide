@@ -15,7 +15,7 @@ import { callTool, listServer } from './botMcp';
 import { botNote } from '../shared/bots';
 import {
   AT_ONCE, EVERY_MIN, FAILS_ERROR, analysisGate, analysisPrompt, checkManifest, countAnalysis, dueWatches, flagged, lineDiff, nextWatchRun, normalizeOutput,
-  missingSecrets, runtimeCommand, scriptEnv, scrubSecrets, shouldAnalyze, trimRuns, watchNote, type BotManifest, type WatchRun,
+  missingSecrets, runAfterSetup, runtimeCommand, scriptEnv, scrubSecrets, shouldAnalyze, trimRuns, watchNote, type BotManifest, type WatchRun,
 } from '../shared/botWatch';
 import { diffCount, fileDiff } from '../shared/botBuild';
 import {
@@ -473,7 +473,7 @@ class BotWatches {
     const miss = missingSecrets(m.secrets, Object.keys(this.storedValues(b.id, m.secrets)));
     const noCli = missingClis(m.requires, process.env);
     if (miss.join('|') === (w.missing ?? []).join('|') && noCli.join('|') === (w.noCli ?? []).join('|') && w.every === m.every) return;
-    if (w.noCli?.length && !noCli.length) w.nextRunAt = new Date().toISOString();
+    w.nextRunAt = runAfterSetup(w, noCli, new Date());
     if (miss.length) w.missing = miss;
     else delete w.missing;
     if (noCli.length) w.noCli = noCli;

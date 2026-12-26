@@ -114,7 +114,7 @@ let clisRev = 0;
 const mcpBusy = new Set<string>();
 const mcpAsked = new Set<string>();
 const MCP_TONE: Record<McpStatus, string> = { connected: 'success', signin: 'warning', unreachable: 'danger' };
-const clisLoaded = (b: Bot) => load(clisOf, b.id, `${b.watch!.version}|${b.watch!.sha256}|${clisRev}`, () => tryCall<{ name: string; found: boolean }[]>('bot:clis', b.id));
+const clisLoaded = (b: Bot) => load(clisOf, b.id, `${b.watch!.version}|${b.watch!.sha256}|${(b.watch!.noCli ?? []).join()}|${clisRev}`, () => tryCall<{ name: string; found: boolean }[]>('bot:clis', b.id));
 
 const clock = (at: string) => clockText(at, { locale: locale() });
 const fullClock = (at: string) => fullClockText(at, { locale: locale() });
