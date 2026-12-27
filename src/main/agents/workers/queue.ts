@@ -32,7 +32,8 @@ import { restoreWorker } from './archive';
 import { restoreCarries, resumeText } from './carry';
 import { cancelNow, tidyCancelled } from './cancel';
 import { byGit, restoreLocalWaits } from './localChain';
-import { deliver, sendFeedback, taskMessage, withNotes } from './messages';
+import { deliver, taskMessage, withNotes } from './messages';
+import { queuedHold, sendFeedback } from './notices';
 import { unanswered } from './questions';
 import { checkpoint, fail } from './results';
 import { interrupt } from './recover';
@@ -499,8 +500,9 @@ export function waitForSlot(m: WorkerManager, w: Worker, task: Task, msg?: strin
   store.changed();
 }
 
-export function hold(m: WorkerManager, w: Worker, msg: string) {
-  m.held.set(w.id, [...(m.held.get(w.id) ?? []), msg]);
+/** A usage limit holds every account: `msg` (if any) waits for it to reset, and so does the Worker's task. */
+export function hold(m: WorkerManager, w: Worker, msg?: string) {
+  if (msg) m.held.set(w.id, [...(m.held.get(w.id) ?? []), msg]);
   // Its task cannot go on before the limit resets either (the session is gone), so it waits in the queue.
   const task = m.currentTask(w);
   if (task?.status === 'running') { task.status = 'queued'; task.queueReason = 'limit'; task.usageHold = null; task.updatedAt = nowIso(); }
@@ -615,6 +617,7 @@ export function fillSlots(m: WorkerManager) {
     const s = m.ensureSession(w);
     // A usage limit holds every account now: it waits for that instead.
     if (!s) { pause(m, w, task); continue; }
+    if (!queuedHold(m, task)) continue;
     if (!taskStarted(w, task)) w.title = task.title;
     deliver(m, w, s, [], task);
   }
@@ -687,6 +690,7 @@ export function retryQueued(m: WorkerManager) {
     const s = w && m.ensureSession(w);
     if (!w || !s) continue;
     if (!hasSlot(m, w, task)) { waitForSlot(m, w, task); continue; }
+    if (!queuedHold(m, task)) continue;
     if (!taskStarted(w, task)) w.title = task.title;
     deliver(m, w, s, [], task);
   }

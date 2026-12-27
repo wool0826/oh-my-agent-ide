@@ -338,10 +338,56 @@ export type MergeQueuePhase = 'waiting' | 'updating' | 'checks' | 'testing' | 'b
 export type MergeQueueLeft = 'ciFailed' | 'conflict' | 'changes' | 'review' | 'worker' | 'timeout' | 'baseMoved' | 'updateFailed' | 'mergeFailed' | 'visual' | 'visualError' | 'tests' | 'testsError' | 'e2eError' | 'build' | 'buildError';
 
 /**
- * A card that asks whether to merge a PR held because a check of it could not run (shared/mergeHold.ts): its screens
- * could not be compared (T-0569; no `kind`), or the e2e files of what it changes could not be run (T-0570, 'e2e').
+ * What did not finish in a merge's checks (shared/mergeRetry.ts, T-0674). limit: a command over its time limit; ended:
+ * one that ended with no exit code; restart: the app closed during the run; ci: GitHub's checks over the queue's wait.
  */
-export interface MergeHold { taskId: string; prUrl: string; kind?: 'e2e' }
+export interface UnfinishedCheck {
+  by: 'limit' | 'ended' | 'restart' | 'ci';
+  cmd?: string;
+  minutes?: number;
+  /** The test file its output says did not end. */
+  file?: string;
+  /** The last lines of its output. */
+  out?: string;
+}
+
+/**
+ * A card about a merge held because a check of it could not run (shared/mergeHold.ts): its screens could not be
+ * compared (T-0569; no `kind`), the e2e files of what it changes could not be run (T-0570, 'e2e'), or its checks did
+ * not finish twice (T-0674, 'unfinished').
+ */
+export interface MergeHold {
+  taskId: string;
+  /** The PR; '' for a local-only repository's branch. */
+  prUrl: string;
+  kind?: 'e2e' | 'unfinished';
+  /** unfinished: the local-only branch and its repository, as on the entry. */
+  branch?: string;
+  repo?: string;
+  /** unfinished: the branch it merges into, and what did not finish, for the Worker it may be handed to. */
+  base?: string;
+  stopped?: UnfinishedCheck;
+}
+
+/**
+ * What the app has for a Worker about a finished task's work (shared/notices.ts, T-0674), kept in the state until it
+ * reaches the Worker's session. review: PR comments; ci: failed checks; conflict: the PR conflicts with its base; queue:
+ * the merge queue hands the work back, its `body` being the whole message (T-0522).
+ */
+export interface Notice {
+  id: string;
+  workerId: string;
+  taskId: string;
+  kind: 'review' | 'ci' | 'conflict' | 'queue';
+  body: string;
+  /** review: how many comments. */
+  n?: number;
+  /** queue: what stopped the merge was a conflict with the default branch. */
+  conflict?: boolean;
+  at: string;
+  /** Its task was put back in the queue to take it (no free slot, a usage limit): the task's status before that. */
+  from?: TaskStatus;
+}
 
 /** One PR in the merge queue, or one that left it and still says why. */
 export interface MergeQueueEntry {
@@ -367,6 +413,8 @@ export interface MergeQueueEntry {
   expectNames?: string[];
   /** Times in a row GitHub refused to take the base in for a reason other than a conflict. */
   fails?: number;
+  /** Tries of its checks that did not finish since it joined the line (shared/mergeRetry.ts, T-0674). */
+  unfinished?: number;
   /**
    * A local-only branch: the commit its default branch is being moved to, and since when (shared/queueRecovery.ts).
    * buildOnly: that commit was checked without tests (the merge policy was build only, T-0659).
@@ -514,7 +562,7 @@ export interface Decision {
   script?: Pick<ShellScript, 'id' | 'name' | 'repo' | 'cmd'> | null;
   /** dispatcher: update_app asks to update the app to main (T-0519); it starts on the user's own yes only. */
   appUpdate?: UpdateAsk | null;
-  /** dispatcher: the merge queue asks whether to merge a PR whose screens could not be compared (T-0569); the user's own answer only. */
+  /** dispatcher: the merge queue asks about a merge whose checks could not run or finish (T-0569, T-0674); the user's own answer only. */
   mergeHold?: MergeHold | null;
   /** dispatcher: the questions of a card that asks several, answered one at a time (T-0500); `options` is then empty. */
   parts?: DecisionPart[];

@@ -15,6 +15,9 @@ export function endedFromOutside(text: string | null | undefined): boolean {
   return !!text && (EXIT_RE.test(text) || SIGNAL_RE.test(text));
 }
 
+/** Whether a process's own exit code says so: none at all (a signal), or one of those codes. */
+export const outsideExit = (code: number | null) => code === null || CODES.includes(String(code));
+
 /** With the app still up, a session ended from outside is resumed this long after: an app going down is gone by then. */
 export const CRASH_SETTLE_MS = 20_000;
 

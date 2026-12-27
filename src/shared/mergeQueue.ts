@@ -448,9 +448,12 @@ const LEFT_NOTE: Record<MergeQueueLeft, string> = {
   e2eError: 'the e2e files of what it changes could not be run on what would merge, and a card asks the user whether to merge it anyway; it stays held until they answer',
 };
 
-/** What the Dispatcher hears when a PR leaves the queue, or a local-only repository's branch: no GitHub in that one. */
-export function leftNote(task: Pick<Task, 'id' | 'title' | 'prUrl'> & { branch?: string | null }, why: MergeQueueLeft, detail?: string | null): string {
-  const note = why === 'mergeFailed' && !task.prUrl ? 'the app could not merge its branch' : LEFT_NOTE[why];
+/**
+ * What the Dispatcher hears when a PR leaves the queue, or a local-only repository's branch: no GitHub in that one.
+ * `instead`: said in place of the reason's own words (checks that did not finish, shared/mergeRetry.ts).
+ */
+export function leftNote(task: Pick<Task, 'id' | 'title' | 'prUrl'> & { branch?: string | null }, why: MergeQueueLeft, detail?: string | null, instead?: string): string {
+  const note = instead ?? (why === 'mergeFailed' && !task.prUrl ? 'the app could not merge its branch' : LEFT_NOTE[why]);
   return `${task.id} "${task.title}" left the merge queue without being merged: ${note}${detail ? ` (${detail})` : ''}. ${task.prUrl ?? task.branch ?? ''}`.trim();
 }
 
@@ -526,12 +529,17 @@ export function outputTail(out: string, lines = 40): string {
   return stripAnsi(out).trimEnd().split(/\r?\n/).slice(-lines).join('\n');
 }
 
+/** The last line of what a Worker is sent about checks to fix before its merge is asked for again. */
+export function askAgain(a: { base: string; local: boolean; buildOnly?: boolean }): string {
+  return `Merge \`${baseRef({ local: a.local, defaultBranch: a.base })}\` into your branch, fix it, run ${ownChecks(a.buildOnly)}, ${a.local ? 'commit' : 'push'}, and call request_merge again.`;
+}
+
 /** What the Worker is sent when its merge left the queue because the tests or build failed on what would merge. */
 export function testsBody(a: { cmd: string; tail: string; base: string; local: boolean; buildOnly?: boolean }): string {
   return [
     `[Merge queue] \`${a.cmd}\` failed on your branch with ${a.base} taken in, so it was not merged. Last lines of its output:`,
     '```', a.tail, '```',
-    `Merge \`${baseRef({ local: a.local, defaultBranch: a.base })}\` into your branch, fix it, run ${ownChecks(a.buildOnly)}, ${a.local ? 'commit' : 'push'}, and call request_merge again.`,
+    askAgain(a),
   ].join('\n');
 }
 
