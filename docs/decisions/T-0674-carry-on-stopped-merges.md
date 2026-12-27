@@ -2,6 +2,7 @@
 
 1. **Only a check that did not finish is tried again; one that finished and failed is not.**
    - Counted: a command over its time limit or ended with no exit code, a run cut off because the app closed, and GitHub checks over the queue's wait (they are waited for once more).
+   - Ended from outside is read from the exit code (`src/shared/crashRecovery.ts`). On Windows a kill can also give exit code 1, which looks like a failure and goes to the Worker as one.
    - Not counted: a real failure, a command that could not start its files, a commit or worktree error, a merge the policy stopped. A second run would say the same.
    - The visual check keeps its own two tries and its own card.
    - The rules are in `src/shared/mergeRetry.ts`; `prmonitor.ts` carries them out.
@@ -18,6 +19,7 @@
    - What is kept is what happened, not the text; the text is written at delivery, so it is up to date.
 5. **A notice that had to wait is checked before it goes; one sent at once is not.**
    - All kinds: the PR or branch is still open and unmerged, the task is not cancelled. A conflict: it still conflicts. A notice of the queue: the branch is not back in the queue.
+   - A message of the user or the Dispatcher does not wait for that check: it starts the task, and the notice goes once the task is settled.
    - For a paused task it waits for the resume instead of being dropped, as the work is still to do.
    - When GitHub or git cannot be read, the check is repeated five times, 30 s apart, and then the notice is sent anyway: a needless message costs less than a lost one.
    - A conflict that is solved by then is told to the Dispatcher, as nobody else would ask for the merge again.

@@ -167,6 +167,24 @@ test('notices: one about a PR merged meanwhile is dropped, and its queued task i
   assert.deepEqual([a.status, a.queueReason, notices().length], ['pr_open', null, 0]);
 });
 
+test('notices: a message that starts the queued task does not take an unchecked notice along', async () => {
+  const w = addWorker();
+  const a = withPr(w);
+  loadSettings().maxWorkers = 0;
+  workers.sendReview(a, 'a.txt conflicts', 'conflict');
+  assert.equal(a.status, 'queued');
+  await workers.send(w.id, 'user', 'Look at the colours too');
+  loadSettings().maxWorkers = 3;
+  Object.assign(a, { queueReason: 'limit' });
+  facts = { open: true, conflicts: false, queued: false };
+  workers.retryQueued();
+  assert.deepEqual([got(w, /colours too/), got(w, /a\.txt conflicts/), notices().length], [1, 0, 1]);
+  await settle();
+  report(w);
+  await settle();
+  assert.deepEqual([got(w, /colours too/), got(w, /a\.txt conflicts/), notices().length], [1, 0, 0]);
+});
+
 test('notices: a cancelled task gets none, waiting or queued', async () => {
   loadSettings().maxWorkers = 1;
   const w = addWorker();

@@ -10,6 +10,7 @@ import path from 'node:path';
 import { runLine } from './cmdLine';
 import { log } from './log';
 import { run } from './util';
+import { outsideExit } from '../shared/crashRecovery';
 import { lockContent } from '../shared/lockfile';
 import { E2E_COMMAND, E2E_MS, checkCommands, e2eEnd, installsPackages, outputTail, type RunMode, type TestState } from '../shared/mergeQueue';
 import { cutMerge, nameStatus, staleLock, statusPaths } from '../shared/queueRecovery';
@@ -180,12 +181,12 @@ async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: st
         const f = failed(repo, dir, cmd, r.out);
         return f.state === 'fail' ? f : { ...f, state: error };
       }
-      if (r.timedOut || r.code === null) return { state: error, ...unfinished(cmd, r, limitMs(E2E_MS)) };
+      if (r.timedOut || outsideExit(r.code)) return { state: error, ...unfinished(cmd, r, limitMs(E2E_MS)) };
       const detail = `${cmd} could not run its files (exit ${r.code}): ${outputTail(r.out).split('\n').filter((l) => l.trim()).pop()?.slice(0, 160) ?? ''}`;
       return { state: error, detail };
     }
     const r = await runLine(cmd, dir, limitMs(COMMAND_MS), { signal, atQuit: quitSignal });
-    if (r.timedOut || r.code === null) return { state: 'error', ...unfinished(cmd, r, limitMs(COMMAND_MS)) };
+    if (r.timedOut || outsideExit(r.code)) return { state: 'error', ...unfinished(cmd, r, limitMs(COMMAND_MS)) };
     if (r.code !== 0) return failed(repo, dir, cmd, r.out);
   }
   return { state: 'pass' };

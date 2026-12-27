@@ -89,12 +89,17 @@ function hand(m: WorkerManager, w: Worker, task: Task, notes: Notice[]) {
     task.queueReason = 'limit';
     return hold(m, w);
   }
+  for (const n of notes) goodAt.set(n.id, Date.now());
   deliver(m, w, s, [], task);
 }
 
-/** What deliver() sends of the task's notices with everything else, and `sent`, to call once it did: never sent again. */
+/**
+ * What deliver() sends of the task's notices with everything else, and `sent`, to call once it did: never sent again.
+ * One that waited and is not looked at yet stays kept, as a message that starts the task meanwhile does not wait for
+ * that: it goes once the task is settled.
+ */
 export function takeNotices(m: WorkerManager, task: Task | null): { msgs: string[]; sent: () => void } {
-  const notes = task ? queuedNotices(kept(), task.id) : [];
+  const notes = task ? queuedNotices(kept(), task.id).filter((n) => !unchecked(n)) : [];
   if (!task || !notes.length) return { msgs: [], sent: () => {} };
   for (const n of notes) {
     if (n.kind === 'ci') m.ciFixing.add(task.id);
@@ -148,11 +153,12 @@ export function setNoticeFacts(read: typeof facts) {
 /** Whether the notices a queued task waits with still hold: asked where a slot or an account is there for it. */
 export const queuedHold = (m: WorkerManager, task: Task) => stillHold(m, task, queuedNotices(kept(), task.id));
 
+const unchecked = (n: Notice) => !!facts && Date.now() - (goodAt.get(n.id) ?? 0) > NOTICE_CHECK.goodForMs;
+
 /** True when these notices may go now. False: their facts are read first, and the queue is tried again after that. */
 function stillHold(m: WorkerManager, task: Task, notes: Notice[]): boolean {
-  if (!facts) return true;
-  const due = notes.filter((n) => Date.now() - (goodAt.get(n.id) ?? 0) > NOTICE_CHECK.goodForMs);
-  if (!due.length) return true;
+  const due = notes.filter(unchecked);
+  if (!facts || !due.length) return true;
   if (asking.has(task.id)) return false;
   asking.add(task.id);
   void facts(task).catch((e): NoticeFacts => { log.warn(`notice check ${task.id}`, e); return { open: null, conflicts: null, queued: false }; }).then((f) => {
