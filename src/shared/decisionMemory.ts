@@ -33,10 +33,10 @@ const settlesNothing = (a: string) => NO_CHOICE.has(norm(a));
  * Dispatcher's request_decision do, unless the question or the answer is empty, or a bare yes or no to a question that
  * names nothing.
  */
-export function worthRemembering(d: Pick<Decision, 'source' | 'kind' | 'title' | 'answer' | 'refs'> & Partial<Pick<Decision, 'say'>>): boolean {
+export function worthRemembering(d: Pick<Decision, 'source' | 'kind' | 'title' | 'answer' | 'refs'> & Partial<Pick<Decision, 'say' | 'loopStart'>>): boolean {
   const title = d.title.trim();
   const ans = (d.answer ?? '').trim();
-  if (d.source === 'permission' || d.source === 'bot' || d.kind === 'ci') return false;
+  if (d.source === 'permission' || d.source === 'bot' || d.kind === 'ci' || d.loopStart) return false;
   if (!title || !ans) return false;
   // A pick among mock-ups or reports to look at fits that task only; its result is in the task's summary (T-0393).
   if (d.refs?.length) return false;

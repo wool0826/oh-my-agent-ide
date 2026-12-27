@@ -1,8 +1,9 @@
 // Controls built by hand: the popover list and the font picker.
 /* eslint-disable @typescript-eslint/no-explicit-any -- queryLocalFonts is not in the DOM types yet. */
 import { FONT_SUGGESTIONS, normalizeFontFamily } from '../../shared/font';
+import type { Key } from '../../shared/i18n';
 import { rovingIndex } from '../../shared/roving';
-import { esc, markBad, t } from './core';
+import { esc, markBad, sym, t } from './core';
 import { setTip } from './tip';
 import { MENU_SEP, anchoredPop, mrow } from './popup';
 import { MENU_EDGE, POP_GAP } from '../../shared/menu';
@@ -145,6 +146,21 @@ export function popKeys(e: KeyboardEvent) {
   return false;
 }
 
+/**
+ * A number with - and +. `unit` goes beside the number ("min", "days"), and 0 then reads "Never" (G1) or `zero`: the
+ * label names the setting only. `unitOn` keeps the unit beside that word, for a stepper with no label by it. With
+ * `attrs` (the field's own) its buttons keep the focus through a redraw.
+ */
+export function stepField(id: string, value: number, min: number, max: number, label: string, o: { unit?: Key; zero?: Key; unitOn?: boolean; attrs?: string } = {}) {
+  const { unit } = o;
+  const never = !!unit && value === 0;
+  const zero = esc(t(o.zero ?? 'set.never'));
+  const extra = unit ? ` data-never="${zero}"${o.unitOn ? ' data-unit-on' : ''} aria-describedby="${id}-u"` : '';
+  const focus = (by: number) => o.attrs ? ` data-focus="${id}:${by}"` : '';
+  const u = unit ? `<span class="step-u" id="${id}-u"${never && !o.unitOn ? ' hidden' : ''}>${t(unit)}</span>` : '';
+  return `<span class="step${unit ? ' unit' : ''}" role="group" aria-label="${esc(label)}"><button type="button" data-step="-1" data-for="${id}" aria-label="${t('set.stepDown')}" data-tip="${t('set.stepDown')}"${focus(-1)}>${sym('s-minus')}</button><input id="${id}" class="step-v${never ? ' never' : ''}" inputmode="numeric" value="${never ? zero : value}" data-min="${min}" data-max="${max}"${extra}${o.attrs ?? ''} aria-label="${esc(label)}">${u}<button type="button" data-step="1" data-for="${id}" aria-label="${t('set.stepUp')}" data-tip="${t('set.stepUp')}"${focus(1)}>${sym('s-plus')}</button></span>`;
+}
+
 export function stepValue(id: string, delta: number) {
   const el = document.getElementById(id) as HTMLInputElement | null;
   if (!el) return;
@@ -154,7 +170,7 @@ export function stepValue(id: string, delta: number) {
   el.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-/** A stepper's number; one that can be off reads "Never" at 0 (settings.ts stepper). */
+/** A stepper's number; one that can be off reads "Never" at 0 (stepField). */
 export function stepNum(el: HTMLInputElement) {
   const v = el.dataset.never ? el.value.replace(el.dataset.never, '').trim() : el.value;
   const n = Number(v);
@@ -170,5 +186,5 @@ export function syncStep(el: HTMLInputElement, word: boolean) {
   if (never && word) el.value = el.dataset.never;
   el.classList.toggle('never', never && el.value === el.dataset.never);
   const u = document.getElementById(`${el.id}-u`);
-  if (u) u.hidden = never;
+  if (u && !('unitOn' in el.dataset)) u.hidden = never;
 }

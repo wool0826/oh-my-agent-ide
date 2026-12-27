@@ -86,3 +86,7 @@ test('moving between cards stops at the ends; an answered card hands the selecti
   assert.equal(keepCard(['x'], 'gone', []), null);
   assert.equal(keepCard([], 'a', ['a']), null);
 });
+
+test('decision view: a loop\'s start card is a kind of its own', () => {
+  assert.equal(decisionKind({ source: 'dispatcher', code: null, loopStart: { title: 'Improve it', repo: 'demo', steps: ['Improve it'], limits: { rounds: 3 } } }), 'loop');
+});

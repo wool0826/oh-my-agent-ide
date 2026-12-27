@@ -1,25 +1,26 @@
 // The left sidebar's table of contents (T-0248, option B of T-0246): a rail with one button a section, always the same
-// eight in four groups, beside a panel that lists every section with something in it (T-0388). Bots are on top of both
+// nine in four groups, beside a panel that lists every section with something in it (T-0388). Bots are on top of both
 // (T-0317). A button jumps to its section. The ring marks the screen that is open, so only a button that opens one
 // carries it (T-0646): where the panel is scrolled to is not marked.
 
-export type SideSec = 'bots' | 'dec' | 'run' | 'pr' | 'queue' | 'err' | 'done' | 'arch';
+export type SideSec = 'bots' | 'dec' | 'loop' | 'run' | 'pr' | 'queue' | 'err' | 'done' | 'arch';
 
 /** The rail's buttons, top to bottom, in groups split by a line: the bots, what waits for the user, the work, then Today and the archive. */
-export const SIDE_RAIL: SideSec[][] = [['bots'], ['dec'], ['run', 'pr', 'queue', 'err'], ['done', 'arch']];
+export const SIDE_RAIL: SideSec[][] = [['bots'], ['dec'], ['loop', 'run', 'pr', 'queue', 'err'], ['done', 'arch']];
 
 /**
  * The state glyph (the `g-*` symbol and its `k-*` colour) each button shows, as the rows of its section do. Bots show
- * the bot, in the colour of the worst bot's state (shared/botSide.ts worstState).
+ * the bot, in the colour of the worst bot's state (shared/botSide.ts worstState), and loops their arrows in the colour
+ * of the one that needs the user most (shared/loopCard.ts loopsRail).
  */
-export const SIDE_GLYPH: Record<SideSec, 'bot' | 'ask' | 'run' | 'pr' | 'wait' | 'err' | 'done' | 'arch'> = {
-  bots: 'bot', dec: 'ask', run: 'run', pr: 'pr', queue: 'wait', err: 'err', done: 'done', arch: 'arch',
+export const SIDE_GLYPH: Record<SideSec, 'bot' | 'ask' | 'loop' | 'run' | 'pr' | 'wait' | 'err' | 'done' | 'arch'> = {
+  bots: 'bot', dec: 'ask', loop: 'loop', run: 'run', pr: 'pr', queue: 'wait', err: 'err', done: 'done', arch: 'arch',
 };
 
 /**
  * The count on a button: none at zero; orange where the user is waited for, red for errors, grey for the rest.
  * A button with nothing in its section is dimmed instead (`zero`). The Bots button counts and colours its own
- * (shared/botSide.ts botsBadge).
+ * (shared/botSide.ts botsBadge); the loops' number is the round of the one under way (shared/loopCard.ts loopsRail).
  */
 export function railBadge(sec: SideSec, n: number): 'ask' | 'err' | 'plain' | null {
   if (n <= 0) return null;

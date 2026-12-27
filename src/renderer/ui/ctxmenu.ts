@@ -3,6 +3,7 @@
 import { focusSelector } from '../../shared/focusKey';
 import { imeKey } from '../../shared/ime';
 import { menuPlace } from '../../shared/menu';
+import { stopMenuHtml } from './loops';
 import { queueMenuHtml } from './queue';
 import { rerunMenuHtml, rerunnable } from './rerun';
 import { addLayer } from './close';
@@ -27,7 +28,7 @@ let ctxReturnKey = '';
 let ctxAnchor: Element | null = null;
 let ctxWatch: (() => void) | null = null;
 /** The buttons that open the menu: a press on one is theirs to answer (it closes the menu it opened). */
-export const CTX_OWNERS = '#chat-ctx, #tm-shell, .osplit, [data-action="export-menu"], [data-action="queue-menu"], [data-action="res-menu"], [data-action="fv-more"], [data-fv="toc"]';
+export const CTX_OWNERS = '#chat-ctx, #tm-shell, .osplit, [data-action="export-menu"], [data-action="queue-menu"], [data-action="res-menu"], [data-action="loop-stop"], [data-action="fv-more"], [data-fv="toc"]';
 type MenuAt = number | ((size: number) => number);
 export function openCtxMenu(x: MenuAt, y: MenuAt, back = document.activeElement as HTMLElement | null, anchor: Element | null = back, enter = true) {
   const menu = $('#ctxmenu');
@@ -62,6 +63,13 @@ export function openResultMenu(id: string, x: MenuAt, y: MenuAt, back = document
   menu.innerHTML = rerunMenuHtml(id);
   openCtxMenu(x, y, back);
 }
+/** A loop's Stop (T-0687): after this round, or now. */
+export function openLoopMenu(id: string, x: MenuAt, y: MenuAt, back = document.activeElement as HTMLElement | null) {
+  const menu = $('#ctxmenu');
+  menu.dataset.for = `loop:${id}`;
+  menu.innerHTML = stopMenuHtml(id);
+  openCtxMenu(x, y, back);
+}
 /** A Files tab row's menu: open, show in its folder, copy its path, and go to the task's result. */
 function openFileMenu(row: HTMLElement, x: MenuAt, y: MenuAt) {
   const menu = $('#ctxmenu');
@@ -85,7 +93,7 @@ function openAttachMenu(path: string, x: MenuAt, y: MenuAt, anchor: Element | nu
 /** The open menu's button reads as closed again. */
 export function menuGone() {
   ui.openMenu = null;
-  document.querySelector('[data-action="open-menu"][aria-expanded="true"], [data-action="export-menu"][aria-expanded="true"], [data-action="res-menu"][aria-expanded="true"]')?.setAttribute('aria-expanded', 'false');
+  document.querySelector('[data-action="open-menu"][aria-expanded="true"], [data-action="export-menu"][aria-expanded="true"], [data-action="res-menu"][aria-expanded="true"], [data-action="loop-stop"][aria-expanded="true"]')?.setAttribute('aria-expanded', 'false');
 }
 export function closeCtxMenu(refocus = false) {
   const menu = $('#ctxmenu');

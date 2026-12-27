@@ -69,6 +69,7 @@ export const ICONS: Record<string, Icon> = {
   's-coffee': { body: '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/>' },  // Lucide coffee
   's-bell': { body: '<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2H5z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>' },
   's-merge': { body: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>' },  // Lucide git-merge
+  's-loop': { body: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>' },  // Lucide repeat
   's-updown': { body: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>', box: '5.25 3 13.5 18' },  // Lucide chevrons-up-down
   // A tick and a cross for 9–10px glyphs (steps, setup): a 10-unit cut of the grid, so the line keeps its weight (I9).
   's-tick-xs': { body: '<path d="M8.8 12.3l2.1 2.1 4.2-4.6"/>', box: '7 7 10 10' },

@@ -38,3 +38,7 @@ test('a waiting task is timed, then gives its slot back, and starts over when it
   // 0 minutes: a waiting Worker keeps its slot for as long as it waits.
   assert.equal(waitStep({ status: 'waiting', waitingSince: iso(0) }, at + 600 * 60_000, 0), null);
 });
+
+test('notifyActions: a loop\'s start card offers no buttons (T-0687)', () => {
+  assert.deepEqual(notifyActions({ source: 'dispatcher', options: [{ label: 'Start' }, { label: 'Cancel' }], loopStart: { title: 'Improve it', repo: 'demo', steps: ['Improve it'], limits: { rounds: 3 } } }), []);
+});

@@ -46,6 +46,8 @@ import { badgeText } from '../../shared/waiting';
 import { afterQueueDrawn, startHeldButton, startNowButton } from './queue';
 import { skillTags } from './skills';
 import { botsRail, botsSideHtml } from './bots';
+import { cardTasks, loopsRail, shownLoops } from '../../shared/loopCard';
+import { loopMark, loopsSideHtml } from './loops';
 import { SIDE_GLYPH, SIDE_RAIL, railBadge, railOpensView, secShown, type SideSec } from '../../shared/sideRail';
 import { previewTitle } from '../../shared/tryBranch';
 
@@ -102,12 +104,16 @@ export function renderSidebar() {
   const pending = s.decisions.filter((d) => d.status === 'pending');
   // A Worker that waits for the Dispatcher's answer is listed too: its task is open and holds a slot. A paused task
   // stays here until it is resumed (T-0494).
-  const running = s.workers.filter((w) => inProgressRow(w, workerTask(w)));
+  // What a loop's card lists itself is not listed again below it (T-0687).
+  const inCard = cardTasks(s.loops ?? []);
+  const ownRow = (w: Worker) => !inCard.has(workerTask(w)?.id ?? '');
+  const running = s.workers.filter((w) => inProgressRow(w, workerTask(w)) && ownRow(w));
   // A Worker stopped by an error is not running; it waits for someone to tell it to continue. A failed turn leaves
   // its Worker idle with a failed task, which counts the same.
-  const failed = s.workers.filter((w) => lastFailed(w, workerTask(w)));
+  const failed = s.workers.filter((w) => lastFailed(w, workerTask(w)) && ownRow(w));
   // One row per PR, even when a follow-up task recorded the same PR.
-  const prs = prsInReview(s.tasks);
+  const allPrs = prsInReview(s.tasks);
+  const prs = allPrs.filter((x) => !inCard.has(x.id));
   const queued = s.tasks.filter(isQueued);
   // The Today row counts as the view's foot does.
   const doneToday = dayDigest(s.tasks, dayKey(new Date()), new Date()).done;
@@ -131,7 +137,8 @@ export function renderSidebar() {
     const sel = ui.view === 'chat' && ui.decSel === d.id;
     return `<div tabindex="0" role="button" class="row drow${sel ? ' sel' : ''}"${sel ? ' aria-current="true"' : ''} data-action="goto-decision" data-id="${d.id}"${d.reason ? ` data-tip="${esc(reasonText(d.reason))}"` : ''}>${ic('ask')}<span class="t"><b>${esc(oneLine(askLine(d), 160))}</b><small>${esc(small)}</small></span>${ageHtml(d)}</div>`;
   }).join('');
-  const workerRow = (w: Worker, grouped = false) => {
+  // `brief`: in a loop's card, without the plan's steps under it.
+  const workerRow = (w: Worker, grouped = false, brief = false) => {
     const x = workerTask(w);
     const what = x?.title ?? w.title;
     const stalled = shownStalled(w);
@@ -151,17 +158,19 @@ export function renderSidebar() {
     if (card) cards.set(card, runCardHtml(runCard(x!, w, why)));
     const hint = card ? ` data-tip-card="${esc(card)}"` : tip ? ` data-tip="${esc(tip)}"` : '';
     // The row's own button and its Stop/Open are side by side, not one inside the other (L14).
-    return `<div class="row split${selCls(w.id)}" data-ctx="worker" data-id="${w.id}"${hint}><button type="button" class="row-main" data-action="open-worker" data-id="${w.id}">${workerIcon(w)}<span class="t"><b>${esc(what)}</b><small>${small}</small>${skillTags(x)}${v ? stepperHtml(x!, stepState(w, x)!) : ''}</span></button>${workerActs(w)}</div>`;
+    return `<div class="row split${selCls(w.id)}" data-ctx="worker" data-id="${w.id}"${hint}><button type="button" class="row-main" data-action="open-worker" data-id="${w.id}">${workerIcon(w)}<span class="t"><b>${esc(what)}</b><small>${small}</small>${skillTags(x)}${v && !brief ? stepperHtml(x!, stepState(w, x)!) : ''}</span></button>${workerActs(w)}</div>`;
   };
-  // Running Workers get one area per repository; the heading carries the repository's name and how many run in it.
+  // Its icon's colour and its word say what holds the PR up, by the rules of the result card (prMark).
+  const prRow = (x: Task, brief = false) => {
+    const m = prMark(x, s.mergeQueue, ui.mergeSent.get(x.id), Date.now());
+    return `<div tabindex="0" role="button" class="row${selCls(x.workerId)}" data-action="open-worker" data-id="${x.workerId ?? ''}">${ic(PR_GLYPH[m.tone], 'pr')}<span class="t"><b>${esc(x.title)}</b><small>${esc(`${brief ? '' : `${x.repo ?? ''} `}PR #${prNum(x.prUrl)} · ${t(m.key)}`)}</small></span></div>`;
+  };
+  // The loops first: a Worker's row is marked selected once, in its loop's card when it is there.
+  const loopRows = loopsSideHtml({ worker: (w) => workerRow(w, true, true), pr: (x) => prRow(x, true), prs: new Set(allPrs.map((x) => x.id)), sel: selCls });
   const runRows = groupByRepo(running, (w) => w.repo).map((g) =>
     `<div class="rg"><div class="rg-h">${ic('repo', 'box')}<b>${esc(g.repo ?? t('general'))}</b><span class="n">${g.items.length}</span></div>${g.items.map((w) => workerRow(w, true)).join('')}</div>`).join('');
   const errRows = failed.map((w) => workerRow(w)).join('');
-  // Its icon's colour and its word say what holds the PR up, by the rules of the result card (prMark).
-  const prRows = prs.map((x) => {
-    const m = prMark(x, s.mergeQueue, ui.mergeSent.get(x.id), Date.now());
-    return `<div tabindex="0" role="button" class="row${selCls(x.workerId)}" data-action="open-worker" data-id="${x.workerId ?? ''}">${ic(PR_GLYPH[m.tone], 'pr')}<span class="t"><b>${esc(x.title)}</b><small>${esc(`${x.repo ?? ''} PR #${prNum(x.prUrl)} · ${t(m.key)}`)}</small></span></div>`;
-  }).join('');
+  const prRows = prs.map((x) => prRow(x)).join('');
   // The queue as a line: the tasks waiting for a slot in the order they start, each with its place; then the ones
   // something else holds (a merge, a usage limit). The second line says what starts each (shared/queueWhy.ts).
   const qctx = queueCtx();
@@ -222,7 +231,7 @@ export function renderSidebar() {
   const first = running.find((w) => workerTask(w));
   const firstTask = first ? workerTask(first) : null;
   if (first && firstTask) cards.set('rail:run', runCardHtml(runCard(firstTask, first, lastFailed(first, firstTask) ? plainStatus(first.statusText || firstTask.summary) : '')));
-  const counts: Record<SideSec, number> = { bots: (s.bots ?? []).length, dec: pending.length, run: running.length, pr: prs.length, queue: queued.length, err: failed.length, done: doneToday, arch: archived };
+  const counts: Record<SideSec, number> = { bots: (s.bots ?? []).length, dec: pending.length, loop: shownLoops(s.loops ?? []).length, run: running.length, pr: prs.length, queue: queued.length, err: failed.length, done: doneToday, arch: archived };
   Object.assign(sideCounts, counts);
   // Forget the plans of tasks that are gone.
   for (const id of seen.keys()) if (!s.tasks.some((x) => x.id === id)) seen.delete(id);
@@ -230,13 +239,13 @@ export function renderSidebar() {
   // The bots on top (T-0317): what they do runs on its own, so it is looked at first. Drawn on its own too (a bot's
   // runs arriving, the minute's tick), so the focused row keeps the focus (T-0323).
   const side = $('#side');
-  keepFocus(side, () => { side.innerHTML = botsSideHtml(renderSidebar) + sec('dec', t('side.decisions'), decRows, `sec-dec${blink}`) + sec('run', t('side.running'), runRows) + sec('pr', prTitle, prRows, '', !!prAct) + sec('queue', qTitle, qRows) + sec('err', t('side.errors'), errRows) + misc; });
+  keepFocus(side, () => { side.innerHTML = botsSideHtml(renderSidebar) + sec('dec', t('side.decisions'), decRows, `sec-dec${blink}`) + sec('loop', t('side.loops'), loopRows) + sec('run', t('side.running'), runRows) + sec('pr', prTitle, prRows, '', !!prAct) + sec('queue', qTitle, qRows) + sec('err', t('side.errors'), errRows) + misc; });
   tickDecisions($('#side'));
   afterQueueDrawn();
   renderRail(counts, firstTask ? 'rail:run' : '');
 }
 
-const SEC_LABEL: Record<SideSec, Key> = { bots: 'nav.bots', dec: 'side.decisions', run: 'side.running', pr: 'side.prs', queue: 'side.queue', err: 'side.errors', done: 'today.title', arch: 'side.archived' };
+const SEC_LABEL: Record<SideSec, Key> = { bots: 'nav.bots', dec: 'side.decisions', loop: 'side.loops', run: 'side.running', pr: 'side.prs', queue: 'side.queue', err: 'side.errors', done: 'today.title', arch: 'side.archived' };
 
 /** The section a rail button last scrolled the panel to, until the user scrolls it: pressed again, it puts the panel away. */
 let jumped: SideSec | null = null;
@@ -253,10 +262,12 @@ function renderRail(counts: Record<SideSec, number>, runCardKey: string) {
   const blink = Date.now() < blinkUntil;
   // The Bots button (T-0317): the bot in its worst bot's colour, counting the bots that wait for the user.
   const bots = botsRail();
+  // The loops' button (T-0687): their mark in the state's colour, with the round of the one under way.
+  const loops = loopsRail(S!.loops ?? []);
   const item = (sec: SideSec) => {
     const n = counts[sec];
-    const badge = sec === 'bots' ? bots.badge?.tone ?? null : railBadge(sec, n);
-    const shown = sec === 'bots' ? bots.badge?.n ?? 0 : n;
+    const shown = sec === 'bots' ? bots.badge?.n ?? 0 : sec === 'loop' ? loops.n : n;
+    const badge = sec === 'bots' ? bots.badge?.tone ?? null : railBadge(sec, shown);
     // The Bots badge counts the bots that need the user, not the button's own number: it is read out too (T-0321).
     const label = `${t(SEC_LABEL[sec])} ${n}${sec === 'bots' && shown ? `, ${t('bot.st.needs')} ${shown}` : ''}`;
     const cls = `${n ? '' : ' zero'}${sec === 'dec' && blink && n ? ' blink' : ''}`;
@@ -264,7 +275,7 @@ function renderRail(counts: Record<SideSec, number>, runCardKey: string) {
     const off = $('#side').querySelector(`[data-sec="${sec}"]`) ? '' : ' aria-disabled="true"';
     const tip = sec === 'run' && n && runCardKey ? `data-tip-card="${runCardKey}"` : sec === 'bots' && n ? 'data-tip-card="rail:bots"' : `data-tip="${esc(label)}"`;
     const count = badge ? `<span class="n${badge === 'plain' ? '' : ` ${badge}`}" aria-hidden="true">${shown}</span>` : '';
-    const glyph = sec === 'bots' ? `<span class="ic k-${bots.kind}" aria-hidden="true">${sym('s-bot')}</span>` : ic(SIDE_GLYPH[sec]);
+    const glyph = sec === 'bots' ? `<span class="ic k-${bots.kind}" aria-hidden="true">${sym('s-bot')}</span>` : sec === 'loop' ? loopMark(loops.tone) : ic(SIDE_GLYPH[sec]);
     // Today's button opens its view (T-0444); the others scroll to their section.
     return `<button type="button" class="rail-btn${cls}" data-action="${railOpensView(sec) ? 'open-today' : 'side-jump'}" data-v="${sec}" ${tip} aria-label="${esc(label)}" aria-controls="side"${off}${railOpensView(sec) && onToday ? ' aria-current="page"' : ''}>${glyph}${count}</button>`;
   };
