@@ -212,6 +212,8 @@ export const PART_PANELS: Record<Part, readonly Panel[]> = {
   memos: ['chatIns'],
   // The sidebar's bot rows show the next run (T-0321).
   automations: ['chatIns', 'bots', 'frame'],
+  // The queue's lines say when a loop's task waits for its loop (shared/loops.ts loopWait).
+  loops: ['workers', 'repos'],
   bots: ['frame', 'bots'],
   // The sidebar's row and Bot Home's state (T-0339).
   botWait: ['frame', 'bots'],

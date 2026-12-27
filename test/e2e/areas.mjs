@@ -20,6 +20,7 @@ export const AREAS = {
   inbox: /(^|\/)(inbox|notify|notifyRules|notifyActions|swipe|tray|trayRoom|decisionTray)\.ts$|i18n\/inspector\.ts$/i,
   layout: /(^|\/)(side|sidebar|sideRail|rail|panes|insPanes|insRail|memos|resize|panelWidth|split|fit|dock|windowState|windowPlace|keyedList)\.ts$|i18n\/sidebar\.ts$|\.(css|html)$/i,
   layers: /(^|\/)(close|closeKey|layers|popup|history)\.ts$/i,
+  loops: /(^|\/)(loops|automations|autoRuns)\.ts$|agents\/dispatcher\/(turns|tasks|session)\.ts$/i,
   lostInput: /(^|\/)(core|history|workers|diffView|telegram|bots|voiceSettings|themeEdit|events|memory|inspector|chat|mentions|cpop)\.ts$/i,
   marks: /bookmark|(^|\/)(marks|findMarks)\.ts$/i,
   mascot: /mascot|(^|\/)(sprite|motion)\.ts$/i,

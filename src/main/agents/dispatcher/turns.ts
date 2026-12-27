@@ -5,7 +5,9 @@ import { AgentSession } from '../session';
 import { CodexSession } from '../codexSession';
 import { accounts } from '../../accounts';
 import { store } from '../../store';
+import { automations } from '../../automations';
 import { bots } from '../../bots';
+import { fakeMode } from '../../fake';
 import { botRunHeld } from '../../../shared/bots';
 import { awayNote } from '../../../shared/awayMode';
 import { limitResetText, t } from '../../i18n';
@@ -18,9 +20,18 @@ import { policies } from '../../ciGate';
 import { dispatcherPolicyNote } from '../../../shared/mergePolicy';
 import type { Dispatcher } from '../dispatcher';
 
+/** A loop paused or stopped meanwhile sends its step again when it goes on (T-0686). */
+const loopOff = (id: string) => automations.loops().find((a) => a.id === id)?.loop.state !== 'running';
+
 /** A usage limit reset: continue the cut-off turn and send what was held, if an account is free now. */
 export function retryHeld(disp: Dispatcher): void {
   if (disp.busy) return;
+  // A loop paused or stopped meanwhile does not go on with its step.
+  if (disp.cutOff && disp.runs.parkedLoop && loopOff(disp.runs.parkedLoop)) {
+    disp.runs.dropParked();
+    disp.cutOff = false;
+    store.changed();
+  }
   // A bot's turn the limit cut off goes on alone; what was held waits for it to end.
   if (disp.cutOff && disp.runs.botTurn) {
     const s = disp.open();
@@ -70,8 +81,8 @@ export function queueBotRun(disp: Dispatcher, said: string, remote: boolean, run
  */
 export function startBotRun(disp: Dispatcher): boolean {
   // The user's question to a paused bot still goes; only a removed bot's is dropped (T-0347).
-  const { next, dropped } = nextBotRun(disp.botRuns, (id, ask) => botRunHeld(id, ask, bots.list()));
-  for (const x of dropped) log.info('bot run dropped: its bot is paused or gone', x.run.title);
+  const { next, dropped } = nextBotRun(disp.botRuns, (id, ask) => botRunHeld(id, ask, bots.list()), loopOff);
+  for (const x of dropped) log.info('run dropped: its bot or loop is paused or gone', x.run.title);
   if (dropped.length) { disp.botRuns = disp.botRuns.slice(dropped.length); store.changed(); }
   if (!next || !botRunStarts(disp.turnState())) return false;
   const s = disp.open();
@@ -80,6 +91,12 @@ export function startBotRun(disp: Dispatcher): boolean {
   disp.preset = null;
   disp.push(s, [next.said], null, next.remote, next.run, '', true);
   return true;
+}
+
+/** A run would start its turn now, with nothing of the user's, no Worker news and no bot's run before it: when a loop sends its next step. */
+export function freeForRun(disp: Dispatcher): boolean {
+  if (!botRunStarts(disp.turnState()) || disp.cutOff || disp.botRuns.length || disp.wakeSoon) return false;
+  return accounts.list().length ? !accounts.wait(disp.provider) : fakeMode();
 }
 
 /** A turn ended and settled: what was held behind a bot's turn goes now, else the next bot run (shared/autoRuns.ts afterTurn). */

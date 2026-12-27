@@ -47,5 +47,12 @@ export const BOARD_ORDER = [
   'create_automation',
   'list_automations',
   'remove_automation',
+  'start_loop',
+  'list_loops',
+  'pause_loop',
+  'resume_loop',
+  'stop_loop',
+  'set_loop_limits',
+  'report_loop',
   'sleep_when_done',
 ];

@@ -520,7 +520,7 @@ export class WorkerManager {
   scheduleTask(id: string, at: string | null) { return schedule.scheduleTask(this, id, at); }
   armSchedule() { schedule.armSchedule(this); }
   unassigned(task: Task, msg: string) { return queue.unassigned(this, task, msg); }
-  slotFree() { return queue.slotFree(this); }
+  slotFree(task?: Task) { return queue.slotFree(this, task); }
   accountFree(model: string, account?: string | null) { return queue.accountFree(model, account); }
   onPrSettled(doneTask: Task, merged: boolean) { return queue.onPrSettled(this, doneTask, merged); }
   /** A task ended, or its local-only branch was merged or has nothing to merge: what waits on it goes on (T-0601). */
@@ -551,6 +551,7 @@ export class WorkerManager {
   cancelTask(id: string, by: 'user' | 'dispatcher') { return cancel.cancelTask(this, id, by); }
   pauseTask(id: string, by: 'user' | 'dispatcher') { return pausing.pauseTask(this, id, by); }
   resumeTask(id: string, by: 'user' | 'dispatcher') { return pausing.resumeTask(this, id, by); }
+  stopPaused(id: string, by: 'user' | 'dispatcher') { return pausing.stopPaused(this, id, by); }
   clearQueue(by: 'user' | 'dispatcher') { return cancel.clearQueue(this, by); }
   amendTask(id: string, a: AmendInput, by: 'user' | 'dispatcher') { return amend.amendTask(this, id, a, by); }
   moveInQueue(id: string, move: QueueMove) {

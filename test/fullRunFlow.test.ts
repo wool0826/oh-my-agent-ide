@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createTask } from '../src/main/agents/dispatcher/tasks';
 import { buildOnly, setMergeChecks } from '../src/main/ciGate';
 import { fullRuns } from '../src/main/fullRun';
 import { store } from '../src/main/store';
-import { Worker } from '../src/shared/types';
-import { events, fixture, now, rec, repairs, settled, task, until, updates } from './fullRunFixtures';
+import { events, fixture, now, rec, repairs, settled, stand, task, until, updates } from './fullRunFixtures';
 
 // The full run after build-only merges (T-0675), from the merge to what follows it.
 test('fullRunFlow: after the last build-only merge the tests run once on the default branch, in a folder of their own, and the checks are full again', async () => {

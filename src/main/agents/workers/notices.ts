@@ -80,7 +80,7 @@ function hand(m: WorkerManager, w: Worker, task: Task, notes: Notice[]) {
   for (const n of notes) n.from = from;
   // A new round of work, also when it waits for a slot or a usage limit first (those do not go through setStatus).
   reopenSteps(task, 'running');
-  if (!hasSlot(m, w)) return waitForSlot(m, w, task);
+  if (!hasSlot(m, w, task)) return waitForSlot(m, w, task);
   task.status = 'running';
   task.updatedAt = nowIso();
   const s = m.ensureSession(w);
