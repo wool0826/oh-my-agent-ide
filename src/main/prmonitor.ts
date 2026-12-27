@@ -436,11 +436,12 @@ function askHold(task: Task, detail: string, kind?: MergeHold['kind']) {
 
 /**
  * The answer on a held PR's card (T-0569, rules in shared/mergeHold.ts): the first option puts it back in the queue
- * to merge without the screen check. `heard`: the answer as the Dispatcher hears it.
+ * to merge without the screen check, unless words came with it (`back`, T-0682). `heard`: the answer as the Dispatcher
+ * hears it.
  */
-export function answerHoldCard(d: Decision, answer: string): { heard: string } {
+export function answerHoldCard(d: Decision, answer: string, back = false): { heard: string } {
   const hold = d.mergeHold!;
-  const v = holdAnswer(hold, answer, d.options[0]?.label ?? '', queue(), store.task(hold.taskId));
+  const v = back ? 'words' : holdAnswer(hold, answer, d.options[0]?.label ?? '', queue(), store.task(hold.taskId));
   log.info('merge hold', `${hold.prUrl}: ${v}`);
   if (v === 'merge') {
     setQueue(mergeAnyway(queue(), store.data.tasks, hold.taskId, nowIso(), hold.kind));

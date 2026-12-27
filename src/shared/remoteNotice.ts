@@ -338,6 +338,8 @@ export interface Outgoing {
   /** Goes before everything waiting and is never pushed out by a full queue (the note before the sleep). */
   first?: boolean;
   ref?: string; replyTo?: number; buttons?: TgButton[][]; edit?: number;
+  /** A card with several questions: the one it shows (decisionParts.ts stepKey), so a reply to it goes there (T-0682). */
+  at?: string;
   /** Sent as it is, not as HTML: the second try of a message Telegram would not parse. */
   plain?: boolean;
   /** How many of its parts already went (a retry goes on from there). */

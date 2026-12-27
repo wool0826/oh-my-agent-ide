@@ -10,8 +10,8 @@ import { ALBUM_MAX, ALBUM_SETTLE_MS, pickFile, type PickedFile, type TgAttachmen
 import { HELD_DROP, HELD_RUN, answersByReply, choiceOf, readPress, remoteChoices, wordsRunScript, type TgButton } from '../../shared/remoteDecision';
 import { helloButtons, type RemoteLevel } from '../../shared/remoteNotice';
 import type { Decision } from '../../shared/types';
-import { onSummary, stepOf, type StepAct } from '../../shared/decisionParts';
-import type { DraftAct } from '../../shared/opinion';
+import { onSummary, type StepAct } from '../../shared/decisionParts';
+import { addWords, partWords, type DraftAct } from '../../shared/opinion';
 import { note } from '../../shared/tgMessage';
 
 /** A message that waits for /run or /drop, with the files it brought (already on the computer). */
@@ -42,7 +42,7 @@ export interface InboundDeps {
   level(): RemoteLevel;
   /** The bot's answer, as a reply to the phone's message, with buttons under it. */
   answer(text: string, replyTo?: number, buttons?: TgButton[][]): void;
-  decision(id: string): Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title' | 'parts'> & Partial<Pick<Decision, 'script'>> | null;
+  decision(id: string): Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title' | 'parts' | 'step' | 'say'> & Partial<Pick<Decision, 'script'>> | null;
   /** Answers a decision as the user, from the phone. */
   answerDecision(id: string, answer: string): void;
   /** A step on a card with several questions (T-0500): the card after it, or null when it means nothing now. */
@@ -57,6 +57,8 @@ export interface InboundDeps {
   clearButtons(messageId: number): void;
   /** What the bot's message with this id was about (remoteNotice newsRef), if it is still known. */
   refOf(messageId: number | undefined): string | null;
+  /** The key of the question that message about a card with several shows, '' for the summary; null when not known. */
+  stepShown(messageId: number | undefined): string | null;
   statusText(): string;
   /** /status's buttons: Refresh, the decisions that wait, Stop while the Dispatcher works. */
   statusButtons(): TgButton[][];
@@ -265,14 +267,7 @@ export class Inbound {
         if (!answersByReply(d, { level: this.d.level(), stale: isStale(m.date, this.d.now()) })) return this.tell(say('tg.r.desktopOnly'), m.message_id);
         // A saved script runs from the button under its whole command: its card goes again, with it when it fits.
         if (wordsRunScript(d, r.text)) { this.d.showDecision(d.id); return; }
-        // On a card with several questions the words belong to the question it shows (T-0682): the card comes again
-        // with the next one. On its summary they are the note, and send it.
-        if (d.parts?.length) {
-          const sum = onSummary(d);
-          this.d.stepDecision(d.id, sum ? { act: 'note', text: r.text } : { act: 'say', q: stepOf(d), text: r.text });
-          if (sum) this.d.sendParts(d.id); else this.d.showDecision(d.id);
-          return;
-        }
+        if (d.parts?.length) return this.wordsOnStep(d, r.text, m);
         return this.d.answerDecision(d.id, r.text);
       }
     }
@@ -281,6 +276,23 @@ export class Inbound {
     const to = ref && !ref.startsWith('d:') ? ref : null;
     if (isStale(m.date, this.d.now())) return this.hold(r.text, to);
     this.pass(r.text, to, m.message_id);
+  }
+
+  /**
+   * A reply to a card with several questions (T-0682): the words belong to the question that message shows, which may
+   * not be the one the card is on by now (the computer moved it), and are added to what is written there. The card
+   * comes again with the next question. In reply to its summary they are the note, and send it, but only while the card
+   * is still on its summary.
+   */
+  private wordsOnStep(d: Pick<Decision, 'id' | 'parts' | 'step' | 'say'>, text: string, m: TgMessage) {
+    const at = this.d.stepShown(m.reply_to_message?.message_id);
+    const q = d.parts!.findIndex((p) => p.key === at);
+    if (q >= 0) this.d.stepDecision(d.id, { act: 'say', q, text: addWords(partWords(d.parts![q]), text) });
+    else if (at === '') {
+      this.d.stepDecision(d.id, { act: 'note', text: addWords(d.say, text) });
+      if (onSummary(d)) return this.d.sendParts(d.id);
+    } else this.tell(this.d.say('tg.r.changed'), m.message_id);
+    this.d.showDecision(d.id);
   }
 
   /**

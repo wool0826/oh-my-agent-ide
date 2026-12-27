@@ -6,6 +6,7 @@ import { t } from '../i18n';
 import { loadSettings } from '../settings';
 import { Burst, inQuietHours } from '../../shared/notifyRules';
 import { backoffMs } from '../../shared/remote';
+import { stepKey } from '../../shared/decisionParts';
 import { SendQueue, newsEvent, newsGroup, newsKey, newsMessage, newsRef, settledMessage, type Outgoing, type RemoteLevel, type RemoteNews, type RemotePrefs } from '../../shared/remoteNotice';
 import { SentRefs } from '../../shared/remoteChat';
 import { decisionButtons, offersAnswers, stepButtons, type TgButton } from '../../shared/remoteDecision';
@@ -54,6 +55,8 @@ export class Outbox {
   readonly queue = new SendQueue();
   /** What each message sent is about, so a reply to it on the phone finds its thread (remote/inbound.ts). */
   readonly sent = new SentRefs();
+  /** Which question each message about a card with several shows, '' for its summary (T-0682). */
+  readonly steps = new SentRefs();
   /** Ids for the bot's own answers, each its own message. */
   private answers = 0;
   /** A decision's message with buttons on the phone, and the news it told, until the decision is settled. */
@@ -134,7 +137,7 @@ export class Outbox {
     const about = n.type === 'result' ? n.task : n.type === 'decision' ? n.task ?? `the decision "${n.title}"` : undefined;
     const added = this.queue.add({
       key: o.again ? `${newsKey(n)}:again:${++this.answers}` : newsKey(n), group, text: withNotSent(m.text, notSentLine(this.say, skipped)), silent, urgent: n.type === 'decision', ref: newsRef(n),
-      buttons: m.buttons.length ? m.buttons : undefined, replyTo, thread, ...(files.length ? { files, about } : {}),
+      buttons: m.buttons.length ? m.buttons : undefined, replyTo, thread, ...shows(n), ...(files.length ? { files, about } : {}),
     }, at);
     // A card told again because it changed before it went: the Dispatcher has its line already.
     if (added && skipped.length && !o.revised) this.unsent(skipped, about);
@@ -192,7 +195,7 @@ export class Outbox {
     const news = answers.length ? n : { ...n, plan: undefined };
     const m = newsMessage(this.say, news, a.level, answers);
     this.asked.set(n.id, { id: a.id, news, level: a.level });
-    this.redraw(a.id, m.text, m.buttons);
+    this.redraw(a.id, m.text, m.buttons, shows(n));
   }
 
   /** Takes the buttons off one of the bot's messages (a press on one that no longer applies). */
@@ -327,9 +330,9 @@ export class Outbox {
   }
 
   /** One of the bot's messages drawn again with new text and buttons (/status's Refresh). */
-  redraw(messageId: number, text: string, buttons: TgButton[][]): boolean {
+  redraw(messageId: number, text: string, buttons: TgButton[][], at: Pick<Outgoing, 'at'> = {}): boolean {
     if (!this.ch.ready) return false;
-    const added = this.queue.add({ key: `redraw:${messageId}:${++this.answers}`, group: `edit:${messageId}`, text, silent: true, urgent: true, edit: messageId, buttons }, this.now());
+    const added = this.queue.add({ key: `redraw:${messageId}:${++this.answers}`, group: `edit:${messageId}`, text, silent: true, urgent: true, edit: messageId, buttons, ...at }, this.now());
     if (added) this.kick();
     return added;
   }
@@ -343,7 +346,7 @@ export class Outbox {
     const p = this.ch.prefs();
     const m = newsMessage(this.say, n, p.level, p.buttons ? stepButtons(this.say, n.id, n) : [], { waiting: 0 });
     this.remember(n.id, { id: messageId, news: n, level: p.level });
-    return this.redraw(messageId, m.text, m.buttons);
+    return this.redraw(messageId, m.text, m.buttons, shows(n));
   }
 
   private remember(id: string, a: { id: number; news: RemoteNews; level: RemoteLevel }) {
@@ -408,6 +411,7 @@ export class Outbox {
     try {
       if (o.edit !== undefined) {
         await this.ch.edit(o.edit, o.text || null, o.plain, o.buttons);
+        if (o.at !== undefined) this.steps.add(o.edit, o.at);
         this.lastSent = this.now();
         this.fails = 0;
         this.rates = 0;
@@ -424,6 +428,7 @@ export class Outbox {
         const id = await this.ch.send(part, { silent: o.silent || i > 0, replyTo: i === 0 ? o.replyTo ?? (o.thread ? this.firsts.get(o.thread) : undefined) : undefined, buttons: last ? o.buttons : undefined, plain: o.plain, force: last && o.force });
         this.lastSent = this.now();
         if (o.ref) this.sent.add(id, o.ref);
+        if (o.at !== undefined) this.steps.add(id, o.at);
         if (i === 0) o.head = id;
         // The thread's first message is known only once it lands, so a reply to it is found when each goes.
         if (o.thread && !this.firsts.has(o.thread)) this.first(o.thread, id);
@@ -471,6 +476,9 @@ export class Outbox {
     }
   }
 }
+
+/** The question a card's message shows, kept with it once it lands. */
+const shows = (n: RemoteNews): Pick<Outgoing, 'at'> => (n.type === 'decision' && n.parts?.length ? { at: stepKey(n) } : {});
 
 const NO_FILES: AttachPick = { files: [], skipped: [] };
 

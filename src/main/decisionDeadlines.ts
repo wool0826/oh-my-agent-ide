@@ -55,7 +55,7 @@ function settleAtDeadline(d: Decision): void {
   const got = defaultAnswer(d);
   // Its option is gone (changed under it): the deadline is dropped and the card waits for the user.
   if (!got) { d.deadline = null; store.changed(); return; }
-  const unsent = got.parts ? '' : d.say;
+  const unsent = got.parts ? {} : { pick: d.pick, say: d.say };
   d.deadline = { ...d.deadline!, hit: true };
   if (got.parts) { d.parts = got.parts; d.step = got.parts.length; }
   if (!answer(d.id, got.answer, false)) return;

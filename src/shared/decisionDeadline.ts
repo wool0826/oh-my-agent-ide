@@ -113,12 +113,12 @@ export function deadlineOption(d: Card): string | null {
   return d.deadline.option ?? recommendedOf(d.options)?.label ?? null;
 }
 
-/** What the Dispatcher hears when a card settled at its deadline; `unsent`: words the user had written on it but not sent (T-0682). */
-export function deadlineNote(title: string, answer: string, several: boolean, unsent = ''): string {
+/** What the Dispatcher hears when a card settled at its deadline; `unsent`: the option the user had marked and the words they had written on it but not sent (T-0682). */
+export function deadlineNote(title: string, answer: string, several: boolean, unsent: { pick?: string | null; say?: string } = {}): string {
   const head = `[Decision answer] Question: ${title.replace(/\s+/g, ' ').trim()}`;
   const tail = several
     ? '(auto: deadline. No answer came by the card\'s deadline, so the questions the user had not answered took their recommended option; those are not the user\'s own answers.)'
     : '(auto: deadline. No answer came by the card\'s deadline, so it was settled with its default option; it is not the user\'s own answer.)';
-  const draft = ownWords(unsent);
+  const draft = [unsent.pick ? `Option marked: ${unsent.pick}.` : '', ownWords(unsent.say)].filter(Boolean).join(' ');
   return (several ? `${head}\nAnswers:\n${answer}\n${tail}` : `${head}\nAnswer: ${answer} ${tail}`) + (draft ? `\nWritten on the card but not sent. ${draft}` : '');
 }

@@ -38,8 +38,8 @@ export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = f
   // update_app (T-0519): the yes starts the update; the Dispatcher hears whether it did.
   const update = d.appUpdate && !back ? answerUpdateCard(d, ans) : null;
   // A PR held because its screens could not be compared (T-0569): the first option puts it back to merge without them.
-  const hold = d.mergeHold && !back ? answerHoldCard(d, ans) : null;
-  const heard = back ? `${ans} ${HELD_BACK}` : update ? update.heard : hold ? hold.heard : run === 'changed' ? `${ans} (it did not run: the saved script was changed or removed after the card was posted; call run_script again to ask with the command as it is now)` : ans;
+  const hold = d.mergeHold ? answerHoldCard(d, ans, back) : null;
+  const heard = hold ? hold.heard : back ? `${ans} ${HELD_BACK}` : update ? update.heard : run === 'changed' ? `${ans} (it did not run: the saved script was changed or removed after the card was posted; call run_script again to ask with the command as it is now)` : ans;
   // A mock-up's card (T-0520) tells the Dispatcher the mock-up task and the chosen option's link too.
   if (d.source === 'dispatcher' && !inChat && run !== 'run') dispatcher.decisionAnswered(d.title, toldAnswer(d.options, ans, heard, say), via === 'telegram', partsNote(d.parts, ans) !== null, mockupNote(d, ans, store.data.tasks));
   update?.start();

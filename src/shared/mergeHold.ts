@@ -48,10 +48,11 @@ export function mergeAnyway(queue: readonly MergeQueueEntry[], tasks: readonly P
   return enqueue(queue, tasks, [taskId], now).map((e) => (e.taskId === taskId && !e.left ? { ...e, ...allowed } : e));
 }
 
-/** The answer as the Dispatcher hears it. */
-export function holdHeard(answer: string, v: ReturnType<typeof holdAnswer>, kind?: MergeHold['kind']): string {
+/** The answer as the Dispatcher hears it; `words`: a yes held back because the user wrote words with it (T-0682). */
+export function holdHeard(answer: string, v: ReturnType<typeof holdAnswer> | 'words', kind?: MergeHold['kind']): string {
   if (v === 'merge') return `${answer} (the PR is back in the merge queue and merges without ${kind === 'e2e' ? 'its e2e files' : 'the screen check'}; its other checks still run)`;
   if (v === 'gone') return `${answer} (nothing done: the PR is no longer held, or no longer open)`;
+  if (v === 'words') return `${answer} (not done yet: the user wrote words with it, so the PR stays out of the merge queue; follow the words, then tell the user it goes back in from its row in the Workers view, which ${kind === 'e2e' ? 'runs its e2e files' : 'compares its screens'} again and asks again if that cannot be done)`;
   return `${answer} (the PR stays out of the merge queue; it can be put back from its row in the Workers view, which ${kind === 'e2e' ? 'runs its e2e files' : 'compares its screens'} again)`;
 }
 

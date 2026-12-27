@@ -13,6 +13,7 @@ import { t } from '../i18n';
 import { canPick, pickMessage } from '../../shared/compare';
 import { isLocalRepo } from '../../shared/localRepo';
 import { answerTarget } from '../../shared/inbox';
+import { addWords } from '../../shared/opinion';
 import { cleanPreset } from '../../shared/preset';
 import { skillsTaskLine } from '../../shared/skills';
 import { listSkills, skillKnown, skillsWhere } from '../skills';
@@ -67,7 +68,7 @@ export function registerWorkerIpc(ctx: IpcContext) {
     const open = answerTarget(store.data.decisions, id, answerId);
     if (!open) return workers.send(id, 'user', body, forward === true);
     // What was written on its card elsewhere, which this panel shows too, goes with it (T-0682).
-    answerInWords(open.id, [open.say?.trim(), body].filter(Boolean).join('\n'));
+    answerInWords(open.id, addWords(open.say, body));
     return 'answered';
   });
   handle('worker:stop', (id: string) => workers.stop(id, 'user'));

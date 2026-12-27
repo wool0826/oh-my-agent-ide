@@ -23,9 +23,12 @@
 5. **An option the app itself acts on waits when words came with it.**
    - Running a script, updating the app and merging a held PR: only the Dispatcher can tell whether "but after lunch"
      changes the yes, so the app does nothing and the Dispatcher is told so. A no works as before.
+   - The Dispatcher cannot ask about a held PR again, so it hears that the PR goes back in from its row instead.
 6. **Words not sent stay unsent when a card with one question is answered elsewhere.**
    - A phone button, a notification, Away or a deadline answers with its option alone. The Dispatcher hears of the draft
      only with a deadline, marked as not sent. A card with several questions is sent as it stands, words included, as picks are.
-7. **On the phone a reply to a card with several questions is the words on the question it shows.**
+7. **On the phone a reply to a card with several questions is the words on the question that message shows.**
+   - Not on the one the card is on by then: the computer may have moved it. Words already there are added to, never
+     replaced; a message whose question is not known saves nothing and the card comes again.
    - It goes on to the next question; on the summary it is the note and sends. A card with one question takes a button or a
      reply there, not both: marking first would need a new kind of button on the phone.

@@ -64,6 +64,7 @@ export function wireRemote() {
     ack: (id, text) => { void telegram.ack(id, text); },
     clearButtons: (id) => outbox.clearButtons(id),
     refOf: (id) => outbox.sent.get(id),
+    stepShown: (id) => outbox.steps.get(id),
     statusText: () => statusText(t, { dispatcherBusy: dispatcher.busy, workers: store.data.workers, tasks: store.data.tasks, decisions: store.data.decisions, at: hourMinute(new Date()) }),
     statusButtons: () => statusButtons(t, { waiting: waiting(), busy: dispatcher.busy }),
     redraw: (id, text, buttons) => { outbox.redraw(id, text, buttons); },

@@ -51,6 +51,9 @@ export function stepOf(d: Steps): number {
   return Math.min(n, Math.max(0, Math.trunc(Number(d.step) || 0)));
 }
 
+/** The key of the question the card shows, '' for its summary: what a message about the card remembers it asked (T-0682). */
+export const stepKey = (d: Steps): string => d.parts?.[stepOf(d)]?.key ?? '';
+
 /** Whether the card shows its summary, the step that sends. */
 export const onSummary = (d: Steps) => !!d.parts?.length && stepOf(d) === d.parts.length;
 

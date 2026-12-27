@@ -12,7 +12,7 @@ type Dec = Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title' | 'pa
 
 const NOW = 1_800_000_000_000;
 
-function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: boolean; held?: boolean; busy?: boolean; refs?: Record<number, string>; waiting?: HeldMessage[]; fail?: boolean; decisions?: Dec[]; files?: boolean; fetchFail?: boolean; fetchWait?: Promise<void>; fetchFile?: (id: string) => Promise<void>; say?: (k: string) => string; retry?: string | null } = {}) {
+function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: boolean; held?: boolean; busy?: boolean; refs?: Record<number, string>; steps?: Record<number, string>; waiting?: HeldMessage[]; fail?: boolean; decisions?: Dec[]; files?: boolean; fetchFail?: boolean; fetchWait?: Promise<void>; fetchFile?: (id: string) => Promise<void>; say?: (k: string) => string; retry?: string | null } = {}) {
   const seen = new Set<number>();
   const kept = { list: o.waiting ?? [] };
   const log = {
@@ -61,6 +61,7 @@ function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: b
     ack: (id, text) => { log.acks.push([id, text]); },
     clearButtons: (id) => { log.cleared.push(id); },
     refOf: (id) => (id === undefined ? null : o.refs?.[id] ?? null),
+    stepShown: (id) => (id === undefined ? null : o.steps?.[id] ?? null),
     statusText: () => 'STATUS',
     statusButtons: () => [[{ text: 'R', data: 'c:refresh' }]],
     redraw: (id, text, b) => { log.redrawn.push([id, text, b]); },
@@ -650,12 +651,44 @@ test('remote inbound: a question answered in words in the app keeps them when th
 test('remote inbound: a reply to a card with several questions is the words on the question it shows, then the note that sends it (T-0682)', async () => {
   const parts = makeParts([{ key: 'L3', question: 'Gap', options: ['A', 'B'] }, { key: 'L4', question: 'Text', options: ['A', 'B'] }]).parts;
   const multi: Dec = { id: 'm1', source: 'dispatcher', status: 'pending', title: 'Audit', options: [], parts, step: 0 };
-  const { inbound, log } = setup({ decisions: [multi], refs: { 700: 'd:m1' } });
+  const { inbound, log } = setup({ decisions: [multi], refs: { 700: 'd:m1', 701: 'd:m1' }, steps: { 700: 'L4', 701: '' } });
   await inbound.handle(press('q:m1:0:1', 700));
   await inbound.handle(msg('only on the board', { reply: 700 }));
   assert.deepEqual([multi.parts![1].say, multi.step, log.shown, log.decided], ['only on the board', 2, ['m1'], []]);
-  await inbound.handle(msg('after lunch', { reply: 700 }));
+  await inbound.handle(msg('after lunch', { reply: 701 }));
   assert.deepEqual(log.decided, [['m1', 'L3 Gap: B\nL4 Text: (no option picked)\n  The user\'s own words: only on the board\nNote: after lunch']]);
+});
+
+test('remote inbound: a reply goes to the question its message shows, not the one the computer moved the card to (T-0682)', async () => {
+  const parts = makeParts([{ key: 'L3', question: 'Gap', options: ['A', 'B'] }, { key: 'L4', question: 'Text', options: ['A', 'B'] }]).parts;
+  const multi: Dec = { id: 'm1', source: 'dispatcher', status: 'pending', title: 'Audit', options: [], parts, step: 2 };
+  const { inbound, log } = setup({ decisions: [multi], refs: { 700: 'd:m1' }, steps: { 700: 'L3' } });
+  await inbound.handle(msg('wider', { reply: 700 }));
+  // The card is on its summary by now, and still nothing is sent.
+  assert.deepEqual([multi.parts!.map((p) => p.say), multi.say, log.shown, log.decided], [['wider', undefined], undefined, ['m1'], []]);
+  // A second reply to the same message adds to its question.
+  await inbound.handle(msg('on the board', { reply: 700 }));
+  assert.deepEqual([multi.parts!.map((p) => p.say), log.decided], [['wider\non the board', undefined], []]);
+});
+
+test('remote inbound: a reply to the summary keeps the note written on the computer, and sends only from the summary (T-0682)', async () => {
+  const parts = makeParts([{ key: 'L3', question: 'Gap', options: ['A', 'B'] }]).parts;
+  const multi: Dec = { id: 'm1', source: 'dispatcher', status: 'pending', title: 'Audit', options: [], parts, step: 0, say: 'after lunch' };
+  const { inbound, log } = setup({ decisions: [multi], refs: { 700: 'd:m1' }, steps: { 700: '' } });
+  await inbound.handle(msg('one PR', { reply: 700 }));
+  assert.deepEqual([multi.say, log.shown, log.decided], ['after lunch\none PR', ['m1'], []]);
+  multi.step = 1;
+  await inbound.handle(msg('thanks', { reply: 700 }));
+  assert.deepEqual(log.decided, [['m1', 'L3 Gap: (no answer)\nNote: after lunch\none PR\nthanks']]);
+});
+
+test('remote inbound: a reply to a message whose question is not known saves nothing and shows the card again (T-0682)', async () => {
+  const parts = makeParts([{ key: 'L3', question: 'Gap', options: ['A', 'B'] }]).parts;
+  const multi: Dec = { id: 'm1', source: 'dispatcher', status: 'pending', title: 'Audit', options: [], parts, step: 1 };
+  const { inbound, log } = setup({ decisions: [multi], refs: { 700: 'd:m1' }, steps: { 700: 'L9' } });
+  await inbound.handle(msg('wider', { reply: 700 }));
+  assert.deepEqual([multi.parts![0].say, multi.say, log.shown, log.decided], [undefined, undefined, ['m1'], []]);
+  assert.match(log.answers[0].text, /tg\.r\.changed/);
 });
 
 test('remote inbound: a step press on a settled card only loses its buttons', async () => {

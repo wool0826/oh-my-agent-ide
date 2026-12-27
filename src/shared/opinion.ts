@@ -7,6 +7,9 @@ import type { Decision, DecisionPart } from './types';
  * option's press does while words are being written, and how both read to a person, the Dispatcher and a Worker. Pure.
  */
 
+/** Words written in two places on one question, each on its own lines: the later ones never replace the earlier. */
+export const addWords = (was: string | null | undefined, more: string): string => [was?.trim(), more.trim()].filter(Boolean).join('\n');
+
 /** What stands in the option's place for a question answered in words only. */
 export const NO_PICK = '(no option picked)';
 /** How the user's own words are marked for the Dispatcher and a Worker, apart from the option. */

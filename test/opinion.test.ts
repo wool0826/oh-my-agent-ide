@@ -112,7 +112,10 @@ test('opinion: people read the words in quotes beside the option', () => {
 
 test('opinion: a deadline\'s note tells the words left on the card as not sent', () => {
   assert.doesNotMatch(deadlineNote('Merge?', 'Wait', false), /own words/);
-  assert.match(deadlineNote('Merge?', 'Wait', false, 'maybe Monday'), /not the user's own answer\.\)\nWritten on the card but not sent\. The user's own words: maybe Monday$/);
+  assert.match(deadlineNote('Merge?', 'Wait', false, { say: 'maybe Monday' }), /not the user's own answer\.\)\nWritten on the card but not sent\. The user's own words: maybe Monday$/);
+  // Words about the option marked must not read as words about the one it settled with.
+  assert.match(deadlineNote('Merge?', 'Wait', false, { pick: 'Merge now', say: 'only the header' }), /\nWritten on the card but not sent\. Option marked: Merge now\. The user's own words: only the header$/);
+  assert.match(deadlineNote('Merge?', 'Wait', false, { pick: 'Merge now' }), /not sent\. Option marked: Merge now\.$/);
 });
 
 test('opinion: a bare yes with words is worth remembering', () => {

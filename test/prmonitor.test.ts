@@ -165,6 +165,27 @@ test('prmonitor: a CI question left open at a restart is waited for again, and k
   assert.equal(x.ciFixAttempts, 1);
 });
 
+test('prmonitor: words with the CI answer go to the Worker with a retry, and to the Dispatcher with a stop (T-0682)', async () => {
+  const card = (n: number): Decision => ({
+    id: `ci-${n}`, kind: 'ci', source: 'question', workerId: 'W-21', taskId: addTask({ prUrl: `https://github.com/o/r/pull/${n}`, prState: 'OPEN', ciFixAttempts: 3 }).id,
+    title: 'CI still fails', detail: 'build', code: null, options: [{ label: 'Keep fixing' }, { label: 'Leave it' }], questionKey: null, status: 'pending', answer: null, createdAt: now, answeredAt: null,
+  });
+  const [go, stop] = [card(42), card(43)];
+  store.data.decisions.push(go, stop);
+  for (const d of [go, stop]) assert.equal(resumeCiQuestion(d), true);
+  const sent: string[] = [];
+  const own = workers.sendReview;
+  workers.sendReview = (_task, body) => { sent.push(body); };
+  try {
+    answer(go.id, 'Keep fixing', true, 'skip the macOS job');
+    answer(stop.id, 'Leave it', true, 'I will look at it');
+    await new Promise((r) => setImmediate(r));
+  } finally { workers.sendReview = own; }
+  assert.equal(sent.length, 1);
+  assert.match(sent[0], /\n\nThe user says: skip the macOS job$/);
+  assert.match(store.data.pendingUpdates.at(-1)!, /with "Leave it"\. The user's own words: I will look at it$/);
+});
+
 /** Like the app: origin (bare), the registered checkout, and the Worker's worktree on the task branch, pushed. */
 function gitFixture(branch: string) {
   const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8' });
