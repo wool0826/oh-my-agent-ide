@@ -29,8 +29,10 @@ import { AutoRuns, otherWaits, type AutoRun } from '../../shared/autoRuns';
 import { runSender, turnSender } from '../../shared/sender';
 import { rememberPicks } from '../../shared/skills';
 import { mockupNote } from '../../shared/mockupPick';
+import type { Told } from '../../shared/memoryNews';
 import { WAKE_DELAY_MS } from './dispatcher/news';
 import * as cards from './dispatcher/cards';
+import * as memory from './dispatcher/memory';
 import * as news from './dispatcher/news';
 import * as sessions from './dispatcher/session';
 import * as turns from './dispatcher/turns';
@@ -55,9 +57,11 @@ export class Dispatcher {
   /** The system prompt changed during a turn: the next message starts a fresh session. */
   stale = false;
   /**
-   * Memory entries saved since this session's system prompt was made (a "Remember this?" card): told with the next
-   * message as "[Memory updated]" instead of a fresh session, which would send the whole conversation again (T-0393).
+   * The core memory and index this session was told. What differs goes with the next message as "[Memory updated]"
+   * instead of a fresh session, which would send the whole conversation again (T-0393, T-0670; dispatcher/memory.ts).
    */
+  told: Told | null = null;
+  /** Entries a "Remember this?" card saved to a topic file since: told with the next message too. */
   memNotes: string[] = [];
   /** The end of the earlier conversation, sent with the first message of a session that replaced it (open()). */
   carry: string | null = null;
@@ -348,12 +352,13 @@ export class Dispatcher {
     this.heldPreset = undefined;
   }
 
-  /** A memory entry saved outside the Dispatcher's own tools: told with its next message (memNotes). */
-  memorySaved(line: string) {
-    this.memNotes.push(line);
-  }
+  // ./dispatcher/memory.ts
+  memoryRead() { memory.memoryRead(this); }
+  memorySaved(file: string, entry: string) { memory.memorySaved(this, file, entry); }
+  ownMemory<T>(change: () => T): T { return memory.ownMemory(this, change); }
+  memoryNews() { return memory.memoryNews(this); }
 
-  /** After repos, memory or language change, use a fresh system prompt from the next message. */
+  /** After repos, memos or language change, use a fresh system prompt from the next message. */
   refreshContext() {
     if (!this.session) return;
     // Mid-turn: the next message after it starts the fresh session (open()).

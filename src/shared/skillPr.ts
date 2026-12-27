@@ -17,17 +17,17 @@ export interface Lesson {
 /** A line memory.ts remember() wrote for a saved lesson card: "- text _(2026-11-29, source: T-0196 W-02 lesson)_". */
 const LESSON = /^- (.+?) _\((\d{4}-\d{2}-\d{2}), source: ([^)]*\blesson\b[^)]*)\)_\s*$/;
 
-/** The saved lessons in a repository's notes, in file order. */
+/** The saved lessons in a repository's notes, the oldest first: they come from several files (T-0670). */
 export function repoLessons(md: string): Lesson[] {
   const out: Lesson[] = [];
   md.split(/\r?\n/).forEach((l, i) => {
     const m = LESSON.exec(l);
     if (m && m[1].trim()) out.push({ line: i + 1, text: m[1].trim(), date: m[2], source: m[3].trim() });
   });
-  return out;
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
-/** The lessons whose text was picked, once each, in file order: a line that is gone or was changed is not there. */
+/** The lessons whose text was picked, once each, in the same order: a line that is gone or was changed is not there. */
 export function pickLessons(lessons: readonly Lesson[], texts: readonly string[]): Lesson[] {
   const want = new Set(texts);
   return lessons.filter((l) => want.delete(l.text));

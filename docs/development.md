@@ -49,7 +49,9 @@ Build output goes to `dist/`, installers to `release/`.
 | `src/main/prmonitor.ts` | PR status, cleanup after merge, review comments, failed CI |
 | `src/main/prchecks.ts` | Merge readiness from PR checks, which CI failures to hand back, log tails |
 | `src/main/attachments.ts` | Paths of files dropped into messages |
-| `src/main/memory.ts` | Markdown memory with git history |
+| `src/main/memory.ts`, `memoryFiles.ts`, `memoryMove.ts`, `memorySync.ts` | Markdown memory with git history: saving and searching, the files on disk, the one-time move into topic files, the sync with a remote |
+| `src/shared/memoryTopics.ts`, `memoryBudget.ts`, `memoryNews.ts` | Which file a memory entry goes to and the index of the files; what each prompt gets of them; what a running Dispatcher session is told of a change |
+| `src/main/agents/recall.ts` | The `recall` tool of every agent: opens memory files, searches memory |
 | `src/shared/stateSplit.ts`, `src/main/stateFiles.ts` | Where the saved state lives: what leaves `state.json` for `chat.jsonl` and `tasks-done.jsonl`, how the three read back as one state, and the way back to one file |
 | `src/shared/i18n.ts`, `src/shared/i18n/` | English and Korean UI text, by area |
 | `src/shared/askWhy.ts` | Why each decision needs the user, for its card, sidebar row and notification |

@@ -2,6 +2,7 @@
 // save does not repeat an entry, and the entry a "Remember this?" card would replace. An entry is a "- " line with its
 // indented lines, as main/memory.ts remember appends it: `- <text> _(<date>[, source: …])_`.
 import { overlap } from './memorySuggest';
+import type { PlaceRefusal } from './memoryTopics';
 
 export interface Entry {
   /** Its first line and the line after its last, in the file's lines (split on \n). */
@@ -15,7 +16,9 @@ const BULLET = /^(?:[-*]|\d+\.) /;
 /** The date and source the app puts after an entry. */
 const STAMP = /\s*_\(\d{4}-\d{2}-\d{2}[^)]*\)_\s*$/;
 /** "preferences.md:13 " or "[ide] repos/x.md:4 " in front of a line recall gave. */
-const WHERE = /^(?:\[\w+\]\s+)?[\w./-]+\.md:\d+\s+/;
+const WHERE = /^(?:[-*] )?(?:\[\w+\]\s+)?[\w./-]+\.md:\d+\s+/;
+/** The same, or "repos/x.md: " as a [Memory updated] line has it: in a quote only, an entry can begin so itself. */
+const QUOTED = /^(?:[-*] )?(?:\[\w+\]\s+)?([\w./-]+\.md):(?:\d+)?\s+/;
 /** Shorter than this, a quote matches too much. */
 const MIN_QUOTE = 8;
 /** A quote matches an entry by words when each has at least this share of the other's words. */
@@ -58,21 +61,33 @@ const both = (a: string, b: string) => Math.min(overlap(a, b), overlap(b, a));
 
 export type Miss = 'none' | 'many';
 
+/** The file a quote was taken from and the quote without it, when the file is still in front of it. */
+export function quotedFrom(quote: string): { file: string; text: string } | null {
+  const m = QUOTED.exec(quote.trim());
+  return m && { file: m[1], text: quote.trim().slice(m[0].length) };
+}
+
 /**
  * The entry a quote names: the one that holds it (or that it holds) word for word, else the one that shares most
  * words with it both ways (at least MATCH_WORDS). 'many' when two entries fit about as well, 'none' when none does.
  */
 export function findEntry(text: string, quote: string): Entry | Miss {
+  const r = findEntryIn([text], quote);
+  return typeof r === 'string' ? r : r.e;
+}
+
+/** The same over several files (T-0670): the entry, and which of `texts` holds it. */
+export function findEntryIn(texts: string[], quote: string): { at: number; e: Entry } | Miss {
   const q = entryBody(quote);
   if (q.length < MIN_QUOTE) return 'none';
-  const all = fileEntries(text).map((e) => ({ e, b: entryBody(e.text) }));
+  const all = texts.flatMap((text, at) => fileEntries(text).map((e) => ({ at, e, b: entryBody(e.text) })));
   const exact = all.filter(({ b }) => b === q || b.includes(q) || (b.length >= MIN_QUOTE && q.includes(b)));
-  if (exact.length === 1) return exact[0].e;
+  if (exact.length === 1) return { at: exact[0].at, e: exact[0].e };
   const pool = exact.length ? exact : all;
   const scored = pool.map((x) => ({ ...x, s: both(q, x.b) })).filter((x) => x.s >= MATCH_WORDS).sort((a, b) => b.s - a.s);
   if (!scored.length) return exact.length ? 'many' : 'none';
   if (scored.length > 1 && scored[0].s - scored[1].s < 0.1) return 'many';
-  return scored[0].e;
+  return { at: scored[0].at, e: scored[0].e };
 }
 
 const lineEnd = (text: string) => (text.includes('\r\n') ? '\r\n' : '\n');
@@ -84,18 +99,20 @@ function splice(text: string, e: Entry, put: string[]): string {
   return lines.join('\n').replace(/\n/g, eol);
 }
 
-/** The file without the entry the quote names, and that entry; or why none was taken out. */
-export function removeEntry(text: string, quote: string): { text: string; removed: string } | { miss: Miss } {
-  const e = findEntry(text, quote);
-  if (typeof e === 'string') return { miss: e };
-  return { text: splice(text, e, []), removed: e.text };
+/** The file without the entries `gone` says yes to; everything else stays as it is. */
+export function withoutEntries(text: string, gone: (entry: string) => boolean): string {
+  return fileEntries(text).reverse().reduce((s, e) => (gone(e.text) ? splice(s, e, []) : s), text);
 }
 
-/** The file with `entry` (a whole "- …" entry, maybe of several lines) in place of the one the quote names. */
-export function replaceEntry(text: string, quote: string, entry: string): { text: string; replaced: string } | { miss: Miss } {
-  const e = findEntry(text, quote);
-  if (typeof e === 'string') return { miss: e };
-  return { text: splice(text, e, entry.replace(/\r?\n$/, '').split('\n')), replaced: e.text };
+/** The file with `entry` (a whole "- …" entry, maybe of several lines) as its last one. */
+export function appendEntry(text: string, entry: string): string {
+  const eol = lineEnd(text);
+  return `${text}${text.length && !text.endsWith('\n') ? eol : ''}${entry.replace(/\r?\n/g, eol)}${eol}`;
+}
+
+/** The file with `entry` (a whole "- …" entry, maybe of several lines) in place of `e`, or without `e` when it is null. */
+export function swapEntry(text: string, e: Entry, entry: string | null): string {
+  return splice(text, e, entry === null ? [] : entry.replace(/\r?\n$/, '').split('\n'));
 }
 
 /** A text as units: an entry with its indented lines is one, every other line is one. No \r, no spaces at the ends. */
@@ -204,26 +221,48 @@ export function withdrawnLines(text: string): Set<number> {
   return out;
 }
 
-/** What the Dispatcher's remember tool answers for a save (main/memory.ts saveEntry); ok false when nothing was saved. */
-export function savedReply(r: { file: string; kept?: string; replaced?: string; miss?: Miss }): { ok: boolean; text: string } {
-  if (r.miss === 'many') return { ok: false, text: `Nothing saved: the replaces quote fits several entries in ${r.file}. Quote the one entry more fully.` };
+/** What a save did (main/memory.ts saveEntry). */
+export interface Saved {
+  file: string;
+  /** Nothing was added: this saved entry already says it. */
+  kept?: string;
+  /** The saved entry the new one took the place of. */
+  replaced?: string;
+  /** The file that one was in, when the new one went to another. */
+  from?: string;
+  /** `replaces` named no entry, or several: nothing was saved. */
+  miss?: Miss;
+  /** No file could be chosen for it: nothing was saved (memoryTopics.ts placeEntry). */
+  refused?: PlaceRefusal;
+  /** The topics the scope has, with `refused`. */
+  topics?: string[];
+  /** The file holds more characters than it should. */
+  over?: boolean;
+}
+
+const REFUSED: Record<PlaceRefusal, (r: Saved) => string> = {
+  full: (r) => `the always-read file ${r.file} is full. Save it to a topic instead, or first shorten, move (replaces with topic) or forget an entry there; ask the user which when it is not clear.`,
+  name: () => 'topic needs a short name of a-z, 0-9 and "-".',
+  about: (r) => `that topic has no file yet. Use one that is there (${r.topics?.join(', ') || 'none yet'}), leave topic out, or pass about: what the new file holds and when to read it.`,
+  topics: (r) => `no more topic files can be made here. Use one that is there: ${r.topics?.join(', ')}.`,
+};
+
+const QUOTE_MORE = 'Quote the one entry more fully, or as recall shows it, with its file in front.';
+
+/** What the Dispatcher's remember tool answers for a save; ok false when nothing was saved. */
+export function savedReply(r: Saved): { ok: boolean; text: string } {
+  if (r.refused) return { ok: false, text: `Nothing saved: ${REFUSED[r.refused](r)}` };
+  if (r.miss === 'many') return { ok: false, text: `Nothing saved: the replaces quote fits several entries in ${r.file}. ${QUOTE_MORE}` };
   if (r.miss === 'none') return { ok: false, text: `Nothing saved: no entry in ${r.file} matches the replaces quote. Quote it as the memory digest or recall shows it.` };
-  if (r.kept) return { ok: true, text: `Already saved in ${r.file}, so nothing was added: ${r.kept}. To change it, call remember again with replaces.` };
-  return { ok: true, text: r.replaced ? `Saved to ${r.file} in place of: ${r.replaced}` : `Saved to ${r.file}.` };
+  if (r.kept) return { ok: true, text: `Already saved in ${r.file}, so nothing was added: ${r.kept}. To change or move it, call remember again with replaces.` };
+  const over = r.over ? ` ${r.file} is now longer than it should be: join entries that say the same with replaces, or tell the user it needs a Tidy in the Memory view.` : '';
+  if (r.replaced) return { ok: true, text: `Saved to ${r.file} in place of${r.from ? ` the one in ${r.from}` : ''}: ${r.replaced}${over}` };
+  return { ok: true, text: `Saved to ${r.file}.${over}` };
 }
 
 /** What the Dispatcher's forget tool answers. */
 export function forgotReply(r: { file: string; removed?: string; miss?: Miss }): { ok: boolean; text: string } {
-  if (r.miss === 'many') return { ok: false, text: `Nothing taken out: the quote fits several entries in ${r.file}. Quote the one entry more fully.` };
+  if (r.miss === 'many') return { ok: false, text: `Nothing taken out: the quote fits several entries in ${r.file}. ${QUOTE_MORE}` };
   if (r.miss === 'none' || r.removed === undefined) return { ok: false, text: `Nothing taken out: no entry in ${r.file} matches. Quote it as the memory digest or recall shows it.` };
   return { ok: true, text: `Taken out of ${r.file}: ${r.removed}` };
-}
-
-/** Memory lines saved since the Dispatcher's session began, sent with its next message instead of a new session (T-0393). */
-export const MEMORY_NOTES_MAX = 20;
-
-export function memoryUpdatedNote(lines: string[]): string {
-  if (!lines.length) return '';
-  const shown = lines.slice(-MEMORY_NOTES_MAX);
-  return `[Memory updated]\n${shown.map((l) => `- ${l}`).join('\n')}`;
 }

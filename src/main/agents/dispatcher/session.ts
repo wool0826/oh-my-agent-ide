@@ -152,8 +152,7 @@ export function open(disp: Dispatcher): AgentSession | CodexSession | FakeSessio
   if (disp.session && !disp.session.closed && (keep || disp.session.busy)) return disp.session.ready(false) ? disp.session : null;
   if (disp.session) disp.session.close();
   disp.stale = false;
-  // The new session's digest already holds them.
-  disp.memNotes = [];
+  disp.memoryRead();
   // Fake agent mode: the Dispatcher follows the script in the user's message; "@fake task" makes a task as create_task does.
   if (fakeMode()) {
     // Accounts a test gave it hold it at their limit as they hold a real session (T-0339).

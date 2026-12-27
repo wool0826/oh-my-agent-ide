@@ -66,8 +66,8 @@ flow('saved lessons go into a skill PR: picked lessons, a cleaned name, one Work
   // Esc closes it without a task.
   await app.click('[data-action="mem-skill"]');
   await app.until("!document.getElementById('dlg').hidden && !!document.querySelector('#dlg .skill')", 'the dialog again');
-  // A picked lesson edited in the file meanwhile: the request fails, nothing else goes in, and the dialog stays.
-  await app.evaluate(`return window.ide.call('memory:write', 'repos/app.md', ${JSON.stringify(notes.replace('Run `npm ci`', 'Run `npm install`'))}).then(() => 1);`);
+  // A picked lesson edited meanwhile, in the topic file it went to: the request fails, nothing else goes in, and the dialog stays.
+  assert.equal(await app.evaluate("const f = 'repos/app/tests.md'; const text = await window.ide.call('memory:read', f); await window.ide.call('memory:write', f, text.replace('npm ci', 'npm install')); return text.includes('npm ci');"), true);
   await app.click('[data-action="skill-go"]');
   await app.until("[...document.querySelectorAll('.toast')].some((x) => x.textContent.includes('A picked lesson changed'))", 'the error');
   assert.equal(await app.evaluate("document.activeElement.dataset.action"), 'skill-go');
@@ -165,9 +165,13 @@ flow('a "Remember this?" card shows the saved entry like it, and Replace puts th
 
   await app.click('.dec.sug [data-action="sug-replace"]');
   await waitFor(() => fs.readFileSync(file, 'utf8').includes('the review is done'), 'the new entry saved');
-  const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l) => l.startsWith('- '));
-  assert.equal(lines.length, 2);
-  assert.match(lines[1], /^- Merge a PR once its CI checks are green and the review is done\. _\(\d{4}-\d{2}-\d{2}, source: e2e\)_$/);
+  // The rule on reports went to its topic at the start (T-0670); the one on merging is always read.
+  const entries = (f) => fs.readFileSync(f, 'utf8').split(/\r?\n/).filter((l) => l.startsWith('- '));
+  const reports = path.join(app.home, 'memory', 'preferences', 'reports.md');
+  assert.deepEqual(entries(reports), ['- Write reports in Korean. _(2026-11-20)_']);
+  const lines = entries(file);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^- Merge a PR once its CI checks are green and the review is done\. _\(\d{4}-\d{2}-\d{2}, source: e2e\)_$/);
   assert.ok(!fs.readFileSync(file, 'utf8').includes('only after every CI check'), 'the old entry taken out');
 
   // A card that repeats a saved entry adds nothing, and one with nothing like it shows no saved entry.
@@ -177,7 +181,48 @@ flow('a "Remember this?" card shows the saved entry like it, and Replace puts th
   assert.deepEqual(await app.evaluate(`const c = ${second}; return { cards: document.querySelectorAll('.dec.sug').length, near: !!c.querySelector('.sug-near') };`), { cards: 1, near: false });
   await app.evaluate(`${second}.querySelector('[data-action="sug-save"]').click(); return 1;`);
   await app.until(`!${second}`, 'the card answered');
-  assert.equal(fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l) => l.startsWith('- ')).length, 2);
+  assert.deepEqual([entries(file).length, entries(reports).length], [1, 1]);
+});
+
+flow('memory files from before topics: every entry is a row away, with Tidy, the PR buttons and an edit on a topic file (T-0670)', {
+  repos: ['app'],
+  files: {
+    'memory/preferences.md': '# Preferences and principles\n\n- At most three Workers. _(2026-11-01)_\n- Buttons show an icon only. _(2026-11-02)_\n',
+    'memory/repos/app.md': ['# app repository', '', '- The parser is frozen. _(2026-11-03)_', ...Array.from({ length: 40 }, (_, i) => `- Flow number ${i} of the e2e tests needs a port and a profile of its own, whatever runs beside it. _(2026-11-04, source: T-0190 W-02 lesson)_`), ''].join('\n'),
+  },
+}, async (app) => {
+  const open = async (rel, has) => {
+    await app.until(`!!document.querySelector('#mem-list [data-id="${rel}"]')`, `${rel} in the list`);
+    await app.click(`#mem-list [data-id="${rel}"]`);
+    await app.until(`document.getElementById('mem-edit')?.value.includes(${JSON.stringify(has)})`, `${rel} in the editor`);
+  };
+  await app.click('#views button[data-v="memory"]');
+  await open('preferences/ui.md', 'Buttons show an icon only.');
+  const rows = await app.evaluate("return [...document.querySelectorAll('#mem-list [data-id]')].map((x) => x.dataset.id);");
+  assert.deepEqual(rows.slice(0, 2), ['preferences.md', 'preferences/ui.md']);
+  assert.ok(!rows.some((x) => x.includes('.moved')), 'the hidden list is no row');
+  await open('repos/app.md', 'The parser is frozen.');
+  assert.ok(!(await app.evaluate("return document.getElementById('mem-edit').value;")).includes('Flow number'));
+
+  // A topic file has the repository's buttons; the skill PR reads its lessons.
+  await open('repos/app/tests.md', 'Flow number 39 ');
+  assert.deepEqual(await app.evaluate("return ['mem-skill', 'mem-tidy'].map((a) => !!document.querySelector(`#mem-ins [data-action=\"${a}\"]`));"), [true, true]);
+  await app.click('[data-action="mem-skill"]');
+  await app.until("document.querySelectorAll('#dlg .skill .xck').length === 40", 'the lessons in the topic file');
+  await app.key('Escape', 'Escape', 27);
+  await app.until("document.getElementById('dlg').hidden", 'the dialog closed');
+
+  // Tidy keeps the line the index shows.
+  await app.click('[data-action="mem-tidy"]');
+  await app.until("!!document.querySelector('[data-action=\"mem-untidy\"]')", 'the tidy in the editor');
+  assert.match(await app.evaluate("return document.getElementById('mem-edit').value;"), /^# app: tests\n> Unit, e2e and browser checks\./);
+  await app.click('#mem-ins [data-action="mem-save"]');
+  const file = path.join(app.home, 'memory', 'repos', 'app', 'tests.md');
+  await waitFor(() => !fs.readFileSync(file, 'utf8').includes('Flow number 0 '), 'the tidied topic file saved');
+
+  // Nothing runs off at a narrow width.
+  await app.size(900, 700);
+  assert.equal(await app.evaluate("return ['mem-list', 'mem-ins'].every((id) => { const e = document.getElementById(id); return e.scrollWidth <= e.clientWidth + 1; });"), true);
 });
 
 flow('a memory file that could not be saved says why and keeps the edit, to save again (T-0607)', { files: { 'memory/repos/app.md': '# app\n\n- original line\n' } }, async (app) => {

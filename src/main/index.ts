@@ -293,7 +293,6 @@ async function boot() {
   // Away mode watches new decisions from here on; a run whose time ran out while the app was closed ends now.
   away.init();
   memoryEvents.on('synced', pushState);
-  memoryEvents.on('pulled', () => dispatcher.refreshContext());
   await initMemory();
   installPlugin();
   store.on('changed', pushState);

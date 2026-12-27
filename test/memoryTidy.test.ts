@@ -32,6 +32,17 @@ test('memoryTidy: a missing or changed heading is put back as the file has it', 
   assert.deepEqual(cleanTidy(FILE, '# Bot release\n- Notes go to docs/release'), { text: '# Bot release\n\n- Notes go to docs/release\n' }, 'one blank line after it');
 });
 
+test('memoryTidy: a topic file keeps the line that says what it holds (T-0670)', () => {
+  const topic = `# Preferences: ui\n> Screens. Read before one.\n\n- ${'a long rule '.repeat(9)}\n- Dark first\n`;
+  const want = { text: '# Preferences: ui\n> Screens. Read before one.\n\n- Dark first\n' };
+  assert.deepEqual(cleanTidy(topic, '- Dark first'), want);
+  assert.deepEqual(cleanTidy(topic, '# UI\n> Something else.\n\n- Dark first'), want);
+  assert.deepEqual(cleanTidy(topic, '# UI\n- Dark first'), want);
+  const shorter = cleanTidy(topic, fakeTidy(topic, 120));
+  assert.ok('text' in shorter);
+  assert.match(shorter.text, /^# Preferences: ui\n> Screens\. Read before one\./);
+});
+
 test('memoryTidy: the same text, one with no entry left, or one not shorter is refused', () => {
   assert.deepEqual(cleanTidy(FILE, FILE.replace(/\n/g, '\r\n')), { refused: 'same' });
   assert.deepEqual(cleanTidy(FILE, '# Bot release\n\nNothing to keep.'), { refused: 'empty' });

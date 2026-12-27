@@ -1,7 +1,7 @@
 import { fakeMode } from '../fake';
 import { loadSettings } from '../settings';
 import { helperQuery, type HelperAsk } from '../helperQuery';
-import { memoryDigest, nearSaved, saveEntry, searchMemory } from '../memory';
+import { helperMemoryDigest, nearSaved, saveEntry, searchMemory } from '../memory';
 import { memoryDirFor, searchClaudeMemory } from '../claudeContext';
 import { store } from '../store';
 import { paths } from '../paths';
@@ -157,7 +157,7 @@ async function judge(src: Source, repo: string | null, ask: HelperAsk | undefine
     exchange,
     '',
     "The user's memory (preferences, repo notes):",
-    memoryDigest(3000) || '(empty)',
+    helperMemoryDigest(repo, exchange, 3000) || '(empty)',
     '',
     'Memory lines that look related:',
     related || '(none)',

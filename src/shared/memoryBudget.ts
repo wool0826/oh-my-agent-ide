@@ -1,31 +1,32 @@
-// How much of each memory file goes into a prompt, and how recall ranks memory lines (decision 293).
+// What of memory goes into a prompt, and how recall ranks memory lines (decision 293). Prompts hold the core files and
+// the index of the others (T-0670, memoryTopics.ts); a helper, which cannot open a file, gets the entries that match.
+import { fileEntries } from './memoryEdit';
+import { isCore, isIndexed, memoryIndex, ruleFile, sameRepo, type MemText, type RuleScope } from './memoryTopics';
 
 /**
- * Characters of preferences.md and of each repos/<repo>.md the Dispatcher's digest takes at most, and of a bot's
- * bots/<name>.md its run is told (T-0319).
+ * Characters a file should hold at most: a core file (preferences.md, repos/<repo>.md), a topic file, and what a bot's
+ * run is told of its bots/<name>.md (T-0319). Past it a core or a bot's file is told by its newest entries only.
  */
-export const MEM_BUDGET = { preference: 2500, repo: 1200, bot: 1500 } as const;
-/** The short digest in a Worker's prompt: its repository's note and the preferences. */
-export const WORKER_DIGEST = { total: 1500, preference: 900, repo: 600 } as const;
+export const MEM_BUDGET = { preference: 1500, repo: 1500, topic: 4000, bot: 1500 } as const;
+/** Characters of memory in each kind of prompt, the index included. */
+export const DIGEST_MAX = { dispatcher: 5000, worker: 4000, helper: 4000 } as const;
 /** Lines from tasks/ among an agent's recall results before the other files' lines. */
 export const TASK_HITS_MAX = 3;
 /** Below this, a part is left out rather than cut to a title and "…". */
 const MIN_PART = 120;
 const MORE = '…';
 
-/** Characters of the file a digest takes at most; null when no digest holds it (recall still finds its lines). */
+/** Characters the file should hold at most; null when it has no limit (a record, the notes). */
 export function memoryBudget(rel: string): number | null {
-  if (rel === 'preferences.md') return MEM_BUDGET.preference;
-  if (/^repos\/[^/]+\.md$/.test(rel)) return MEM_BUDGET.repo;
+  const rule = ruleFile(rel);
+  if (rule) return rule.topic === null ? MEM_BUDGET[rule.scope] : MEM_BUDGET.topic;
   // A bot's file, not one kept from a removed bot (bots/<name>.<date>.md).
   if (/^bots\/[a-z0-9-]+\.md$/.test(rel)) return MEM_BUDGET.bot;
   return null;
 }
 
-/** preferences.md and repos/<repo>.md: the files in the Dispatcher's digest, which the Memory view's Tidy works on (T-0393). */
-export function inDigest(rel: string): boolean {
-  return rel === 'preferences.md' || /^repos\/[^/]+\.md$/.test(rel);
-}
+/** The scope's core file has room for one more entry. */
+export const coreRoom = (scope: RuleScope, text: string, entry: string) => text.replace(/\r\n/g, '\n').trim().length + entry.length + 1 <= MEM_BUDGET[scope];
 
 const isEntry = (l: string) => /^(?:[-*]|\d+\.) /.test(l);
 
@@ -52,14 +53,15 @@ export function hasEntries(text: string) {
 
 /**
  * The file in at most `max` characters: its title and its newest entries, whole. Entries are appended, so the newest
- * are last and the oldest go first; "…" after the title marks what was left out (recall still finds it).
+ * are last and the oldest go first; a line after the title says how many were left out and of which `file` (T-0670).
  */
-export function fitNewest(text: string, max: number): string {
+export function fitNewest(text: string, max: number, file = ''): string {
   const all = text.replace(/\r\n/g, '\n').trim();
   if (all.length <= max) return all;
   const { head, items } = blocks(all);
+  const left = (n: number) => (n && file ? `${MORE} ${n} older ${n === 1 ? 'entry' : 'entries'} in ${file}` : MORE);
   const kept: string[] = [];
-  let used = (head ? head.length + 1 : 0) + MORE.length + 1;
+  let used = (head ? head.length + 1 : 0) + left(items.length).length + 1;
   for (let k = items.length - 1; k >= 0; k--) {
     if (used + items[k].length + 1 > max) break;
     kept.unshift(items[k]);
@@ -67,10 +69,10 @@ export function fitNewest(text: string, max: number): string {
   }
   // Not even the newest entry fits whole: its start, cut.
   if (!kept.length && items.length) kept.push(items[items.length - 1].slice(0, Math.max(0, max - used - MORE.length)) + MORE);
-  return [head, MORE, ...kept].filter(Boolean).join('\n').slice(0, max);
+  return [head, left(items.slice(0, items.length - kept.length).filter(isEntry).length), ...kept].filter(Boolean).join('\n').slice(0, max);
 }
 
-export interface DigestPart { text: string; budget: number }
+export interface DigestPart { text: string; budget: number; file?: string }
 
 /**
  * Each part cut to its budget, newest entries first; room a short part leaves goes, in order, to the parts that were
@@ -94,27 +96,98 @@ export function fitParts(parts: DigestPart[], total: number): string[] {
     give[i] += more;
     left -= more;
   }
-  return texts.map((t, i) => (give[i] >= need[i] ? t : give[i] < MIN_PART ? '' : fitNewest(t, give[i])));
+  return texts.map((t, i) => (give[i] >= need[i] ? t : give[i] < MIN_PART ? '' : fitNewest(t, give[i], parts[i].file)));
 }
 
-export interface MemoryText { text: string; updatedAt: string }
+/** A memory file and when it last changed. */
+export interface MemoryText extends MemText { updatedAt: string }
 
-/** The Dispatcher's digest: the preferences, then the repository notes most recently changed first. */
-export function dispatcherDigest(prefs: string, repos: MemoryText[], total: number): string {
-  const notes = [...repos].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  return fitParts([{ text: prefs, budget: MEM_BUDGET.preference }, ...notes.map((r) => ({ text: r.text, budget: MEM_BUDGET.repo }))], total)
-    .filter(Boolean).join('\n\n');
+/** Above the index in a prompt. */
+const INDEX_HEAD = 'Not shown here. Open a file with recall files before the work its line names:';
+const indexPart = (files: MemText[]) => { const ls = memoryIndex(files); return ls.length ? [INDEX_HEAD, ...ls].join('\n') : ''; };
+
+/** The core files that hold an entry: the preferences, then the repositories' most recently changed first. */
+const cores = (files: MemoryText[]) => files.filter((f) => isCore(f.rel) && hasEntries(f.text))
+  .sort((a, b) => Number(b.rel === 'preferences.md') - Number(a.rel === 'preferences.md') || b.updatedAt.localeCompare(a.updatedAt) || (a.rel < b.rel ? -1 : 1));
+
+const hidden = (rels: string[]) => {
+  if (!rels.length) return '';
+  const shown = rels.slice(0, 5).join(', ');
+  return `${MORE} Core rules not shown, open before work there: ${shown}${rels.length > 5 ? ` and ${rels.length - 5} more in repos/` : ''}`;
+};
+
+/** The core files in `total` characters, in the order given; one with no room left is named instead. */
+function coreText(files: MemText[], total: number): string {
+  const parts = files.map((f) => ({ text: f.text, budget: memoryBudget(f.rel)!, file: f.rel }));
+  let out = fitParts(parts, total);
+  let line = '';
+  for (let n = 0; n < files.length; n++) {
+    const next = hidden(files.filter((_, i) => !out[i]).map((f) => f.rel));
+    if (next.length <= line.length) break;
+    line = next;
+    out = fitParts(parts, total - line.length - 2);
+  }
+  return [...out, hidden(files.filter((_, i) => !out[i]).map((f) => f.rel))].filter(Boolean).join('\n\n');
+}
+
+const withIndex = (core: MemText[], indexed: MemText[], total: number) => {
+  const index = indexPart(indexed);
+  return [coreText(core, total - (index ? index.length + 2 : 0)), index].filter(Boolean).join('\n\n');
+};
+
+/** The Dispatcher's digest: every core file and the index of the others. */
+export function dispatcherDigest(files: MemoryText[], total: number = DIGEST_MAX.dispatcher): string {
+  return withIndex(cores(files), files, total);
+}
+
+/** The files a repository's work is about: its own, the preferences, and what belongs to no repository. */
+const ofRepo = (files: MemoryText[], repo: string | null) => files.filter((f) => {
+  const r = ruleFile(f.rel);
+  return !r || r.scope === 'preference' || (repo !== null && sameRepo(r.repo, repo));
+});
+
+/** A Worker's digest: its repository's core file first, the preferences' core, and the index of both and of the rest. */
+export function workerDigest(files: MemoryText[], repo: string | null, total: number = DIGEST_MAX.worker): string {
+  const mine = ofRepo(files, repo);
+  return withIndex(cores(mine).reverse(), mine, total);
+}
+
+/** Entries a helper gets out of the topic files at most, and the word score one needs. */
+const HELPER_ENTRIES = 8;
+const HELPER_SCORE = 2;
+
+/**
+ * What a helper with no tools is told (the advisor, the away judge, the check for a "Remember this?" card): the core
+ * files, and out of the topic files the entries that share most words with what it is about. `repo` null: every one's.
+ */
+export function helperDigest(files: MemoryText[], repo: string | null, words: string[], now: Date, total: number = DIGEST_MAX.helper): string {
+  const mine = repo === null ? files : ofRepo(files, repo);
+  const core = coreText(cores(mine), total);
+  const found = mine.filter((f) => isIndexed(f.rel))
+    .flatMap((f) => fileEntries(f.text).map((e) => ({ path: f.rel, text: e.text, score: wordScore(e.text, words) })))
+    .filter((x) => x.score >= HELPER_SCORE);
+  const head = 'More of it that matches:';
+  let left = total - core.length - head.length - 2;
+  const lines: string[] = [];
+  for (const x of rankHits(found, now)) {
+    const l = `- (${x.path}) ${x.text.replace(/^(?:[-*]|\d+\.) /, '')}`;
+    if (lines.length === HELPER_ENTRIES) break;
+    if (l.length + 1 > left) continue;
+    lines.push(l);
+    left -= l.length + 1;
+  }
+  return [core, lines.length ? [head, ...lines].join('\n') : ''].filter(Boolean).join('\n\n');
 }
 
 /** What a bot's run is told of its memory file: its newest entries in MEM_BUDGET.bot characters. */
-export function botDigest(text: string): string {
-  return fitNewest(text, MEM_BUDGET.bot);
+export function botDigest(text: string, file = ''): string {
+  return fitNewest(text, MEM_BUDGET.bot, file);
 }
 
-/** A Worker's digest: the preferences and its repository's note, in WORKER_DIGEST.total characters at most. */
-export function workerDigest(prefs: string, repoNote: string): string {
-  return fitParts([{ text: prefs, budget: WORKER_DIGEST.preference }, { text: repoNote, budget: WORKER_DIGEST.repo }], WORKER_DIGEST.total)
-    .filter(Boolean).join('\n\n');
+/** How well a text fits the words searched for: 2 for each word of four letters or more in it, 1 for a shorter one. */
+export function wordScore(text: string, words: string[]): number {
+  const l = text.toLowerCase();
+  return words.reduce((n, x) => n + (l.includes(x) ? (x.length >= 4 ? 2 : 1) : 0), 0);
 }
 
 /** The day a memory line was saved: its "_(YYYY-MM-DD" stamp, else the month a tasks/ or decisions/ file is named for. */
@@ -165,10 +238,10 @@ export function rankHits<T extends ScoredLine>(hits: T[], now: Date, taskMax?: n
   return [...head, ...later];
 }
 
-/** A file holds more than its digest takes (T-0339): only its newest entries are told, the rest only found by recall. */
+/** A file holds more than it should (T-0339): a core or a bot's file is then told by its newest entries only. */
 export const overBudget = (chars: number, budget: number | null) => budget !== null && chars > budget;
 
-/** "2,431/2,500": a file's characters against its digest budget, for the Memory view's list; null when it has none. */
+/** "1,431/1,500": a file's characters against its budget, for the Memory view's list; null when it has none. */
 export function budgetLabel(chars: number, budget: number | null): string | null {
   return budget === null ? null : `${chars.toLocaleString('en-US')}/${budget.toLocaleString('en-US')}`;
 }

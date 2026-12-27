@@ -1,12 +1,11 @@
 import { handle } from './handle';
 import { store } from '../store';
-import { listMemory, readMemory, writeMemory, searchMemoryPage, syncMemory } from '../memory';
+import { listMemory, readMemory, repoMemory, writeMemory, searchMemoryPage, syncMemory } from '../memory';
 import { dispatcher } from '../agents/dispatcher';
 import { createTask, assignedEvent } from '../agents/dispatcher/tasks';
 import { t } from '../i18n';
 import { nowIso, uid } from '../util';
 import { cleanMemo } from '../../shared/memos';
-import { inDigest } from '../../shared/memoryBudget';
 import { proposeFileTidy } from '../memoryTidy';
 import { PAGE } from '../../shared/paging';
 import { pickLessons, repoLessons, skillMd, skillName, skillPrPrompt } from '../../shared/skillPr';
@@ -15,12 +14,10 @@ import { pickLessons, repoLessons, skillMd, skillName, skillPrPrompt } from '../
 export function registerMemoryIpc() {
   handle('memory:list', () => listMemory());
   handle('memory:read', (p: string) => readMemory(p));
-  // Only the files in the Dispatcher's digest change its system prompt (T-0393).
-  handle('memory:write', (p: string, c: string, base?: string) => {
-    const text = writeMemory(p, c, typeof base === 'string' ? base : undefined);
-    if (inDigest(p)) dispatcher.refreshContext();
-    return text;
-  });
+  // Everything saved of a repository, for the lessons of a skill PR (T-0670).
+  handle('memory:repo', (repo: string) => repoMemory(repo));
+  // The Dispatcher hears of a change to its core rules or index with its next message (dispatcher/memory.ts).
+  handle('memory:write', (p: string, c: string, base?: string) => writeMemory(p, c, typeof base === 'string' ? base : undefined));
   // Tidy on the Memory view (T-0393): a shorter preferences or repository note file, put in the editor to save or undo.
   handle('memory:tidy', (p: string) => proposeFileTidy(p));
   // Memos. A change to what is shared reaches the Dispatcher with its next message.
@@ -57,7 +54,7 @@ export function registerMemoryIpc() {
   handle('memory:promote', async (repoName: string) => {
     const repo = store.repo(repoName);
     if (!repo) throw new Error(t('err.noRepo', { name: repoName }));
-    const notes = readMemory(`repos/${repo.name}.md`);
+    const notes = repoMemory(repo.name);
     // Goes to an idle Worker that knows the repository (src/shared/routing.ts), or a new one.
     const { task, worker, reused } = await createTask({
       title: t('task.promote', { name: repo.name }),
@@ -79,7 +76,7 @@ export function registerMemoryIpc() {
     const repo = store.repo(repoName);
     if (!repo) throw new Error(t('err.noRepo', { name: repoName }));
     const name = skillName(rawName);
-    const picked = pickLessons(repoLessons(readMemory(`repos/${repo.name}.md`)), texts);
+    const picked = pickLessons(repoLessons(repoMemory(repo.name)), texts);
     if (!name || !picked.length) throw new Error(t('err.skillPick'));
     if (picked.length < new Set(texts).size) throw new Error(t('err.skillGone'));
     const { task, worker, reused } = await createTask({
