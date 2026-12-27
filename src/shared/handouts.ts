@@ -12,15 +12,21 @@ export type HandoutState = 'ask' | 'run' | 'asked' | 'failed' | 'paused' | 'queu
 export const isHandout = (c: HandoutItem | null | undefined): boolean => c?.kind === 'event' && c.sub === 'handout';
 
 /**
- * The hand-out lines of each turn, by the id of the first line. A turn runs from one message of the user to the next,
- * so replies and results between the lines do not split the block. The other lines of a run are drawn inside the
- * block the first one opens, so the thread skips them (handoutFolded).
+ * The user's word in the chat: a message, or an answer to a decision (one the app gave for them, away or at its deadline,
+ * too). What comes after it is about that.
+ */
+export const byUser = (c: { kind: string }): boolean => c.kind === 'user' || c.kind === 'decision';
+
+/**
+ * The hand-out lines of each turn, by the id of the first line. A turn runs from one word of the user to the next, a
+ * message or an answer to a decision (T-0688), so replies and results between the lines do not split the block. The
+ * other lines of a run are drawn inside the block the first one opens, so the thread skips them (handoutFolded).
  */
 export function handoutRuns<T extends HandoutItem>(items: T[]): Map<string, T[]> {
   const runs = new Map<string, T[]>();
   let cur: T[] | null = null;
   for (const c of items) {
-    if (c.kind === 'user') { cur = null; continue; }
+    if (byUser(c)) { cur = null; continue; }
     if (!isHandout(c)) continue;
     if (cur) cur.push(c);
     else { cur = [c]; runs.set(c.id, cur); }
