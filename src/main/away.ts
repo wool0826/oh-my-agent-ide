@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { store } from './store';
 import { loadSettings, updateSettings } from './settings';
 import { accounts } from './accounts';
-import { answer, gateDecisions, releaseDecision } from './decisions';
+import { answer, gateDecisions, releaseDecision, sayDecision } from './decisions';
 import { applyStep, partsShown } from '../shared/decisionParts';
 import { judgeDecision } from './agents/awayJudge';
 import { t } from './i18n';
@@ -131,7 +131,7 @@ function settle(d: Decision, ans: string, by: 'rule' | 'dispatcher', reason: str
   }
   answer(d.id, ans, late);
   if (d.source === 'dispatcher') {
-    store.chat('decision', t('awm.decided', { q: oneLine(decisionName(d), 80), a: d.parts?.length ? partsShown(d.parts) : ans }));
+    sayDecision(t('awm.decided', { q: oneLine(decisionName(d), 80), a: d.parts?.length ? partsShown(d.parts) : ans }), d, ans, 'away');
     const mockup = mockupNote(d, ans, store.data.tasks);
     if (late) store.pushUpdate(awayCardAnswered(d.title, ans, reason) + (mockup ? `\n${mockup}` : ''), true);
   }

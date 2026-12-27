@@ -17,7 +17,7 @@ import { isHandout } from '../../shared/handouts';
 import { titledLists } from '../../shared/titledList';
 import { handoutHtml, handoutKey, layHandouts, redrawHandouts } from './handouts';
 import { layWorkerRefs, paintWorkerRefs, workerRefsHtml } from './workerRef';
-import { EV_KINDS, TONE_COLOR, evBadge, eventBlocks, type EvBlock, type EvIcon, type EvRow, type EvTone } from '../../shared/chatEvents';
+import { EV_KINDS, evBadge, eventBlocks, type EvBlock, type EvRow } from '../../shared/chatEvents';
 import { type Key } from '../../shared/i18n';
 import { formatUsd, hasSpend, spendUnsure, spendVars, type Spend } from '../../shared/spend';
 import { isOver, taskBudget } from '../../shared/budget';
@@ -61,6 +61,9 @@ import { strip, syncStrip } from './strip';
 import { pastedFiles, planPaste } from '../../shared/paste';
 import { refsHtml } from './taskRef';
 import { hourMinute } from '../../shared/clockText';
+import { internalRecord } from '../../shared/chatRecords';
+import { taskName } from '../../shared/taskLine';
+import { answeredHtml, evIcon, evName, evTime, layTaskLines, mergedHtml, startedHtml, taskLineKey, titleTip } from './taskLine';
 import { $, iconButton, spinner, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, msgPiece, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, threadView, toEnd, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { setTip } from './tip';
@@ -270,7 +273,7 @@ function failureHtml(c: ChatItem) {
   const go = still && last && lastFailed(w, x) ? iconBtn('s-play', t('wk.continueWho', { id: w.id }), `data-action="worker-continue" data-id="${esc(w.id)}"`) : '';
   const conv = iconBtn('s-chat', t('chat.viewWorker', { id: w.id }), `data-action="open-worker" data-id="${esc(w.id)}"`);
   return `<div class="attach fail" data-task="${esc(x.id)}" data-src="card:${esc(x.id)}">${zonesHtml({
-    head: `<span class="tile">${sym('s-alert', 'c-error')}</span><b>${esc(x.title)}</b><span class="pill" data-tone="danger">${t('st.failed')}</span>`,
+    head: `<span class="tile">${sym('s-alert', 'c-error')}</span><b${titleTip(x)}>${esc(taskName(x))}</b><span class="pill" data-tone="danger">${t('st.failed')}</span>`,
     body: `<span class="sm">${esc([w.id, w.repo ?? t('general'), at, why].filter(Boolean).join(' · '))}</span>`,
     foot: resultFoot(go + conv + replyLink(x, why, c.id, true) + cardMark(x, why, c)),
   })}</div>`;
@@ -296,8 +299,6 @@ let evBlocks = new Map<string, EvBlock<ChatItem>>();
 /** How many times an error said again right after itself was said (renderChat). */
 let evTimes = new Map<string, number>();
 
-const evIcon = (icon: EvIcon, tone: EvTone, label: string) => `<span class="evi" role="img" aria-label="${esc(label)}" data-tip="${esc(label)}">${sym(`e-${icon}`, TONE_COLOR[tone])}</span>`;
-
 /** An event's time as 24-hour HH:MM (the day is in its tooltip and in the thread's stamps). */
 const clock = (iso: string) => hourMinute(iso);
 
@@ -310,7 +311,7 @@ function evRowHtml(c: ChatItem, then = false) {
   const times = n > 1 ? ` <b class="times">×${n}</b>` : '';
   const e = c.ev;
   const pre = then ? `<span class="evi" role="img" aria-label="${esc(t('evs.then'))}">${sym('e-then', 'c-idle')}</span>` : '';
-  const time = `<time datetime="${esc(c.ts)}" data-tip="${esc(hhmm(c.ts))}">${clock(c.ts)}</time>`;
+  const time = evTime(c.ts);
   if (!e) {
     // An error about a Worker's task saved before rows: its card, as it was.
     if (c.kind === 'error' && failureHtml(c)) return `<div class="evrow wide" role="listitem">${failureHtml(c)}</div>`;
@@ -321,8 +322,10 @@ function evRowHtml(c: ChatItem, then = false) {
   const x = task(e.task);
   const w = worker(e.worker ?? x?.workerId);
   // A usage limit is about every account; a line about nothing named keeps its sentence, cut to the row.
-  const title = e.title || x?.title || (e.k === 'limitPaused' || e.k === 'limitHeld' || e.k === 'accountsOff' ? t('evs.allAccounts') : c.text);
+  const title = evName(c, x) || (e.k === 'limitPaused' || e.k === 'limitHeld' || e.k === 'accountsOff' ? t('evs.allAccounts') : c.text);
   const b = evBadge(e);
+  const pill = () => `<span class="pill"${pillTone(info.tone)}>${esc(t(b.key as Key, b.vars))}</span>`;
+  if (e.k === 'started' && !then) return startedHtml(c, evIcon(info.icon, info.tone, t('evk.started')), pill(), evFresh.has(c.id));
   let go = '';
   if (e.k === 'failed' && x && w) {
     // Still where it failed: the badge says how many steps were done, and it can go on from there.
@@ -333,14 +336,14 @@ function evRowHtml(c: ChatItem, then = false) {
   const chip = e.task ? `<span class="evid">${esc(e.task)}</span>` : '';
   const name = w ? `<button type="button" class="evt" data-action="open-worker" data-id="${esc(w.id)}" data-tip="${esc(c.text)}">${esc(title)}</button>` : `<span class="evt" data-tip="${esc(c.text)}">${esc(title)}</span>`;
   const who = e.worker || x?.workerId ? `<span class="evw">${esc(e.worker ?? x?.workerId ?? '')}</span>` : '';
-  return `<div class="evrow${evFresh.has(c.id) ? ' fresh' : ''}" role="listitem" data-ev="${esc(e.k)}">${pre}${evIcon(info.icon, info.tone, t(`evk.${e.k}` as Key))}${chip}${name}${times}${who}<span class="pill"${pillTone(info.tone)}>${esc(t(b.key as Key, b.vars))}</span>${go}${time}</div>`;
+  return `<div class="evrow${evFresh.has(c.id) ? ' fresh' : ''}" role="listitem" data-ev="${esc(e.k)}">${pre}${evIcon(info.icon, info.tone, t(`evk.${e.k}` as Key))}${chip}${name}${times}${who}${pill()}${go}${time}</div>`;
 }
 
 /** Lines new since the last draw that joined a block already on screen: they rise in on their own (or its summary row does). */
 let evFresh = new Set<string>();
 
-/** A row with the events it caused hanging under it, in one box (a merge, then the task that waited on it). */
-const evPairHtml = (r: EvRow<ChatItem>) => (r.then.length ? `<div class="evpair" role="group">${evRowHtml(r.c)}${r.then.map((x) => evRowHtml(x, true)).join('')}</div>` : evRowHtml(r.c));
+/** A row with the events it caused hanging under it: a merge as one line (ui/taskLine.ts), a closed PR as rows. */
+const evPairHtml = (r: EvRow<ChatItem>) => (r.c.ev?.k === 'merged' ? mergedHtml(r, evFresh.has(r.c.id)) : r.then.length ? `<div class="evpair" role="group">${evRowHtml(r.c)}${r.then.map((x) => evRowHtml(x, true)).join('')}</div>` : evRowHtml(r.c));
 
 /**
  * A run of events (option C of T-0140): a few stay rows; a burst folds into one summary row that counts them by kind
@@ -387,7 +390,7 @@ export function chatItemHtml(c: ChatItem) {
     case 'user': return c.by ? senderLine(c, c.by) : userBub(c, c.text);
     case 'dispatcher': return replyable(`<div class="bub ai">${titledLists(workerRefsHtml(md(c.text), c))}${markBtnHtml({ box: 'chat', chatId: c.id, who: 'dispatcher', ts: c.ts, text: c.text }, 'corner')}</div>`, 'chat', 'Dispatcher', c.text, c.id, c.id);
     case 'event': return isHandout(c) ? handoutHtml(c) : `<span class="event">${sym('s-cpu', 'c-run')}<span>${refsHtml(linkify(esc(c.text)))}</span></span>`;
-    case 'decision': return `<span class="event mine">${sym('s-check', 'c-done')}<span><b>${t('chat.decided')}</b> ${esc(c.text)}</span></span>`;
+    case 'decision': return answeredHtml(c);
     case 'error': return failureHtml(c) ?? `<span class="event err">${sym('s-alert', 'c-error')}<span>${esc(c.text)}</span></span>`;
     case 'auto': {
       const a = S!.autoAnswers.find((x) => x.id === c.ref);
@@ -399,7 +402,7 @@ export function chatItemHtml(c: ChatItem) {
       const conv = x?.workerId ? iconBtn('s-chat', t('chat.viewWorker', { id: x.workerId }), `data-action="open-worker" data-id="${esc(x.workerId)}"`) : '';
       const p = resultParts(x, c.links, `card:${c.id}`, true);
       return `<div class="attach" data-task="${esc(c.ref ?? '')}"${x ? ` data-src="card:${esc(x.id)}"` : ''}>${zonesHtml({
-        head: `<span class="tile">${resultGlyph(x)}</span><b>${esc(x?.title ?? t('task'))}</b>${resultMeta(x)}`,
+        head: `<span class="tile">${resultGlyph(x)}</span><b${titleTip(x)}>${esc(x ? taskName(x) : t('task'))}</b>${resultMeta(x)}`,
         body: `<span class="sm">${reportText(plainStatus(c.text))}</span>`,
         files: p.files,
         prs: p.prs,
@@ -414,7 +417,11 @@ export function chatItemHtml(c: ChatItem) {
 const rootWho = (c: ChatItem) => (isReport(c) ? task(c.ref)?.workerId ?? c.ref ?? '' : 'Dispatcher');
 
 /** What a message replies can answer is called: the report's task, or the Dispatcher's first words. */
-const rootWhat = (c: ChatItem, n = 80) => (isReport(c) ? task(c.ref)?.title ?? c.ref ?? t('task') : oneLine(c.text, n));
+const rootWhat = (c: ChatItem, n = 80) => {
+  if (!isReport(c)) return oneLine(c.text, n);
+  const x = task(c.ref);
+  return x ? taskName(x) : c.ref ?? t('task');
+};
 
 /**
  * One reply on its branch (A-1 of T-0086): an elbow from the trunk, then the message, the user's own on the branch's
@@ -510,14 +517,17 @@ export function bindBranches() {
   });
 }
 
+/** The chat's lines among the items held: without the records between the app and its Workers (shared/chatRecords.ts). */
+export const chatAll = (): ChatItem[] => chatHeld().filter((c) => !internalRecord(c));
+
 /** The chat items held: pages loaded with chat:page, then the state's snapshot. */
-export function chatAll(): ChatItem[] {
+export function chatHeld(): ChatItem[] {
   return ui.chatOlder.length ? [...ui.chatOlder, ...S!.chat] : S!.chat;
 }
 
 /** Whether the store has chat items before the first one held (the snapshot is full, and no answer said none). */
-export function chatHasEarlier(all: ChatItem[]) {
-  return S!.chat.length >= CHAT_SNAPSHOT && !!all[0] && all[0].id !== ui.chatEndAt;
+export function chatHasEarlier(held: ChatItem[]) {
+  return S!.chat.length >= CHAT_SNAPSHOT && !!held[0] && held[0].id !== ui.chatEndAt;
 }
 
 /**
@@ -530,14 +540,16 @@ export function renderChat(force = false, older = false) {
   const th = $('#chat-thread');
   // Near the end of its messages, or scrolled into the room kept under them for the decision tray.
   const nearBottom = following(threadView(th));
+  const held = chatHeld();
   const all = chatAll();
   const from = threadStart(all.length, all.findIndex((c) => c.id === ui.chatFrom), PAGE.chat, (nearBottom || force) && !older);
   ui.chatFrom = all[from]?.id ?? null;
   // Pages no longer shown are let go; scrolling up loads them again.
-  if (ui.chatOlder.length && from >= ui.chatOlder.length) ui.chatOlder = [];
-  const earlier = from > 0 || chatHasEarlier(all);
+  if (from > 0 && ui.chatOlder.length && from >= ui.chatOlder.filter((c) => !internalRecord(c)).length) ui.chatOlder = [];
+  const earlier = from > 0 || chatHasEarlier(held);
   const hidden = layHandouts(all, from);
-  const key = `${lang()}:${s.setupNeeded}:${s.preflightFailed}:${s.repos.length > 0}:${ui.chatFrom}:${all.length - from}:${s.chat[s.chat.length - 1]?.id}:${earlier}:${ui.loadingOlder.has('chat')}:${s.dispatcher.busy}:${s.dispatcher.statusText}:${s.autoAnswers.filter((a) => a.corrected).length}:${ui.mergeAsk}:${[...ui.mergeSent.keys()].join()}:${s.mergeQueue.map((e) => `${e.prUrl}${e.phase}${e.left ? '-' : ''}`).join()}:${shellKey(all.slice(from))}:${s.tasks.map((x) => x.status + x.prUrl + x.prState + (x.prChecks ? JSON.stringify(x.prChecks) : '')).join()}:${diffKey(s.tasks, s.workers)}:${[...ui.evOpen].join()}:${[...hidden].join()}`;
+  layTaskLines(all, !chatHasEarlier(held));
+  const key = `${lang()}:${s.setupNeeded}:${s.preflightFailed}:${s.repos.length > 0}:${ui.chatFrom}:${all.length - from}:${s.chat[s.chat.length - 1]?.id}:${earlier}:${ui.loadingOlder.has('chat')}:${s.dispatcher.busy}:${s.dispatcher.statusText}:${s.autoAnswers.filter((a) => a.corrected).length}:${ui.mergeAsk}:${[...ui.mergeSent.keys()].join()}:${s.mergeQueue.map((e) => `${e.prUrl}${e.phase}${e.left ? '-' : ''}`).join()}:${shellKey(all.slice(from))}:${s.tasks.map((x) => x.status + x.prUrl + x.prState + (x.prChecks ? JSON.stringify(x.prChecks) : '')).join()}:${diffKey(s.tasks, s.workers)}:${[...ui.evOpen].join()}:${[...hidden].join()}:${taskLineKey(all.slice(from))}`;
   // The hand-out blocks follow their tasks: a step done or a decision answered draws those blocks again, and the Worker
   // buttons only change their state. No message is made again for it (T-0688).
   const hands = handoutKey();
@@ -619,7 +631,7 @@ export function renderChat(force = false, older = false) {
   if (br !== null) pieces.push(br + '</div>');
   // A first start: a few starts that fill the composer for the user to finish. Nothing is sent.
   // With no account nothing can be handed out yet: the steps that get there instead (A1).
-  if (!all.length) pieces = [gettingStarted(s.setupNeeded, all.length) ? setupHtml() : emptyView('s-chat', t('chat.emptyTitle'), `<div class="starts">${STARTS.map((key) => `<button type="button" class="btn" data-action="chat-start" data-text="${esc(t(key))}">${t(key)}</button>`).join('')}</div>`)];
+  if (!all.length && !earlier) pieces = [gettingStarted(s.setupNeeded, all.length) ? setupHtml() : emptyView('s-chat', t('chat.emptyTitle'), `<div class="starts">${STARTS.map((key) => `<button type="button" class="btn" data-action="chat-start" data-text="${esc(t(key))}">${t(key)}</button>`).join('')}</div>`)];
   ui.chatSeen = tail;
   const jf = jumpHasFocus(th);
   setThread(th, pieces, nearBottom || force, older, () => void paintWorkerRefs(th));
@@ -730,6 +742,7 @@ export function tickDispatcher() {
 /** Show the chat page before the first one shown: from the items held, else from the store (chat:page). */
 export async function olderChat() {
   if (!S || ui.loadingOlder.has('chat')) return;
+  const held = chatHeld();
   const all = chatAll();
   const from = all.findIndex((c) => c.id === ui.chatFrom);
   if (from > 0) {
@@ -737,8 +750,8 @@ export async function olderChat() {
     renderChat(false, true);
     return;
   }
-  if (from < 0 || !chatHasEarlier(all)) return;
-  const first = all[0].id;
+  if ((from < 0 && all.length) || !chatHasEarlier(held)) return;
+  const first = held[0].id;
   ui.loadingOlder.add('chat');
   markLoading($('#chat-thread'));
   const r = await call<{ items: ChatItem[]; more: boolean }>('chat:page', first, PAGE.chat);
@@ -747,10 +760,11 @@ export async function olderChat() {
   // nothing renders now, since a render would re-watch the button and ask again at once.
   if (!r) { unmarkLoading($('#chat-thread')); return; }
   // The items held changed meanwhile (the snapshot slid past them); scrolling up asks again.
-  if (chatAll()[0]?.id === first) {
+  if (chatHeld()[0]?.id === first) {
     if (r.items.length) {
       ui.chatOlder = [...r.items, ...ui.chatOlder];
-      ui.chatFrom = r.items[0].id;
+      // A page of nothing but records shows no more lines: the button stays and asks for the one before it.
+      ui.chatFrom = r.items.find((c) => !internalRecord(c))?.id ?? ui.chatFrom;
     }
     // None left: stop asking from this item.
     if (!r.more) ui.chatEndAt = r.items[0]?.id ?? first;
@@ -1416,7 +1430,7 @@ export function renderChatInspector() {
         const run = tryActs(x) + revertActs(x) + rerunActs(x);
         // The narrow row keeps the card's order without its labels; its cost ends the links' line.
         const zones = zonesHtml({ files: p.files, prs: p.prs, links: p.links || p.spend ? resultFoot(p.links, p.spend) : '' });
-        return `<div class="res" data-task="${esc(c.ref ?? '')}" data-nav="res:${esc(c.id)}" data-id="${esc(c.id)}"${run ? ' data-ctx="result"' : ''} tabindex="-1"><span class="tile">${resultGlyph(x, c.kind === 'error')}</span><span class="body"><span class="res-t"><b>${esc(x?.title ?? t('task'))}</b></span>${resultMeta(x, `<time datetime="${esc(c.ts)}" data-tip="${esc(hhmm(c.ts))}">${when(c.ts)}</time>`)}${resultSummary(c)}${zones}</span><span class="row-acts">${run}${rowXHtml('result', c.id)}</span></div>`;
+        return `<div class="res" data-task="${esc(c.ref ?? '')}" data-nav="res:${esc(c.id)}" data-id="${esc(c.id)}"${run ? ' data-ctx="result"' : ''} tabindex="-1"><span class="tile">${resultGlyph(x, c.kind === 'error')}</span><span class="body"><span class="res-t"><b${titleTip(x)}>${esc(x ? taskName(x) : t('task'))}</b></span>${resultMeta(x, `<time datetime="${esc(c.ts)}" data-tip="${esc(hhmm(c.ts))}">${when(c.ts)}</time>`)}${resultSummary(c)}${zones}</span><span class="row-acts">${run}${rowXHtml('result', c.id)}</span></div>`;
       }).join('')}${results.more}</div></div>`;
     }
     if (autos.items.length) html += `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${t('ins.auto')}</b><span class="gap"></span>${clearAllHtml('auto')}</div><div class="group">${autos.items.map(aaHtml).join('')}${autos.more}</div></div>`;

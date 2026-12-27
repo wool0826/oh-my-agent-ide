@@ -243,8 +243,26 @@ button.evt:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .evrow .pill { flex: none; }
 .evrow time { flex: none; min-width: calc(var(--space-32) + var(--space-2)); text-align: right; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .evrow .times { flex: none; color: inherit; font-weight: 600; font-variant-numeric: tabular-nums; }
-.evpair { display: flex; flex-direction: column; padding: var(--space-2) 0; border-radius: var(--radius-lg); background: var(--surface-track); }
+.evpair { display: flex; flex-direction: column; }
 .evpair .evrow + .evrow { padding-left: var(--space-12); }
+/* A merge, a start and an answered decision (T-0694): the name or the question, with what got better or was picked under it. */
+.evrow.tl { align-items: flex-start; padding-block: var(--space-4); }
+.evrow.tl > .evi, .evrow.tl > time { margin-top: var(--space-2); }
+.tl-t { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.tl-t > * { max-width: 100%; }
+.tl-t > .evt { flex: none; font-weight: 600; }
+.tl-q { font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
+.tl-t small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: var(--fs-caption2); color: var(--text-secondary); }
+.tl-t small b { font-weight: 600; color: var(--text-primary); }
+.tl-next, .tl-made { display: flex; align-items: center; gap: var(--space-6); min-width: 0; font-size: var(--fs-caption2); color: var(--text-secondary); }
+.tl-next { padding: 0 var(--space-8) var(--space-4) calc(var(--space-8) + var(--icon-sm) + var(--space-8)); }
+.tl-next > span:last-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-made { flex-wrap: wrap; }
+.tl-made .tl-n { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.tl-n { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--text-primary); white-space: nowrap; }
+button.tl-n { cursor: pointer; }
+button.tl-n:hover { color: var(--accent-text); }
+button.tl-n:focus-visible { outline: var(--focus-outline); outline-offset: calc(-1 * var(--focus-offset)); border-radius: var(--radius-xs); }
 
 /* Floating glass capsule; whatever scrolls beneath it shows through, blurred. */
 .composer { position: absolute; left: var(--space-16); right: var(--space-16); bottom: var(--space-16); z-index: var(--z-composer); display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-8); padding: var(--space-6) var(--space-6) var(--space-6) var(--space-16); border-radius: var(--radius-2xl); background: var(--surface-composer); -webkit-backdrop-filter: var(--blur-overlay); backdrop-filter: var(--blur-overlay); box-shadow: var(--rim-strong), var(--shadow-3); transition: box-shadow var(--dur-base) var(--ease-standard), background var(--dur-base) var(--ease-standard); }

@@ -110,7 +110,10 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   `src/renderer/ui/`; the window's own listeners are there too (`events`, `keys`, `ctxmenu`), registered in `init()`.
 - **Chat parts.** The hand-out card with its scopes is `src/renderer/ui/handouts.ts`, a Worker named in an answer
   `ui/workerRef.ts`, a list with titles `src/shared/titledList.ts` (T-0688), a result card's file previews
-  `ui/resultPreview.ts` (T-0689; which files, in `src/shared/resultPreview.ts`); `ui/chat.ts` only calls them. A message's
+  `ui/resultPreview.ts` (T-0689; which files, in `src/shared/resultPreview.ts`), the line of a merge, a start or an answered
+  decision `ui/taskLine.ts` (T-0694); `ui/chat.ts` only calls them. What the window calls a task, what got better, its state
+  and 배포 전 come from `src/shared/taskLine.ts`, never from `task.title` in a list or a card; which events the chat leaves out
+  is in `src/shared/chatRecords.ts` (they stay in the history), an answer in words in `src/shared/decisionLine.ts`. A message's
   markup holds no live state: a state is painted on what is drawn, so a progress step does not make messages again.
   What the window asks for a preview goes through a `PreviewFeed` (`ui/previewFeed.ts`), the Files tab's and the cards';
   a file that keeps secrets (`src/shared/secretFiles.ts`) never gets one.

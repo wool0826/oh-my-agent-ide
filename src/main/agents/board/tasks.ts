@@ -17,6 +17,7 @@ import { loadSettings } from '../../settings';
 import { uid } from '../../util';
 import { spendUnsure } from '../../../shared/spend';
 import { BOARD_FILTERS, PAGE_MAX, PAGE_SIZE, SIMILAR_MAX, filterTasks, similarTasks, similarText, taskPage } from '../../../shared/taskBoard';
+import { editFirst } from '../../../shared/taskLine';
 import { ok, fail } from './reply';
 import { clock, readResult } from '../dispatcher/lines';
 import { assignedEvent, createTask, revertTask, undoAttempt } from '../dispatcher/tasks';
@@ -107,6 +108,7 @@ export function tasksTools(d: Dispatcher) {
         if (!task) return fail(`No such task: ${a.task_id}`);
         const r = editSummary(task, text, at);
         if ('error' in r) return fail(r.error);
+        editFirst(task, r.was, r.summary);
         task.summary = r.summary;
         if (r.edits) task.summaryEdits = r.edits;
         else delete task.summaryEdits;

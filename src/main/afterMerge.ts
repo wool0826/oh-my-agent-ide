@@ -5,6 +5,7 @@ import { flushNow, store } from './store';
 import { caseless, newRun, shell, shellCwd } from './shell';
 import { ghEnv } from './repos';
 import { needPress } from './userPress';
+import { scriptEnded } from './scripts';
 import { log } from './log';
 import { nowIso, run } from './util';
 import {
@@ -295,7 +296,7 @@ class AfterMergeRuns {
       };
       try {
         // The approved text, which is the script's text now (checked above); never asks the Dispatcher for a turn.
-        shell.run(a!.cmd, a!.folder || null, { script: a!.name, merge, onEnd: ended });
+        shell.run(a!.cmd, a!.folder || null, { script: a!.name, merge, onEnd: (r) => { scriptEnded(a!.scriptId, r); ended(r); } });
       } catch (e) {
         log.error('after-merge: could not start', m.repo, e);
         ended({ code: 1, stopped: false });

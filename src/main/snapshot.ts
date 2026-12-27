@@ -6,6 +6,7 @@ import { addingRepo } from './repos';
 import { dispatcher } from './agents/dispatcher';
 import { runs } from './runs';
 import { afterMerge } from './afterMerge';
+import { appBehind } from './buildStatus';
 import { fullRuns } from './fullRun';
 import { automations } from './automations';
 import { loops } from './loops';
@@ -61,6 +62,7 @@ export function snapshot(): AppState {
     botMemory: Object.fromEntries(bots.list().map((b) => [b.id, botMemoryChars(b.name)])),
     scripts: d.scripts ?? [],
     afterMerge: d.afterMerge ?? {},
+    appBehind: appBehind(),
     runs: runs.views(),
     memorySync: memorySync(),
     update: updateView(updateBlockers()),

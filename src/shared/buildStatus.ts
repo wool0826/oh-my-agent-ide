@@ -73,18 +73,34 @@ export function isAppRepo(url: string): boolean {
   return !!m && `${m[1]}/${m[2]}`.toLowerCase() === RELEASE_REPO.toLowerCase();
 }
 
+/** The number of a PR in the app's own repository, from its URL; null for any other. */
+export function appPr(prUrl: string | null | undefined): number | null {
+  const own = `github.com/${RELEASE_REPO}/pull/`.toLowerCase();
+  const url = (prUrl ?? '').toLowerCase();
+  const at = url.indexOf(own);
+  return at < 0 ? null : Number(/^\d+/.exec(url.slice(at + own.length))?.[0]) || null;
+}
+
+const prsOf = (commits: readonly MainCommit[]) => new Set(commits.map((c) => prOf(c.subject)).filter((n): n is number => n !== null));
+
 /** The tasks whose PR, in the app's repository, is one of these commits'. */
 export function tasksOf(commits: readonly MainCommit[], tasks: readonly Task[]): Map<number, Task> {
-  const prs = new Set(commits.map((c) => prOf(c.subject)).filter((n): n is number => n !== null));
-  const own = `github.com/${RELEASE_REPO}/pull/`.toLowerCase();
+  const prs = prsOf(commits);
   const out = new Map<number, Task>();
   for (const t of tasks) {
-    const url = (t.prUrl ?? '').toLowerCase();
-    const at = url.indexOf(own);
-    const n = at < 0 ? NaN : Number(/^\d+/.exec(url.slice(at + own.length))?.[0]);
-    if (prs.has(n)) out.set(n, t);
+    const n = appPr(t.prUrl);
+    if (n !== null && prs.has(n)) out.set(n, t);
   }
   return out;
+}
+
+/**
+ * The PRs merged into main that the running build does not have (T-0694); null when that is not known: main could not be
+ * read, GitHub listed only a part of the commits, or the build is of a branch, which may hold a merged PR's work itself.
+ */
+export function prsBehind(m: Pick<MainRead, 'between' | 'total' | 'onMain' | 'problem'>): number[] | null {
+  if (m.problem || m.onMain !== true || (m.total ?? 0) > m.between.length) return null;
+  return [...prsOf(m.between)];
 }
 
 export interface BuildStatus {

@@ -34,6 +34,23 @@ export function handoutRuns<T extends HandoutItem>(items: T[]): Map<string, T[]>
   return runs;
 }
 
+/**
+ * The tasks made from each answered decision, by its line: the Worker's own task for a Worker's question, else what was
+ * handed out after it, until the user's next word to the Dispatcher. A line saved before `said` names its Worker in front.
+ */
+export function madeFrom(items: readonly (HandoutItem & { text: string; said?: { worker?: string; task?: string } })[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  let cur: string | null = null;
+  for (const c of items) {
+    if (c.kind === 'user') cur = null;
+    else if (c.kind === 'decision') {
+      if (!(c.said ? c.said.worker : /^W-\d+: /.test(c.text))) cur = c.id;
+      else if (c.said?.task) out.set(c.id, [c.said.task]);
+    } else if (cur && c.ref && isHandout(c)) out.set(cur, [...new Set([...(out.get(cur) ?? []), c.ref])]);
+  }
+  return out;
+}
+
 /** The ids of the lines drawn inside a block other than their own. */
 export function handoutFolded(runs: Map<string, HandoutItem[]>): Set<string> {
   return new Set([...runs.values()].flatMap((run) => run.slice(1).map((c) => c.id)));
