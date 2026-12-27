@@ -1,7 +1,8 @@
 // What the chat's controls do: replies, shell runs, code blocks, the composer's chips and the context meter.
 import { hasSpend } from '../../shared/spend';
 import { POP_GAP } from '../../shared/menu';
-import { Box, olderChat, renderChat, rootEl, renderChips, spendHtml } from '../ui/chat';
+import { Box, chatAll, olderChat, renderChat, rootEl, renderChips, spendHtml } from '../ui/chat';
+import { lineAnchor, quotedScope } from '../ui/handouts';
 import { leaveRerun } from '../ui/rerun';
 import { MENU_SEP, menuHead, mrow } from '../ui/popup';
 import { pickShellFolder, pickShellTo, toggleShellAsk } from '../ui/shell';
@@ -115,7 +116,17 @@ export async function chatAct(a: string, el: HTMLElement, e: Event, pass: () => 
       const src = [...(th?.querySelectorAll<HTMLElement>('[data-action="reply"]') ?? [])]
         .filter((b) => b.dataset.who === el.dataset.who && b.dataset.quote === el.dataset.quote && b.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
       const msg = src?.closest<HTMLElement>('.attach') ?? src?.closest('.bline')?.querySelector<HTMLElement>('.bub') ?? null;
-      if (msg) flashCard(msg); else toast(t('reply.gone'));
+      if (msg) { flashCard(msg); break; }
+      // A task's scope is in the task's row, not a message of its own.
+      const line = th?.id === 'chat-thread' ? quotedScope(chatAll(), el.dataset.quote ?? '') : null;
+      const at = line && lineAnchor(chatAll(), line);
+      if (!at) { toast(t('reply.gone')); break; }
+      renderChat();
+      const card = () => th!.querySelector<HTMLElement>(`[data-msg="${CSS.escape(at)}"]`);
+      // The card starts above the page shown: the chat from there on.
+      if (!card() && (await jumpToChat(line!)) === null) break;
+      const to = card();
+      if (to) flashCard(to); else toast(t('reply.gone'));
       break;
     }
     case 'evs-fold': {
@@ -128,6 +139,12 @@ export async function chatAct(a: string, el: HTMLElement, e: Event, pass: () => 
       if (!ui.handToggled.delete(id)) ui.handToggled.add(id);
       renderChat();
       document.querySelector<HTMLElement>(`.hand-h[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+      break;
+    }
+    // The scope of a task in its row of the hand-out block.
+    case 'scope-fold': {
+      if (!ui.scopeOpen.delete(id)) ui.scopeOpen.add(id);
+      renderChat();
       break;
     }
     case 'unattach': {

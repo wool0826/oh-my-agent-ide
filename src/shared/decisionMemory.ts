@@ -2,10 +2,9 @@
 // chose. A permission prompt, a plan approved as it was or the CI "keep fixing?" question says nothing that lasts, and
 // repeated dozens of times it crowds out the decisions recall should find. The user's allowed rules do not live here:
 // the task keeps its permissions (shared/retro.ts) and its allowances (shared/grants.ts).
-import { tr, type Key } from './i18n';
-import { ALLOW, ALLOW_TASK, DENY, type Decision, type Lang } from './types';
+import { LANGS, tr, type Key } from './i18n';
+import { ALLOW, ALLOW_TASK, DENY, type Decision } from './types';
 
-const LANGS: Lang[] = ['en', 'ko'];
 const inAll = (key: Key) => LANGS.map((l) => tr(l, key));
 const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
 

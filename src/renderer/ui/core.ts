@@ -211,6 +211,8 @@ export const ui = {
   undo: [] as { kind: 'result' | 'auto'; ids: string[] }[],
   /** Hand-out blocks the user opened or folded against their default (by their first line). */
   handToggled: new Set<string>(),
+  /** Task scopes the user opened in a hand-out block, as "block/task" (ui/handouts.ts). */
+  scopeOpen: new Set<string>(),
   /** Folded event bursts the user opened (by their first line; shared/chatEvents.ts). */
   evOpen: new Set<string>(),
   /** Inbox results whose summary is shown in full. */
@@ -1175,6 +1177,23 @@ function placePieces(th: HTMLElement, pieces: string[]) {
   drawn.set(th, next);
 }
 
+/** A message's HTML with the message it is, for a search that goes to it (find.ts) and a piece drawn on its own. */
+export const msgPiece = (html: string, id: string) => html.replace(/^<(\w+)(?=[\s>])/, `<$1 data-msg="${esc(id)}"`);
+
+/** Draws one message of a thread again in place (its `msgPiece`), leaving the others and the scroll position alone. */
+export function redrawPiece(th: HTMLElement, id: string, html: string) {
+  const p = drawn.get(th)?.find((x) => x.nodes.some((n) => n instanceof HTMLElement && n.dataset.msg === id));
+  if (!p || (p.html === html && !p.touched)) return;
+  const end = p.nodes[p.nodes.length - 1].nextSibling;
+  const got = patchNodes(p.nodes, nodesOf(html), true);
+  for (const n of p.nodes) if (!got.includes(n)) n.remove();
+  placeNodes(th, got, end);
+  Object.assign(p, { html, nodes: got, touched: false });
+}
+
+/** Takes a thread to its end. */
+export const toEnd = (th: HTMLElement) => scrollQuietly(th, endTop(th));
+
 /** A thread's scroll box (shared/trayRoom.ts). */
 export function threadView(th: HTMLElement): ThreadView {
   return { scrollHeight: th.scrollHeight, scrollTop: th.scrollTop, clientHeight: th.clientHeight };
@@ -1182,15 +1201,17 @@ export function threadView(th: HTMLElement): ThreadView {
 
 /**
  * Draws a thread from one string, or from pieces that keep their elements while their HTML stays the same. A thread
- * that follows its end goes to its very end; a decision tray over it changes nothing (shared/trayRoom.ts).
+ * that follows its end goes to its very end; a decision tray over it changes nothing (shared/trayRoom.ts). `drawnNow`
+ * finishes the new content before the place is set.
  */
-export function setThread(th: HTMLElement, html: string | string[], follow: boolean, older: boolean) {
+export function setThread(th: HTMLElement, html: string | string[], follow: boolean, older: boolean, drawnNow?: () => void) {
   const fromEnd = th.scrollHeight - th.scrollTop;
   // The message that has the keyboard is a new element after this: the focus goes to the one in its place.
   const refocus = keepThreadFocus(th);
   if (typeof html === 'string') { drawn.delete(th); patchHtml(th, html, true); } else placePieces(th, html);
+  drawnNow?.();
   if (older) scrollQuietly(th, th.scrollHeight - fromEnd);
-  else if (follow) scrollQuietly(th, endTop(th));
+  else if (follow) toEnd(th);
   refocus?.(older);
 }
 
