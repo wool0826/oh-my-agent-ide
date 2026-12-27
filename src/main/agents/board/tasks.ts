@@ -135,7 +135,7 @@ export function tasksTools(d: Dispatcher) {
       reason: z.string().describe('Why, in the words of the user; it goes into the revert task and its PR'),
     }, async (a) => {
       try {
-        const { task, worker, commit, conflicts } = await revertTask(a.task_id, a.reason, 'dispatcher');
+        const { task, worker, commit, conflicts } = await revertTask(a.task_id, a.reason, 'dispatcher', d.turnLoop());
         d.acted();
         store.handout(assignedEvent(task, worker, false), task.id);
         const trial = conflicts === null ? '' : conflicts.length ? ` A trial revert conflicts in ${conflicts.join(', ')}: its Worker resolves them or reports that it cannot.` : ' A trial revert is clean.';

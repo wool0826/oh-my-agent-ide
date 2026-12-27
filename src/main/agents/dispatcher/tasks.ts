@@ -91,7 +91,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     throw new Error(`${named.id} is still on ${busy.id} (${busy.status}). Give it the new task with after_task_id: ${busy.id} (or a task already chained after it) so it starts once that one is done, send more instructions for the current work with send_to_worker, or leave out worker_id to use another Worker.`);
   }
   // A loop's task (T-0686): made in its turn, named with loop_id, or going on from one of its tasks. It counts in its round.
-  const mark = joinLoop({ turn: a.loop_turn, named: a.loop_id, from: [a.rerun_of, a.after_task_id, a.mockup_of].map((id) => (id ? store.task(id) : null)) }, automations.loops(), store.data.tasks);
+  const mark = joinLoop({ turn: a.loop_turn, named: a.loop_id, from: [a.rerun_of, a.after_task_id, a.mockup_of].map((id) => (id ? store.task(id) : null)), picked: !!a.mockup_of }, automations.loops(), store.data.tasks);
   if (mark && 'error' in mark) throw new Error(mark.error);
   const s = loadSettings();
   const models = cachedModels().models;
@@ -208,7 +208,7 @@ export function linkRevert(revert: Task, orig: Task) {
  * Revert a merged task (T-0493, shared/revert.ts): a tracked task that reverts its commit on a branch and merges like any
  * task, linked to it both ways. `from` names who asked, for the Dispatcher's update (the button's route).
  */
-export async function revertTask(id: string, reason: string, from: 'dispatcher' | 'user') {
+export async function revertTask(id: string, reason: string, from: 'dispatcher' | 'user', loopTurn: string | null = null) {
   const orig = store.task(String(id));
   const repo = orig?.repo ? store.repo(orig.repo) ?? null : null;
   const no = revertRefusal(orig, repo, store.data.tasks);
@@ -221,7 +221,7 @@ export async function revertTask(id: string, reason: string, from: 'dispatcher' 
   const { task, worker } = await createTask({
     title: revertTitle(orig!), kind: 'code', repo: repo!.name, by_kind: true,
     prompt: revertPrompt({ task: orig!, repo: repo!, commit, conflicts, reason }),
-    topic: orig!.topic ?? undefined,
+    topic: orig!.topic ?? undefined, loop_turn: loopTurn,
     scope: { target: `the merged work of ${orig!.id}`, change: `revert ${commit ? commit.slice(0, 8) : 'its commit'}`, keep: 'work merged after it' },
   }, (x) => { made = x.id; linkRevert(x, orig!); }).catch((e: Error) => {
     // Made but could not start: it failed, so the task can be reverted again.

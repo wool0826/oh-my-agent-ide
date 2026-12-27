@@ -20,9 +20,18 @@ import { policies } from '../../ciGate';
 import { dispatcherPolicyNote } from '../../../shared/mergePolicy';
 import type { Dispatcher } from '../dispatcher';
 
+/** A loop paused or stopped meanwhile sends its step again when it goes on (T-0686). */
+const loopOff = (id: string) => automations.loops().find((a) => a.id === id)?.loop.state !== 'running';
+
 /** A usage limit reset: continue the cut-off turn and send what was held, if an account is free now. */
 export function retryHeld(disp: Dispatcher): void {
   if (disp.busy) return;
+  // A loop paused or stopped meanwhile does not go on with its step.
+  if (disp.cutOff && disp.runs.parkedLoop && loopOff(disp.runs.parkedLoop)) {
+    disp.runs.dropParked();
+    disp.cutOff = false;
+    store.changed();
+  }
   // A bot's turn the limit cut off goes on alone; what was held waits for it to end.
   if (disp.cutOff && disp.runs.botTurn) {
     const s = disp.open();
@@ -72,9 +81,7 @@ export function queueBotRun(disp: Dispatcher, said: string, remote: boolean, run
  */
 export function startBotRun(disp: Dispatcher): boolean {
   // The user's question to a paused bot still goes; only a removed bot's is dropped (T-0347).
-  const { next, dropped } = nextBotRun(disp.botRuns, (id, ask) => botRunHeld(id, ask, bots.list()),
-    // A loop paused or stopped meanwhile sends its step again when it goes on (T-0686).
-    (id) => automations.loops().find((a) => a.id === id)?.loop.state !== 'running');
+  const { next, dropped } = nextBotRun(disp.botRuns, (id, ask) => botRunHeld(id, ask, bots.list()), loopOff);
   for (const x of dropped) log.info('run dropped: its bot or loop is paused or gone', x.run.title);
   if (dropped.length) { disp.botRuns = disp.botRuns.slice(dropped.length); store.changed(); }
   if (!next || !botRunStarts(disp.turnState())) return false;

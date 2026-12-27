@@ -222,17 +222,18 @@ class Loops {
     if (l.state !== 'running') throw new Error(`Loop ${id} is ${l.state}, not running.`);
     l.state = 'paused';
     l.why = 'user';
-    const run = loopTasks(id, store.data.tasks).filter((x) => canPause(x));
-    l.paused = run.map((x) => x.id);
-    this.sayPaused(a, by);
-    await this.each(run, (x) => workers.pauseTask(x.id, 'dispatcher'));
-    store.changed();
+    await this.pauseTasks(a, by);
   }
 
-  private sayPaused(a: LoopAuto, by: By) {
+  /** The rest of a pause of the user's or the Dispatcher's: says so, and pauses what runs. */
+  private async pauseTasks(a: LoopAuto, by: By) {
+    const run = loopTasks(a.id, store.data.tasks).filter((x) => canPause(x));
+    a.loop.paused = run.map((x) => x.id);
     const note = t('loop.why.user');
     store.event(t('ev.loopPaused', { title: a.title, why: note }), { k: 'loopPaused', title: a.title, note });
     if (by === 'user') store.pushUpdate(`The user paused loop ${a.id} "${a.title}" and its running tasks. Start nothing for it until it is resumed.`);
+    store.changed();
+    await this.each(run, (x) => workers.pauseTask(x.id, 'dispatcher'));
     store.changed();
   }
 
@@ -315,7 +316,7 @@ class Loops {
     if (!a) return;
     const was = a.loop.state;
     turnEnded(a.loop, how);
-    if (was === 'running' && a.loop.state === 'paused') this.sayPaused(a, 'user');
+    if (was === 'running' && a.loop.state === 'paused') void this.pauseTasks(a, 'user');
     store.changed();
   }
 

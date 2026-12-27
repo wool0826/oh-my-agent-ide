@@ -12,7 +12,6 @@ import { accounts } from '../accounts';
 import { store } from '../store';
 import { bots } from '../bots';
 import { automations } from '../automations';
-import { loops } from '../loops';
 import { taskBot, type TaskBot } from '../../shared/bots';
 import { answerInChat } from '../decisions';
 import { answeredNote, cardForReply, chatWords, openCardsNote } from '../../shared/chatAnswer';
@@ -31,10 +30,11 @@ import { AutoRuns, otherWaits, ownTurn, type AutoRun } from '../../shared/autoRu
 import { runSender, turnSender } from '../../shared/sender';
 import { rememberPicks } from '../../shared/skills';
 import { mockupNote } from '../../shared/mockupPick';
-import { pickNote, usersPick } from '../../shared/loops';
+import { pickNote } from '../../shared/loops';
 import type { Told } from '../../shared/memoryNews';
 import { WAKE_DELAY_MS } from './dispatcher/news';
 import * as cards from './dispatcher/cards';
+import * as loopCards from './dispatcher/loopCards';
 import * as memory from './dispatcher/memory';
 import * as news from './dispatcher/news';
 import * as sessions from './dispatcher/session';
@@ -262,14 +262,7 @@ export class Dispatcher {
   }
 
   // ./dispatcher/cards.ts
-  /** A card of a loop's (its turn's, or on a mock-up it had made) is only the user's to answer, and the loop keeps it (T-0686). */
-  postDecision(...[a]: Rest<typeof cards.postDecision>) {
-    const loop = this.turnLoop() ?? store.task(a.mockup_task_id?.trim() ?? '')?.loop?.id;
-    if (!loop) return cards.postDecision(this, a);
-    const card = cards.postDecision(this, usersPick(a));
-    loops.noteCard(loop, card);
-    return card;
-  }
+  postDecision(...a: Rest<typeof loopCards.postDecision>) { return loopCards.postDecision(this, ...a); }
   withdrawCard(...a: Rest<typeof cards.withdrawCard>) { return cards.withdrawCard(this, ...a); }
   editCard(...a: Rest<typeof cards.editCard>) { return cards.editCard(this, ...a); }
   notifyUser(...a: Rest<typeof cards.notifyUser>) { return cards.notifyUser(this, ...a); }

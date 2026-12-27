@@ -109,6 +109,12 @@ export class AutoRuns {
   /** The bots whose turn a usage limit cut off (T-0339). */
   get parkedBots(): string[] { return this.parked.flatMap((r) => (r.bot ? [r.bot] : [])); }
 
+  /** The loop whose turn a usage limit cut off (T-0686). */
+  get parkedLoop(): string | null { return this.parked.find((r) => r.loop)?.id ?? null; }
+
+  /** The turn a usage limit cut off does not go on. */
+  dropParked() { this.parked = []; }
+
   /** The bot's turn a usage limit cut off goes on: its run is the turn's again. */
   resume() { this.current.push(...this.parked); this.parked = []; }
 

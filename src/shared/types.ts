@@ -304,8 +304,8 @@ export interface Task {
   lessonChecked?: boolean;
   /** The bot whose run created it (shared/bots.ts); its Bot Home lists it. */
   botId?: string | null;
-  /** The loop it belongs to, with the round and the step it joined (T-0686, shared/loops.ts). */
-  loop?: { id: string; round: number; step: number } | null;
+  /** The loop it belongs to, with the round and the step it joined (T-0686, shared/loops.ts). `pick`: the user picked it, or it follows such a task. */
+  loop?: { id: string; round: number; step: number; pick?: boolean } | null;
   /** A bot builder task (T-0315, shared/botBuild.ts): its Worker may try a bot package and propose it for approval. */
   role?: 'bot-builder' | null;
 }

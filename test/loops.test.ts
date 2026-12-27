@@ -189,9 +189,9 @@ test('loops: tasks of its own turn, chained, follow-up and picked ones join the 
   const mark = { loop: { id: a.id, round: 2, step: 0 } };
   assert.deepEqual(joinLoop({ turn: a.id }, [a], []), mark);
   assert.deepEqual(joinLoop({ from: [null, task('T-1', MERGED)] }, [a], []), mark, 'a task of round 1 goes on in round 2');
-  assert.deepEqual(joinLoop({ named: a.id }, [a], []), mark, 'a pick answered during a later round');
+  assert.deepEqual(joinLoop({ named: a.id }, [a], []), { loop: { ...mark.loop, pick: true } }, 'a pick answered during a later round');
   a.loop.state = 'paused';
-  assert.deepEqual(joinLoop({ named: a.id }, [a], []), mark);
+  assert.deepEqual(joinLoop({ named: a.id }, [a], []), { loop: { ...mark.loop, pick: true } });
   assert.equal(joinLoop({}, [a], []), null);
   assert.ok('error' in joinLoop({ named: 'nope' }, [a], [])!);
 });
@@ -211,6 +211,23 @@ test('loops: its own turns make at most six tasks a round; reruns and picks come
   assert.ok('loop' in joinLoop({ turn: a.id }, [a], [...full.slice(1), task('T-9', { rerunOf: 'T-1' })])!);
   assert.ok('error' in joinLoop({ turn: a.id }, [a], full)!);
   assert.ok('loop' in joinLoop({ named: a.id }, [a], full)!);
+  const picked = full.map((x) => ({ ...x, loop: { ...x.loop!, pick: true } }));
+  assert.ok('loop' in joinLoop({ turn: a.id }, [a], picked)!, 'six picks leave the round its own six');
+});
+
+test('loops: what the user picked is marked, and so is what follows it', () => {
+  const a = loop();
+  const mark = (ask: Parameters<typeof joinLoop>[0]) => (joinLoop(ask, [a], []) as { loop: NonNullable<Task['loop']> }).loop.pick;
+  assert.equal(mark({ named: a.id }), true);
+  assert.equal(mark({ from: [task('T-1')], picked: true }), true);
+  assert.equal(mark({ from: [task('T-1', { loop: { id: a.id, round: 1, step: 0, pick: true } })] }), true);
+  assert.equal(mark({ from: [task('T-1')] }), undefined);
+  assert.equal(mark({ turn: a.id }), undefined);
+});
+
+test('loops: an empty loop_id does not keep a chained task out of the loop', () => {
+  const a = loop();
+  assert.ok('loop' in joinLoop({ named: ' ', from: [task('T-1')] }, [a], [])!);
 });
 
 test('loops: the note with a pick says whether its work joins the loop', () => {

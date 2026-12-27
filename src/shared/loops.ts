@@ -206,24 +206,27 @@ export function resumeLoop(l: Loop, tasks: readonly Task[], id: string) {
 // ---- What belongs to a loop ---------------------------------------------------------------------------------------
 
 /** Where a new task comes from: a loop's own turn, a loop named in the call, or a task of a loop it goes on from. */
-export interface JoinAsk { turn?: string | null; named?: string | null; from?: readonly (Task | null | undefined)[] }
+export interface JoinAsk { turn?: string | null; named?: string | null; from?: readonly (Task | null | undefined)[]; /** It builds what the user picked on a card. */ picked?: boolean }
 
 /**
  * The mark of a new task: the round under way, whichever round the work it goes on from was in. null: an ordinary
  * task, also when that loop is over. An error only for a loop's own turn, which may make no more.
  */
 export function joinLoop(ask: JoinAsk, loops: readonly LoopAuto[], tasks: readonly Task[]): { loop: NonNullable<Task['loop']> } | { error: string } | null {
-  const id = ask.turn ?? ask.named?.trim() ?? ask.from?.find((x) => x?.loop)?.loop?.id;
+  const named = ask.named?.trim();
+  const from = ask.from?.find((x) => x?.loop)?.loop;
+  const id = ask.turn ?? (named || from?.id);
   if (!id) return null;
   const a = loops.find((x) => x.id === id);
-  if (!a) return ask.named ? { error: `No loop ${id}. Check list_loops.` } : null;
+  if (!a) return named ? { error: `No loop ${id}. Check list_loops.` } : null;
   const l = a.loop;
   if (l.state === 'ending' || l.state === 'ended') return ask.turn ? { error: `Loop ${id} is ${l.state} (${whyText(l.why)}): it starts nothing new. End the turn.` } : null;
   const { n } = roundOf(l);
-  if (ask.turn && inRound(id, n, tasks).filter((x) => !x.rerunOf && !x.parentId).length >= ROUND_TASKS) {
+  if (ask.turn && inRound(id, n, tasks).filter((x) => !x.rerunOf && !x.parentId && !x.loop!.pick).length >= ROUND_TASKS) {
     return { error: `Round ${n} of loop ${id} has its ${ROUND_TASKS} tasks. Leave the rest for a later round and report it with report_loop (skipped).` };
   }
-  return { loop: { id, round: n, step: l.step } };
+  const pick = !ask.turn && (!!named || !!ask.picked || !!from?.pick);
+  return { loop: { id, round: n, step: l.step, ...(pick ? { pick } : {}) } };
 }
 
 /** What gates a loop's tasks: its id and state (a LoopAuto as loopGate, or a LoopView as it is). */

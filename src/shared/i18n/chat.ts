@@ -1337,7 +1337,7 @@ export const ko: Record<keyof typeof en, string> = {
   'loop.why.user': '직접 요청',
   'loop.why.failed': '두 번 실패한 작업 있음',
   'loop.why.error': 'Dispatcher 응답 없음',
-  'loop.why.repo': '저장소 등록 해제',
+  'loop.why.repo': '저장소 삭제',
   'loop.ask.go': '계속',
   'loop.ask.stop': '중지',
   'loop.ask.failed': '{n}회차가 끝났어요. "{title}" 반복 작업을 계속할까요?',

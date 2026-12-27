@@ -12,6 +12,7 @@ way. The sidebar card and the start card come with the next task.
    - Rejected: joining the turn under way, which would mix the user's tasks with the loop's.
 3. **Each look works from the saved state alone.**
    - A step is due, sent or done. One that was sent and is with nobody after a restart is sent again, with a list of what it already made and the word not to make it again.
+   - Pressing Stop on a loop's turn pauses the loop and its running tasks, so the step is not sent again behind the user's back. A turn a usage limit cut off goes on after the reset, unless its loop was paused or stopped meanwhile.
    - A step that fails to get through three times in a row pauses the loop and asks.
 4. **The app runs a failed task once more by itself; the second failure counts as "failed twice".**
    - A task that cannot be run again counts at once. A task the user stopped is not a failure.
@@ -26,7 +27,7 @@ way. The sidebar card and the start card come with the next task.
    - Its tasks that have not started are cancelled, what runs finishes, then it is over. A higher limit given meanwhile lets it go on.
    - Spend is the loop's tasks and its own Dispatcher turns. Limits are not looked at while it is paused, and at once when it resumes.
 8. **Six tasks a round are those the loop's own turns make.**
-   - The rerun, follow-ups and what the user picked come on top: refusing those would drop the user's work.
+   - The rerun, follow-ups and what the user picked come on top: refusing those would drop the user's work. A picked task is marked (`loop.pick`), so it leaves the round its own six.
 9. **A card made in a loop's turn is the user's alone.**
    - It gets no deadline and no default, and Away does not answer it. Its answer comes to the Dispatcher with the loop's id, or with the word that the loop is over.
 10. **Starting, raising or taking off a limit, and resuming need the user's word.**
