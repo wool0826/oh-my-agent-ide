@@ -679,7 +679,7 @@ test('remote inbound: a reply to the summary keeps the note written on the compu
   assert.deepEqual([multi.say, log.shown, log.decided], ['after lunch\none PR', ['m1'], []]);
   multi.step = 1;
   await inbound.handle(msg('thanks', { reply: 700 }));
-  assert.deepEqual(log.decided, [['m1', 'L3 Gap: (no answer)\nNote: after lunch\none PR\nthanks']]);
+  assert.deepEqual(log.decided, [['m1', 'L3 Gap: (no answer)\nNote: after lunch\n  one PR\n  thanks']]);
 });
 
 test('remote inbound: a reply to a message whose question is not known saves nothing and shows the card again (T-0682)', async () => {

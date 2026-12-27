@@ -1,59 +1,93 @@
-// A PR held because its screens could not be compared (T-0569): the screen check ran twice and said nothing of the
-// look, so the PR left the queue (`visualError`) and a card asks the user whether to merge it anyway. Only the user's
-// own answer on the card merges it; while they are away it stays held. The same for a PR whose e2e files could not be
-// run on what would merge (`e2eError`, T-0570; the hold's kind is 'e2e'). The rules only; main/prmonitor.ts posts the
-// card and carries out the answer.
+// A merge held for the user's word. Its screens could not be compared (T-0569): the screen check ran twice and said
+// nothing of the look, so the PR left the queue (`visualError`) and a card asks the user whether to merge it anyway. The
+// same for a PR whose e2e files could not be run on what would merge (`e2eError`, T-0570; the hold's kind is 'e2e'). Or
+// its checks did not finish, twice (T-0674, shared/mergeRetry.ts; 'unfinished', PRs and local-only branches): the card
+// asks whether to try again or hand it to its Worker. Only the user's own answer on the card settles it; while they are
+// away it stays held. The rules only; main/mergeHoldCard.ts posts the card, main/prmonitor.ts carries out the answer.
 
 import type { Decision, MergeHold, MergeQueueEntry, Task } from './types';
-import { enqueue, entryKey } from './mergeQueue';
+import { enqueue, entryKey, requestEntry } from './mergeQueue';
+import { leftUnfinished } from './mergeRetry';
 
-const samePr = (a: string, b: string) => entryKey({ prUrl: a }) === entryKey({ prUrl: b });
-/** The reason an entry left for which a hold of this kind asks. */
-const whyOf = (hold: Pick<MergeHold, 'kind'>) => (hold.kind === 'e2e' ? 'e2eError' : 'visualError');
-
-/** Whether a hold's card still asks about something: the PR's entry is still the one that left for that reason. */
-export function holdLive(hold: MergeHold, queue: readonly MergeQueueEntry[]): boolean {
-  return queue.some((e) => e.taskId === hold.taskId && e.left?.why === whyOf(hold) && entryKey(e) === entryKey({ prUrl: hold.prUrl }));
+/** Whether the entry left for what a hold of this kind asks about. */
+function leftFor(hold: Pick<MergeHold, 'kind'>, e: MergeQueueEntry): boolean {
+  if (hold.kind === 'unfinished') return leftUnfinished(e);
+  return e.left?.why === (hold.kind === 'e2e' ? 'e2eError' : 'visualError') && !leftUnfinished(e);
 }
 
-/** The open cards whose hold is over (the PR was put back, taken out, merged or closed): they are withdrawn. */
+/** Whether a hold's card still asks about something: the merge's entry is still the one that left for that reason. */
+export function holdLive(hold: MergeHold, queue: readonly MergeQueueEntry[]): boolean {
+  return queue.some((e) => e.taskId === hold.taskId && leftFor(hold, e) && entryKey(e) === entryKey(hold));
+}
+
+/** The open cards whose hold is over (the merge was put back, taken out, made or closed): they are withdrawn. */
 export function staleHolds(decisions: readonly Pick<Decision, 'id' | 'status' | 'mergeHold'>[], queue: readonly MergeQueueEntry[]): string[] {
   return decisions.filter((d) => d.status === 'pending' && d.mergeHold && !holdLive(d.mergeHold, queue)).map((d) => d.id);
 }
 
-/** Whether a held PR already has its card: one hold, one card. */
+/** Whether a held merge already has its card: one hold, one card. */
 export function holdAsked(decisions: readonly Pick<Decision, 'status' | 'mergeHold'>[], hold: MergeHold): boolean {
-  return decisions.some((d) => d.status === 'pending' && d.mergeHold?.taskId === hold.taskId && (d.mergeHold.kind ?? null) === (hold.kind ?? null) && samePr(d.mergeHold.prUrl, hold.prUrl));
+  return decisions.some((d) => d.status === 'pending' && d.mergeHold?.taskId === hold.taskId && (d.mergeHold.kind ?? null) === (hold.kind ?? null) && entryKey(d.mergeHold) === entryKey(hold));
+}
+
+export type HoldAct = 'merge' | 'again' | 'worker';
+/** What a card's options do, in their order. The last one of 'unfinished' is offered only where it can be done (canSkip). */
+export const holdActs = (kind: MergeHold['kind']): readonly HoldAct[] => (kind === 'unfinished' ? ['again', 'worker', 'merge'] : ['merge']);
+
+/** What this answer does on a hold's card, whose options are `labels`; undefined when it does nothing. */
+export const holdActOf = (hold: Pick<MergeHold, 'kind'>, answer: string, labels: readonly string[]): HoldAct | undefined => holdActs(hold.kind)[labels.indexOf(answer)];
+
+type HeldTask = Pick<Task, 'prUrl' | 'prState'> & Partial<Pick<Task, 'branch' | 'mergeCommit' | 'status'>>;
+
+/** The task still has what the hold is about, unmerged: it may have opened another PR, or changed its branch, since. */
+function stillTheirs(hold: MergeHold, task: HeldTask | null | undefined): boolean {
+  if (!task) return false;
+  if (hold.branch) return task.branch === hold.branch && !task.mergeCommit && task.status !== 'cancelled';
+  return !!task.prUrl && entryKey({ prUrl: task.prUrl }) === entryKey(hold) && task.prState === 'OPEN';
 }
 
 /**
- * What the answer on the card does: `merge` (the first option: back in the queue, without the screen check), `held`
- * (any other answer: it stays out), or `gone` when the PR is no longer held, no longer open or no longer the task's.
+ * What the answer on the card does. `merge`: back in the queue, without the check that could not run. `again`: back in
+ * the queue, every check again. `worker`: handed to its Worker. `held`: any other answer, it stays out. `gone`: the
+ * merge is no longer held, no longer open or no longer the task's. `labels`: the card's options.
  */
-export function holdAnswer(hold: MergeHold, answer: string, yes: string, queue: readonly MergeQueueEntry[], task: Pick<Task, 'prUrl' | 'prState'> | null | undefined): 'merge' | 'held' | 'gone' {
-  if (answer !== yes) return 'held';
-  // The task may have opened another PR since: the answer was about this one only.
-  if (!holdLive(hold, queue) || !task?.prUrl || !samePr(task.prUrl, hold.prUrl) || task.prState !== 'OPEN') return 'gone';
-  return 'merge';
+export function holdAnswer(hold: MergeHold, answer: string, labels: readonly string[], queue: readonly MergeQueueEntry[], task: HeldTask | null | undefined): HoldAct | 'held' | 'gone' {
+  const act = holdActOf(hold, answer, labels);
+  if (!act) return 'held';
+  return holdLive(hold, queue) && stillTheirs(hold, task) ? act : 'gone';
+}
+
+type QueueTasks = Parameters<typeof enqueue>[1];
+
+/** The held merge back at the end of the line, its tries counted from the start. What the user allowed before for it stays allowed. */
+function backInLine(queue: readonly MergeQueueEntry[], tasks: QueueTasks, taskId: string, now: string, allow: Pick<MergeQueueEntry, 'noVisual' | 'noE2e'>): MergeQueueEntry[] {
+  const was = queue.find((e) => e.taskId === taskId && e.left);
+  const allowed = { ...(was?.noVisual || allow.noVisual ? { noVisual: true } : {}), ...(was?.noE2e || allow.noE2e ? { noE2e: true } : {}) };
+  const next = was?.branch ? requestEntry(queue, { taskId, branch: was.branch, repo: was.repo ?? '' }, now, 'user').queue : enqueue(queue, tasks, [taskId], now);
+  return next.map((e) => (e.taskId === taskId && !e.left ? { ...e, ...allowed } : e));
 }
 
 /**
  * The queue with the held PR back at the end of the line, marked to merge without the check that could not run (the
- * screen check, or the e2e files): its other checks (the base taken in, CI, the repository's tests and build) still
- * run. What the user allowed before for this PR stays allowed.
+ * screen check, or the e2e files): its other checks (the base taken in, CI, the repository's tests and build) still run.
  */
-export function mergeAnyway(queue: readonly MergeQueueEntry[], tasks: readonly Pick<Task, 'id' | 'prUrl' | 'prState'>[], taskId: string, now: string, kind?: MergeHold['kind']): MergeQueueEntry[] {
-  const was = queue.find((e) => e.taskId === taskId && e.left);
-  const allowed = { ...(was?.noVisual || kind !== 'e2e' ? { noVisual: true } : {}), ...(was?.noE2e || kind === 'e2e' ? { noE2e: true } : {}) };
-  return enqueue(queue, tasks, [taskId], now).map((e) => (e.taskId === taskId && !e.left ? { ...e, ...allowed } : e));
-}
+export const mergeAnyway = (queue: readonly MergeQueueEntry[], tasks: QueueTasks, taskId: string, now: string, kind?: MergeHold['kind']): MergeQueueEntry[] =>
+  backInLine(queue, tasks, taskId, now, kind ? { noE2e: true } : { noVisual: true });
 
-/** The answer as the Dispatcher hears it; `words`: a yes held back because the user wrote words with it (T-0682). */
+/** The queue with the held merge back at the end of the line, to run all its checks again (T-0674). */
+export const tryAgain = (queue: readonly MergeQueueEntry[], tasks: QueueTasks, taskId: string, now: string): MergeQueueEntry[] => backInLine(queue, tasks, taskId, now, {});
+
+/** The answer as the Dispatcher hears it; `words`: one held back because the user wrote words with it (T-0682). */
 export function holdHeard(answer: string, v: ReturnType<typeof holdAnswer> | 'words', kind?: MergeHold['kind']): string {
-  if (v === 'merge') return `${answer} (the PR is back in the merge queue and merges without ${kind === 'e2e' ? 'its e2e files' : 'the screen check'}; its other checks still run)`;
-  if (v === 'gone') return `${answer} (nothing done: the PR is no longer held, or no longer open)`;
-  if (v === 'words') return `${answer} (not done yet: the user wrote words with it, so the PR stays out of the merge queue; follow the words, then tell the user it goes back in from its row in the Workers view, which ${kind === 'e2e' ? 'runs its e2e files' : 'compares its screens'} again and asks again if that cannot be done)`;
-  return `${answer} (the PR stays out of the merge queue; it can be put back from its row in the Workers view, which ${kind === 'e2e' ? 'runs its e2e files' : 'compares its screens'} again)`;
+  switch (v) {
+    case 'merge': return `${answer} (the PR is back in the merge queue and merges without ${kind ? 'its e2e files' : 'the screen check'}; its other checks still run)`;
+    case 'again': return `${answer} (the merge is back in the merge queue and its checks run again)`;
+    case 'worker': return `${answer} (its Worker was told what did not finish, and asks for the merge again once it is fixed)`;
+    case 'gone': return `${answer} (nothing done: the PR is no longer held, or no longer open)`;
+  }
+  const again = kind === 'unfinished' ? 'runs its checks' : kind === 'e2e' ? 'runs its e2e files' : 'compares its screens';
+  if (v === 'words') return `${answer} (not done yet: the user wrote words with it, so the ${kind === 'unfinished' ? 'merge' : 'PR'} stays out of the merge queue and its Worker was not told; follow the words, then tell the user it goes back in from its row in the Workers view, which ${again} again)`;
+  return `${answer} (the ${kind === 'unfinished' ? 'merge' : 'PR'} stays out of the merge queue; it can be put back from its row in the Workers view, which ${again} again)`;
 }
 
 /** What the Dispatcher hears once a PR merged that was not compared or not run through its e2e files, or that has screens with no baseline; or that merged without any tests, the merge policy being build only (T-0659). Null: nothing to say. */

@@ -95,6 +95,10 @@ test('opinion: a card the app acts on is held back when words came with its yes'
   assert.equal(heldByWords({ options, script }, 'Merge now', ' '), false);
   assert.equal(heldByWords({ options, script }, 'Wait', 'after lunch'), false);
   assert.equal(heldByWords({ options }, 'Merge now', 'after lunch'), false);
+  // Every option of a merge whose checks did not finish acts, not only the first (T-0674).
+  const stuck = { options: ['Try again', 'To its Worker', 'Merge anyway'].map((label) => ({ label })), mergeHold: { taskId: 'T-1', prUrl: 'x', kind: 'unfinished' as const } };
+  for (const o of stuck.options) assert.equal(heldByWords(stuck, o.label, 'after lunch'), true, o.label);
+  assert.equal(heldByWords({ options, mergeHold: { taskId: 'T-1', prUrl: 'x' } }, 'Wait', 'after lunch'), false);
 });
 
 test('opinion: a Worker reads the option, then the words that win over it', () => {

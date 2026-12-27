@@ -32,7 +32,7 @@ export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = f
   const who = d.workerId ? `${d.workerId}: ` : '';
   store.chat('decision', `${who}${oneLine(decisionName(d), 80)} → ${shown}`);
   // run_script (T-0486): the run answer runs the script as shown; its [Shell run] result is the Dispatcher's next turn.
-  // Not one of these cards acts on its first option when words came with it (T-0682): the Dispatcher reads them first.
+  // None of these cards acts when words came with the option (T-0682): the Dispatcher reads them first.
   const back = heldByWords(d, ans, say);
   const run = d.script && !back ? answerScriptCard(d, ans) : null;
   // update_app (T-0519): the yes starts the update; the Dispatcher hears whether it did.

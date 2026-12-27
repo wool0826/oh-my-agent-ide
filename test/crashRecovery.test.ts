@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { endedFromOutside, leftover, recoveredNote } from '../src/shared/crashRecovery';
+import { endedFromOutside, leftover, outsideExit, recoveredNote } from '../src/shared/crashRecovery';
 
 test('crashRecovery: a process ended by the console closing, a kill or a signal is ended from outside; other errors are not', () => {
   for (const s of [
@@ -16,6 +16,10 @@ test('crashRecovery: a process ended by the console closing, a kill or a signal 
     'API Error: 500',
     '',
   ]) assert.equal(endedFromOutside(s), false, s);
+});
+
+test('crashRecovery: an exit code alone says it too: none, or one of those codes', () => {
+  assert.deepEqual([null, 0xC000013A, 137, 0, 1, 2].map(outsideExit), [true, true, true, false, false, false]);
 });
 
 test('crashRecovery: ended from outside, a Worker with no task is idle, one mid-task resumes once, then is interrupted', () => {

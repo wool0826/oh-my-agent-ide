@@ -220,3 +220,15 @@ test('mergeTests: a full run going on is ended once its repository is build only
     fs.rmSync(mark, { force: true });
   }
 });
+
+test('mergeTests: a command over its time limit is an unfinished run, not a failure', async () => {
+  const { repo, dir } = makeRepo({ test: 'node -e "console.log(\'slow.test.js still running\');setTimeout(()=>{},120000)"' });
+  process.env.OMA_CHECK_LIMIT_MS = '3000';
+  try {
+    const r = testResult((await squash(repo, 'agent/t-11', branch(dir, 'agent/t-11', 'b.txt', 'two\n'))).key);
+    assert.ok(r?.state === 'error');
+    assert.deepEqual([r.unfinished?.by, r.unfinished?.cmd, r.unfinished?.file], ['limit', 'npm test', 'slow.test.js']);
+  } finally {
+    delete process.env.OMA_CHECK_LIMIT_MS;
+  }
+});

@@ -22,9 +22,9 @@ import { commentRef, reviewBody, sortComments, type PrComment } from '../shared/
 import { ranCheck } from '../shared/checkResult';
 import { adoptSeen, isBot, keepAfterSettle, parsePages, prBusy, prsToWatch, type PrWatch } from '../shared/prs';
 import { branchTip, workSince } from './gitwork';
-import { MERGE_QUEUE, enqueue, headEntry, releaseHeld, handBackBody, inPhase, keptOutput, leave, leftDetail, leftKey, leftNote, localStep, merged, newlyLeft, nextStep, prune, removeEntry, requestEntry, runMode, testPhase, tickAfter, turnOn, updateRefused, updating, type MergeRequest } from '../shared/mergeQueue';
-import { ciReason, dispatcherReason } from '../shared/askWhy';
-import { evAbout, prNumber } from '../shared/chatEvents';
+import { MERGE_QUEUE, enqueue, headEntry, releaseHeld, handBackBody, inPhase, keptOutput, leave, leftDetail, leftKey, leftNote, localStep, merged, newlyLeft, nextStep, prune, removeEntry, requestEntry, runMode, testPhase, tickAfter, turnOn, updateRefused, updating, type MergeRequest, type QueueStep } from '../shared/mergeQueue';
+import { ciReason } from '../shared/askWhy';
+import { evAbout } from '../shared/chatEvents';
 import { busyPrs, conflictBody, mayQueue, mergeMethod, planConflictFix } from '../shared/prMerge';
 import { PR_POLL, eachLimited, isFullRound, isRateLimited, nextPollDelay, parsePrUrl, prStateQueries, readPrStates, type PrState } from '../shared/prPoll';
 import { extraPrs, extrasToAsk, keepPrStates, nextMisses, type PrSt } from '../shared/taskPrs';
@@ -32,15 +32,16 @@ import { appsPr, eventWatches, freshEvents, needsLogin, parseEvents, watchArgs, 
 import { ghRepoRef } from '../shared/issues';
 import { applyWaivers, buildOnly, checkMainRed, withMainCompare } from './ciGate';
 import { startVisual, visualError, visualFacts, visualForget, visualFresh, visualOutside } from './visualCheck';
-import { holdAnswer, holdAsked, holdHeard, mergeAnyway, mergedNote, staleHolds } from '../shared/mergeHold';
-import { dispatcherBrief } from '../shared/brief';
+import { holdAnswer, holdHeard, mergeAnyway, mergedNote, staleHolds, tryAgain } from '../shared/mergeHold';
+import { triedAgain, triesOver, unfinishedBody, unfinishedIn, unfinishedNote, unfinishedText, unfinishedWhy } from '../shared/mergeRetry';
+import { askHold, askStuck } from './mergeHoldCard';
 import { endFullRun, localTestKey, moveDefault, prTestKey, runFacts, startLocalTests, startPrTests, startedMs, testFacts, testForget, testResult, undoMove } from './mergeTests';
 import { RECOVER_FORMAT, RECOVER_LOG, movingEntry, queueCommitOf, recoverStep, recovered } from '../shared/queueRecovery';
 import { markLocalMerge } from '../shared/localMerge';
 import { isLocalRepo } from '../shared/localRepo';
 import { unqueuedNote, waitersNote } from '../shared/localChain';
 import { waitersOf } from './agents/workers/localChain';
-import type { Decision, MergeHold, MergeQueueEntry, MergeQueueLeft, Task } from '../shared/types';
+import type { Decision, MergeQueueEntry, MergeQueueLeft, Task } from '../shared/types';
 
 /**
  * Watch open PRs.
@@ -391,7 +392,7 @@ function moveQueue(after: readonly MergeQueueEntry[]) {
     store.event(t('ev.queueLeft', { title: x.title, why: t(leftKey(e.left!.why)) }), { k: 'queueLeft', ...evAbout(x), note: t(leftKey(e.left!.why)) });
     const repo = x.repo ? store.repo(x.repo) : null;
     const waits = !x.prUrl && isLocalRepo(repo) ? waitersNote(waitersOf(x.id), repo!.defaultBranch) : '';
-    store.pushUpdate(`${leftNote({ ...x, branch: e.branch ?? null }, e.left!.why, e.left!.detail)}${waits ? ` ${waits}` : ''}`);
+    store.pushUpdate(`${leftNote({ ...x, branch: e.branch ?? null }, e.left!.why, e.left!.detail, unfinishedNote(e))}${waits ? ` ${waits}` : ''}`);
   }
 }
 
@@ -415,38 +416,38 @@ function leaveQueue(task: Task, why: MergeQueueLeft, detail = '') {
 }
 
 /**
- * A PR left because its screens could not be compared (T-0569): one card asks the user whether to merge it anyway.
- * Only their own answer settles it (`userOnly`: it waits while they are away), and the PR stays out meanwhile.
+ * The merge's checks did not finish (T-0674, shared/mergeRetry.ts): it is tried once more at its place in line; when that
+ * try does not finish either, it leaves and a card asks the user. False: the step is about something else.
  */
-function askHold(task: Task, detail: string, kind?: MergeHold['kind']) {
-  const hold: MergeHold = { taskId: task.id, prUrl: task.prUrl ?? '', ...(kind ? { kind } : {}) };
-  if (!task.prUrl || holdAsked(store.data.decisions, hold)) return;
-  const num = prNumber(task.prUrl) ?? '?';
-  const e2e = kind === 'e2e';
-  const why = t(e2e ? 'mq.holdE2e.why' : 'mq.hold.why', { detail: detail || t(e2e ? 'mq.left.e2eError' : 'mq.left.visualError') });
-  createDecision({
-    source: 'dispatcher', workerId: null, taskId: null, title: t(e2e ? 'mq.holdE2e.q' : 'mq.hold.q', { num, title: task.title }),
-    detail: [task.prUrl, why].join('\n'), code: null, questionKey: null, msgs: [], userOnly: true,
-    mergeHold: hold,
-    options: [{ label: t('mq.hold.merge') }, { label: t('mq.hold.keep') }],
-    reason: dispatcherReason(t, why),
-    brief: dispatcherBrief({ what: t(e2e ? 'mq.holdE2e.what' : 'mq.hold.what', { num }), why, risk: t(e2e ? 'mq.holdE2e.risk' : 'mq.hold.risk'), outcome: '' }),
-  });
+function retryOrAsk(task: Task, cur: MergeQueueEntry, step: QueueStep, testKey: string, base: string): boolean {
+  const stopped = unfinishedIn(step, cur, testResult(testKey), startedMs());
+  if (!stopped) return false;
+  const next = triedAgain(cur, nowIso());
+  log.info(`merge queue: checks of ${task.id} did not finish (try ${next.unfinished}): ${unfinishedText(stopped)}`);
+  // Run again, not read again.
+  testForget(testKey);
+  putEntry(next);
+  if (!triesOver(next)) return true;
+  leaveQueue(task, unfinishedWhy(step, cur.phase), unfinishedText(stopped));
+  askStuck(task, next, stopped, base);
+  return true;
 }
 
 /**
- * The answer on a held PR's card (T-0569, rules in shared/mergeHold.ts): the first option puts it back in the queue
- * to merge without the screen check, unless words came with it (`back`, T-0682). `heard`: the answer as the Dispatcher
- * hears it.
+ * The answer on a held merge's card (T-0569, T-0674, rules in shared/mergeHold.ts): back in the queue, without the check
+ * that could not run or with all of them, or to its Worker; none of it when words came with the answer (`back`, T-0682).
+ * `heard`: the answer as the Dispatcher hears it.
  */
 export function answerHoldCard(d: Decision, answer: string, back = false): { heard: string } {
   const hold = d.mergeHold!;
-  const v = back ? 'words' : holdAnswer(hold, answer, d.options[0]?.label ?? '', queue(), store.task(hold.taskId));
-  log.info('merge hold', `${hold.prUrl}: ${v}`);
-  if (v === 'merge') {
-    setQueue(mergeAnyway(queue(), store.data.tasks, hold.taskId, nowIso(), hold.kind));
+  const task = store.task(hold.taskId);
+  const v = back ? 'words' : holdAnswer(hold, answer, d.options.map((o) => o.label), queue(), task);
+  log.info('merge hold', `${hold.prUrl || hold.branch}: ${v}`);
+  if (v === 'merge' || v === 'again') {
+    setQueue(v === 'again' ? tryAgain(queue(), store.data.tasks, hold.taskId, nowIso()) : mergeAnyway(queue(), store.data.tasks, hold.taskId, nowIso(), hold.kind));
     void runMergeQueue();
   }
+  if (v === 'worker' && task && hold.stopped) handBack(task, unfinishedBody(hold.stopped, { base: hold.base ?? 'main', local: !!hold.branch, buildOnly: buildOnly(task.repo) }));
   return { heard: holdHeard(answer, v, hold.kind) };
 }
 
@@ -500,6 +501,7 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
   const found = j.state === 'OPEN' && head ? testFacts(repo, testKey, mode) : null;
   const tests = found && { ...found, buildOnly: build };
   const step = nextStep(cur, { state: j.state, headSha: head, behind, mergeable: j.mergeable ?? 'UNKNOWN', checks, names, busy, visual, tests }, Date.now());
+  if (retryOrAsk(task, cur, step, testKey, base)) return null;
   // The task the PR watch hands a conflict to, so the same conflict is not sent a second time by it.
   const conflict = () => {
     const first = prsToWatch(ownPrTasks()).find((w) => w.url.toLowerCase() === url.toLowerCase())?.tasks[0] ?? task;
@@ -582,10 +584,10 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
 }
 
 /** Hand the queue's verdict back to the task's Worker as a follow-up (T-0522), when it is one for it; the chat hears of it. */
-function handBack(task: Task, body: string | null) {
+function handBack(task: Task, body: string | null, conflict = false) {
   if (!body) return;
   store.event(t('ev.queueFixing', { id: task.workerId ?? '', title: task.title }), { k: 'conflict', ...evAbout(task) });
-  workers.sendReview(task, body, 'queue');
+  workers.sendReview(task, body, 'queue', 0, conflict);
   store.changed();
 }
 
@@ -646,6 +648,7 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
   const key = localTestKey(repo.name, branch, sha, baseSha, mode);
   const ran = testResult(key);
   const step = localStep({ merged: !!task.mergeCommit || ahead === 0, busy, tests: { ...runFacts(key), buildOnly: build, detail: ran?.state === 'error' ? ran.detail : undefined } });
+  if (retryOrAsk(task, cur, step, key, base)) return null;
   switch (step.do) {
     case 'done':
       setQueue(merged(queue(), task.id));
@@ -694,7 +697,7 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
     case 'leave': {
       const r = testResult(key);
       leaveQueue(task, step.why, leftDetail(r));
-      handBack(task, handBackBody(r, { base, local: true, buildOnly: build }));
+      handBack(task, handBackBody(r, { base, local: true, buildOnly: build }), r?.state === 'conflict');
       tellKept(task, r);
       testForget(key);
       return null;

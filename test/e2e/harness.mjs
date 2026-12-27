@@ -199,6 +199,9 @@ export async function launch({ settings = {}, repos = [], local = [], gh = {}, f
     const hung = setTimeout(() => { c.kill('SIGKILL'); r(); }, 3000);
     c.once('exit', () => { clearTimeout(hung); r(); });
     c.kill();
+  }).then(() => {
+    // A gh stand-in ends with the app that ran it; one ended in the middle of a call leaves its lock (T-0674).
+    fs.rmSync(`${ghFile}.lock`, { recursive: true, force: true });
   });
 
   let ws;
