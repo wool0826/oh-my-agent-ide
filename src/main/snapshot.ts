@@ -7,6 +7,7 @@ import { dispatcher } from './agents/dispatcher';
 import { runs } from './runs';
 import { afterMerge } from './afterMerge';
 import { automations } from './automations';
+import { loops } from './loops';
 import { bots } from './bots';
 import { updateView } from './update';
 import { applyBlockers } from '../shared/update';
@@ -53,6 +54,7 @@ export function snapshot(): AppState {
     results: d.chat.filter((c) => (c.kind === 'result' || (c.kind === 'error' && c.ref)) && !c.cleared),
     memos: d.memos ?? [],
     automations: automations.list(),
+    loops: loops.views(),
     bots: bots.list(),
     botWait: dispatcher.botWait(),
     botMemory: Object.fromEntries(bots.list().map((b) => [b.id, botMemoryChars(b.name)])),

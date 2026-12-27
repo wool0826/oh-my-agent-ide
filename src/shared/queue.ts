@@ -60,10 +60,15 @@ export function heldToStart<T extends Pick<Task, 'id' | 'status'> & Partial<Pick
  */
 export function startHeldRefusal(auto: boolean, userSaid: string | undefined, away: boolean, userTexts: string[] = []): string | null {
   if (!auto) return null;
-  const said = squash(userSaid ?? '');
-  if (said.length >= 4 && userTexts.some((x) => squash(x).includes(said))) return null;
-  const why = said ? 'user_said is not in any message of the user; quote their words exactly' : `this turn was not started by the user${away ? ' (they are away)' : ''}`;
+  if (saidByUser(userSaid, userTexts)) return null;
+  const why = userSaid?.trim() ? 'user_said is not in any message of the user; quote their words exactly' : `this turn was not started by the user${away ? ' (they are away)' : ''}`;
   return `Not started: held tasks start only on the user's word, and ${why}. If the user already told you to start them (for example "start it once T-0012 merges"), call start_task again with their exact words in user_said; otherwise leave them held and tell the user they are waiting for their go.`;
+}
+
+/** The words quoted are the user's own: found, case and spacing aside, in one of their messages. A few letters are no quote. */
+export function saidByUser(quote: string | undefined, userTexts: readonly string[]): boolean {
+  const said = squash(quote ?? '');
+  return said.length >= 4 && userTexts.some((x) => squash(x).includes(said));
 }
 
 const squash = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -72,7 +77,7 @@ const squash = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 // filled in it. Pinned tasks come first; within each group a task the user moved goes by its rank, any other by the
 // time it joined, so a task queued later joins at the back.
 
-type Ranked = Pick<Task, 'id' | 'updatedAt'> & Partial<Pick<Task, 'queuedSince' | 'queueRank' | 'queuePinned'>>;
+type Ranked = Pick<Task, 'id' | 'updatedAt'> & Partial<Pick<Task, 'queuedSince' | 'queueRank' | 'queuePinned' | 'loop'>>;
 
 /**
  * Where a task stands in its group: its rank, or the time it joined the line. A task that waited for a merge keeps
@@ -82,9 +87,12 @@ export function queueKey(t: Ranked): number {
   return t.queueRank ?? Math.max(Date.parse(t.queuedSince ?? '') || 0, Date.parse(t.updatedAt) || 0);
 }
 
-/** The queue's order: pinned first, then by queueKey, then by id. */
+/** A loop's task (T-0686) lets the work the user hands out go first, unless the user moved it themselves. */
+const givesWay = (t: Ranked) => !!t.loop && t.queueRank == null && !t.queuePinned;
+
+/** The queue's order: pinned first, a loop's tasks last, each group by queueKey, then by id. */
 export function byQueue(a: Ranked, b: Ranked): number {
-  return Number(!!b.queuePinned) - Number(!!a.queuePinned) || queueKey(a) - queueKey(b) || a.id.localeCompare(b.id);
+  return Number(!!b.queuePinned) - Number(!!a.queuePinned) || Number(givesWay(a)) - Number(givesWay(b)) || queueKey(a) - queueKey(b) || a.id.localeCompare(b.id);
 }
 
 /**
@@ -148,7 +156,10 @@ export function moveQueued<T extends Ranked>(line: T[], id: string, move: QueueM
   const keys = line.map(queueKey).sort((a, b) => a - b);
   const out: QueueChange[] = [];
   let last = -Infinity;
-  order.forEach((o, k) => {
+  // The loops' tasks still at the end stay without a rank, so they keep giving way to work that joins later.
+  let end = order.length;
+  while (end > 0 && order[end - 1] !== me && givesWay(order[end - 1]!.x)) end -= 1;
+  order.slice(0, end).forEach((o, k) => {
     const rank = Math.max(keys[k]!, last + 1);
     last = rank;
     if (rank !== queueKey(o.x) || o.pinned !== !!o.x.queuePinned || o.x.queueRank == null) out.push({ id: o.x.id, queueRank: rank, queuePinned: o.pinned });

@@ -163,7 +163,7 @@ export function tasksTools(d: Dispatcher) {
         const made: Awaited<ReturnType<typeof createTask>>[] = [];
         for (const model_id of pair) {
           try {
-            made.push(await createTask({ title: `${a.title} (${modelLabel(model_id)})`, prompt: `${a.prompt}\n\n${COMPARE_NOTE}`, kind: 'code', repo: a.repo, new_worker: true, model_id, compare, skills: a.skills, picked_skills, bot_id: owner.bot }));
+            made.push(await createTask({ title: `${a.title} (${modelLabel(model_id)})`, prompt: `${a.prompt}\n\n${COMPARE_NOTE}`, kind: 'code', repo: a.repo, new_worker: true, model_id, compare, skills: a.skills, picked_skills, bot_id: owner.bot, loop_turn: d.turnLoop() }));
           } catch (e) {
             // One attempt alone compares nothing: the one that started is called off too.
             const undone = await Promise.all(made.map((m) => undoAttempt(m.task)));

@@ -26,7 +26,7 @@ import { t } from './i18n';
 import { clearForeignPrs } from '../shared/prOwner';
 import { trimAutoAnswers } from '../shared/memorySuggest';
 import { knownQueue } from '../shared/mergeQueue';
-import type { AwayRun, Memo, Automation, Bot, MergeQueueEntry, MergePolicy, ShellScript, AfterMerge } from '../shared/types';
+import type { AwayRun, Memo, Automation, LoopAuto, Bot, MergeQueueEntry, MergePolicy, ShellScript, AfterMerge } from '../shared/types';
 import type { DaySpend } from '../shared/budget';
 import type { ChatEv } from '../shared/chatEvents';
 import { replaceNote } from '../shared/directTurn';
@@ -62,7 +62,7 @@ export interface Data {
   /** The user's memos (shared/memos.ts). Unset in state files saved before they existed. */
   memos?: Memo[];
   /** Automations (shared/automations.ts). Unset in state files saved before they existed. */
-  automations?: Automation[];
+  automations?: (Automation | LoopAuto)[];
   /** Bots (shared/bots.ts). Unset in state files saved before they existed. */
   bots?: Bot[];
   /** What each automation event watch saw on GitHub last (shared/automations.ts, freshEvents), by watch key. */

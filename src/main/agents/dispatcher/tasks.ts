@@ -10,9 +10,11 @@ import { workers, modelLabel } from '../workers';
 import { branchLeft } from '../workers/localChain';
 import { accounts } from '../../accounts';
 import { store } from '../../store';
+import { automations } from '../../automations';
 import { bots } from '../../bots';
 import { botWatch } from '../../botWatch';
 import { botTaskModel } from '../../../shared/bots';
+import { joinLoop } from '../../../shared/loops';
 import { lastBuilder, withBuilderRules } from '../../../shared/botBuild';
 import { busyWith } from '../../../shared/currentTask';
 import { revertFacts } from '../../revert';
@@ -56,7 +58,7 @@ export function assignedEvent(task: Task, w: Worker | null, continuing: boolean)
 }
 
 /** Create a task and hand it to a Worker. Used by the Dispatcher tool and by UI buttons. */
-export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; by_kind?: boolean; plan_first?: boolean; rerun_of?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null; hold?: boolean; start_at?: string; permission?: string; scope?: Partial<TaskScope>; topic?: string; area?: string; budget_usd?: number; mockup_of?: string }, created?: (task: Task) => void) {
+export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; by_kind?: boolean; plan_first?: boolean; rerun_of?: string; loop_turn?: string | null; loop_id?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null; hold?: boolean; start_at?: string; permission?: string; scope?: Partial<TaskScope>; topic?: string; area?: string; budget_usd?: number; mockup_of?: string }, created?: (task: Task) => void) {
   if (a.kind === 'code' && !a.repo) throw new Error('Code tasks need a repo. Check list_repos.');
   // A held task takes no Worker until the user starts it (T-0400): one is picked then, as for any task that waited.
   if (a.hold && (a.worker_id || a.new_worker)) throw new Error('hold cannot be combined with worker_id or new_worker: a held task gets its Worker when the user starts it. Leave them out (use after_task_id to follow a Worker\'s task).');
@@ -88,6 +90,9 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   if (named && busy) {
     throw new Error(`${named.id} is still on ${busy.id} (${busy.status}). Give it the new task with after_task_id: ${busy.id} (or a task already chained after it) so it starts once that one is done, send more instructions for the current work with send_to_worker, or leave out worker_id to use another Worker.`);
   }
+  // A loop's task (T-0686): made in its turn, named with loop_id, or going on from one of its tasks. It counts in its round.
+  const mark = joinLoop({ turn: a.loop_turn, named: a.loop_id, from: [a.rerun_of, a.after_task_id, a.mockup_of].map((id) => (id ? store.task(id) : null)) }, automations.loops(), store.data.tasks);
+  if (mark && 'error' in mark) throw new Error(mark.error);
   const s = loadSettings();
   const models = cachedModels().models;
   if (a.model_id && !knownModel(models, a.model_id)) throw new Error(`No model ${a.model_id}. Pass an id list_accounts lists: ${models.map((m) => m.id).join(', ')}.`);
@@ -160,6 +165,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     ...(topic ? { topic } : {}),
     ...(a.rerun_of && !a.new_worker ? { rerunOf: a.rerun_of } : {}),
     ...(a.mockup_of ? { mockupOf: a.mockup_of } : {}),
+    ...(mark ? { loop: mark.loop } : {}),
     ...(sk.skills.length ? { skills: sk.skills } : {}),
     ...(sk.suggested.length ? { skillsSuggested: sk.suggested } : {}),
   };
@@ -172,7 +178,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
   created?.(task);
   // Not pinned and not able to start yet: it waits without a Worker, so none is held idle for it (T-0146).
   const pinned = !!a.worker_id || !!a.new_worker;
-  const how = lateBind({ pinned, after: !!after, slotFree: workers.slotFree(), accountFree: workers.accountFree(model, task.account), held: !!a.hold, near: workers.usageHoldFor(task, model) !== null });
+  const how = lateBind({ pinned, after: !!after, slotFree: workers.slotFree(task), accountFree: workers.accountFree(model, task.account), held: !!a.hold, near: workers.usageHoldFor(task, model) !== null });
   if (how !== 'now') {
     task.model = model;
     workers.enqueue(task, how);

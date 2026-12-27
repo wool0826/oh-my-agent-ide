@@ -5,6 +5,7 @@
 import { taskRef, type Say } from './askWhy';
 import { isLocalRepo } from './localRepo';
 import { afterDependency, hasOpenPr, isHeld, isQueued } from './queue';
+import { loopWait, type LoopGate } from './loops';
 import { canStart, queueOrder, slotsUsed, waitsForSlot } from './slots';
 import type { AccountView, Repo, Task } from './types';
 import { freeAt } from './usage';
@@ -16,6 +17,8 @@ export interface QueueCtx {
   tasks: Task[];
   accounts: (Pick<AccountView, 'label' | 'limitedUntil'> & Partial<Pick<AccountView, 'id' | 'paused' | 'pausedUntil'>>)[];
   maxWorkers: number;
+  /** The loops, which hold their tasks back while paused and keep one slot free (T-0686). */
+  loops?: readonly LoopGate[];
   /** Tells a local-only repository's task, which is merged without a PR (T-0601). */
   repos?: readonly Pick<Repo, 'name' | 'local'>[];
   /** Formats a reset time for the reader (the renderer's clock time). */
@@ -83,6 +86,9 @@ export function queueWhy(say: Say, task: Task, ctx: QueueCtx): QueueWhy | null {
     return { why, starts: say('q.afterNoPr', { id: depId }), cancelled: false, again };
   }
 
+  const loop = loopHold(task, ctx);
+  if (loop) return { why: say(loop === 'paused' ? 'q.loopPausedWhy' : 'q.loopSlotWhy'), starts: say(loop === 'paused' ? 'q.loopPausedStarts' : 'q.loopSlotStarts'), cancelled: false, again };
+
   if (waitsForSlot(task)) {
     const n = slotsUsed(ctx.tasks);
     // The same test fillSlots makes picks both sentences: its Worker already holds a slot, or one is free.
@@ -121,6 +127,12 @@ export function queueWhy(say: Say, task: Task, ctx: QueueCtx): QueueWhy | null {
   if (!Number.isFinite(at)) return { why, starts: say('q.offStarts'), cancelled: false, again };
   const first = ctx.accounts[ends.indexOf(at)];
   return { why, starts: say(backOn(first, at, now) ? 'q.pauseStarts' : 'q.limitStarts', { account: first.label, time: ctx.time(at) }), cancelled: false, again };
+}
+
+/** Its loop holds it: paused, or a slot is free but kept for the user's own work. With no slot free it waits as any task. */
+function loopHold(task: Task, ctx: QueueCtx) {
+  const wait = loopWait(task, ctx.loops ?? [], ctx.tasks, ctx.maxWorkers);
+  return wait === 'slot' && !(waitsForSlot(task) && canStart(ctx.tasks, task.workerId ?? task.id, ctx.maxWorkers)) ? null : wait;
 }
 
 /**
@@ -182,6 +194,9 @@ export function queueLine(say: Say, task: Task, ctx: QueueCtx): QueueLine | null
     if (dep && hasOpenPr(dep)) return { pos: null, text: say('ql.afterPr', { n: prNo(dep.prUrl) }), cancelled: false };
     return { pos: null, text: say(dep?.toMerge && mergesLocally(dep, ctx) ? 'ql.afterMerge' : 'ql.afterTask', { id: depId }), cancelled: false };
   }
+
+  const loop = loopHold(task, ctx);
+  if (loop) return { pos: null, text: say(loop === 'paused' ? 'ql.loopPaused' : 'ql.loopSlot'), cancelled: false };
 
   if (waitsForSlot(task)) {
     // No place when the task is not among ctx.tasks: it is shown as held, never as a second "next".

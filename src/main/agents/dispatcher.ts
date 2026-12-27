@@ -11,6 +11,8 @@ import { scopeLine, scopeNote, type OpenScreen, type TaskScope } from '../../sha
 import { accounts } from '../accounts';
 import { store } from '../store';
 import { bots } from '../bots';
+import { automations } from '../automations';
+import { loops } from '../loops';
 import { taskBot, type TaskBot } from '../../shared/bots';
 import { answerInChat } from '../decisions';
 import { answeredNote, cardForReply, chatWords, openCardsNote } from '../../shared/chatAnswer';
@@ -25,10 +27,11 @@ import { threadTarget } from '../../shared/thread';
 import { FakeSession } from './fakeSession';
 import { withoutFakeScript } from '../../shared/fakeScript';
 import { fakeMode } from '../fake';
-import { AutoRuns, otherWaits, type AutoRun } from '../../shared/autoRuns';
+import { AutoRuns, otherWaits, ownTurn, type AutoRun } from '../../shared/autoRuns';
 import { runSender, turnSender } from '../../shared/sender';
 import { rememberPicks } from '../../shared/skills';
 import { mockupNote } from '../../shared/mockupPick';
+import { pickNote, usersPick } from '../../shared/loops';
 import type { Told } from '../../shared/memoryNews';
 import { WAKE_DELAY_MS } from './dispatcher/news';
 import * as cards from './dispatcher/cards';
@@ -192,7 +195,7 @@ export class Dispatcher {
     const attached = registerAttachments(files);
     const full = text + attachmentBlock(attached);
     // Behind a bot's turn the chips wait with the message, so the bot's tasks do not take them.
-    if (!auto?.bot && otherWaits(this.turnState())) { if (preset) this.heldPreset = preset; }
+    if (!ownTurn(auto) && otherWaits(this.turnState())) { if (preset) this.heldPreset = preset; }
     // A message sent during a turn without chips leaves the preset of the one that started it.
     else if (preset || !this.busy) this.preset = preset;
     if (preset?.skills?.length) this.userSkills = rememberPicks(this.userSkills, preset.skills);
@@ -215,14 +218,14 @@ export class Dispatcher {
     const card = user ? cardForReply(store.data.decisions, replyTo, full) : null;
     const asked = card ? store.data.decisions.find((x) => x.id === card) : null;
     if (asked) answerInChat(asked.id, words);
-    const mockup = asked ? mockupNote(asked, words, store.data.tasks) : '';
+    const mockup = asked ? [mockupNote(asked, words, store.data.tasks), pickNote(asked.id, automations.loops())].filter(Boolean).join('\n') : '';
     const cards = user ? openCardsNote(store.data.decisions) : '';
     // A short or pointing request comes with what it most likely means (T-0423); a reply to a card is about that card.
     const target = user && !asked ? scopeNote({ text: fakeMode() ? withoutFakeScript(text) : text, files: attached, tasks: store.data.tasks, screen, now: Date.now(), reply: replyTo ? store.task(replyTo) ?? null : null }) : '';
     // The model hears where the words came from; the chat shows them as they were sent.
     const said = (note ? `${note}\n\n` : '') + (via === 'telegram' ? `[From Telegram]\n${full}` : full) + (preset ? `\n\n${presetNote(preset)}` : '')
       + (asked ? `\n\n${answeredNote(asked)}${mockup ? `\n${mockup}` : ''}` : '') + (cards ? `\n\n${cards}` : '') + (target ? `\n\n${target}` : '');
-    if (auto?.bot) {
+    if (auto && ownTurn(auto)) {
       if (!s && !accounts.list().length) { store.event(t('err.noAccount'), { k: 'noAccount' }, { kind: 'error' }); return item.id; }
       this.queueBotRun(said, remote, { ...auto, run: item.id });
       return item.id;
@@ -259,7 +262,14 @@ export class Dispatcher {
   }
 
   // ./dispatcher/cards.ts
-  postDecision(...a: Rest<typeof cards.postDecision>) { return cards.postDecision(this, ...a); }
+  /** A card of a loop's (its turn's, or on a mock-up it had made) is only the user's to answer, and the loop keeps it (T-0686). */
+  postDecision(...[a]: Rest<typeof cards.postDecision>) {
+    const loop = this.turnLoop() ?? store.task(a.mockup_task_id?.trim() ?? '')?.loop?.id;
+    if (!loop) return cards.postDecision(this, a);
+    const card = cards.postDecision(this, usersPick(a));
+    loops.noteCard(loop, card);
+    return card;
+  }
   withdrawCard(...a: Rest<typeof cards.withdrawCard>) { return cards.withdrawCard(this, ...a); }
   editCard(...a: Rest<typeof cards.editCard>) { return cards.editCard(this, ...a); }
   notifyUser(...a: Rest<typeof cards.notifyUser>) { return cards.notifyUser(this, ...a); }
@@ -284,7 +294,13 @@ export class Dispatcher {
     this.deliver(s, [msg], undefined, fromPhone || undefined);
   }
 
+  /** The loop whose step the turn in progress answers (T-0686): its tasks and cards are the loop's. */
+  turnLoop(): string | null { return this.runs.loop; }
+  /** A loop's step is with the Dispatcher: in its turn, or waiting for one. */
+  loopPending(id: string) { return this.botRuns.some((x) => !!x.run.loop && x.run.id === id) || this.runs.hasLoop(id); }
+
   // ./dispatcher/turns.ts
+  freeForRun() { return turns.freeForRun(this); }
   retryHeld(): void { turns.retryHeld(this); }
   turnState() { return turns.turnState(this); }
   botWait() { return turns.botWait(this); }

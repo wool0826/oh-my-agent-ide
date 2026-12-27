@@ -9,9 +9,12 @@ import type { AccountWait } from './usage';
  * One automation firing: which automation, its chat message (`run`), and when it fired as the computer shows it.
  * `bot`: the bot the automation is a trigger of (shared/bots.ts), whose tasks the turn makes.
  */
-export interface AutoRun { id: string; title: string; run: string; at: string; bot?: string; /** When it fired (ISO), for the bot's runs (T-0339). */ iso?: string; /** The automation's title is a name of its own, not its text's first line. */ named?: boolean; /** The user asked the bot from its home (T-0347): no automation, `id` ''. */ ask?: boolean }
+export interface AutoRun { id: string; title: string; run: string; at: string; bot?: string; /** When it fired (ISO), for the bot's runs (T-0339). */ iso?: string; /** The automation's title is a name of its own, not its text's first line. */ named?: boolean; /** The user asked the bot from its home (T-0347): no automation, `id` ''. */ ask?: boolean; /** A step of a loop (T-0686), `id` the loop's: its tasks are the loop's. */ loop?: boolean }
 /** A run whose turn ended: what the Dispatcher said in it, and whether the turn ended well. */
 export interface RunDone extends AutoRun { ok: boolean; text: string }
+
+/** A run that gets a turn of its own, since its tasks belong to it: a bot's, or a loop's step (T-0686). "Bot run" below is either. */
+export const ownTurn = (r: Pick<AutoRun, 'bot' | 'loop'> | null | undefined): boolean => !!(r?.bot || r?.loop);
 
 /**
  * A bot's run is a turn of its own (T-0319): its tasks are the bot's, and nothing else's are. What the Dispatcher
@@ -36,11 +39,12 @@ export function afterTurn(st: Omit<TurnState, 'busy'>): 'held' | 'bot' | null {
 /**
  * The next bot run that may still run, and the ones before it that may not: their bot was paused or removed while
  * they waited (for a turn, or for a usage limit to reset). `held` hears whether the run is the user's question (T-0347).
+ * `loopOff`: the loop a step is of no longer runs, so the step is not sent.
  */
-export function nextBotRun<T extends { run: Pick<AutoRun, 'bot' | 'ask'> }>(waiting: readonly T[], held: (bot: string, ask: boolean) => boolean): { next: T | null; dropped: T[] } {
+export function nextBotRun<T extends { run: Pick<AutoRun, 'bot' | 'ask' | 'loop'> & { id?: string } }>(waiting: readonly T[], held: (bot: string, ask: boolean) => boolean, loopOff: (loop: string) => boolean = () => false): { next: T | null; dropped: T[] } {
   const dropped: T[] = [];
   for (const w of waiting) {
-    if (w.run.bot && held(w.run.bot, !!w.run.ask)) { dropped.push(w); continue; }
+    if (w.run.bot && held(w.run.bot, !!w.run.ask) || w.run.loop && loopOff(w.run.id ?? '')) { dropped.push(w); continue; }
     return { next: w, dropped };
   }
   return { next: null, dropped };
@@ -93,8 +97,14 @@ export class AutoRuns {
   /** The bots whose runs the turn in progress answers. */
   bots(): string[] { return this.current.flatMap((r) => (r.bot ? [r.bot] : [])); }
 
-  /** The turn in progress, or the one a usage limit cut off, is a bot's. */
-  get botTurn() { return [...this.current, ...this.parked].some((r) => !!r.bot); }
+  /** The turn in progress, or the one a usage limit cut off, is a run's own (a bot's or a loop's). */
+  get botTurn() { return [...this.current, ...this.parked].some(ownTurn); }
+
+  /** The loop whose step the turn in progress answers. */
+  get loop(): string | null { return this.current.find((r) => r.loop)?.id ?? null; }
+
+  /** A step of this loop is with the Dispatcher: being answered, or waiting for a turn or a usage limit. */
+  hasLoop(id: string): boolean { return [...this.current, ...this.queued, ...this.held, ...this.parked].some((r) => !!r.loop && r.id === id); }
 
   /** The bots whose turn a usage limit cut off (T-0339). */
   get parkedBots(): string[] { return this.parked.flatMap((r) => (r.bot ? [r.bot] : [])); }
@@ -122,7 +132,7 @@ export class AutoRuns {
   /** A usage limit cut the turn off: its runs wait with the held messages for the turn that goes on after the reset. */
   park() {
     // A bot's turn goes on by itself, not with what was held (resume).
-    if (this.current.some((r) => !!r.bot)) {
+    if (this.current.some(ownTurn)) {
       this.parked = this.current;
       this.held = [...this.queued, ...this.held];
       this.current = [];

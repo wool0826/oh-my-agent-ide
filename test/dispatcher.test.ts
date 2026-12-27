@@ -909,7 +909,8 @@ test('dispatcher: the board lists the same tools in the same order after the spl
     'notify_user', 'run_script', 'remember', 'forget', 'recall', 'search_history', 'task_detail', 'read_result',
     'edit_summary', 'repo_status', 'merge_local_branches', 'predict_overlap', 'find_similar_tasks',
     'app_build_status', 'update_app', 'capture_app_screen', 'revert_task', 'compare_task', 'create_automation',
-    'list_automations', 'remove_automation', 'sleep_when_done',
+    'list_automations', 'remove_automation', 'start_loop', 'list_loops', 'pause_loop', 'resume_loop', 'stop_loop',
+    'set_loop_limits', 'report_loop', 'sleep_when_done',
   ]);
 });
 
