@@ -37,6 +37,7 @@ import { holdAnswer, holdHeard, mergeAnyway, mergedNote, staleHolds, tryAgain } 
 import { triedAgain, triesOver, unfinishedBody, unfinishedIn, unfinishedNote, unfinishedText, unfinishedWhy } from '../shared/mergeRetry';
 import { askHold, askStuck } from './mergeHoldCard';
 import { checksOn, endFullRun, localTestKey, moveDefault, prTestKey, runFacts, startLocalTests, startPrTests, startedMs, testFacts, testForget, testResult, undoMove } from './mergeTests';
+import { SUBJECT_FORMAT, mergedBefore, squashMessage, squashTitle } from '../shared/localMergeMessage';
 import { RECOVER_FORMAT, RECOVER_LOG, movingEntry, queueCommitOf, recoverStep, recovered } from '../shared/queueRecovery';
 import { markLocalMerge } from '../shared/localMerge';
 import { isLocalRepo } from '../shared/localRepo';
@@ -685,7 +686,8 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
     case 'test': {
       putEntry(inPhase(cur, testPhase(build), nowIso()));
       const subjects = (await git(['log', '--reverse', '--format=* %s', `${baseSha}..${sha}`, '--'])).stdout.trim();
-      const message = `${task.title}\n\n${subjects ? `${subjects}\n\n` : ''}Task: ${task.id}\n`;
+      const own = (await git(['log', '--first-parent', '--no-merges', '--reverse', `--format=${SUBJECT_FORMAT}`, `${baseSha}..${sha}`, '--'])).stdout;
+      const message = squashMessage({ title: squashTitle(own, task.title, mergedBefore(task, store.data.tasks)), subjects, taskId: task.id });
       startLocalTests(repo, { branch, sha, base, baseSha, message, mode }, () => void runMergeQueue());
       return MERGE_QUEUE.tick;
     }
