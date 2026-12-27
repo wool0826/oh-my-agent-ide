@@ -1,0 +1,21 @@
+/* A result card's files with their first lines or first screen (T-0689). A box's height is set before its preview is
+   there: --rows lines for text, the same for a picture among several; a picture alone has its own shape. */
+.rprev { --rows: 8; --row: calc(var(--fs-caption) * 1.55); display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; }
+.rsec-files:has(> .rprev.sole):not(:has(.rfiles)) > .zl { display: none; }
+.rpvs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
+.rpvs.many { --rows: 5; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rpv { min-width: 0; border-radius: var(--radius-md); overflow: hidden; background: var(--surface-sunken); box-shadow: var(--rim); cursor: pointer; }
+.rpv:hover { background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-sunken); }
+.rpv:has(.nm:focus-visible) { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.rpv-h { display: flex; align-items: center; gap: var(--space-6); min-height: var(--ctl-row); padding: var(--space-4) var(--space-4) var(--space-4) var(--space-10); font-size: var(--fs-caption); }
+.rpv-h > .sym { flex: none; color: var(--text-secondary); }
+.rpv-h > .nm { flex: 1; min-width: 0; color: inherit; text-decoration: none; outline: none; }
+.rpv-h > a:not(.nm) { flex: 0 1 auto; max-width: 50%; padding-right: var(--space-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-link); cursor: pointer; }
+.rpv-h > .btn { flex: none; color: var(--text-secondary); }
+.rpv-b { box-sizing: border-box; height: calc(var(--rows) * var(--row) + var(--space-8) + var(--space-10)); border-top: 1px solid var(--border-subtle); padding: var(--space-8) var(--space-12) 0; overflow: hidden; background: var(--surface-code); }
+.rpv.pic > .rpv-b { padding: 0; }
+.rpvs:not(.many) > .pic > .rpv-b { height: auto; aspect-ratio: 960 / 340; }
+.rpv-b > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+.rpv-b > .ftx, .rpv-b > .mt { padding: 0; border-radius: 0; background: none; font-size: var(--fs-caption); line-height: 1.55; }
+.rpv-b [class^="hl-"] { color: inherit; font-style: normal; }
+.rpv-b :is(b, .hl-fn) { font-weight: var(--fw-medium); color: var(--text-primary); }

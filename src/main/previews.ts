@@ -8,14 +8,15 @@ import { BrowserWindow, nativeImage, protocol, session, type NativeImage, type S
 import { log } from './log';
 import { paths } from './paths';
 import { PREVIEW, cacheKey, csvRows, imageSize, previewHow, pruneList, textLines, thumbName, thumbUrl, thumbable, tooBig, tooManyPixels, type Preview } from '../shared/filePreview';
+import { holdsSecret, isSecretFile } from '../shared/secretFiles';
 import { isLocalPath, shotUrl } from '../shared/shots';
 import { DIFF_LIMITS, isDiffPath, parseDiffText, type DiffRead } from '../shared/diffText';
 import { IMAGE_CSP, PAGE_CSP, VIEW_IMAGE_MAX_BYTES, VIEW_SCHEME, imageRoot, viewCap, pageDoc, pagePath, pathIn, viewImageType, viewKind, viewText, type ViewFile } from '../shared/fileView';
 import { textOf } from '../shared/multiRead';
 
 /**
- * The Files tab's previews (T-0300, shared/filePreview.ts says which file gets what). Asked for one file at a time,
- * for the tiles on screen only. A picture is made small once and kept under data/previews by the file's path, change
+ * The previews of the Files tab (T-0300) and of the result cards (T-0689): shared/filePreview.ts says which file gets
+ * what. Asked for one file at a time, for what is on screen only. A picture is made small once and kept under data/previews by the file's path, change
  * time and size; text is the file's first 4 KB, read each time. Whatever fails ends as "no preview", never an error.
  */
 
@@ -55,7 +56,8 @@ const fold = (u: string) => (process.platform === 'win32' ? u.toLowerCase() : u)
 function allowed(url: string): boolean {
   if (url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('about:')) return true;
   if (!pageRoot || !url.startsWith('file:')) return false;
-  try { return fold(path.normalize(fileURLToPath(url))).startsWith(pageRoot); } catch { return false; }
+  // A page may show what is beside it, but not a file that keeps secrets.
+  try { const f = path.normalize(fileURLToPath(url)); return fold(f).startsWith(pageRoot) && !isSecretFile(f); } catch { return false; }
 }
 
 /**
@@ -109,9 +111,9 @@ async function readImage(file: string): Promise<NativeImage | null> {
   return img.isEmpty() ? null : img;
 }
 
-function small(img: NativeImage): Buffer {
+function small(img: NativeImage, max: number): Buffer {
   const { width } = img.getSize();
-  return (width > PREVIEW.thumb ? img.resize({ width: PREVIEW.thumb, quality: 'good' }) : img).toPNG();
+  return (width > max ? img.resize({ width: max, quality: 'good' }) : img).toPNG();
 }
 
 let pruning = false;
@@ -130,8 +132,8 @@ async function prune() {
 }
 
 /** The kept picture for the file as it is now, made when it is not there yet. Null when it cannot be made. */
-async function picture(file: string, how: 'image' | 'page', st: fs.Stats): Promise<string | null> {
-  const name = `${crypto.createHash('sha1').update(cacheKey(file, st.mtimeMs, st.size)).digest('hex')}.png`;
+async function picture(file: string, how: 'image' | 'page', st: fs.Stats, width: number): Promise<string | null> {
+  const name = `${crypto.createHash('sha1').update(cacheKey(file, st.mtimeMs, st.size, width)).digest('hex')}.png`;
   const kept = path.join(dir(), name);
   try {
     // Used now: it is the last to be pruned.
@@ -149,7 +151,7 @@ async function picture(file: string, how: 'image' | 'page', st: fs.Stats): Promi
       if (!img) return null;
       await fs.promises.mkdir(dir(), { recursive: true });
       // Written beside and renamed, so a picture half written is never served.
-      await fs.promises.writeFile(`${kept}.tmp`, small(img));
+      await fs.promises.writeFile(`${kept}.tmp`, small(img, width));
       await fs.promises.rename(`${kept}.tmp`, kept);
       void prune();
       return thumbUrl(name);
@@ -174,9 +176,9 @@ async function head(file: string, size: number): Promise<{ text: string; whole: 
 
 /**
  * The preview of one file. `known`: whether the path is one a Worker reported; no other file is read, so the window
- * can see through this no more than the tab already lists and opens.
+ * can see through this no more than the tab already lists and opens. `width`: of the picture, the card's or the tile's.
  */
-export async function filePreview(p: unknown, known: (p: string) => boolean): Promise<Preview> {
+export async function filePreview(p: unknown, known: (p: string) => boolean, width: number = PREVIEW.thumb): Promise<Preview> {
   if (typeof p !== 'string' || !path.isAbsolute(p) || !isLocalPath(p) || !known(p)) return { state: 'none', size: null };
   const how = previewHow(p);
   let st: fs.Stats;
@@ -188,13 +190,14 @@ export async function filePreview(p: unknown, known: (p: string) => boolean): Pr
   try {
     if (how === 'text' || how === 'table') {
       const h = await head(p, size);
+      if (holdsSecret(h.text)) return { state: 'none', size };
       if (how === 'table') { const rows = csvRows(h.text, h.whole); return rows?.length ? { state: 'ok', how, rows, size } : { state: 'na', size }; }
       const lines = textLines(h.text, h.whole);
       return lines?.length ? { state: 'ok', how, lines, size } : { state: 'na', size };
     }
     // A picture main cannot make small is shown as it is (the shots' own address); its size limit is lower.
     if (how === 'image' && !thumbable(p)) return { state: 'ok', how, url: shotUrl(p), size };
-    const url = await picture(p, how, st);
+    const url = await picture(p, how, st, width);
     return url ? { state: 'ok', how, url, size } : { state: 'na', size };
   } catch (e) {
     log.warn(`previews: ${path.basename(p)}: ${(e as Error).message}`);

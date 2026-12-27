@@ -3,10 +3,9 @@ import { renderChatInspector, renderChatTray, markDecision, decisionCard, forget
 import { renderToday } from '../ui/today';
 import { closeShot, openOptionShots } from '../ui/shotview';
 import { $, S, toast, tryCall, ui } from '../ui/core';
-import { go } from '../ui/history';
 import { forgetWsTray, renderComposerDecision } from '../ui/workers';
-import { flashCard, goWaiting } from '../ui/goto';
-import { answerDropped, cardReached } from '../ui/decisionLock';
+import { gotoDecision, goWaiting } from '../ui/goto';
+import { answerDropped } from '../ui/decisionLock';
 import { focusWords, pressOf, saveWords, wordsSent } from '../ui/opinion';
 import type { StepAct } from '../../shared/decisionParts';
 import type { DraftAct } from '../../shared/opinion';
@@ -88,25 +87,10 @@ export async function decisionsAct(a: string, el: HTMLElement, e: Event, pass: (
     case 'next-waiting': goWaiting(1); break;
     // The pager of the Dispatcher's decision tray (T-0254).
     case 'dec-step': goWaiting(el.dataset.v === '-1' ? -1 : 1); break;
-    case 'goto-decision': {
-      // In the view of the Worker that asks, its own panel shows the card.
-      const here = ui.view === 'worker' && ui.wOpen && !!document.getElementById(`wdec-${id}`);
-      if (!here) {
-        // The card is in the tray over the Dispatcher's composer.
-        go({ view: 'chat' });
-        renderChatTray();
-        // The card becomes the selected one and takes the focus, so its keys work at once.
-        markDecision(id);
-        const card = decisionCard(id);
-        card?.focus({ preventScroll: true });
-        card?.scrollIntoView({ block: 'nearest' });
-      }
-      const at = document.getElementById(`${here ? 'wdec' : 'dec'}-${id}`);
-      cardReached(at);
-      flashCard(at);
-      break;
-    }
+    case 'goto-decision': gotoDecision(id); break;
     case 'answer': {
+      // A loop's Start with nothing to start on yet: its tooltip says what is missing.
+      if (el.getAttribute('aria-disabled') === 'true') { toast(el.dataset.tip ?? ''); break; }
       if (marked(el, id, e)) break;
       // The viewer's button answers for its card (T-0366): the card's buttons go off as if pressed there, and the
       // viewer closes once the answer is taken.

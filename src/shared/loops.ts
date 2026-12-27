@@ -66,14 +66,37 @@ export function wordRefusal(w: UserWord, what: string): string | null {
   return `Not done: ${what} needs the user's word, and ${w.userSaid?.trim() ? 'user_said is not in any message of the user; quote their words exactly' : 'this turn was not started by the user'}. If they already said so, call again with their exact words in user_said; otherwise ask them.`;
 }
 
-/** Why a loop cannot start on `repo` with these steps and limits; null when it can. */
-export function startError(x: { repo: string; steps: string[]; limits: LoopLimits }, loops: readonly LoopAuto[]): string | null {
-  if (!x.steps.length) return 'Give the loop at least one step.';
-  if (x.steps.length > STEPS_MAX) return `A loop has at most ${STEPS_MAX} steps.`;
-  if (!hasLimit(x.limits)) return 'A loop needs at least one limit from the user: rounds, until or usd. There is no default: ask them which, and do not pick one yourself.';
-  const on = loops.find((a) => a.loop.state !== 'ended' && a.loop.repo === x.repo);
-  if (on) return `${x.repo} already has a loop: ${on.id} "${on.title}" (${on.loop.state}). One loop per repository: stop it first, or change its limits.`;
-  return null;
+/** What a loop is started with. */
+export interface StartWith { repo: string; steps: string[]; limits: LoopLimits }
+/** A loop as the start rules read it: a LoopView as it is, a LoopAuto as loopOn. */
+export interface LoopOn { id: string; title: string; repo: string; state: LoopState }
+export const loopOn = (a: LoopAuto): LoopOn => ({ id: a.id, title: a.title, repo: a.loop.repo, state: a.loop.state });
+
+/** What keeps a loop from starting; null when it can. `on`: the loop its repository has already (`busy`). */
+export type StartBlock = { why: 'noSteps' | 'steps' | 'limit' | 'past' } | { why: 'busy'; on: LoopOn };
+
+/** `limits: false` leaves them out: the start card asks the user for them. */
+export function startBlock(x: Omit<StartWith, 'limits'> & { limits: LoopLimits | false }, loops: readonly LoopOn[], now: number): StartBlock | null {
+  if (!x.steps.length) return { why: 'noSteps' };
+  if (x.steps.length > STEPS_MAX) return { why: 'steps' };
+  const on = loops.find((l) => l.state !== 'ended' && l.repo === x.repo);
+  if (on) return { why: 'busy', on };
+  if (!x.limits) return null;
+  if (!hasLimit(x.limits)) return { why: 'limit' };
+  return x.limits.until && Date.parse(x.limits.until) <= now ? { why: 'past' } : null;
+}
+
+/** The same for the Dispatcher, in words; null when it can start. */
+export function startError(x: Parameters<typeof startBlock>[0], loops: readonly LoopAuto[], now = Date.now()): string | null {
+  const no = startBlock(x, loops.map(loopOn), now);
+  switch (no?.why) {
+    case undefined: return null;
+    case 'noSteps': return 'Give the loop at least one step.';
+    case 'steps': return `A loop has at most ${STEPS_MAX} steps.`;
+    case 'limit': return 'A loop needs at least one limit from the user: rounds, until or usd. There is no default.';
+    case 'past': return 'The end time is in the past.';
+    case 'busy': return `${x.repo} already has a loop: ${no.on.id} "${no.on.title}" (${no.on.state}). One loop per repository: stop it first, or change its limits.`;
+  }
 }
 
 export function newLoop(x: { id: string; repo: string; steps: string[]; title?: string; limits: LoopLimits; now: string }): LoopAuto {
@@ -280,6 +303,8 @@ export function loopView(a: LoopAuto, tasks: readonly Task[], decisions: Cards):
       return { ...r, tasks: own.map((x) => x.id), usd: own.reduce((s, x) => s + (x.spend?.costUsd ?? 0), 0) };
     }),
     waiting: waitingCards(l, decisions),
+    ask: l.ask && decisions.some((d) => d.id === l.ask && d.status === 'pending') ? l.ask : null,
+    hidden: !!l.hidden,
   };
 }
 

@@ -1992,6 +1992,16 @@ test('T-0364: the PR comments a Worker posts or reads with gh are kept on its ta
   assert.deepEqual(a.commentReads, { 1: '2026-12-14T10:01:00Z' });
 });
 
+test('T-0689: the pages a Worker publishes are kept on its task with their files', () => {
+  const w = addWorker({ sessionId: 'sid' });
+  const a = addTask(w, { title: 'A', ...OWN, branch: 'a' });
+  const s = workers.ensureSession(w)!;
+  s.send('Working on A.');
+  s.ev.onPublished!({ url: 'https://claude.ai/artifact/One1', path: '/o/a.html' });
+  s.ev.onPublished!({ url: 'https://claude.ai/artifact/One1', path: '/o/a2.html' });
+  assert.deepEqual(a.published, [{ url: 'https://claude.ai/artifact/One1', path: '/o/a2.html' }]);
+});
+
 test('held PR feedback is dropped when its PR was merged meanwhile', () => {
   const w = addWorker({ sessionId: 'sid' });
   const a = addTask(w, { title: 'A', status: 'pr_open', prUrl: 'https://github.com/o/r/pull/2', prState: 'OPEN', branch: 'a', finishedAt: now });

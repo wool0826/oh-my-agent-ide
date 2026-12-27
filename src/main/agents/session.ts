@@ -17,6 +17,7 @@ import { artifactEnv, CONNECTOR_CHECK_MS, connectorChanges, connectorSettings, t
 import { t } from '../i18n';
 import { parseArtifactComment, userMessageText, writesComment, type ArtifactComment } from '../../shared/artifactComment';
 import { ghCommentUse, toolResultText, type GhCommentUse } from '../../shared/prComments';
+import { publishUse, publishedUrl, type Published, type PublishUse } from '../../shared/published';
 import { needsRestart } from '../../shared/botMcp';
 import { scrubSecrets } from '../../shared/botWatch';
 import { spawnTracked } from './spawnTracked';
@@ -123,6 +124,8 @@ export interface SessionEvents {
   onArtifactComment?(e: { phase: 'start' | 'end'; comment: ArtifactComment; replied: boolean }): void;
   /** A shell call that read or posted PR comments with gh went through; `output` is what it printed, `at` when it was made (shared/prComments.ts). */
   onPrComments?(use: GhCommentUse, output: string, at: string): void;
+  /** The Worker's own Artifact call put a local HTML file up at an address (shared/published.ts). */
+  onPublished?(p: Published): void;
 }
 
 function userMsg(text: string): SDKUserMessage {
@@ -188,6 +191,8 @@ export class AgentSession {
   private commentReplied = false;
   /** Shell calls in flight that read or post PR comments with gh, until their result comes (onPrComments). */
   private ghCalls = new Map<string, { use: GhCommentUse; at: string }>();
+  /** Artifact calls that put a page up, until their result says where. */
+  private publishCalls = new Map<string, PublishUse>();
   /**
    * Shell commands the turn waits for (T-0604), by tool call, until their result comes. `taskId`: Claude Code's id for
    * a command that has started; `wanted`: a message waits for it to end.
@@ -666,6 +671,7 @@ export class AgentSession {
     this.relocating = false;
     this.turnText = [];
     this.ghCalls.clear();
+    this.publishCalls.clear();
     this.commands.clear();
     this.shellIds.clear();
     this.background = 0;
@@ -743,6 +749,12 @@ export class AgentSession {
               this.ghCalls.delete(b.tool_use_id);
               if (!b.is_error) this.ev.onPrComments?.(gh.use, toolResultText(b.content), gh.at);
             }
+            const pub = b?.type === 'tool_result' ? this.publishCalls.get(b.tool_use_id) : undefined;
+            if (pub) {
+              this.publishCalls.delete(b.tool_use_id);
+              const url = b.is_error ? null : publishedUrl(pub, toolResultText(b.content));
+              if (url) this.ev.onPublished?.({ url, path: pub.path });
+            }
           }
         }
         const c = parseArtifactComment(userMessageText(content));
@@ -787,6 +799,8 @@ export class AgentSession {
             if (this.comment && writesComment(b.name, b.input)) this.commentCalls.add(b.id);
             const gh = ghCommentUse(b.name, b.input);
             if (gh) this.ghCalls.set(b.id, { use: gh, at: new Date().toISOString() });
+            const pub = publishUse(b.name, b.input);
+            if (pub) this.publishCalls.set(b.id, pub);
             if (waitsForShell(b.name, b.input)) this.commands.set(b.id, { command: String(b.input?.command ?? ''), at: Date.now(), taskId: null, wanted: false });
             this.ev.onTool?.(b.name, summarizeTool(b.name, b.input));
           }
@@ -817,6 +831,7 @@ export class AgentSession {
         this.modelSpoke = false;
         this.turnText = [];
         this.ghCalls.clear();
+        this.publishCalls.clear();
         this.commands.clear();
         this.countSpend(m);
         this.endComment();

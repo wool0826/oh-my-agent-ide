@@ -1,7 +1,8 @@
 // Going to something from anywhere in the window: the message field, a Worker, a result, a task, the next waiting
 // decision, and the inbox when Away mode ends.
 import { revealInPanel } from '../../shared/panelWidth';
-import { renderChatInspector } from './chat';
+import { decisionCard, markDecision, renderChatInspector, renderChatTray } from './chat';
+import { cardReached } from './decisionLock';
 import { $, S, t, toast, ui } from './core';
 import { go } from './history';
 import { setAwayOn } from './away';
@@ -34,6 +35,24 @@ export function openWorker(id: string) {
 export function flashCard(card: HTMLElement | null) {
   card?.scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
   card?.classList.remove('flash'); void card?.offsetWidth; card?.classList.add('flash');
+}
+
+/** A decision's card, wherever it shows: selected, in view and with the focus, so its keys work at once. */
+export function gotoDecision(id: string) {
+  // In the view of the Worker that asks, its own panel shows the card.
+  const here = ui.view === 'worker' && ui.wOpen && !!document.getElementById(`wdec-${id}`);
+  if (!here) {
+    // The card is in the tray over the Dispatcher's composer.
+    go({ view: 'chat' });
+    renderChatTray();
+    markDecision(id);
+    const card = decisionCard(id);
+    card?.focus({ preventScroll: true });
+    card?.scrollIntoView({ block: 'nearest' });
+  }
+  const at = document.getElementById(`${here ? 'wdec' : 'dec'}-${id}`);
+  cardReached(at);
+  flashCard(at);
 }
 
 /**

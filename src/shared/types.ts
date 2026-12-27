@@ -13,6 +13,7 @@ import type { TelegramView } from './remote';
 import type { BotMemoryState } from './memoryTidy';
 import type { McpSeen } from './botMcp';
 import type { RelayState } from './shellRelay';
+import type { Published } from './published';
 
 export type Lang = 'en' | 'ko';
 
@@ -169,6 +170,8 @@ export interface Task {
   files: string[];
   /** URLs the final report named besides its PR (published artifacts, other PRs), as "url" or "[title](url)". Unset on tasks saved before this existed. */
   links?: string[];
+  /** The HTML files its Worker published, with the artifact each became (shared/published.ts). */
+  published?: Published[];
   createdAt: string;
   updatedAt: string;
   /** When the task message reached the Worker. Null while a usage limit has kept it from starting; unset on tasks saved before this existed. */
@@ -621,6 +624,8 @@ export interface Decision {
   mergeHold?: MergeHold | null;
   /** dispatcher: the full run of this repository did not finish on this commit (T-0675); the user's own answer only. */
   fullRun?: { repo: string; commit: string } | null;
+  /** dispatcher: the start card of a loop (T-0687, shared/loopStart.ts); it starts on the user's own press only, as the card then reads. */
+  loopStart?: LoopStart | null;
   /** dispatcher: the questions of a card that asks several, answered one at a time (T-0500); `options` is then empty. */
   parts?: DecisionPart[];
   /** parts: the step the card shows, 0…parts.length - 1 a question, parts.length the summary before sending. */
@@ -1022,6 +1027,12 @@ export interface Automation {
 /** What ends a loop (T-0686, shared/loops.ts), as the user gave it: at least one. usd: the API-equivalent estimate. */
 export interface LoopLimits { rounds?: number; until?: string; usd?: number }
 
+/**
+ * What a loop starts with, as its start card shows it and the user changes it there (T-0687). `bad`: what stands in the
+ * end time's field when it is no time ahead. `rev`: goes up when start_loop changes the card, so the fields are drawn anew.
+ */
+export interface LoopStart { title: string; repo: string; steps: string[]; limits: LoopLimits; bad?: string; rev?: number }
+
 /** running; paused: nothing of it goes on; ending: what runs finishes and nothing new starts; ended. */
 export type LoopState = 'running' | 'paused' | 'ending' | 'ended';
 
@@ -1074,6 +1085,8 @@ export interface Loop {
   /** What the Dispatcher's own turns for it cost, besides its tasks (USD, API-equivalent). */
   turnUsd?: number;
   endedAt?: string | null;
+  /** Over, and the user put its card in the sidebar away (T-0687). */
+  hidden?: boolean;
 }
 
 /** A loop is an automation set off by its own rounds: kept in the same list, sent the same way. */
@@ -1102,6 +1115,10 @@ export interface LoopView {
   rounds: (LoopRound & { tasks: string[]; usd: number })[];
   /** Its decision cards not answered yet. */
   waiting: LoopCard[];
+  /** The open card that asks whether to go on after a problem; null when none waits. */
+  ask: string | null;
+  /** Its card in the sidebar was put away. */
+  hidden: boolean;
 }
 
 /**

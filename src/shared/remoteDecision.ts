@@ -19,17 +19,18 @@ export const PHONE_CHOICES = 8;
 /** Telegram's limit on what a button carries back. */
 export const CALLBACK_MAX = 64;
 
-type Asked = Pick<Decision, 'source' | 'options'>;
+type Asked = Pick<Decision, 'source' | 'options'> & Partial<Pick<Decision, 'loopStart'>>;
 
 /**
  * The answers a decision offers on the phone. A permission offers Allow and Deny (T-0548), as its OS notification
- * does; allowing for the whole task stays on the computer. A bot proposal offers none. A plan offers Approve and Deny,
+ * does; allowing for the whole task stays on the computer. A bot proposal and a loop's start card (T-0687)
+ * offer none. A plan offers Approve and Deny,
  * sent after the plan itself. A question offers each of its options (T-0461), the recommended one marked, as the inbox
  * card's buttons answer; one with none, or too many, is answered by a reply.
  */
 export function remoteChoices(say: Say, d: Asked): Choice[] {
   if (d.source === 'permission') return [{ label: say('allow'), answer: ALLOW }, { label: say('deny'), answer: DENY }];
-  if (d.source === 'bot') return [];
+  if (d.source === 'bot' || d.loopStart) return [];
   if (d.source === 'plan') return [{ label: say('plan.approve'), answer: ALLOW }, { label: say('deny'), answer: DENY }];
   if (d.options.length > PHONE_CHOICES) return [];
   return d.options.map((o) => ({ label: o.label, answer: o.label, ...(o.recommended ? { recommended: true } : {}) }));
@@ -54,8 +55,8 @@ export function offersAnswers(n: { source: Decision['source']; choices?: Choice[
  * phone never showed what was asked: free words to a plan would revise it unseen), and not one written while the
  * app was not reading the chat.
  */
-export function answersByReply(d: Pick<Decision, 'source'>, o: { level: RemoteLevel; stale: boolean }): boolean {
-  return d.source !== 'permission' && d.source !== 'bot' && o.level === 'summary' && !o.stale;
+export function answersByReply(d: Pick<Decision, 'source'> & Partial<Pick<Decision, 'loopStart'>>, o: { level: RemoteLevel; stale: boolean }): boolean {
+  return d.source !== 'permission' && d.source !== 'bot' && !d.loopStart && o.level === 'summary' && !o.stale;
 }
 
 /**

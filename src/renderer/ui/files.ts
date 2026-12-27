@@ -3,7 +3,7 @@
 // it opens its file (an image in the app's viewer, a Markdown or HTML report in the sidebar's, ui/fileView.ts); its buttons show it in its folder or copy its path. A file that
 // is gone is dimmed and does not open.
 import { FILE_DAYS_KEY, datedFiles, fileDays, fileDaysToStore, fileEntries, fileName, filesOrder, filterFiles, storedFileDays, type FileDay, type FileEntry, type FileGroup } from '../../shared/fileList';
-import { KIND_ICON, PreviewStore, fileExt, fileKind, fileMeta, previewHow, thumbName, type Preview } from '../../shared/filePreview';
+import { KIND_ICON, fileExt, fileKind, fileMeta, previewHow } from '../../shared/filePreview';
 import { sizeText } from '../../shared/diffView';
 import { isImagePath, isLocalPath } from '../../shared/shots';
 import { dayDate, dayKey, dayStep, toMidnight } from '../../shared/today';
@@ -11,6 +11,7 @@ import { call, esc, locale, moreBtn, nameHtml, S, shownOf, sym, t, ui, when } fr
 import { copyBtnHtml } from './copy';
 import { viewerHtml, viewing } from './fileView';
 import { revealLabel } from './openWith';
+import { PreviewFeed, previewTextHtml } from './previewFeed';
 import { placeAttached } from './shotview';
 import { addTipCards } from './tip';
 
@@ -62,7 +63,17 @@ async function readBorn(list: FileEntry[], redraw: () => void) {
   if (ui.insTab === 'files') redraw();
 }
 
-const previews = new PreviewStore();
+const previews = new PreviewFeed('tile', redrawTiles);
+
+/** A file's preview came or changed: its tile's box is drawn again (not the tab). */
+function redrawTiles(p: string) {
+  const f = fileEntries(S?.tasks ?? []).find((x) => x.path === p);
+  if (!f) return;
+  for (const box of document.querySelectorAll<HTMLElement>('#chat-ins .ftile > .pv')) {
+    const tile = box.parentElement!;
+    if (tile.dataset.path === p) { box.outerHTML = pvHtml(f, tile.classList.contains('gone')); tile.removeAttribute('data-pv'); }
+  }
+}
 
 /** A tile's box while its preview is on its way, or when this file has none. */
 function stateBox(state: 'load' | 'na') {
@@ -77,15 +88,9 @@ function pvHtml(f: FileEntry, gone: boolean) {
   if (!gone && previews.loading(f.path)) return stateBox('load');
   if (v?.state === 'na') return stateBox('na');
   if (v?.state === 'ok' && (v.how === 'image' || v.how === 'page')) return `<div class="pv pic ${v.how}"><img src="${esc(v.url)}" alt="" draggable="false" decoding="async"></div>`;
-  if (v?.state === 'ok') return `<div class="pv"><div class="fmini">${bodyHtml(v, 8, 5)}</div></div>`;
+  if (v?.state === 'ok') return `<div class="pv"><div class="fmini">${previewTextHtml(v, 8, 5)}</div></div>`;
   const ext = fileExt(f.path);
   return `<div class="pv">${sym(KIND_ICON[kind])}${ext ? `<span class="ext">${esc(ext.toUpperCase().slice(0, 6))}</span>` : ''}</div>`;
-}
-
-/** Text as its first lines (a Markdown heading stands out), a table as its first rows under its header. */
-function bodyHtml(v: Extract<Preview, { how: 'text' | 'table' }>, lines: number, rows: number) {
-  if (v.how === 'table') return `<table class="mt">${v.rows.slice(0, rows).map((r, i) => `<tr>${r.map((c) => (i ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`)).join('')}</tr>`).join('')}</table>`;
-  return `<pre class="ftx">${v.lines.slice(0, lines).map((l) => (l.startsWith('#') ? `<b>${esc(l)}</b>` : esc(l))).join('\n')}</pre>`;
 }
 
 const folderOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')) + 1);
@@ -99,7 +104,7 @@ function cardHtml(p: string) {
       : v.state === 'na' ? state('na', 's-eyeoff')
         : v.state !== 'ok' ? ''
           : v.how === 'image' || v.how === 'page' ? `<div class="fpp art ${v.how}" data-path="${esc(p)}"><img src="${esc(v.url)}" alt="" draggable="false"></div>`
-            : `<div class="fpp txt">${bodyHtml(v, 9, 9)}</div>`;
+            : `<div class="fpp txt">${previewTextHtml(v, 9, 9)}</div>`;
   const meta = fileMeta(p, typeof v?.size === 'number' ? sizeText(v.size) : null);
   return `${pv}<div class="pi"><b class="nm">${nameHtml(fileName(p))}</b><span class="pd">${esc(folderOf(p))}</span>${meta ? `<span class="pmeta">${esc(meta)}</span>` : ''}</div>`;
 }
@@ -124,21 +129,6 @@ let seen: IntersectionObserver | null = null;
 let seenIn: Element | null = null;
 let watching = 0;
 
-/** Asks main for the preview of one tile that came on screen, then draws that tile's box again (not the tab). */
-function ask(p: string) {
-  if (!previews.wants(p)) return;
-  previews.begin(p);
-  void call<Preview>('files:preview', p).catch((): Preview => ({ state: 'na', size: null })).then((v) => {
-    if (!previews.set(p, v ?? { state: 'na', size: null })) return;
-    const f = fileEntries(S?.tasks ?? []).find((x) => x.path === p);
-    if (!f) return;
-    for (const box of document.querySelectorAll<HTMLElement>('#chat-ins .ftile > .pv')) {
-      const tile = box.parentElement!;
-      if (tile.dataset.path === p) { box.outerHTML = pvHtml(f, tile.classList.contains('gone')); tile.removeAttribute('data-pv'); }
-    }
-  });
-}
-
 /** Watches the tiles that still need a preview: each is asked about once it is on screen, or close to it. */
 function watchTiles() {
   cancelAnimationFrame(watching);
@@ -152,7 +142,7 @@ function watchTiles() {
         for (const e of entries) {
           if (!e.isIntersecting) continue;
           seen?.unobserve(e.target);
-          ask((e.target as HTMLElement).dataset.path ?? '');
+          previews.ask((e.target as HTMLElement).dataset.path ?? '');
         }
       }, { root: box, rootMargin: '160px 0px' });
     }
@@ -161,23 +151,15 @@ function watchTiles() {
   });
 }
 
-/** The files whose kept picture failed and were asked for again: a second failure is "no preview", not another ask. */
-const reasked = new Set<string>();
-
 // A kept picture that is gone (pruned, or the folder was emptied): the tile asks again and shows its state meanwhile.
 document.addEventListener('error', (e) => {
   const img = e.target instanceof HTMLImageElement ? e.target : null;
   // The hover card's larger picture is the same kept file: the card is drawn again from what the tile gets.
   const card = img?.closest<HTMLElement>('#tip .fpp');
   const p = (card ?? img?.closest<HTMLElement>('#chat-ins .ftile'))?.dataset.path;
-  const had = p ? previews.get(p) : undefined;
-  if (!img || !p || had?.state !== 'ok' || (had.how !== 'image' && had.how !== 'page')) return;
-  // The file itself did not load as a picture: asking again would only fail again.
-  if (thumbName(had.url) === null || reasked.has(had.url)) { previews.set(p, { state: 'na', size: had.size }); if (!card) img.parentElement!.outerHTML = stateBox('na'); return; }
-  reasked.add(had.url);
-  previews.drop(p);
-  if (card) { img.remove(); const pv = document.querySelector<HTMLElement>(`#chat-ins .ftile[data-path="${CSS.escape(p)}"] .pv`); if (pv) pv.outerHTML = stateBox('load'); } else img.parentElement!.outerHTML = stateBox('load');
-  ask(p);
+  if (!img || !p) return;
+  if (card) img.remove();
+  previews.failed(p);
 }, true);
 
 /** The Today and Yesterday headings turn at midnight, with or without a change of state. */

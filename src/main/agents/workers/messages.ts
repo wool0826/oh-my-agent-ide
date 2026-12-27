@@ -36,6 +36,7 @@ import { hasSlot, hold, startTask, waitForSlot } from './queue';
 import { takeNotices } from './notices';
 import { checkpoint } from './results';
 import { noteCommentUse, type GhCommentUse } from '../../../shared/prComments';
+import { notePublished as addPublished, type Published } from '../../../shared/published';
 import { scopePrompt } from '../../../shared/requestScope';
 import { localRevertMergeLine } from '../../../shared/revert';
 import type { CommandInWay } from '../../../shared/longCommand';
@@ -260,6 +261,14 @@ export function notePrComments(m: WorkerManager, w: Worker, use: GhCommentUse, o
   const task = m.currentTask(w);
   if (!task) return;
   noteCommentUse(task, use, output, at);
+  store.changed();
+}
+
+/** The Worker published an HTML file in a turn on its task: its result card shows the link with that file (T-0689). */
+export function notePublished(m: WorkerManager, w: Worker, p: Published) {
+  const task = m.currentTask(w);
+  if (!task) return;
+  task.published = addPublished(task.published, p);
   store.changed();
 }
 

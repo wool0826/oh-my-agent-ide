@@ -2,9 +2,8 @@
 // (shared/settingsTable.ts), drawn from it here and read back by it. The panes and what is special are in settings.ts.
 import type { SettingsView } from '../../shared/types';
 import type { Words, Section, SettingRow } from '../../shared/settingsRow';
-import type { Key } from '../../shared/i18n';
 import { SETTINGS, SHOWN, rowsOf, typedValue, type SettingKey } from '../../shared/settingsTable';
-import { stepNum } from './controls';
+import { stepField, stepNum } from './controls';
 import { ddTrigger, esc, ide, iconButton, modelLabel, S, switchHtml, sym, t } from './core';
 import { segc } from './segments';
 
@@ -31,17 +30,6 @@ function modelPicker(id: string, value: string, label: string) {
   return `<span class="dd"><input type="hidden" id="${id}" value="${esc(value)}">${ddTrigger(`<span>${esc(modelLabel(value))}</span>`, label, { attrs: ` data-dd="${id}"` })}</span>`;
 }
 
-/**
- * A number with - and +. `unit` goes beside the number ("min", "days"), and 0 then reads "Never" (G1): the label
- * names the setting only.
- */
-function stepper(id: string, value: number, min: number, max: number, label: string, unit?: Key, zero: Key = 'set.never') {
-  const never = !!unit && value === 0;
-  const extra = unit ? ` data-never="${esc(t(zero))}" aria-describedby="${id}-u"` : '';
-  const u = unit ? `<span class="step-u" id="${id}-u"${never ? ' hidden' : ''}>${t(unit)}</span>` : '';
-  return `<span class="step${unit ? ' unit' : ''}" role="group" aria-label="${esc(label)}"><button type="button" data-step="-1" data-for="${id}" aria-label="${t('set.stepDown')}" data-tip="${t('set.stepDown')}">${sym('s-minus')}</button><input id="${id}" class="step-v${never ? ' never' : ''}" inputmode="numeric" value="${never ? esc(t(zero)) : value}" data-min="${min}" data-max="${max}"${extra} aria-label="${esc(label)}">${u}<button type="button" data-step="1" data-for="${id}" aria-label="${t('set.stepUp')}" data-tip="${t('set.stepUp')}">${sym('s-plus')}</button></span>`;
-}
-
 function slider(id: string, value: number, label: string) {
   return `<span class="slider-wrap">${sym('s-speaker', 'slider-ic')}<input id="${id}" class="slider" type="range" min="0" max="100" step="5" value="${value}" style="--val:${value}%" aria-label="${esc(label)}"><output class="slider-out" for="${id}">${value}</output></span>`;
 }
@@ -55,7 +43,7 @@ function control(r: SettingRow<unknown>, value: unknown): string {
   switch (r.control) {
     case 'switch': return switchHtml(value === true, ` id="${r.id}"`);
     case 'seg': return segc(r.id, String(value), r.options.map((o) => ({ value: o.value, label: words(o.label) })), name, r.change ? `data-change="${r.change}"` : '');
-    case 'step': return stepper(r.id, Number(value), r.min, r.max, name, r.unit, r.zero);
+    case 'step': return stepField(r.id, Number(value), r.min, r.max, name, { unit: r.unit, zero: r.zero });
     case 'slider': return slider(r.id, Number(value), name);
     case 'model': return modelPicker(r.id, String(value), name);
     case 'text': return `<input class="inp w" id="${r.id}" value="${esc(String(value))}"${r.placeholder ? ` placeholder="${esc(words(r.placeholder))}"` : ''}${r.code ? ' spellcheck="false" autocomplete="off"' : ''}>`;

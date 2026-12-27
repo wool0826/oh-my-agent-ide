@@ -38,3 +38,9 @@ test('merge hold: the Dispatcher cannot withdraw, change or close the card of a 
   const full = { id: 'd', source: 'dispatcher' as const, status: 'pending' as const, fullRun: { repo: 'demo', commit: 'abc' } };
   assert.match(closeRefusal(full, 'd')!, /full run that did not finish/);
 });
+
+test('board asks: a loop\'s start card is changed by start_loop and answered by the user\'s press only', () => {
+  const d = { id: 'd', source: 'dispatcher' as const, status: 'pending' as const, loopStart: { title: 'Improve it', repo: 'demo', steps: ['Improve it'], limits: { rounds: 3 } } };
+  assert.match(cardRefusal(d, 'd', true)!, /call start_loop again/);
+  assert.match(closeRefusal(d, 'd')!, /only the user's own press/);
+});

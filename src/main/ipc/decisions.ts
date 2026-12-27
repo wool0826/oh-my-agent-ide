@@ -20,6 +20,7 @@ import { answerScriptCard } from '../scripts';
 import { answerUpdateCard } from '../updateApp';
 import { answerHoldCard } from '../prmonitor';
 import { answerFullRunCard } from '../fullRun';
+import { answerStart, checkStart } from '../loopStart';
 import { AWAY_CHOICES, AWAY_RULES, type AwayChoice } from '../../shared/awayMode';
 
 /**
@@ -29,11 +30,16 @@ import { AWAY_CHOICES, AWAY_RULES, type AwayChoice } from '../../shared/awayMode
  * (T-0682).
  */
 export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = false, say = '') {
+  const card = store.data.decisions.find((x) => x.id === id);
+  if (card && !heldByWords(card, ans, say)) checkStart(card, ans);
   const d = answerDecision(id, ans, true, say);
   if (!d) return;
   const shown = shownAnswer(t, d, ans);
   const who = d.workerId ? `${d.workerId}: ` : '';
   store.chat('decision', `${who}${oneLine(decisionName(d), 80)} → ${shown}`);
+  // A loop's start card (T-0687): Start and Cancel are the app's to carry out, unless words came
+  // with them; the Dispatcher hears of it with its next turn.
+  if (d.loopStart && !say.trim() && answerStart(d, ans)) return;
   // run_script (T-0486): the run answer runs the script as shown; its [Shell run] result is the Dispatcher's next turn.
   // None of these cards acts when words came with the option (T-0682): the Dispatcher reads them first.
   const back = heldByWords(d, ans, say);
@@ -44,7 +50,7 @@ export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = f
   const hold = d.mergeHold ? answerHoldCard(d, ans, back) : null;
   // The full run after build-only merges did not finish (T-0675).
   const full = d.fullRun ? answerFullRunCard(d, ans, back) : null;
-  const heard = hold ? hold.heard : full ? full.heard : back ? `${ans} ${HELD_BACK}` : update ? update.heard : run === 'changed' ? `${ans} (it did not run: the saved script was changed or removed after the card was posted; call run_script again to ask with the command as it is now)` : ans;
+  const heard = hold ? hold.heard : full ? full.heard : d.loopStart ? `${ans} (the loop "${d.loopStart.title}" on ${d.loopStart.repo} did not start; to ask with what they want changed, call start_loop again)` : back ? `${ans} ${HELD_BACK}` : update ? update.heard : run === 'changed' ? `${ans} (it did not run: the saved script was changed or removed after the card was posted; call run_script again to ask with the command as it is now)` : ans;
   // A mock-up's card (T-0520) tells the Dispatcher the mock-up task and the chosen option's link too.
   if (d.source === 'dispatcher' && !inChat && run !== 'run') dispatcher.decisionAnswered(d.title, toldAnswer(d.options, ans, heard, say), via === 'telegram', partsNote(d.parts, ans) !== null, [mockupNote(d, ans, store.data.tasks), pickNote(d.id, automations.loops())].filter(Boolean).join('\n'));
   update?.start();

@@ -197,3 +197,21 @@ test('T-0364: a session tells its owner what a gh call that posted or read PR co
   // The time of the call, not of its result: what was written while gh ran is not taken as read.
   assert.ok(seen[0].at >= before && seen[0].at <= new Date().toISOString());
 });
+
+test('T-0689: a session tells its owner which file an Artifact call put up and where, once it went through', () => {
+  const seen: { url: string; path: string }[] = [];
+  const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: null }, { onPublished: (p) => seen.push(p) });
+  s.start();
+  const call = (id: string, input: unknown) => ({
+    type: 'assistant', parent_tool_use_id: null,
+    message: { model: 'claude-opus-5-5', content: [{ type: 'tool_use', id, name: 'Artifact', input }], usage: { input_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 5 } },
+  });
+  const done = (id: string, text: string, isError = false) => ({ type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: [{ type: 'text', text }], is_error: isError }] } });
+  feed(s, call('t1', { file_path: '/o/a.html' }));
+  feed(s, call('t2', { action: 'read', url: 'https://claude.ai/artifact/Other1' }));
+  feed(s, call('t3', { file_path: '/o/b.html' }));
+  feed(s, done('t2', 'https://claude.ai/artifact/Other1'));
+  feed(s, done('t3', 'Refused: https://claude.ai/artifact/Bad1', true));
+  feed(s, done('t1', 'Published to https://claude.ai/artifact/Good1'));
+  assert.deepEqual(seen, [{ url: 'https://claude.ai/artifact/Good1', path: '/o/a.html' }]);
+});

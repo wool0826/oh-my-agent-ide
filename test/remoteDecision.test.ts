@@ -180,3 +180,10 @@ test('remoteDecision: a second-row button carries its icon and fits in 64 bytes 
   for (const b of all) assert.ok(Buffer.byteLength(b.data!) <= 64, b.data);
   assert.deepEqual(readPress(navButton.reply(say, id).data), { kind: 'write', ref: `d:${id}` });
 });
+
+test('remote decision: a loop\'s start card is not answered from the phone (T-0687)', () => {
+  const d = { source: 'dispatcher' as const, options: opts('Start', 'Cancel'), loopStart: { title: 'Improve it', repo: 'demo', steps: ['Improve it'], limits: { rounds: 3 } } };
+  assert.deepEqual(remoteChoices(say, d), []);
+  assert.equal(answersByReply(d, { level: 'summary', stale: false }), false);
+  assert.equal(answersByReply({ ...d, loopStart: null }, { level: 'summary', stale: false }), true);
+});
