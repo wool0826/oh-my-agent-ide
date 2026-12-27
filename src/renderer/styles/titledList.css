@@ -1,0 +1,15 @@
+/* Titled lists in the chat (T-0688, shared/titledList.ts): titles beside their texts where the bubble has room, the
+   plain list where it does not. After refinements.css, which spaces the lists of a bubble. */
+#chat-thread { container: chat / inline-size; }
+@container chat (min-width: 520px) {
+  .bub:has(> .tl) { min-width: min(480px, 70cqi); }
+  .bub > .tl { --tl-w: 9.5em; margin: var(--space-2) 0 var(--space-6); }
+  .bub > ul.tl { list-style: none; padding-left: 0; }
+  /* The title floats in the item's padding rather than in a grid, so a selection copies the same text as the plain list. */
+  .tl > li { display: flow-root list-item; position: relative; margin: 0; padding: var(--space-4) 0 var(--space-4) calc(var(--tl-w) + var(--space-12)); color: var(--text-secondary); }
+  .tl > li + li { border-top: 1px solid var(--border-subtle); }
+  .tl > li::marker { color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+  .tl > li > .tl-t { float: left; width: var(--tl-w); margin-left: calc(-1 * (var(--tl-w) + var(--space-12))); font-weight: 600; color: var(--text-primary); }
+  /* The mark between title and text (": ", " - ", a line break): out of sight, but copied. */
+  .tl-c { position: absolute; font-size: 0; white-space: pre; }
+}
