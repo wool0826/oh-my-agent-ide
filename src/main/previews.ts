@@ -8,7 +8,7 @@ import { BrowserWindow, nativeImage, protocol, session, type NativeImage, type S
 import { log } from './log';
 import { paths } from './paths';
 import { PREVIEW, cacheKey, csvRows, imageSize, previewHow, pruneList, textLines, thumbName, thumbUrl, thumbable, tooBig, tooManyPixels, type Preview } from '../shared/filePreview';
-import { holdsPrivateKey, isSecretFile } from '../shared/secretFiles';
+import { holdsSecret, isSecretFile } from '../shared/secretFiles';
 import { isLocalPath, shotUrl } from '../shared/shots';
 import { DIFF_LIMITS, isDiffPath, parseDiffText, type DiffRead } from '../shared/diffText';
 import { IMAGE_CSP, PAGE_CSP, VIEW_IMAGE_MAX_BYTES, VIEW_SCHEME, imageRoot, viewCap, pageDoc, pagePath, pathIn, viewImageType, viewKind, viewText, type ViewFile } from '../shared/fileView';
@@ -190,7 +190,7 @@ export async function filePreview(p: unknown, known: (p: string) => boolean, wid
   try {
     if (how === 'text' || how === 'table') {
       const h = await head(p, size);
-      if (holdsPrivateKey(h.text)) return { state: 'none', size };
+      if (holdsSecret(h.text)) return { state: 'none', size };
       if (how === 'table') { const rows = csvRows(h.text, h.whole); return rows?.length ? { state: 'ok', how, rows, size } : { state: 'na', size }; }
       const lines = textLines(h.text, h.whole);
       return lines?.length ? { state: 'ok', how, lines, size } : { state: 'na', size };

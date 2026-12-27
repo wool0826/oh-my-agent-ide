@@ -175,7 +175,7 @@ function resultParts(x: Task | null, own: readonly string[] | null | undefined, 
   const prs = x ? taskPrs(x, S?.tasks ?? [], S?.repos ?? [], own) : [];
   const cited = notChips(urls, prs);
   const nFiles = x?.files.length ?? 0;
-  const { html: files, links } = preview ? resultFilesHtml(rest, cited, x?.published, key, nFiles === 1) : { html: fileChips(rest, key), links: cited };
+  const { html: files, links } = preview ? resultFilesHtml(rest, cited, x?.published, key, nFiles === 1, x?.finishedAt ?? '') : { html: fileChips(rest, key), links: cited };
   return { files: shots + files, nFiles, prs: prs.length ? `<div class="prs">${prs.map(prChip).join('')}</div>` : '', nPrs: prs.length, links: links.map(linkRowHtml).join(''), nLinks: links.length, spend: spendHtml(x?.spend, true, x ?? undefined) };
 }
 

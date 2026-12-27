@@ -48,16 +48,17 @@ function groupHtml(key: string, g: Group) {
 
 /**
  * A card's files (without its screenshots) and the links that are left for its links zone. `key` names the card;
- * `sole`: it is the only file of the card, whose preview needs no count over it.
+ * `sole`: it is the only file of the card, whose preview needs no count over it. `rev`: when its task last reported, as
+ * a later report may bring other files or write the same ones anew.
  */
-export function resultFilesHtml(files: string[], links: readonly ReportLink[], said: readonly Published[] | undefined, key: string, sole: boolean): { html: string; links: ReportLink[] } {
+export function resultFilesHtml(files: string[], links: readonly ReportLink[], said: readonly Published[] | undefined, key: string, sole: boolean, rev: string): { html: string; links: ReportLink[] } {
   const r = resultPreviews(files, links, said);
   groups.delete(key);
   if (!r.items.length) return { html: fileChips(files, key), links: r.links };
   const g: Group = { files, items: r.items, chips: new Set(r.chips) };
   groups.set(key, g);
   if (groups.size > KEPT) groups.delete(groups.keys().next().value!);
-  return { html: `<div class="rprev${sole ? ' sole' : ''}" data-key="${esc(key)}">${groupHtml(key, g)}</div>`, links: r.links };
+  return { html: `<div class="rprev${sole ? ' sole' : ''}" data-key="${esc(key)}" data-rev="${esc(rev)}">${groupHtml(key, g)}</div>`, links: r.links };
 }
 
 /** A file's preview came or changed: the cards that show it are drawn again there only, and the reader's place stays. */
@@ -80,11 +81,11 @@ function redraw(p: string) {
 
 let seen: IntersectionObserver | null = null;
 let seenIn: Element | null = null;
-/** The card each watched element was drawn for, and those on screen now. */
-let watched = new WeakMap<Element, string>();
+/** The card and report each watched element was drawn for, and those on screen now. */
+let watched = new WeakMap<Element, { key: string; rev: string }>();
 const onScreen = new Set<Element>();
 
-const pathsOf = (el: Element) => groups.get(watched.get(el) ?? '')?.items.map((x) => x.path) ?? [];
+const pathsOf = (el: Element) => groups.get(watched.get(el)?.key ?? '')?.items.map((x) => x.path) ?? [];
 
 function moved(entries: IntersectionObserverEntry[]) {
   for (const e of entries) {
@@ -111,11 +112,11 @@ export function watchPreviews(th: HTMLElement) {
   }
   for (const el of onScreen) if (!el.isConnected) onScreen.delete(el);
   for (const el of th.querySelectorAll<HTMLElement>('.rprev')) {
-    const key = el.dataset.key!;
-    if (watched.get(el) === key) continue;
-    // An element that now shows another card is asked about anew.
-    if (watched.has(el)) seen.unobserve(el);
-    watched.set(el, key);
+    const key = el.dataset.key!, rev = el.dataset.rev!, was = watched.get(el);
+    if (was?.key === key && was.rev === rev) continue;
+    // An element that now shows another card, or a later report of its task, is asked about anew.
+    if (was) seen.unobserve(el);
+    watched.set(el, { key, rev });
     seen.observe(el);
   }
 }

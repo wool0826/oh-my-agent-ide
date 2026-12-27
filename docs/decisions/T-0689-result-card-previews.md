@@ -13,8 +13,9 @@
    - Files with an artifact link come first. Screenshots keep their own strip, and patches their change counts.
    - The "Files N" line is left out when the one file of a card is a box, as in the mock-up.
 4. **A file that keeps secrets has no preview, in the Files tab either.**
-   - Told by its name (`.env`, keys, certificates, credentials, the folders of keys), and a text with a private key in it by that text. A page that is drawn cannot load such a file beside it.
+   - Told by its name (`.env`, keys, certificates, credentials, the folders of keys), and a text with a private key or a known kind of token in it by that text. A page that is drawn cannot load such a file beside it.
    - Its chip stays, and opening it works as before.
+   - Telegram keeps its own, stricter rule: it sends files out, and also holds back a document about secrets, which a preview may show.
 5. **The card uses the Files tab's maker and store, with pictures of 960 px.**
    - One file at a time, under the same limit of space. A tile's picture is too coarse for the width of a card.
    - A card asks when it is on screen or 160 px from it, each time it comes there; the app looks at the file's time and size and makes a picture again only when they changed. A picture still waiting when its card leaves is not made.
