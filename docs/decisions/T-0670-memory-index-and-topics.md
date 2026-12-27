@@ -23,11 +23,14 @@ choices behind it and the ones made on the way.
    - They cannot open a file, so an index would only cost characters.
 8. **A memory change no longer starts a new Dispatcher session.**
    - Changes T-0393, where a hand edit or a pull did. The next message carries what differs from what the session was told; the session's own `remember` and `forget` are left out, as their answers said it. More than 20 lines send the digest once.
+   - A topic file that changed is only named ("Changed: …"): the session may have opened it, and its entries are in no prompt.
 9. **The move runs once, checks itself, and can be cut off anywhere.**
    - Commit, copies in `data/backups`, topic files, a check that every entry is in a file of its scope, and only then the shorter core files. An entry not found puts everything back.
+   - `.moving.md` holds the list of moved entries while the core files are written, so a move cut off there still knows them. A file that is locked stops the move, not the start of the app; it goes on at the next start or sync.
+   - A file made by hand whose name no repository would get (`repos/my notes.md`) stays as it is.
    - With a remote it waits for the first good sync, as another PC may have moved the files already.
 10. **`.moved.md` lists a hash of each moved entry, so an older app on another PC cannot bring them back.**
-    - Git merges these files line by line, which can return moved entries to a core. After a pull they are taken out again. An entry put back by hand on this PC leaves the list.
-    - The older app cannot replace or forget an entry in a topic file; what it saves arrives in the core and stays there.
+    - Git merges these files line by line, which can return moved entries to a core. After a sync they are taken out again, but only when a topic file has the entry: the core never loses the only copy. An entry put back by hand on this PC leaves the list.
+    - The older app cannot replace or forget an entry in a topic file; what it saves arrives in the core and stays there. An entry forgotten here can come back from its copy, as before this change.
 11. **The Memory view keeps its layout.**
     - Topic files are rows like the others: the preferences and their topics first, then the last changed. Grouping the rows by scope would need a mock-up and is not built.

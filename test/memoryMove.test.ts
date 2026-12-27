@@ -4,13 +4,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { forgetEntry, initMemory, memoryDigest, memoryTold, repoMemory, revisePreference, saveEntry, syncMemory, workerMemoryDigest, writeMemory } from '../src/main/memory';
+import { forgetEntry, initMemory, memoryDigest, memorySync, memoryTold, repoMemory, revisePreference, saveEntry, syncMemory, workerMemoryDigest, writeMemory } from '../src/main/memory';
 import { memoryTexts, readMemoryText } from '../src/main/memoryFiles';
 import { commitAll, syncRepo } from '../src/main/memorySync';
 import { paths } from '../src/main/paths';
 import { loadSettings } from '../src/main/settings';
-import { MOVED_FILE, lostEntries, planMove } from '../src/shared/memoryMove';
+import { MOVED_FILE, MOVING_FILE, afterPull, lostEntries, planMove } from '../src/shared/memoryMove';
 import { fileEntries } from '../src/shared/memoryEdit';
 import { ruleFile, type MemText } from '../src/shared/memoryTopics';
 
@@ -140,6 +141,67 @@ test('memoryMove: a move cut off after the topic files goes on at the next start
   assert.deepEqual(everyRule(), [...PREFS, ...APP, ...LIB].sort());
 });
 
+test('memoryMove: a move cut off between the core files still lists what had gone', async () => {
+  await profile();
+  await initMemory();
+  const whole = readMemoryText(MOVED_FILE);
+  const root = await profile();
+  const plan = planMove(oldTexts(), '', (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 12));
+  for (const f of [...plan.topics, plan.cores[0], { rel: MOVING_FILE, text: plan.moved }]) {
+    fs.mkdirSync(path.dirname(path.join(root, f.rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, f.rel), f.text);
+  }
+  await initMemory();
+  assert.deepEqual(everyRule(), [...PREFS, ...APP, ...LIB].sort());
+  assert.deepEqual(readMemoryText(MOVED_FILE).split('\n').sort(), whole.split('\n').sort());
+  assert.equal(readMemoryText(MOVING_FILE), '');
+});
+
+test('memoryMove: a file that cannot be written does not stop the start, and the move ends at the next one', async () => {
+  const root = await profile();
+  const core = path.join(root, 'repos/lib.md');
+  fs.chmodSync(core, 0o444);
+  await initMemory();
+  assert.equal(readMemoryText(MOVED_FILE), '');
+  fs.chmodSync(core, 0o666);
+  await initMemory();
+  assert.ok(readMemoryText(MOVED_FILE));
+  assert.deepEqual(everyRule(), [...PREFS, ...APP, ...LIB].sort());
+});
+
+test('memoryMove: a file made by hand with an odd name is left as it is and does not stop the others', async () => {
+  const odd = `# Mine\n\n${lesson(1, 'An e2e test of my own.')}\n`;
+  await profile({ ...OLD, 'repos/my notes.md': odd });
+  await initMemory();
+  assert.equal(readMemoryText('repos/my notes.md'), odd);
+  assert.equal(entries('repos/app/tests.md').length, 8);
+});
+
+test('memoryMove: a mark that a merge brought back does not take out the only copy of an entry', () => {
+  const x = lesson(1, 'An e2e flow needs a port.');
+  const core = { rel: 'repos/a.md', text: `# a\n\n${x}\n` };
+  const { moved, topics } = planMove([core], '', String);
+  assert.deepEqual(afterPull([core], moved, String), []);
+  assert.deepEqual(afterPull([core, ...topics], moved, String), [{ rel: 'repos/a.md', text: '# a\n\n' }]);
+  assert.deepEqual(afterPull([core, { ...topics[0], rel: 'repos/b/tests.md' }], moved, String), [], 'the same text in another repository is no copy');
+});
+
+test('memoryMove: a save never writes over a topic file, whatever case or dots the repository is named with', async () => {
+  await profile(null);
+  await initMemory();
+  for (const name of ['.github', 'MyApp', '..']) {
+    saveEntry('repo', 'First fact for the topic.', name, { topic: 'tests' });
+    const r = saveEntry('repo', 'Another one, quite different.', name, { topic: 'tests' });
+    assert.equal(entries(r.file).length, 2, name);
+    assert.ok(memoryTold().index.some((l) => l.startsWith(`- ${r.file}: `)), `${name} is in the index`);
+  }
+  const other = saveEntry('repo', 'A third thing said of it.', 'myapp', { topic: 'tests' });
+  assert.equal(other.file, 'repos/MyApp/tests.md');
+  assert.equal(entries(other.file).length, 3);
+  assert.match(workerMemoryDigest('myapp'), /repos\/MyApp\/tests\.md/);
+  assert.match(readMemoryText('preferences.md'), /^# Preferences/);
+});
+
 test('memoryMove: a folder that starts empty has nothing to move, now or later', async () => {
   await profile(null);
   await initMemory();
@@ -239,6 +301,27 @@ test('memoryMove: with a PC on the older app nothing is lost and moved entries d
   assert.match(old.read('repos/app/tests.md'), /needs its own port/);
   assert.match(old.read('repos/app.md'), /The old PC learned this/);
   assert.doesNotMatch(old.read('repos/app.md'), /needs its own port/);
+});
+
+test('memoryMove: what an older PC brought back is taken out also when the push after the merge failed', async () => {
+  const remote = bare();
+  const root = await profile(OLD, remote);
+  git(root, 'push', '-q', remote, 'master');
+  await initMemory();
+  await syncMemory();
+  // The remote has a moved entry in the core again, as a line-by-line merge leaves it, and takes no push now.
+  const old = otherPc(remote);
+  await old.append('repos/app.md', APP[1]);
+  await old.sync();
+  const hook = path.join(remote, 'hooks', 'pre-receive');
+  fs.writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  await syncMemory();
+  assert.equal(memorySync().state, 'error');
+  assert.ok(!entries('repos/app.md').includes(APP[1]));
+  fs.rmSync(hook);
+  await syncMemory();
+  assert.equal(memorySync().state, 'ok');
+  assert.deepEqual(everyRule(), [...PREFS, ...APP, ...LIB].sort());
 });
 
 test('memoryMove: two PCs that both move make the same files', async () => {

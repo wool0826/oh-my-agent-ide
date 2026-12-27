@@ -15,8 +15,10 @@ export interface Entry {
 const BULLET = /^(?:[-*]|\d+\.) /;
 /** The date and source the app puts after an entry. */
 const STAMP = /\s*_\(\d{4}-\d{2}-\d{2}[^)]*\)_\s*$/;
-/** "preferences.md:13 " or "[ide] repos/x.md:4 " in front of a line recall gave, "repos/x.md: " in a [Memory updated] one. */
-const WHERE = /^(?:[-*] )?(?:\[\w+\]\s+)?([\w./-]+\.md):(?:\d+)?\s+/;
+/** "preferences.md:13 " or "[ide] repos/x.md:4 " in front of a line recall gave. */
+const WHERE = /^(?:[-*] )?(?:\[\w+\]\s+)?[\w./-]+\.md:\d+\s+/;
+/** The same, or "repos/x.md: " as a [Memory updated] line has it: in a quote only, an entry can begin so itself. */
+const QUOTED = /^(?:[-*] )?(?:\[\w+\]\s+)?([\w./-]+\.md):(?:\d+)?\s+/;
 /** Shorter than this, a quote matches too much. */
 const MIN_QUOTE = 8;
 /** A quote matches an entry by words when each has at least this share of the other's words. */
@@ -59,8 +61,11 @@ const both = (a: string, b: string) => Math.min(overlap(a, b), overlap(b, a));
 
 export type Miss = 'none' | 'many';
 
-/** The file a quote was taken from, when recall's "file:line" is still in front of it. */
-export const quotedFile = (quote: string): string | null => WHERE.exec(quote.trim())?.[1] ?? null;
+/** The file a quote was taken from and the quote without it, when the file is still in front of it. */
+export function quotedFrom(quote: string): { file: string; text: string } | null {
+  const m = QUOTED.exec(quote.trim());
+  return m && { file: m[1], text: quote.trim().slice(m[0].length) };
+}
 
 /**
  * The entry a quote names: the one that holds it (or that it holds) word for word, else the one that shares most

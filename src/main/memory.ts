@@ -12,12 +12,12 @@ import { alreadySaved, cleanDecisionFile } from '../shared/decisionMemory';
 import { TASK_HITS_MAX, botDigest, coreRoom, dispatcherDigest, helperDigest, memoryBudget, overBudget, rankHits, wordScore, workerDigest } from '../shared/memoryBudget';
 import { MOVED_FILE } from '../shared/memoryMove';
 import { toldOf } from '../shared/memoryNews';
-import { coreFile, isCore, placeEntry, ruleFile, topicFile, topicHead, topicSlug, type MemText, type RuleScope } from '../shared/memoryTopics';
+import { coreFile, isCore, placeEntry, ruleFile, sameRepo, topicFile, topicHead, topicSlug, type MemText, type RuleScope } from '../shared/memoryTopics';
 import { archivedBotMemoryFile, botMemoryFile } from '../shared/bots';
 import { memoryPathOk } from '../shared/memoryPath';
 import { searchWords } from '../shared/searchWords';
 import {
-  appendEntry, fileEntries, findEntryIn, keepAdded, nearEntry, quotedFile, sameEntry, swapEntry, withdrawnLines,
+  appendEntry, fileEntries, findEntryIn, keepAdded, nearEntry, quotedFrom, sameEntry, swapEntry, withdrawnLines,
   type Entry, type Miss, type Saved,
 } from '../shared/memoryEdit';
 import type { MemoryFile, MemoryHit, MemoryHits, MemorySync } from '../shared/types';
@@ -76,13 +76,15 @@ async function moveNow(keep?: ReadonlySet<string>): Promise<boolean> {
   return moveToTopics(keep) && commitAll(root(), 'Move memory entries into topic files');
 }
 
-/** After a good sync: the move when it is due, and what an older app on another PC brought back taken out again. */
+/**
+ * After a sync that reached the remote: the move when it is due, and what an older app on another PC brought back taken
+ * out again. That is looked for each time, also with nothing pulled: a file may have been locked the last time.
+ */
 async function settle(merged: string | null, had: ReadonlySet<string>): Promise<boolean> {
   if (!moveDone()) return moveNow();
-  if (!merged) return false;
   const cleaned = cleanAfterPull() && await commitAll(root(), 'Take moved memory entries out of the core files again');
   // A remote from before topics joined a folder that has them: its entries move too, this PC's core stays as it is.
-  const old = !(await commitHas(root(), merged, MOVED_FILE));
+  const old = !!merged && !(await commitHas(root(), merged, MOVED_FILE));
   return (old && await moveNow(had)) || cleaned;
 }
 
@@ -95,9 +97,11 @@ async function syncNow() {
   }
   sync = { ...sync, remote: true, state: 'syncing' };
   memoryEvents.emit('synced');
-  const had = coreEntries();
+  let had = coreEntries();
   let r = await syncRepo(root(), remote);
-  if (r.ok && await settle(r.merged, had)) {
+  // What was merged is settled also when the push after it failed: the next sync has nothing to pull.
+  for (let i = 0; (r.ok || r.merged) && await settle(r.merged, had) && r.ok && i < 3; i++) {
+    had = coreEntries();
     const again = await syncRepo(root(), remote);
     r = { ...again, pulled: r.pulled + again.pulled, pushed: r.pushed + again.pushed };
   }
@@ -159,7 +163,7 @@ function scopeFiles(scope: MemScope, repo?: string | null): MemText[] {
   const own = inTopics(scope) ? ruleFile(rel) : null;
   const topics = !own ? [] : memoryTexts().filter((f) => {
     const r = ruleFile(f.rel);
-    return !!r && r.topic !== null && r.scope === own.scope && r.repo === own.repo;
+    return !!r && r.topic !== null && r.scope === own.scope && sameRepo(r.repo, own.repo);
   }).sort((a, b) => (a.rel < b.rel ? -1 : 1));
   return [{ rel, text: readMemoryText(rel) }, ...topics];
 }
@@ -168,9 +172,10 @@ interface Found { f: MemText; e: Entry }
 
 /** The saved entry a quote names: in the file it was quoted with when that is one of `files`, else in any of them. */
 function findSaved(files: MemText[], quote: string): Found | Miss {
-  const named = files.filter((f) => f.rel === quotedFile(quote));
+  const from = quotedFrom(quote);
+  const named = files.filter((f) => f.rel === from?.file);
   for (const pool of named.length ? [named, files] : [files]) {
-    const r = findEntryIn(pool.map((f) => f.text), quote);
+    const r = findEntryIn(pool.map((f) => f.text), named.length ? from!.text : quote);
     if (typeof r !== 'string') return { f: pool[r.at], e: r.e };
     if (r === 'many' || pool === files) return r;
   }
@@ -212,7 +217,9 @@ function save(scope: MemScope, text: string, repo: string | null | undefined, op
   // A decision already saved, on any day, is not saved again.
   if (scope === 'decision' && alreadySaved(home.text, text)) return { file: home.rel };
   const entry = `- ${text.trim().replace(/\n/g, '\n  ')} _(${today()}${tag ? `, ${tag}` : ''})_`;
-  const asked = !inTopics(scope) ? null : opts.always ? home.rel : opts.topic?.trim() ? topicFile(scope, repo, topicSlug(opts.topic)) : null;
+  // A topic's file as it is there, whatever its case; else the one it would get.
+  const pathOf = (topic: string) => files.slice(1).find((f) => ruleFile(f.rel)!.topic!.toLowerCase() === topic)?.rel ?? topicFile(scope as RuleScope, repo, topic);
+  const asked = !inTopics(scope) ? null : opts.always ? home.rel : opts.topic?.trim() ? pathOf(topicSlug(opts.topic)) : null;
   let old = found;
   if (!old && rules && opts.replaces?.trim()) {
     const r = findSaved(files, opts.replaces);
@@ -245,15 +252,15 @@ function save(scope: MemScope, text: string, repo: string | null | undefined, op
   let to = home.rel;
   let head = `# ${titleOf(scope, repo)}\n\n`;
   if (inTopics(scope)) {
-    const topics = files.slice(1).map((f) => ruleFile(f.rel)!.topic!);
+    const topics = files.slice(1).map((f) => ruleFile(f.rel)!.topic!.toLowerCase());
     const place = placeEntry({ scope, text, source: opts.source, topic: opts.topic, always: opts.always, about: opts.about, topics, room: coreRoom(scope, home.text, entry) });
     if ('refused' in place) return { file: home.rel, refused: place.refused, topics };
     if (place.topic !== null) {
-      to = topicFile(scope, repo, place.topic);
+      to = pathOf(place.topic);
       head = topicHead(scope, repo, place.topic, place.about);
     }
   }
-  const now = appendEntry(files.find((f) => f.rel === to)?.text || head, entry);
+  const now = appendEntry(readMemoryText(to) || head, entry);
   // The new one first: cut off here, an entry is there twice, never gone.
   writeEntryFile(to, now);
   if (old) writeEntryFile(old.f.rel, swapEntry(old.f.text, old.e, null));

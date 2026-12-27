@@ -39,7 +39,7 @@ function opened(raw: string): string {
     return list.length ? `Files in ${dir || 'memory'}:\n${list.join('\n')}` : `${raw}: no such file or folder. "/" lists all.`;
   }
   try {
-    if (/(?:^|\/)\./.test(rel)) throw new Error('hidden');
+    if (rel.startsWith('.')) throw new Error('hidden');
     return `${rel}:\n${fitNewest(readMemory(rel), FILE_MAX, rel)}`;
   } catch {
     return `${rel}: no such memory file. "/" lists all.`;

@@ -17,6 +17,8 @@ test('memoryTopics: a path names its scope, repository and topic', () => {
   for (const rel of ['notes.md', 'tasks/2026-11.md', 'bots/a.md', 'repos/a/b/c.md']) assert.equal(ruleFile(rel), null, rel);
   assert.equal(coreFile('repo', 'My App'), 'repos/My-App.md');
   assert.equal(topicFile('repo', 'My App', 'ui'), 'repos/My-App/ui.md');
+  for (const name of ['.', '..', '.git', '.GIT.']) assert.equal(coreFile('repo', name), 'repos/misc.md', name);
+  assert.equal(topicFile('repo', '.github', 'ui'), 'repos/.github/ui.md');
   assert.deepEqual([isCore('repos/a.md'), isCore('repos/a/ui.md'), isCore('notes.md')], [true, false, false]);
 });
 

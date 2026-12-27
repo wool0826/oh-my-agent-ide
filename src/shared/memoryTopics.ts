@@ -18,8 +18,13 @@ export const INDEX_MAX = 2000;
 export const ABOUT_MAX = 160;
 const ABOUT_SHORT = 80;
 
-/** A repository's name as its memory files have it. */
-export const repoSlug = (repo: string | null | undefined) => (repo || 'misc').replace(/[^\w.-]+/g, '-');
+/** A repository's name as its memory files have it; never one that is a folder of its own meaning (`.`, `..`, `.git`). */
+export const repoSlug = (repo: string | null | undefined) => {
+  const s = (repo || 'misc').replace(/[^\w.-]+/g, '-');
+  return /^(?:\.+|\.git\.*)$/i.test(s) ? 'misc' : s;
+};
+/** Both name one repository's files: Windows and macOS keep them in one folder, whatever the case. */
+export const sameRepo = (a: string | null | undefined, b: string | null | undefined) => repoSlug(a).toLowerCase() === repoSlug(b).toLowerCase();
 
 export function coreFile(scope: RuleScope, repo?: string | null) {
   return scope === 'preference' ? 'preferences.md' : `repos/${repoSlug(repo)}.md`;
@@ -39,6 +44,8 @@ export function ruleFile(rel: string): RuleFile | null {
 }
 
 export const isCore = (rel: string) => ruleFile(rel)?.topic === null;
+/** A file the index names: not a core, a bot's own file or a record. */
+export const isIndexed = (rel: string) => !isCore(rel) && !/^(?:bots|tasks|decisions)\//.test(rel);
 
 interface Topic { about: string; words: RegExp }
 
@@ -172,7 +179,7 @@ const RECORDS = '- decisions/, tasks/: past decisions and finished tasks. Search
  * still does not fit is one line that says how to list it.
  */
 export function memoryIndex(files: MemText[], max = INDEX_MAX): string[] {
-  const listed = files.filter((f) => !isCore(f.rel) && !/^(?:bots|tasks|decisions)\//.test(f.rel) && fileEntries(f.text).length)
+  const listed = files.filter((f) => isIndexed(f.rel) && fileEntries(f.text).length)
     .sort((a, b) => rank(a.rel) - rank(b.rel) || (a.rel < b.rel ? -1 : 1));
   const records = files.some((f) => /^(?:tasks|decisions)\//.test(f.rel)) ? [RECORDS] : [];
   const size = (ls: string[]) => ls.reduce((n, l) => n + l.length + 1, 0);

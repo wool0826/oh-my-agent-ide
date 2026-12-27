@@ -10,12 +10,12 @@ export const memoryRoot = () => paths().memory;
 export const memoryAbs = (rel: string) => path.join(memoryRoot(), rel);
 export const memoryRel = (file: string) => path.relative(memoryRoot(), file).replace(/\\/g, '/');
 
-/** The markdown files below `dir`, but for hidden ones. */
+/** The markdown files below `dir`, but for the app's hidden ones. A repository's name can begin with a dot (".github"). */
 export function walkMemory(dir = memoryRoot(), out: string[] = []): string[] {
   let entries: fs.Dirent[];
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
   for (const e of entries) {
-    if (e.name.startsWith('.')) continue;
+    if (e.name.startsWith('.') && (dir === memoryRoot() || e.name.toLowerCase() === '.git')) continue;
     const p = path.join(dir, e.name);
     if (e.isDirectory()) walkMemory(p, out);
     else if (e.name.endsWith('.md')) out.push(p);

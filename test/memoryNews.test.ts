@@ -18,11 +18,13 @@ test('memoryNews: a core entry that came or went is told, and a new topic file w
   assert.equal(memoryNote(was, now, [], none), '[Memory updated]\n- Taken out of preferences.md: Old rule\n- preferences.md: New rule\n- Index: preferences/ui.md: Screens.');
 });
 
-test('memoryNews: an entry more in a topic file says nothing by itself; one a card saved is named', () => {
+test('memoryNews: a topic file that changed is named; an entry a card saved is told itself', () => {
   const was = toldOf([file('preferences/ui.md', 'Screens.', 'x')]);
   const now = toldOf([file('preferences/ui.md', 'Screens.', 'x', 'y')]);
-  assert.equal(memoryNote(was, now, [], none), '');
+  assert.equal(memoryNote(was, now, [], none), '[Memory updated]\n- Changed: preferences/ui.md');
   assert.equal(memoryNote(was, now, ['preferences/ui.md: y'], none), '[Memory updated]\n- preferences/ui.md: y');
+  const replaced = toldOf([file('preferences/ui.md', 'Screens.', 'y')]);
+  assert.equal(memoryNote(was, replaced, ['preferences/ui.md: y'], none), '[Memory updated]\n- preferences/ui.md: y\n- Changed: preferences/ui.md');
 });
 
 test('memoryNews: a file that is gone and one described anew', () => {
@@ -33,7 +35,7 @@ test('memoryNews: a file that is gone and one described anew', () => {
 
 test('memoryNews: a change too large to list sends the digest once', () => {
   const now = toldOf([file('preferences.md', null, ...Array.from({ length: MEMORY_NOTES_MAX + 1 }, (_, i) => `rule ${i}`))]);
-  assert.match(memoryNote(toldOf([]), now, [], () => 'THE DIGEST'), /^\[Memory updated\]\n.*in place of.*\nTHE DIGEST$/);
+  assert.match(memoryNote(toldOf([]), now, ['preferences/ui.md: y'], () => 'THE DIGEST'), /^\[Memory updated\]\n- preferences\/ui\.md: y\n.*in place of.*\nTHE DIGEST$/);
 });
 
 test("memoryNews: the session's own change is not told again, a change of someone else's before it still is", () => {
@@ -42,4 +44,6 @@ test("memoryNews: the session's own change is not told again, a change of someon
   const before = toldOf([file('preferences.md', null, 'a', 'b', 'hand')]);
   const after = toldOf([file('preferences.md', null, 'b', 'hand', 'own'), file('preferences/ui.md', 'Screens.', 'x')]);
   assert.equal(memoryNote(absorb(told, before, after), after, [], none), '[Memory updated]\n- preferences.md: hand\n- Index: preferences/ui.md: Screens.');
+  const more = toldOf([file('preferences.md', null, 'b', 'hand', 'own'), file('preferences/ui.md', 'Screens.', 'x', 'own too')]);
+  assert.equal(memoryNote(absorb(after, after, more), more, [], none), '');
 });

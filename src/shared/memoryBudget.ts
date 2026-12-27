@@ -1,7 +1,7 @@
 // What of memory goes into a prompt, and how recall ranks memory lines (decision 293). Prompts hold the core files and
 // the index of the others (T-0670, memoryTopics.ts); a helper, which cannot open a file, gets the entries that match.
 import { fileEntries } from './memoryEdit';
-import { isCore, memoryIndex, repoSlug, ruleFile, type MemText, type RuleScope } from './memoryTopics';
+import { isCore, isIndexed, memoryIndex, ruleFile, sameRepo, type MemText, type RuleScope } from './memoryTopics';
 
 /**
  * Characters a file should hold at most: a core file (preferences.md, repos/<repo>.md), a topic file, and what a bot's
@@ -143,7 +143,7 @@ export function dispatcherDigest(files: MemoryText[], total: number = DIGEST_MAX
 /** The files a repository's work is about: its own, the preferences, and what belongs to no repository. */
 const ofRepo = (files: MemoryText[], repo: string | null) => files.filter((f) => {
   const r = ruleFile(f.rel);
-  return !r || r.scope === 'preference' || (repo !== null && r.repo === repoSlug(repo));
+  return !r || r.scope === 'preference' || (repo !== null && sameRepo(r.repo, repo));
 });
 
 /** A Worker's digest: its repository's core file first, the preferences' core, and the index of both and of the rest. */
@@ -163,7 +163,7 @@ const HELPER_SCORE = 2;
 export function helperDigest(files: MemoryText[], repo: string | null, words: string[], now: Date, total: number = DIGEST_MAX.helper): string {
   const mine = repo === null ? files : ofRepo(files, repo);
   const core = coreText(cores(mine), total);
-  const found = mine.filter((f) => !isCore(f.rel) && !/^(?:bots|tasks|decisions)\//.test(f.rel))
+  const found = mine.filter((f) => isIndexed(f.rel))
     .flatMap((f) => fileEntries(f.text).map((e) => ({ path: f.rel, text: e.text, score: wordScore(e.text, words) })))
     .filter((x) => x.score >= HELPER_SCORE);
   const head = 'More of it that matches:';

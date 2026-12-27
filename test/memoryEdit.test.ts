@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  entryBody, entryShown, fileEntries, findEntry, findEntryIn, forgotReply, keepAdded, nearEntry, quotedFile, sameEntry, savedReply, swapEntry,
+  entryBody, entryShown, fileEntries, findEntry, findEntryIn, forgotReply, keepAdded, nearEntry, quotedFrom, sameEntry, savedReply, swapEntry,
   withdrawal, withdrawnLines, type Entry,
 } from '../src/shared/memoryEdit';
 
@@ -107,9 +107,10 @@ test('memoryEdit: a quote is looked up over several files, and one that fits two
   assert.ok(typeof r !== 'string' && r.at === 1);
   assert.equal(findEntryIn([FILE, FILE], 'Write reports in Korean.'), 'many');
   assert.equal(findEntryIn([FILE, ui], 'Deploy on Fridays'), 'none');
-  assert.equal(quotedFile('[ide] preferences/ui.md:4 - Icons'), 'preferences/ui.md');
-  assert.equal(quotedFile('- repos/app.md: Use pnpm'), 'repos/app.md');
-  assert.equal(quotedFile('Use pnpm'), null);
+  assert.deepEqual(quotedFrom('[ide] preferences/ui.md:4 - Icons'), { file: 'preferences/ui.md', text: '- Icons' });
+  assert.deepEqual(quotedFrom('- repos/app.md: Use pnpm'), { file: 'repos/app.md', text: 'Use pnpm' });
+  assert.equal(quotedFrom('Use pnpm'), null);
+  assert.equal(sameEntry('- README.md: write it in Korean _(2026-12-01)_\n', 'CHANGELOG.md: write it in Korean', true), null, 'an entry can begin with a file name');
 });
 
 const BASE = '# Preferences\n\n- Old rule _(2026-12-01)_\n- Second rule _(2026-12-02)_\n';
