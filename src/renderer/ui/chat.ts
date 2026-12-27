@@ -50,6 +50,7 @@ import { deadlineClock, deadlineLeft, deadlineOption } from '../../shared/decisi
 import { cardBrief, repeatsLine } from '../../shared/brief';
 import { optionView, questionRefs, refKind, refLabel, shortRefs } from '../../shared/decisionRefs';
 import { stepOf } from '../../shared/decisionParts';
+import { answered, partPick, partWords } from '../../shared/opinion';
 import { recommendedOf } from '../../shared/recommend';
 import { planItems, planSteps } from '../../shared/plan';
 import { shellBlockHtml, shellKey } from './shell';
@@ -77,6 +78,7 @@ import { mockupLinks } from './mockupLink';
 import { fit } from './fit';
 import { syncViewerWidth } from './resize';
 import { botCardHtml } from './botCard';
+import { syncWords, wordsAttrs, wordsOn } from './opinion';
 
 export const CI_BADGE: Record<string, [string, Key]> = { passing: ['ok', 'pr.ciPassing'], failing: ['bad', 'pr.ciFailing'], pending: ['run', 'pr.ciPending'] };
 
@@ -776,9 +778,9 @@ export function updateSendButton() {
   ws.disabled = !stop && empty('ws');
 }
 
-/** The free-text hint of a decision: it denies with a reason, asks for plan changes, or gives another answer. */
+/** The free-text hint of a decision: it denies with a reason, asks for plan changes, or is the user's own opinion. */
 export function decisionHint(d: Decision) {
-  return t(d.source === 'permission' || d.source === 'bot' ? 'dec.denyWhy' : d.source === 'plan' ? 'plan.revise' : 'dec.other');
+  return t(d.source === 'permission' || d.source === 'bot' ? 'dec.denyWhy' : d.source === 'plan' ? 'plan.revise' : 'dec.words');
 }
 
 const KIND_ICON: Record<DecisionKind, string> = { command: 's-term', permission: 's-edit', question: 's-chat', plan: 's-doc', bot: 's-bot' };
@@ -855,11 +857,12 @@ function restoreCardFocus(root: HTMLElement, back: { id: string; val: string | n
   (btn ?? card)?.focus();
 }
 
-/** Writes the age and the slot clock of the decision cards and rows under root: their text only, never a redraw. */
+/** Writes the age and the slot clock of the decision cards and rows under root, and the words written on them: never a redraw. */
 export function tickDecisions(root: ParentNode = document) {
   if (!S) return;
   const now = Date.now();
   const minutes = S.settings.waitSlotMinutes;
+  syncWords(root);
   root.querySelectorAll<HTMLElement>('.dage').forEach((el) => {
     const at = el.dataset.at ?? '';
     const text = ago(at);
@@ -938,21 +941,28 @@ function partViewBtn(p: DecisionPart, label: string) {
 
 /**
  * A card with several questions (T-0500, option C of T-0485): a tab per question and one for the summary, then the
- * question shown with its options (number keys, the recommended starred) or the summary with send.
+ * question shown with its options (number keys, the recommended starred) and the user's words on it (T-0682), or the
+ * summary with send. `reply` opens the summary's note.
  */
-function partsBody(d: Decision, inWorker: boolean, rec: string, reply: string) {
+function partsBody(d: Decision, inWorker: boolean, rec: string, reply: string, field: (part?: number | null) => string) {
   const parts = d.parts ?? [];
   const at = stepOf(d);
   const sum = at === parts.length;
   const iconBtn = (v: string, icon: string, key: Key, off = false) => `<button type="button" class="btn btn-icon btn-sm" data-action="dec-part" data-id="${d.id}" data-v="${v}" aria-label="${esc(t(key))}" data-tip="${esc(t(key))}"${off ? ' disabled' : ''}>${sym(icon)}</button>`;
   const tab = (i: number, inner: string, label: string) => `<button type="button" role="tab" data-action="dec-part" data-id="${d.id}" data-v="go:${i}" aria-selected="${i === at}" aria-label="${esc(label)}" data-tip="${esc(label)}">${inner}</button>`;
-  const tabs = `<span class="seg seg-s dq-steps" role="tablist" aria-label="${esc(t('dec.partsN', { n: parts.length }))}">${parts.map((p, i) => tab(i, `${p.answer && i !== at ? sym('s-tick-xs', 'ok') : ''}${esc(p.key)}`, `${p.key} ${p.question}`)).join('')}${tab(parts.length, sym('s-table'), t('dec.partSummary'))}</span>`;
+  const tabs = `<span class="seg seg-s dq-steps" role="tablist" aria-label="${esc(t('dec.partsN', { n: parts.length }))}">${parts.map((p, i) => tab(i, `${answered(p) && i !== at ? sym('s-tick-xs', 'ok') : ''}${esc(p.key)}`, `${p.key} ${p.question}`)).join('')}${tab(parts.length, sym('s-table'), t('dec.partSummary'))}</span>`;
   const kbd = (k: string) => inWorker ? '' : `<kbd aria-hidden="true">${esc(k)}</kbd>`;
   const back = iconBtn('back', 's-back', 'dec.partBack', at === 0);
   if (sum) {
-    const rows = parts.map((p) => `<dt><span class="dq-k">${esc(p.key)}</span>${esc(p.question)}</dt><dd>${p.answer ? `${recommendedOf(p.options)?.label === p.answer ? rec : ''}${esc(p.answer)}` : '<span class="dq-none">—</span>'}</dd>`).join('');
+    // A row goes back to its question; the option and the user's words stand apart in it.
+    const rows = parts.map((p, i) => {
+      const pick = partPick(p);
+      const own = partWords(p);
+      const said = `${pick ? `<span class="dq-a">${recommendedOf(p.options)?.label === pick ? rec : ''}${esc(pick)}</span>` : ''}${own ? `<span class="dq-w">“${esc(own)}”</span>` : ''}`;
+      return `<button type="button" class="dq-row" data-action="dec-part" data-id="${d.id}" data-v="go:${i}"><span class="dq-r"><span class="dq-k">${esc(p.key)}</span>${esc(p.question)}</span><span class="dq-v">${said || '<span class="dq-none">—</span>'}</span></button>`;
+    }).join('');
     const send = `<button type="button" class="btn btn-primary" data-action="dec-send" data-id="${d.id}">${sym('s-up')}${esc(t('dec.partSend'))}${kbd('↵')}</button>`;
-    return `${tabs}<dl class="kv dq-sum">${rows}</dl><div class="btns dq-foot"><span class="dq-nav">${back}</span>${reply}${send}</div>`;
+    return `${tabs}<div class="dq-sum">${rows}</div><div class="btns dq-foot"><span class="dq-nav">${back}</span>${reply}${send}</div>${field(null)}`;
   }
   const p = parts[at];
   // The question's own refs, then a view button beside each option that has one.
@@ -961,16 +971,16 @@ function partsBody(d: Decision, inWorker: boolean, rec: string, reply: string) {
   const views = p.options.map((o) => partViewBtn(p, o.label));
   const viewed = views.some(Boolean);
   const buttons = p.options.map((o, i) => {
-    const picked = p.answer === o.label;
+    const picked = partPick(p) === o.label;
     // The recommended option is starred, not filled: only the answer picked has a look of its own, its ring (T-0547).
-    const b = `<button class="btn${o.recommended ? ' rec' : ''}${picked ? ' picked' : ''}" data-action="dec-pick" data-id="${d.id}" data-q="${at}" data-val="${esc(o.label)}" aria-pressed="${picked}">${i < 9 ? kbd(String(i + 1)) : ''}${o.recommended ? rec : ''}${esc(o.label)}</button>`;
+    const b = `<button type="button" class="btn${o.recommended ? ' rec' : ''}${picked ? ' picked' : ''}" data-action="dec-pick" data-id="${d.id}" data-q="${at}" data-val="${esc(o.label)}" aria-pressed="${picked}">${i < 9 ? kbd(String(i + 1)) : ''}${o.recommended ? rec : ''}${esc(o.label)}</button>`;
     return viewed ? `<div class="orow">${b}${views[i] ?? '<span class="oview" aria-hidden="true"></span>'}</div>` : b;
   }).join('');
-  const left = parts.some((x) => !x.answer && recommendedOf(x.options));
+  const left = parts.some((x) => !answered(x) && recommendedOf(x.options));
   const rest = left ? `<button type="button" class="btn btn-sm" data-action="dec-part" data-id="${d.id}" data-v="rec">${sym('g-star')}${esc(t('dec.partRec'))}</button>` : '';
   return `${tabs}<div class="dq-sub"><span class="dq-k">${esc(p.key)}</span><span class="dq-t">${esc(p.question)}</span></div>${chips}
-    <div class="btns stack col">${buttons}</div>
-    <div class="btns dq-foot"><span class="dq-nav">${back}${iconBtn('next', 's-chev', 'dec.partNext')}</span>${rest}${reply}</div>`;
+    <div class="btns stack col">${buttons}</div>${field(at)}
+    <div class="btns dq-foot"><span class="dq-nav">${back}${iconBtn('next', 's-chev', 'dec.partNext')}</span>${rest}</div>`;
 }
 
 /**
@@ -1060,23 +1070,25 @@ export function decisionHtml(d: Decision, where: boolean | 'today' = false) {
   // option is filled, so a fill always means a recommendation.
   const rec = `<span class="rec-mark" role="img" aria-label="${esc(t('dec.recommended'))}" data-tip="${esc(t('dec.recommended'))}">${sym('g-star')}</span>`;
   const buttons = d.options.map((o, i) => {
-    const b = `<button class="btn${o.recommended ? ' btn-primary rec' : ''}" data-action="answer" data-id="${d.id}" data-val="${esc(o.label)}">${col ? kbd(o.label) : ''}${o.recommended ? rec : ''}${esc(o.label)}${col ? '' : kbd(o.label)}${o.description ? `<div class="opt-d">${esc(shortRefs(o.description, t('link.artifact')))}</div>` : ''}</button>`;
+    // Pressed while the user writes, it is marked and waits for the words (T-0682). Its type keeps the press from
+    // sending the form it stands in, the Worker's composer.
+    const picked = d.pick === o.label;
+    const b = `<button type="button" class="btn${o.recommended ? ' btn-primary rec' : ''}${picked ? ' picked' : ''}" data-action="answer" data-id="${d.id}" data-val="${esc(o.label)}"${d.pick ? ` aria-pressed="${picked}"` : ''}>${col ? kbd(o.label) : ''}${o.recommended ? rec : ''}${esc(o.label)}${col ? '' : kbd(o.label)}${o.description ? `<div class="opt-d">${esc(shortRefs(o.description, t('link.artifact')))}</div>` : ''}</button>`;
     return viewed ? `<div class="orow">${b}${views[i] ?? '<span class="oview" aria-hidden="true"></span>'}</div>` : b;
   }).join('');
-  // The free-text answer (another answer, or what to change in a plan) opens from its button; in the Worker's panel it is the composer.
+  // The free-text answer to a permission, a plan or a bot opens from its button; a question's own field is always there
+  // (T-0682). In the Worker's panel it is the composer, unless words written elsewhere are to be seen.
   const hint = decisionHint(d);
   // It grows with its text in place (field-sizing, so a redraw keeps the height) and sends on Enter or its button.
   const send = t('send');
-  // A card with several questions has one for each, and one on its summary for a note (`part`): only the step's shows,
-  // so what is written for a question stays with it.
-  const field = (part?: number) => {
-    const p = part === undefined ? null : d.parts![part] ?? null;
-    const own = part === undefined ? '' : ` data-part="${part}" data-key="reply-${part}"`;
-    const open = part === undefined ? foldOpen('reply', d.id) : part === stepOf(d) && foldOpen('reply', `${d.id}:${part}`);
-    const said = p?.answer && !p.options.some((o) => o.label === p.answer) ? p.answer : '';
-    return `<div class="reply"${own}${open ? '' : ' hidden'}><textarea class="inp grow" rows="1" data-keep="${id}${part === undefined ? '' : `:${part}`}" data-enter="answer-custom" data-id="${d.id}"${p ? ` data-q="${part}"` : part === undefined ? '' : ' data-note'} placeholder="${esc(hint)}" aria-label="${esc(hint)}">${esc(said)}</textarea><button type="button" class="btn btn-icon btn-primary" data-action="answer-custom" data-id="${d.id}" aria-label="${esc(send)}" data-tip="${esc(send)}">${sym('s-up')}</button></div>`;
+  const reply = (attrs: string, keep: string, open: boolean) => `<div class="reply" data-key="reply-${keep}"${open ? '' : ' hidden'}><textarea class="inp grow" rows="1" data-keep="${keep}" data-enter="answer-custom" data-id="${d.id}" ${attrs} placeholder="${esc(hint)}" aria-label="${esc(hint)}"></textarea><button type="button" class="btn btn-icon btn-primary" data-action="answer-custom" data-id="${d.id}" aria-label="${esc(send)}" data-tip="${esc(send)}">${sym('s-up')}</button></div>`;
+  const custom = inWorker ? '' : reply('', id, foldOpen('reply', d.id));
+  // Of a card with several questions only the step's own is drawn: question `part`'s, or the summary's note (null).
+  const words = (part?: number | null) => {
+    const has = foldOpen('reply', d.id) || !!wordsOn(d.id).trim();
+    if (inWorker && !has) return '';
+    return reply(wordsAttrs(d.id, part), `${id}:${part ?? 'own'}`, part !== null || has);
   };
-  const custom = inWorker ? '' : d.parts?.length ? [...d.parts, null].map((_, i) => field(i)).join('') : field();
   if (d.source === 'bot' && d.bot) {
     return botCardHtml(d, { cls: `${sel ? ' sel' : ''}${full}`, id, card, head, hold, approve: btn(ALLOW, t('bot.approve'), ' btn-primary'), reject: btn(DENY, t('bot.reject')), reply: inWorker ? '' : foldBtn('reply', d, hint), custom });
   }
@@ -1087,7 +1099,7 @@ export function decisionHtml(d: Decision, where: boolean | 'today' = false) {
   const opened = foldOpen('more', d.id);
   if (d.parts?.length) {
     // The question list stands in for the "what" line (T-0485); the head says how far the answers are.
-    const n = d.parts.filter((p) => p.answer).length;
+    const n = d.parts.filter(answered).length;
     const prog = `<span class="pill dq-p" data-tone="accent" role="img" aria-label="${esc(`${n}/${d.parts.length}`)}">${n}/${d.parts.length}</span>`;
     const briefRows = `${row('brief.why', b.why)}${row('brief.risk', b.risk, ' risk')}${row('brief.out', b.out)}${refsRow}`;
     return `<div class="dec brief parts${sel ? ' sel' : ''}${full}${opened ? ' open' : ''}${long ? ' has-more' : ''}" id="${id}"${card} data-fit="clamp">
@@ -1096,8 +1108,7 @@ export function decisionHtml(d: Decision, where: boolean | 'today' = false) {
     ${briefRows ? `<dl class="kv">${briefRows}</dl>` : ''}
     ${long ? `<div class="more"${opened ? '' : ' hidden'}>${long}</div>` : ''}
     ${hold}
-    ${partsBody(d, !!where, rec, inWorker ? '' : foldBtn('reply', d, hint, stepOf(d)))}
-    ${custom}
+    ${partsBody(d, !!where, rec, inWorker ? '' : foldBtn('reply', d, hint), words)}
   </div>`;
   }
   return `<div class="dec brief${sel ? ' sel' : ''}${full}${opened ? ' open' : ''}${long ? ' has-more' : ''}" id="${id}"${card} data-fit="clamp">
@@ -1106,8 +1117,8 @@ export function decisionHtml(d: Decision, where: boolean | 'today' = false) {
     ${rows ? `<dl class="kv">${rows}</dl>` : ''}
     ${long ? `<div class="more"${opened ? '' : ' hidden'}>${long}</div>` : ''}
     ${hold}
-    <div class="btns stack${col ? ' col' : ''}">${buttons}${inWorker ? '' : foldBtn('reply', d, hint)}</div>
-    ${custom}
+    ${buttons ? `<div class="btns stack${col ? ' col' : ''}">${buttons}</div>` : ''}
+    ${words()}
   </div>`;
 }
 

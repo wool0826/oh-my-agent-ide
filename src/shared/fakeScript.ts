@@ -21,6 +21,8 @@ export type FakeStep =
   | { do: 'ask'; question: string; options: string[]; recommended?: string; needsUser?: boolean; descriptions?: string[]; deadline?: number }
   /** A card with several questions (T-0500): `asks Title || L3 Gap | *A | B || L4 Text | A | B`. */
   | { do: 'asks'; question: string; questions: { key: string; question: string; options: string[]; recommended?: string }[] }
+  /** The Dispatcher's update_decision on its last open card: `recard New question? | A | B` (T-0682). */
+  | { do: 'recard'; question: string; options: string[] }
   /** Submits a plan for approval. */
   | { do: 'plan'; plan: string }
   /** Writes a file in the working folder. */
@@ -117,6 +119,11 @@ export function parseFakeScript(text: string): FakeStep[] {
           return { key, question: words.join(' '), options: raw.map((o) => o.replace(/^\*\s*/, '')), ...(rec ? { recommended: rec } : {}) };
         }).filter((q) => q.question && q.options.length >= 2);
         if (title && questions.length >= 2) out.push({ do: 'asks', question: title, questions });
+        break;
+      }
+      case 'recard': {
+        const [question, ...options] = arg.split('|').map((s) => s.trim()).filter(Boolean);
+        if (question && options.length >= 2) out.push({ do: 'recard', question, options });
         break;
       }
       case 'plan': if (arg) out.push({ do: 'plan', plan: arg.replace(/\\n/g, '\n') }); break;
