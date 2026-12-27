@@ -22,6 +22,11 @@ test('handoutRuns: the lines of one turn share one run, keyed by its first line;
   assert.equal(handoutRuns([line('a'), line('b')]).size, 0);
 });
 
+test('handoutRuns: an answer to a decision starts a new run (T-0688)', () => {
+  const runs = handoutRuns([line('u', 'user'), ev('1', 'T-1'), line('d', 'decision'), ev('2', 'T-2')]);
+  assert.deepEqual([...runs.keys()], ['1', '2']);
+});
+
 test('runTasks: each task once, in order; "Created" lines name none', () => {
   assert.deepEqual(runTasks([ev('1'), ev('2', 'T-2'), ev('3', 'T-1'), ev('4', 'T-2')]), ['T-2', 'T-1']);
   assert.deepEqual(runTasks([ev('1')]), []);

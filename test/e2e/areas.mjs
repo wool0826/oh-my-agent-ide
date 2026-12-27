@@ -12,7 +12,7 @@ export const AREAS = {
   away: /away/i,
   board: /(^|\/)(board|taskBoard)\.ts$|agents\/board\//i,
   bots: /bot|(^|\/)(ime|sender)\.ts$/i,
-  chat: /(^|\/)(chat|thread|reply|chatAnswer|chatEvents|drafts|directTurn|noopReply|followUp|paste|mentions|dispatcher|sender).ts$|agents\/dispatcher\/|ipc\/chat\.ts$|i18n\/chat\.ts$/i,
+  chat: /(^|\/)(chat|thread|reply|handouts|handScope|workerRefs?|titledList|htmlText|chatAnswer|chatEvents|drafts|directTurn|noopReply|followUp|paste|mentions|dispatcher|sender).ts$|agents\/dispatcher\/|ipc\/chat\.ts$|i18n\/chat\.ts$/i,
   crash: /crash/i,
   decisions: /decision|permission|boardAsks|askWhy|agents\/dispatcher\/cards\.ts$|(^|\/)(brief|grants|plan|plans|questions|sure|ime)\.ts$|i18n\/chat\.ts$/i,
   events: /(^|\/)(chatEvents|thread)\.ts$/i,
@@ -34,6 +34,7 @@ export const AREAS = {
   realuse: /(^|\/)(workers|session|fakeSession|store|history|exportMd)\.ts$/i,
   render: /(^|\/)(core|patch|keyedList|app)\.ts$/i,
   repos: /(^|\/)(repos|patch|keyedList|taskRefs)\.ts$|i18n\/repos\.ts$/i,
+  richChat: /(^|\/)(chat|core|handouts|handScope|workerRefs?|titledList|htmlText|markdown)\.ts$/i,
   search: /(^|\/)(palette|quick|quickInput|quickKey|historySearch|textSearch|jump|find)\.ts$|quick\.html$/i,
   settings: /settings|theme|(^|\/)(font|zoom|zoomKeys|controlSize|colorPick|backup|diagnostics|usage\w*|accounts|accountPin|accountPause|models|modelLimit|sounds|budget|spend\w*)\.ts$/i,
   shots: /shot/i,
@@ -57,7 +58,7 @@ export const AREAS = {
 export const SHEETS = {
   sidebar: ['workers'],
   toolbar: ['strip', 'monitor', 'settings', 'away'],
-  chat: ['chat', 'events', 'marks', 'terminal'],
+  chat: ['chat', 'events', 'marks', 'richChat', 'terminal'],
   inspector: ['inbox', 'workers'],
   files: ['files', 'marks'],
   cards: ['decisions', 'inbox', 'bots', 'workers'],
@@ -69,6 +70,7 @@ export const SHEETS = {
   features: ['away', 'bots', 'chat', 'prs', 'search', 'settings', 'strip', 'workers'],
   decisions: ['decisions', 'inbox'],
   refinements: ['workers', 'chat'],
+  titledList: ['chat', 'richChat'],
   board: ['board'],
   monitor: ['monitor'],
   today: ['today'],
@@ -77,7 +79,7 @@ export const SHEETS = {
   dock: ['terminal', 'chat'],
   voice: ['voice'],
   terminal: ['terminal'],
-  runcard: ['workers', 'chat'],
+  runcard: ['workers', 'chat', 'richChat'],
 };
 
 /**
