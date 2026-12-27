@@ -7,6 +7,7 @@ are the choices made on the way. Follows T-0686.
    - `start_loop` posts it (`loopStart` on the decision) and starts nothing. The Dispatcher, Away, a notification's buttons and the phone cannot answer it; it takes no deadline and is not remembered.
    - It is the one decision card with its own fields, not a second kind of card or a dialog.
    - Rejected: starting at once when the chat already named a limit. The card is then filled in, and the user still presses Start.
+   - It has the field for the user's own words like any question. Start or Cancel sent with words does neither in the app: the Dispatcher reads them and asks again (follows T-0682, rule 5).
 2. **Asked for again, the open start card changes.**
    - One card per repository. Limits named now go over the ones on it; the rest stay, the user's own edits too.
    - A card cannot be moved to a repository that has one open; the app says so.

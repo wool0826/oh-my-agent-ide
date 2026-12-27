@@ -187,10 +187,10 @@ class Loops {
     store.pushUpdate(`Loop ${a.id} "${a.title}" is paused after round ${n}: ${whyText(why)}${ids.length ? ` (${ids.join(', ')})` : ''}. The card "${title}" asks the user whether to go on; the app acts on the answer. Do not ask again.`);
   }
 
-  /** The user answered: to go on, to stop, or something of their own, which the Dispatcher acts on (pickNote). */
+  /** The user answered: to go on, to stop, or something of their own, also beside one of these (T-0682), which the Dispatcher acts on (pickNote). */
   private answered(d: Decision) {
     const a = this.live().find((x) => x.loop.ask === d.id);
-    if (!a || a.loop.state !== 'paused') return;
+    if (!a || a.loop.state !== 'paused' || d.say) return;
     const done = d.answer === t('loop.ask.go') ? this.resume(a.id, 'dispatcher') : d.answer === t('loop.ask.stop') ? this.stop(a.id, 'now', 'dispatcher') : null;
     done?.catch((e) => log.warn('loop: answer', a.id, (e as Error).message));
   }

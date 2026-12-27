@@ -34,6 +34,9 @@ export type HoldAct = 'merge' | 'again' | 'worker';
 /** What a card's options do, in their order. The last one of 'unfinished' is offered only where it can be done (canSkip). */
 export const holdActs = (kind: MergeHold['kind']): readonly HoldAct[] => (kind === 'unfinished' ? ['again', 'worker', 'merge'] : ['merge']);
 
+/** What this answer does on a hold's card, whose options are `labels`; undefined when it does nothing. */
+export const holdActOf = (hold: Pick<MergeHold, 'kind'>, answer: string, labels: readonly string[]): HoldAct | undefined => holdActs(hold.kind)[labels.indexOf(answer)];
+
 type HeldTask = Pick<Task, 'prUrl' | 'prState'> & Partial<Pick<Task, 'branch' | 'mergeCommit' | 'status'>>;
 
 /** The task still has what the hold is about, unmerged: it may have opened another PR, or changed its branch, since. */
@@ -49,7 +52,7 @@ function stillTheirs(hold: MergeHold, task: HeldTask | null | undefined): boolea
  * merge is no longer held, no longer open or no longer the task's. `labels`: the card's options.
  */
 export function holdAnswer(hold: MergeHold, answer: string, labels: readonly string[], queue: readonly MergeQueueEntry[], task: HeldTask | null | undefined): HoldAct | 'held' | 'gone' {
-  const act = holdActs(hold.kind)[labels.indexOf(answer)];
+  const act = holdActOf(hold, answer, labels);
   if (!act) return 'held';
   return holdLive(hold, queue) && stillTheirs(hold, task) ? act : 'gone';
 }
@@ -74,8 +77,8 @@ export const mergeAnyway = (queue: readonly MergeQueueEntry[], tasks: QueueTasks
 /** The queue with the held merge back at the end of the line, to run all its checks again (T-0674). */
 export const tryAgain = (queue: readonly MergeQueueEntry[], tasks: QueueTasks, taskId: string, now: string): MergeQueueEntry[] => backInLine(queue, tasks, taskId, now, {});
 
-/** The answer as the Dispatcher hears it. */
-export function holdHeard(answer: string, v: ReturnType<typeof holdAnswer>, kind?: MergeHold['kind']): string {
+/** The answer as the Dispatcher hears it; `words`: one held back because the user wrote words with it (T-0682). */
+export function holdHeard(answer: string, v: ReturnType<typeof holdAnswer> | 'words', kind?: MergeHold['kind']): string {
   switch (v) {
     case 'merge': return `${answer} (the PR is back in the merge queue and merges without ${kind ? 'its e2e files' : 'the screen check'}; its other checks still run)`;
     case 'again': return `${answer} (the merge is back in the merge queue and its checks run again)`;
@@ -83,6 +86,7 @@ export function holdHeard(answer: string, v: ReturnType<typeof holdAnswer>, kind
     case 'gone': return `${answer} (nothing done: the PR is no longer held, or no longer open)`;
   }
   const again = kind === 'unfinished' ? 'runs its checks' : kind === 'e2e' ? 'runs its e2e files' : 'compares its screens';
+  if (v === 'words') return `${answer} (not done yet: the user wrote words with it, so the ${kind === 'unfinished' ? 'merge' : 'PR'} stays out of the merge queue and its Worker was not told; follow the words, then tell the user it goes back in from its row in the Workers view, which ${again} again)`;
   return `${answer} (the ${kind === 'unfinished' ? 'merge' : 'PR'} stays out of the merge queue; it can be put back from its row in the Workers view, which ${again} again)`;
 }
 

@@ -3,6 +3,7 @@ import { store } from '../store';
 import { remember, revisePreference } from '../memory';
 import { answer as answerDecision, onChatAnswer, stepDecision } from '../decisions';
 import { partsAnswer, partsNote, type StepAct } from '../../shared/decisionParts';
+import { HELD_BACK, heldByWords, toldAnswer, type DraftAct } from '../../shared/opinion';
 import { dispatcher } from '../agents/dispatcher';
 import { workers } from '../agents/workers';
 import { dismissSuggestion, saveSuggestion, suggestFromCorrection, suggestFromDecision } from '../agents/memorySuggest';
@@ -24,45 +25,63 @@ import { AWAY_CHOICES, AWAY_RULES, type AwayChoice } from '../../shared/awayMode
 /**
  * The user's answer to a decision, from the inbox, a Worker's composer, a notification button or the phone
  * (`via` 'telegram': the Dispatcher's turn about it answers there too). `inChat`: given in a chat message to the
- * Dispatcher, which hears it with that message, so no turn of its own starts.
+ * Dispatcher, which hears it with that message, so no turn of its own starts. `say`: the user's words with the option
+ * (T-0682).
  */
-export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = false) {
+export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = false, say = '') {
   const card = store.data.decisions.find((x) => x.id === id);
-  if (card) checkStart(card, ans);
-  const d = answerDecision(id, ans);
+  if (card && !heldByWords(card, ans, say)) checkStart(card, ans);
+  const d = answerDecision(id, ans, true, say);
   if (!d) return;
   const shown = shownAnswer(t, d, ans);
   const who = d.workerId ? `${d.workerId}: ` : '';
   store.chat('decision', `${who}${oneLine(decisionName(d), 80)} → ${shown}`);
-  // A loop's start card (T-0687): Start and Cancel are the app's to carry out; the Dispatcher hears of it with its next turn.
-  if (d.loopStart && answerStart(d, ans)) return;
+  // A loop's start card (T-0687): Start and Cancel are the app's to carry out, unless words came
+  // with them; the Dispatcher hears of it with its next turn.
+  if (d.loopStart && !say.trim() && answerStart(d, ans)) return;
   // run_script (T-0486): the run answer runs the script as shown; its [Shell run] result is the Dispatcher's next turn.
-  const run = d.script ? answerScriptCard(d, ans) : null;
+  // None of these cards acts when words came with the option (T-0682): the Dispatcher reads them first.
+  const back = heldByWords(d, ans, say);
+  const run = d.script && !back ? answerScriptCard(d, ans) : null;
   // update_app (T-0519): the yes starts the update; the Dispatcher hears whether it did.
-  const update = d.appUpdate ? answerUpdateCard(d, ans) : null;
+  const update = d.appUpdate && !back ? answerUpdateCard(d, ans) : null;
   // A PR held because its screens could not be compared (T-0569): the first option puts it back to merge without them.
-  const hold = d.mergeHold ? answerHoldCard(d, ans) : null;
-  const heard = update ? update.heard : hold ? hold.heard : run === 'changed' ? `${ans} (it did not run: the saved script was changed or removed after the card was posted; call run_script again to ask with the command as it is now)`
-    : d.loopStart ? `${ans} (the loop "${d.loopStart.title}" on ${d.loopStart.repo} did not start; to ask with what they want changed, call start_loop again)` : ans;
+  const hold = d.mergeHold ? answerHoldCard(d, ans, back) : null;
+  const heard = hold ? hold.heard : d.loopStart ? `${ans} (the loop "${d.loopStart.title}" on ${d.loopStart.repo} did not start; to ask with what they want changed, call start_loop again)` : back ? `${ans} ${HELD_BACK}` : update ? update.heard : run === 'changed' ? `${ans} (it did not run: the saved script was changed or removed after the card was posted; call run_script again to ask with the command as it is now)` : ans;
   // A mock-up's card (T-0520) tells the Dispatcher the mock-up task and the chosen option's link too.
-  if (d.source === 'dispatcher' && !inChat && run !== 'run') dispatcher.decisionAnswered(d.title, heard, via === 'telegram', partsNote(d.parts, ans) !== null, [mockupNote(d, ans, store.data.tasks), pickNote(d.id, automations.loops())].filter(Boolean).join('\n'));
+  if (d.source === 'dispatcher' && !inChat && run !== 'run') dispatcher.decisionAnswered(d.title, toldAnswer(d.options, ans, heard, say), via === 'telegram', partsNote(d.parts, ans) !== null, [mockupNote(d, ans, store.data.tasks), pickNote(d.id, automations.loops())].filter(Boolean).join('\n'));
   update?.start();
   // Permissions, plans approved as they were and other bare yes-or-no answers stay out of memory (decisionMemory.ts).
   if (worthRemembering(d)) remember('decision', `${d.workerId ?? 'Dispatcher'}: ${oneLine(d.title, 160)} → ${shown}`);
   suggestFromDecision(d);
 }
 
+/**
+ * The user sent what they wrote on a card with one question (T-0682), from its field or its Worker's composer: it goes
+ * with the option they marked, or is the answer by itself. False with neither.
+ */
+export function answerInWords(id: string, text: string): boolean {
+  const d = store.data.decisions.find((x) => x.id === id && x.status === 'pending');
+  const say = text.trim();
+  if (!d || (!say && !d.pick)) return false;
+  if (d.pick) userAnswer(id, d.pick, undefined, false, say);
+  else userAnswer(id, say);
+  return true;
+}
+
+/** Sends a card with several questions: every question's line, and the note written on its summary. */
+export function sendParts(id: string, via?: 'telegram') {
+  const d = store.data.decisions.find((x) => x.id === id);
+  if (d?.parts?.length) userAnswer(id, partsAnswer(d.parts, d.say), via);
+}
+
 /** Decisions, the Dispatcher's answers the user corrects, and memory suggestions. */
 export function registerDecisionIpc() {
   handle('decision:answer', (id: string, ans: string) => { away.userHere(); return userAnswer(id, ans); });
-  // A card with several questions (T-0500): each step is kept, and send answers with every question's line,
-  // and the note written on the summary.
-  handle('decision:step', (id: string, act: StepAct) => { away.userHere(); stepDecision(id, act); });
-  handle('decision:send', (id: string, note?: string) => {
-    away.userHere();
-    const d = store.data.decisions.find((x) => x.id === id);
-    if (d?.parts?.length) userAnswer(id, partsAnswer(d.parts, note));
-  });
+  handle('decision:words', (id: string, text: string) => { away.userHere(); return answerInWords(id, String(text ?? '')); });
+  // A step of a card with several questions (T-0500), and a mark or words not sent yet on any card (T-0682), are kept.
+  handle('decision:step', (id: string, act: StepAct | DraftAct) => { away.userHere(); return !!stepDecision(id, act); });
+  handle('decision:send', (id: string) => { away.userHere(); sendParts(id); });
   onChatAnswer((id, ans) => userAnswer(id, ans, undefined, true));
   handle('auto:correct', (id: string, newAnswer: string, scope: 'once' | 'preference') => {
     const a = store.data.autoAnswers.find((x) => x.id === id);

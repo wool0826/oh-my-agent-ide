@@ -16,7 +16,7 @@ import type { Dispatcher } from '../dispatcher';
 
 export function decisionsTools(d: Dispatcher) {
   return [
-    tool('request_decision', 'Put something the user must decide into the decision inbox. The answer arrives later as a "[Decision answer]" message.', {
+    tool('request_decision', 'Put something the user must decide into the decision inbox. The answer arrives later as a "[Decision answer]" message: the option the user picked, exactly as you wrote it, and under it what they wrote themselves, marked "The user\'s own words:". Either can come alone; words that change or limit the option count over it.', {
       question: z.string().describe(`The question as a short title in ${langName()}, at most ${BRIEF_MAX} characters.`),
       options: z.array(z.string()).min(2).max(4).optional().describe('Short button labels, a few words each, with no "(recommended)" in them. Required unless questions is given.'),
       recommended: z.string().optional().describe('The option you recommend, written exactly as in options. The card puts it first and marks it. Leave it out when you have no recommendation.'),
@@ -25,7 +25,7 @@ export function decisionsTools(d: Dispatcher) {
         question: z.string().describe(`The question in ${langName()}, at most ${BRIEF_MAX} characters.`),
         options: z.array(z.string()).min(2).max(4).describe('Its short button labels.'),
         recommended: z.string().optional().describe('The option you recommend for it, exactly as in its options. Left out, it waits for the user even when the rest are taken as recommended.'),
-      })).min(2).max(PARTS_MAX).optional().describe('Several related questions on one card, answered one at a time and sent together; then leave options and recommended out, and question is the card\'s title. The answer lists each question with its answer, "(no answer)" for one left unanswered.'),
+      })).min(2).max(PARTS_MAX).optional().describe('Several related questions on one card, answered one at a time and sent together; then leave options and recommended out, and question is the card\'s title. The answer lists each question with the option picked, "(no answer)" for one left unanswered, and the user\'s own words on it under its line.'),
       context: z.string().optional().describe('The full background; the card keeps it behind its details control.'),
       what: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: what is decided.`),
       why: z.string().optional().describe(`One line in ${langName()}, at most ${BRIEF_MAX} characters, a phrase not a sentence: why the user must decide this, naming what is at stake (the file, branch, PR, task, data or cost) and what the answers change. Never a general phrase such as "needs your input".`),
@@ -67,7 +67,7 @@ export function decisionsTools(d: Dispatcher) {
       const why = d.withdrawCard(a.decision_id, a.reason);
       return why ? fail(why) : ok('Withdrawn: it is out of the inbox and off the phone, and no answer to it will come.');
     }),
-    tool('update_decision', 'Fix one of your open decision cards (a wrong question, a missing or outdated option, a new recommendation, more background, other refs). The inbox and its phone message show the new version. Fields left out stay as they are. Not for a run_script card: withdraw it and ask again.', {
+    tool('update_decision', 'Fix one of your open decision cards (a wrong question, a missing or outdated option, a new recommendation, more background, other refs). The inbox and its phone message show the new version. Fields left out stay as they are, and so does what the user has written on the card. Not for a run_script card: withdraw it and ask again.', {
       decision_id: z.string(),
       question: z.string().optional().describe(`The new question, a short title in ${langName()}, at most ${BRIEF_MAX} characters.`),
       options: z.array(z.string()).min(2).max(4).optional().describe('All the options again, as short button labels; they replace the old ones.'),
@@ -91,7 +91,7 @@ export function decisionsTools(d: Dispatcher) {
       const left = notSentNote(r.skipped);
       return ok(r.phone ? `Shown in the chat and sent to the phone.${left ? ` ${left}` : ''}` : 'Shown in the chat; Telegram is not connected, so it did not go to the phone.');
     }),
-    tool('run_script', 'Ask to run one of the user\'s saved scripts (the Scripts tab, the ones they run themselves as [Shell run]), such as "deploy" or "release". It never runs at once: a card in the inbox and on the phone shows the exact command, and only the user\'s own approval runs it, never an answer on their behalf, also while they are away. Once it has run, its output comes to you as a [Shell run]; a "[Decision answer]" means it was not run. Only a saved script by its name; no other command.', {
+    tool('run_script', 'Ask to run one of the user\'s saved scripts (the Scripts tab, the ones they run themselves as [Shell run]), such as "deploy" or "release". It never runs at once: a card in the inbox and on the phone shows the exact command, and only the user\'s own approval runs it, never an answer on their behalf, also while they are away. Once it has run, its output comes to you as a [Shell run]; a "[Decision answer]" means it was not run (declined, or the user wrote words with their yes: follow those, and ask again if it should still run). Only a saved script by its name; no other command.', {
       script_name: z.string().describe('The saved script\'s name.'),
       repo: z.string().optional().describe('Where it runs: a repository name, or "" for the IDE home. Needed only when scripts in several places share the name.'),
       why: z.string().optional().describe(`One line in ${langName()}, a phrase: why it should run now.`),

@@ -210,7 +210,7 @@ export const en = {
 
   // decisions and auto-answers
   'dec.denyWhy': 'Reason to deny',
-  'dec.other': 'Another answer',
+  'dec.words': 'Your opinion',
   'aa.placeholder': 'It should have been…',
   'aa.scope': 'Correction scope',
   'aa.once': 'Just this once',
@@ -918,7 +918,7 @@ export const ko: Record<keyof typeof en, string> = {
   'quick.files': '파일 {n}개',
 
   'dec.denyWhy': '거부 이유',
-  'dec.other': '다른 답',
+  'dec.words': '내 의견',
   'aa.placeholder': '이렇게 답했어야 해요',
   'aa.scope': '정정 범위',
   'aa.once': '이번만 예외',

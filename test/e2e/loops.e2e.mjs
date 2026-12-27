@@ -72,6 +72,18 @@ flow('a start card without a limit starts nothing until one is set; then its loo
   assert.match(await app.evaluate(`return document.querySelector('${CARD}').innerText;`), /Round 1[\s\S]*1 task/);
 });
 
+flow('words written with Start start nothing: the option is marked, and the Dispatcher gets both (T-0682)', { files: { 'data/state.json': saved({ decisions: [startCard('d-1', 'Look around', { rounds: 1 }, STEP)] }) } }, async (app) => {
+  const words = '#chat-tray [data-opinion="d-1"]';
+  await app.until(`document.querySelector('${words}') && !(${blocked})`, 'the card, its field and Start free');
+  await app.evaluate(`const el = document.querySelector('${words}'); el.focus(); el.value = 'only the first half'; el.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
+  await app.click(START);
+  await app.until(`document.querySelector('${START}')?.matches('.picked[aria-pressed="true"]')`, 'Start marked');
+  assert.deepEqual((await app.state()).loops, []);
+  await app.click('#chat-tray .lp-start [data-action="answer-custom"]');
+  await app.until("window.ide.call('state').then((s) => s.decisions.find((d) => d.id === 'd-1')?.status !== 'pending')", 'the card answered');
+  assert.deepEqual((await app.state()).loops, [], 'no loop started');
+});
+
 flow('limits named in the chat are on the start card, which keeps its changes over a restart and asks for the repository picked', { files: { 'data/state.json': saved({ decisions: [startCard('d-1', 'Look around', { rounds: 2, usd: 50 }, LONG)] }) } }, async (app) => {
   await app.until(`document.querySelector('${field('usd')}')?.value === '50' && document.querySelector('${field('rounds')}').value === '2'`, 'both limits filled in');
   await app.click('#chat-tray [data-loop-card][data-k="rounds"] ~ [data-step="1"]');

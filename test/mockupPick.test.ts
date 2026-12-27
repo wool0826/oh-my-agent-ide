@@ -87,8 +87,8 @@ test('mockupPick: a question answered in words picks no option, and the words go
   assert.deepEqual(pickOf(d).map((p) => p.option), ['Bars']);
   const built = buildFrom({ prompt: 'Build it.' } as BuildAsk, mock, [d]);
   assert.ok(!('error' in built));
-  assert.equal(built.prompt, `Build it.\n\nMock-up: T-1 "Usage view mock-up"\nChosen option: Bars\nThe user's answer: L1 Layout: Bars L2 Period: Neither, make it a list\nBuild from: ${A}`);
-  assert.equal(built.scope?.change, 'L1 Layout: Bars L2 Period: Neither, make it a list');
+  assert.equal(built.prompt, `Build it.\n\nMock-up: T-1 "Usage view mock-up"\nChosen option: Bars\nThe user's answer: L1 Layout: Bars L2 Period: (no option picked) The user's own words: Neither, make it a list\nBuild from: ${A}`);
+  assert.equal(built.scope?.change, 'L1 Layout: Bars L2 Period: (no option picked) The user\'s own words: Neither, make it a list');
   // The note on the summary goes along the same way.
   const picked = [parts[0], { ...parts[1], answer: 'B' }];
   const noted = buildFrom({ prompt: 'Build it.' } as BuildAsk, mock, [card({ options: [], refs: [], parts: picked, answer: partsAnswer(picked, 'Dark only') })]);

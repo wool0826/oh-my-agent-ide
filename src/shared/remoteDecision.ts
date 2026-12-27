@@ -4,6 +4,7 @@ import type { Say } from './askWhy';
 import type { RemoteLevel } from './remoteNotice';
 import { clip } from './tgMessage';
 import { onSummary, partsNote, partsShown, stepOf } from './decisionParts';
+import { answered, withWords } from './opinion';
 import { recommendedOf } from './recommend';
 import { ALLOW, ALLOW_TASK, DENY, type Decision, type DecisionOption } from './types';
 
@@ -136,7 +137,7 @@ export function stepButtons(say: Say, id: string, d: Pick<Decision, 'parts' | 's
   const p = parts[at];
   const opts = p.options.slice(0, PHONE_CHOICES).map((o, n) => ({ text: `${o.label === p.answer ? '✅ ' : o.recommended ? '⭐ ' : ''}${clip(o.label, BUTTON_LABEL_MAX)}`, data: `q:${id}:${at}:${n}` }));
   const oneRow = opts.length <= ROW_MAX && p.options.every((o) => o.label.length <= ROW_LABEL);
-  const rec = parts.some((x) => !x.answer && recommendedOf(x.options)) ? [nav('rec', `⭐ ${say('tg.b.recRest')}`)] : [];
+  const rec = parts.some((x) => !answered(x) && recommendedOf(x.options)) ? [nav('rec', `⭐ ${say('tg.b.recRest')}`)] : [];
   return [...(oneRow ? [opts] : opts.map((b) => [b])), [...back, nav('next', `▶ ${say('tg.b.next')}`), ...rec]];
 }
 
@@ -201,8 +202,8 @@ export function readPress(data: string | undefined): Press {
   return null;
 }
 
-/** An answer as the user would read it: the app's words for allow, allow for the task and deny, else as it is. */
-export function shownAnswer(say: Say, d: Pick<Decision, 'source'> & Partial<Pick<Decision, 'parts' | 'deadline'>>, ans: string): string {
+/** An answered card's answer as the user would read it: the app's words for allow, allow for the task and deny, else as it is, with what they wrote beside it. */
+export function shownAnswer(say: Say, d: Pick<Decision, 'source'> & Partial<Pick<Decision, 'parts' | 'deadline' | 'say'>>, ans: string): string {
   // Settled at its deadline (T-0513): marked so, not the user's own answer.
   if (d.deadline?.hit) return `${shownAnswer(say, { ...d, deadline: null }, ans)} · ${say('dec.ddl.auto')}`;
   // A card with several questions sent one line per question: one line for all (T-0500).
@@ -211,7 +212,7 @@ export function shownAnswer(say: Say, d: Pick<Decision, 'source'> & Partial<Pick
   if (ans === ALLOW) return say(d.source === 'plan' ? 'plan.approve' : d.source === 'bot' ? 'bot.approve' : 'allow');
   if (ans === ALLOW_TASK) return say('allowTask');
   if (ans === DENY) return say('deny');
-  return ans;
+  return withWords(ans, d.say);
 }
 
 type B = { text: string; data: string };
