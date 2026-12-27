@@ -1,0 +1,45 @@
+// The "[Memory updated]" note a running Dispatcher session gets instead of a new session (T-0393, T-0670).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { MEMORY_NOTES_MAX, absorb, memoryNote, toldOf } from '../src/shared/memoryNews';
+import type { MemText } from '../src/shared/memoryTopics';
+
+const file = (rel: string, about: string | null, ...entries: string[]): MemText => ({ rel, text: `# ${rel}\n${about ? `> ${about}\n` : ''}\n${entries.map((e) => `- ${e}\n`).join('')}` });
+const none = () => { throw new Error('the whole digest is not needed'); };
+
+test('memoryNews: nothing changed, nothing to say', () => {
+  const t = toldOf([file('preferences.md', null, 'a')]);
+  assert.equal(memoryNote(t, t, [], none), '');
+});
+
+test('memoryNews: a core entry that came or went is told, and a new topic file with its index line', () => {
+  const was = toldOf([file('preferences.md', null, 'Old rule', 'Kept rule')]);
+  const now = toldOf([file('preferences.md', null, 'Kept rule', 'New rule'), file('preferences/ui.md', 'Screens.', 'x')]);
+  assert.equal(memoryNote(was, now, [], none), '[Memory updated]\n- Taken out of preferences.md: Old rule\n- preferences.md: New rule\n- Index: preferences/ui.md: Screens.');
+});
+
+test('memoryNews: an entry more in a topic file says nothing by itself; one a card saved is named', () => {
+  const was = toldOf([file('preferences/ui.md', 'Screens.', 'x')]);
+  const now = toldOf([file('preferences/ui.md', 'Screens.', 'x', 'y')]);
+  assert.equal(memoryNote(was, now, [], none), '');
+  assert.equal(memoryNote(was, now, ['preferences/ui.md: y'], none), '[Memory updated]\n- preferences/ui.md: y');
+});
+
+test('memoryNews: a file that is gone and one described anew', () => {
+  const was = toldOf([file('preferences/ui.md', 'Screens.', 'x'), file('notes.md', 'Notes.', 'n')]);
+  const now = toldOf([file('notes.md', 'Other notes.', 'n')]);
+  assert.equal(memoryNote(was, now, [], none), '[Memory updated]\n- No longer in the index: preferences/ui.md\n- Index: notes.md: Other notes.');
+});
+
+test('memoryNews: a change too large to list sends the digest once', () => {
+  const now = toldOf([file('preferences.md', null, ...Array.from({ length: MEMORY_NOTES_MAX + 1 }, (_, i) => `rule ${i}`))]);
+  assert.match(memoryNote(toldOf([]), now, [], () => 'THE DIGEST'), /^\[Memory updated\]\n.*in place of.*\nTHE DIGEST$/);
+});
+
+test("memoryNews: the session's own change is not told again, a change of someone else's before it still is", () => {
+  const told = toldOf([file('preferences.md', null, 'a', 'b')]);
+  // By hand: "hand" came. Then the session took out "a" and saved "own", in a new topic file too.
+  const before = toldOf([file('preferences.md', null, 'a', 'b', 'hand')]);
+  const after = toldOf([file('preferences.md', null, 'b', 'hand', 'own'), file('preferences/ui.md', 'Screens.', 'x')]);
+  assert.equal(memoryNote(absorb(told, before, after), after, [], none), '[Memory updated]\n- preferences.md: hand\n- Index: preferences/ui.md: Screens.');
+});

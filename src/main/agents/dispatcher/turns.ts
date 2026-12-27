@@ -8,7 +8,6 @@ import { store } from '../../store';
 import { bots } from '../../bots';
 import { botRunHeld } from '../../../shared/bots';
 import { awayNote } from '../../../shared/awayMode';
-import { memoryUpdatedNote } from '../../../shared/memoryEdit';
 import { limitResetText, t } from '../../i18n';
 import { type BotWait } from '../../../shared/types';
 import { turnReplyTo } from '../../../shared/thread';
@@ -151,7 +150,8 @@ export function push(disp: Dispatcher, s: AgentSession | CodexSession | FakeSess
   if (disp.cutOff) parts.push('[Usage limit reset] Your last turn was cut off by a usage limit. Continue where you left off.');
   if (!bot) { parts.push(...disp.held); disp.held = []; }
   parts.push(...msgs);
-  if (!bot && disp.memNotes.length) { parts.push(memoryUpdatedNote(disp.memNotes)); disp.memNotes = []; }
+  const news = bot ? '' : disp.memoryNews();
+  if (news) parts.push(news);
   disp.cutOff = false;
   // Every update goes with this message, so none is left to start a turn for.
   if (!bot) disp.wakeDue = false;

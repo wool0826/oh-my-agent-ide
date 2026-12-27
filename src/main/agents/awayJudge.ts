@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { fakeMode } from '../fake';
 import { loadSettings } from '../settings';
 import { helperQuery, type HelperAsk } from '../helperQuery';
-import { memoryDigest } from '../memory';
+import { helperMemoryDigest } from '../memory';
 import { userRules } from '../claudeContext';
 import { store } from '../store';
 import { langName, t } from '../i18n';
@@ -45,7 +45,7 @@ export async function judgeDecision(d: Decision, act: AwayAct | null, ask?: Help
     !perm && recommendedOf(d.options) ? `The option the asker recommends:\n${fence(recommendedOf(d.options)!.label)}` : '',
     '',
     "The user's memory (preferences, repo notes, past decisions):",
-    memoryDigest(4000) || '(empty)',
+    helperMemoryDigest(task?.repo ?? (d.workerId ? store.worker(d.workerId)?.repo : null) ?? null, [d.title, d.detail, d.purpose, ...d.options.map((o) => o.label)].filter(Boolean).join(' ')) || '(empty)',
     rules ? `\nThe user's own rules for Claude:\n${rules}` : '',
     '',
     perm

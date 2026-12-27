@@ -6,7 +6,8 @@ import type { MemoryFile, MemoryHits } from '../../shared/types';
 import { type Key } from '../../shared/i18n';
 import { PAGE } from '../../shared/paging';
 import { VIEW_ICON } from '../../shared/iconRoles';
-import { budgetLabel, inDigest } from '../../shared/memoryBudget';
+import { budgetLabel } from '../../shared/memoryBudget';
+import { ruleFile } from '../../shared/memoryTopics';
 import { repoLessons } from '../../shared/skillPr';
 import { Kept } from '../../shared/drafts';
 import { keepAdded } from '../../shared/memoryEdit';
@@ -162,7 +163,8 @@ export function renderMemory() {
     return;
   }
   const tidy = ui.memTidy?.path === ui.memSel ? ui.memTidy : null;
-  const acts = `${tidyBtns(ui.memSel, tidy)}${ui.memSel.startsWith('repos/') ? promoteBtns(ui.memSel.slice(6, -3)) : ''}<button class="btn btn-primary" data-action="mem-save"${ui.memLoaded ? '' : ' disabled'}>${t('save')}</button>`;
+  const repo = ruleFile(ui.memSel)?.repo;
+  const acts = `${tidyBtns(ui.memSel, tidy)}${repo ? promoteBtns(repo) : ''}<button class="btn btn-primary" data-action="mem-save"${ui.memLoaded ? '' : ' disabled'}>${t('save')}</button>`;
   // Read-only until the file came, and while a tidy is being written for it.
   const editable = ui.memLoaded && !tidy?.busy;
   const wait = ui.memLoaded ? '' : t(ui.memFail.file ? 'mem.readFailed' : 'page.loading');
@@ -191,11 +193,11 @@ function putText(edit: HTMLTextAreaElement, text: string) {
 }
 
 /**
- * Tidy, on the files in the Dispatcher's digest (T-0393): the model's shorter file goes into the editor, to Save or to
+ * Tidy, on the preferences and repository notes, core and topics (T-0393): the model's shorter file goes into the editor, to Save or to
  * undo. Not while the editor holds edits of the user's own.
  */
 function tidyBtns(rel: string, tidy: typeof ui.memTidy) {
-  if (!inDigest(rel)) return '';
+  if (!ruleFile(rel)) return '';
   const undo = tidy?.before !== undefined && !tidy.busy
     ? `<button class="btn btn-icon" data-action="mem-untidy" aria-label="${t('mem.untidy')}" data-tip="${t('mem.untidy')}">${sym('s-undo')}</button>`
     : '';
@@ -206,7 +208,7 @@ function tidyBtns(rel: string, tidy: typeof ui.memTidy) {
 /** Tidy the open file: its shorter text in the editor, not saved until Save. */
 export async function tidyMemFile() {
   const rel = ui.memSel;
-  if (!rel || !inDigest(rel) || ui.memTidy?.busy || (ui.memDirty && ui.memTidy?.path !== rel)) return;
+  if (!rel || !ruleFile(rel) || ui.memTidy?.busy || (ui.memDirty && ui.memTidy?.path !== rel)) return;
   // A second Tidy works on the file again, and its undo still goes back to the text before the first.
   const before = ui.memTidy?.path === rel && ui.memTidy.before !== undefined ? ui.memTidy.before : ui.memText;
   ui.memTidy = { path: rel, busy: true, before };
@@ -236,9 +238,10 @@ export function undoTidy() {
   renderMemory();
 }
 
-/** A repository's notes: the CLAUDE.md PR, and the skill PR when they hold saved lessons (ui/skillPr.ts). */
+/** A repository's notes: the CLAUDE.md PR, and the skill PR when they hold saved lessons, here or in a topic file (ui/skillPr.ts). */
 function promoteBtns(repo: string) {
-  const skill = repoLessons(ui.memText).length
+  const topics = ui.memFiles?.some((f) => ruleFile(f.path)?.repo === repo && !!ruleFile(f.path)?.topic);
+  const skill = topics || repoLessons(ui.memText).length
     ? `<button class="btn btn-icon" data-action="mem-skill" data-id="${esc(repo)}" aria-label="${t('mem.skill')}" data-tip="${t('mem.skill')}">${sym('s-bolt')}</button>`
     : '';
   return `${skill}<button class="btn" data-action="mem-promote" data-id="${esc(repo)}" data-tip="${t('mem.promoteHint')}">${t('mem.promote')}</button>`;

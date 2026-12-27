@@ -14,12 +14,12 @@ import { prCandidates } from '../../shared/prOwner';
 import { WORKER_MARK } from '../../shared/prComments';
 
 /**
- * The user's preferences and the repository's note, newest kept, read when the session starts and fixed for it,
+ * The core of the repository's notes and of the user's preferences, and the index of their topic files (T-0670), read when the session starts and fixed for it,
  * so the prompt's cached prefix does not change while the Worker runs (decision 293).
  */
 function memoryLines(repo: string | null) {
   const digest = workerMemoryDigest(repo);
-  return digest ? ['- What memory holds now (older lines left out, marked "…"; recall finds them):', '<memory>', digest, '</memory>'] : [];
+  return digest ? ['- What memory holds now: the core rules, and an index of files not shown. Before work an index line names, open that file with the recall tool (files, several in one call); its rules count as much as the core ones. "… N older entries in" a file means it holds more than is shown.', '<memory>', digest, '</memory>'] : [];
 }
 
 /** `codex`: the Worker runs on Codex, which has no AskUserQuestion, no subagents and no Claude Code memory. */

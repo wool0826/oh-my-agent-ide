@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  entryBody, entryShown, fileEntries, findEntry, forgotReply, keepAdded, memoryUpdatedNote, MEMORY_NOTES_MAX, nearEntry, removeEntry,
-  replaceEntry, sameEntry, savedReply, withdrawal, withdrawnLines,
+  entryBody, entryShown, fileEntries, findEntry, findEntryIn, forgotReply, keepAdded, nearEntry, quotedFile, sameEntry, savedReply, swapEntry,
+  withdrawal, withdrawnLines, type Entry,
 } from '../src/shared/memoryEdit';
 
 const FILE = [
@@ -16,6 +16,9 @@ const FILE = [
   '  reusing its markup and CSS. _(2026-12-11)_',
   '',
 ].join('\n');
+
+/** The one entry a quote names. */
+const found = (text: string, quote: string) => { const e = findEntry(text, quote); assert.ok(typeof e !== 'string', quote); return e as Entry; };
 
 test('memoryEdit: entries are the bullet lines with their indented lines, title and intro left out', () => {
   const es = fileEntries(FILE);
@@ -44,21 +47,19 @@ test('memoryEdit: a quote that fits no entry, is too short, or fits several find
 });
 
 test('memoryEdit: forget takes the whole entry out, indented lines too, and keeps the rest as it was', () => {
-  const r = removeEntry(FILE, 'UI mock-ups must be built on the actual UI');
-  assert.ok('text' in r);
-  assert.doesNotMatch(r.text, /mock-ups|reusing/);
-  assert.match(r.text, /Merge a PR only after every CI check is green/);
-  assert.match(r.removed, /^- UI mock-ups/);
+  const e = found(FILE, 'UI mock-ups must be built on the actual UI');
+  const text = swapEntry(FILE, e, null);
+  assert.doesNotMatch(text, /mock-ups|reusing/);
+  assert.match(text, /Merge a PR only after every CI check is green/);
+  assert.match(e.text, /^- UI mock-ups/);
 });
 
 test('memoryEdit: replaces puts the new entry where the old one was, and keeps CRLF line ends', () => {
   const crlf = FILE.replace(/\n/g, '\r\n');
-  const r = replaceEntry(crlf, 'Workers keep each change minimal', '- Workers may refactor nearby code when it helps. _(2026-12-16)_');
-  assert.ok('text' in r);
-  const lines = r.text.split('\r\n');
+  const text = swapEntry(crlf, found(crlf, 'Workers keep each change minimal'), '- Workers may refactor nearby code when it helps. _(2026-12-16)_');
+  const lines = text.split('\r\n');
   assert.equal(lines[4], '- Workers may refactor nearby code when it helps. _(2026-12-16)_');
-  assert.ok(!r.text.replace(/\r\n/g, '').includes('\n'));
-  assert.match(r.replaced, /minimal/);
+  assert.ok(!text.replace(/\r\n/g, '').includes('\n'));
 });
 
 test('memoryEdit: a save that says what an entry says is a repeat; a related one is only near', () => {
@@ -92,15 +93,24 @@ test('memoryEdit: the tool replies say what happened and fail when nothing chang
   assert.match(forgotReply({ file: 'repos/x.md', removed: '- a' }).text, /Taken out of repos\/x\.md/);
 });
 
-test('memoryEdit: the [Memory updated] note lists the newest saves, none when there are none', () => {
-  assert.equal(memoryUpdatedNote([]), '');
-  assert.equal(memoryUpdatedNote(['repos/x.md: Use pnpm']), '[Memory updated]\n- repos/x.md: Use pnpm');
-  const many = Array.from({ length: MEMORY_NOTES_MAX + 3 }, (_, i) => `n${i}`);
-  const note = memoryUpdatedNote(many);
-  assert.equal(note.split('\n').length, MEMORY_NOTES_MAX + 1);
-  assert.match(note, new RegExp(`n${MEMORY_NOTES_MAX + 2}$`));
+test('memoryEdit: a refused save says why and what to do (T-0670)', () => {
+  const full = savedReply({ file: 'preferences.md', refused: 'full' });
+  assert.equal(full.ok, false);
+  assert.match(full.text, /preferences\.md is full/);
+  assert.match(savedReply({ file: 'preferences.md', refused: 'about', topics: ['ui'] }).text, /ui.*about/);
+  assert.match(savedReply({ file: 'repos/a.md', replaced: '- a', from: 'repos/a/ui.md' }).text, /in place of the one in repos\/a\/ui\.md/);
 });
 
+test('memoryEdit: a quote is looked up over several files, and one that fits two of them names none (T-0670)', () => {
+  const ui = '# ui\n\n- Icons are SF style, never emoji. _(2026-12-01)_\n';
+  const r = findEntryIn([FILE, ui], 'Icons are SF style, never emoji.');
+  assert.ok(typeof r !== 'string' && r.at === 1);
+  assert.equal(findEntryIn([FILE, FILE], 'Write reports in Korean.'), 'many');
+  assert.equal(findEntryIn([FILE, ui], 'Deploy on Fridays'), 'none');
+  assert.equal(quotedFile('[ide] preferences/ui.md:4 - Icons'), 'preferences/ui.md');
+  assert.equal(quotedFile('- repos/app.md: Use pnpm'), 'repos/app.md');
+  assert.equal(quotedFile('Use pnpm'), null);
+});
 
 const BASE = '# Preferences\n\n- Old rule _(2026-12-01)_\n- Second rule _(2026-12-02)_\n';
 const NEW = '- Always write release notes in Korean _(2026-12-25)_\n';

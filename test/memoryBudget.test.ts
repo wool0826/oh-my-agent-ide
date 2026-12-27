@@ -1,16 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MEM_BUDGET, WORKER_DIGEST, botDigest, budgetLabel, dispatcherDigest, fitNewest, fitParts, hasEntries, inDigest, lineDate, memoryBudget, rankHits,
-  recencyBonus, workerDigest,
+  DIGEST_MAX, MEM_BUDGET, botDigest, budgetLabel, dispatcherDigest, fitNewest, fitParts, hasEntries, helperDigest, lineDate, memoryBudget, rankHits,
+  recencyBonus, workerDigest, type MemoryText,
 } from '../src/shared/memoryBudget';
 
 const file = (title: string, n: number, word = 'entry') =>
   `# ${title}\n\nIntro line.\n\n${Array.from({ length: n }, (_, i) => `- ${word} ${i} ${'x'.repeat(40)} _(2026-11-${String((i % 28) + 1).padStart(2, '0')})_`).join('\n')}\n`;
 
-test('memoryBudget: preferences and repository notes have a budget, other files none', () => {
+const mem = (rel: string, text: string, updatedAt = ''): MemoryText => ({ rel, text, updatedAt });
+const topic = (rel: string, about: string, ...entries: string[]) => mem(rel, `# ${rel}\n> ${about}\n\n${entries.map((e) => `- ${e}\n`).join('')}`);
+
+test('memoryBudget: preferences and repository notes have a budget, core and topics, other files none', () => {
   assert.equal(memoryBudget('preferences.md'), MEM_BUDGET.preference);
   assert.equal(memoryBudget('repos/app.md'), MEM_BUDGET.repo);
+  assert.equal(memoryBudget('preferences/ui.md'), MEM_BUDGET.topic);
+  assert.equal(memoryBudget('repos/app/tests.md'), MEM_BUDGET.topic);
   assert.equal(memoryBudget('tasks/2026-11.md'), null);
   assert.equal(memoryBudget('notes.md'), null);
 });
@@ -62,34 +67,67 @@ test('memoryBudget: a file with only its title and intro is left out', () => {
   assert.deepEqual(fitParts([{ text: '# Prefs\n\nIntro line.\n', budget: 900 }], 1500), ['']);
 });
 
-test('memoryBudget: preferences over 5,000 characters keep their newest lines in the Dispatcher digest', () => {
+test('memoryBudget: preferences over 5,000 characters keep their newest lines in the Dispatcher digest, and say how many are not shown', () => {
   const prefs = file('Prefs', 120, 'pref');
   assert.ok(prefs.length > 5000);
-  const d = dispatcherDigest(prefs, [], 5000);
+  const d = dispatcherDigest([mem('preferences.md', prefs)]);
   assert.ok(d.length <= 5000);
   assert.match(d, /- pref 119 /);
   assert.ok(!d.includes('- pref 0 '));
+  assert.match(d, /… \d+ older entries in preferences\.md/);
 });
 
 test('memoryBudget: every repository note gets its share, the most recently changed first', () => {
   const prefs = file('Prefs', 120, 'pref');
   const repos = [
-    { text: file('old repo', 30, 'old'), updatedAt: '2026-01-01T00:00:00Z' },
-    { text: file('new repo', 30, 'new'), updatedAt: '2026-11-28T00:00:00Z' },
+    mem('repos/old.md', file('old repo', 30, 'old'), '2026-01-01T00:00:00Z'),
+    mem('repos/new.md', file('new repo', 30, 'new'), '2026-11-28T00:00:00Z'),
   ];
-  const d = dispatcherDigest(prefs, repos, 5000);
+  const d = dispatcherDigest([mem('preferences.md', prefs), ...repos]);
   assert.ok(d.length <= 5000);
   assert.ok(d.indexOf('# new repo') > 0 && d.indexOf('# old repo') > d.indexOf('# new repo'));
   assert.match(d, /- new 29 /);
   assert.match(d, /- old 29 /);
 });
 
-test('memoryBudget: a Worker digest holds the preferences and its repository note in 1,500 characters', () => {
-  const d = workerDigest(file('Prefs', 60, 'pref'), file('app repo', 60, 'note'));
-  assert.ok(d.length <= WORKER_DIGEST.total);
-  assert.match(d, /- pref 59 /);
-  assert.match(d, /- note 59 /);
-  assert.equal(workerDigest('# Prefs\n\nIntro line.\n', ''), '');
+test('memoryBudget: a Worker digest holds its repository first, the preferences, and the index of both, in 4,000 characters (T-0670)', () => {
+  const files = [
+    mem('preferences.md', file('Prefs', 60, 'pref')), mem('repos/app.md', file('app repo', 60, 'note')), mem('repos/other.md', file('other repo', 5, 'far')),
+    topic('preferences/ui.md', 'Screens. Read before one.', 'Few words'), topic('repos/app/tests.md', 'Checks. Read before tests.', 'Run e2e'), topic('repos/other/tests.md', 'Not ours.', 'x'),
+  ];
+  const d = workerDigest(files, 'app');
+  assert.ok(d.length <= DIGEST_MAX.worker);
+  assert.ok(d.indexOf('- note 59 ') < d.indexOf('- pref 59 ') && d.indexOf('- note 59 ') > 0);
+  assert.match(d, /- preferences\/ui\.md: Screens\. Read before one\.\n- repos\/app\/tests\.md: Checks\. Read before tests\./);
+  assert.doesNotMatch(d, /other|Few words|Run e2e/);
+  assert.equal(workerDigest([mem('preferences.md', '# Prefs\n\nIntro line.\n')], null), '');
+});
+
+test('memoryBudget: every repository has its core and its topics in the Dispatcher digest (T-0670)', () => {
+  const d = dispatcherDigest([mem('preferences.md', file('Prefs', 3, 'pref')), mem('repos/a.md', file('a', 3, 'aa')), topic('repos/b/code.md', 'How b works. Read before changing it.', 'Hidden fact')]);
+  assert.match(d, /- pref 2 [\s\S]*- aa 2 [\s\S]*Not shown here\.[\s\S]*- repos\/b\/code\.md: How b works/);
+  assert.doesNotMatch(d, /Hidden fact|…/);
+});
+
+test('memoryBudget: a repository whose core has no room left is named (T-0670)', () => {
+  const files = [mem('preferences.md', file('Prefs', 120, 'pref')), ...Array.from({ length: 9 }, (_, i) => mem(`repos/r${i}.md`, file(`r${i}`, 30), `2026-11-0${i + 1}`))];
+  const d = dispatcherDigest(files);
+  assert.ok(d.length <= DIGEST_MAX.dispatcher);
+  assert.match(d, /Core rules not shown, open before work there: repos\/r\d\.md/);
+  for (let i = 0; i < 9; i++) assert.ok(d.includes(`# r${i}\n`) || d.includes(`repos/r${i}.md`) || / more in repos\//.test(d), `r${i}`);
+});
+
+test('memoryBudget: a helper gets the core and the topic entries on its question, not the index (T-0670)', () => {
+  const files = [
+    mem('preferences.md', file('Prefs', 3, 'pref')),
+    topic('preferences/ui.md', 'Screens.', 'Buttons show an icon only _(2026-12-01)_', 'Dark theme first _(2026-12-01)_'),
+    topic('repos/app/tests.md', 'Checks.', 'Buttons need an e2e flow _(2026-12-01)_'), topic('repos/other/tests.md', 'Checks.', 'Buttons elsewhere _(2026-12-01)_'),
+  ];
+  const d = helperDigest(files, 'app', ['buttons'], new Date('2026-12-02T00:00:00Z'));
+  assert.match(d, /- pref 2 /);
+  assert.match(d, /- \(preferences\/ui\.md\) Buttons show an icon only/);
+  assert.match(d, /Buttons need an e2e flow/);
+  assert.doesNotMatch(d, /Dark theme|elsewhere|Not shown here/);
 });
 
 test('memoryBudget: a line is dated by its stamp, else by its monthly file', () => {
@@ -130,10 +168,10 @@ test('memoryBudget: the list label is characters over budget, or none', () => {
 });
 
 test('memoryBudget: the parts joined with blank lines stay within the total', () => {
-  const repos = Array.from({ length: 20 }, (_, i) => ({ text: file(`repo ${i}`, 30), updatedAt: `2026-11-${String(i + 1).padStart(2, '0')}T00:00:00Z` }));
-  for (const total of [3000, 4000, 5000]) assert.ok(dispatcherDigest(file('Prefs', 120), repos, total).length <= total);
-  const small = Array.from({ length: 20 }, (_, i) => ({ text: `# r${i}\n\n- one fact\n`, updatedAt: '' }));
-  assert.ok(dispatcherDigest('', small, 300).length <= 300);
+  const repos = Array.from({ length: 20 }, (_, i) => mem(`repos/r${i}.md`, file(`repo ${i}`, 30), `2026-11-${String(i + 1).padStart(2, '0')}T00:00:00Z`));
+  for (const total of [3000, 4000, 5000]) assert.ok(dispatcherDigest([mem('preferences.md', file('Prefs', 120)), ...repos], total).length <= total);
+  const small = Array.from({ length: 20 }, (_, i) => mem(`repos/r${i}.md`, `# r${i}\n\n- one fact\n`));
+  assert.ok(dispatcherDigest(small, 300).length <= 300);
 });
 
 test('memoryBudget: a file with Windows line ends is cut the same way', () => {
@@ -172,10 +210,4 @@ test('memoryBudget: lines of a withdrawn entry come after every other line, what
     { path: 'preferences.md', text: '- REVOKED: keep changes minimal _(2026-12-16)_', score: 5 },
   ];
   assert.deepEqual(rankHits(hits, now).map((h) => h.text[2]), ['R', 'T', 'K']);
-});
-
-test('memoryBudget: the files in the Dispatcher digest are the preferences and repository notes only', () => {
-  assert.equal(inDigest('preferences.md'), true);
-  assert.equal(inDigest('repos/oh-my-agent-ide.md'), true);
-  for (const rel of ['bots/x.md', 'decisions/2026-12.md', 'tasks/2026-12.md', 'repos/a/b.md', 'notes.md']) assert.equal(inDigest(rel), false, rel);
 });

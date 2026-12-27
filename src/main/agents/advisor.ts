@@ -1,7 +1,7 @@
 import { fakeMode } from '../fake';
 import { loadSettings } from '../settings';
 import { helperQuery, type HelperAsk } from '../helperQuery';
-import { memoryDigest, searchMemory } from '../memory';
+import { helperMemoryDigest, searchMemory } from '../memory';
 import { memoryDirFor, searchClaudeMemory, userRules } from '../claudeContext';
 import { store } from '../store';
 import { paths } from '../paths';
@@ -18,10 +18,13 @@ export interface AdvisorVerdict { canAnswer: boolean; answer: string; basis: str
  */
 export async function adviseOnQuestion(input: { workerId: string; taskTitle: string; question: string; options: string[] }, signal?: AbortSignal, ask?: HelperAsk, limitMs = HELPER_TIMEOUT_MS): Promise<AdvisorVerdict | null> {
   if (fakeMode()) return null; // no model to ask: the question goes to the user
-  const hits = searchMemory(`${input.question} ${input.options.join(' ')} ${input.taskTitle}`, 10)
-    .map((h) => `- (${h.path}:${h.line}) ${h.text}`).join('\n');
+  const about = `${input.question} ${input.options.join(' ')} ${input.taskTitle}`;
   const w = store.worker(input.workerId);
   const repo = w?.repo ? store.repo(w.repo) : null;
+  const digest = helperMemoryDigest(repo?.name ?? null, about);
+  // The digest has the matching topic entries: only what it lacks (decisions, tasks, cut entries) is listed again.
+  const hits = searchMemory(about, 10).filter((h) => !digest.includes(h.text.replace(/^(?:[-*]|\d+\.) /, '')))
+    .map((h) => `- (${h.path}:${h.line}) ${h.text}`).join('\n');
   const ccHits = !loadSettings().claudeMemory ? '' : searchClaudeMemory(`${input.question} ${input.options.join(' ')}`, [memoryDirFor(repo ? repo.path : paths().home)], 6)
     .map((h) => `- (${h.file}:${h.line}) ${h.text}`).join('\n');
   const rules = loadSettings().claudeRules ? userRules(undefined, 6000) : '';
@@ -31,7 +34,7 @@ export async function adviseOnQuestion(input: { workerId: string; taskTitle: str
     input.options.length ? `Options: ${input.options.map((o) => `"${o}"`).join(', ')}` : '',
     '',
     "The user's memory (preferences, repo notes, past decisions):",
-    memoryDigest(4000) || '(empty)',
+    digest || '(empty)',
     '',
     'Memory lines that look related to the question:',
     hits || '(none)',

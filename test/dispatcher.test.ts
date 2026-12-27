@@ -10,6 +10,7 @@ import { systemPrompt } from '../src/main/agents/dispatcher/prompt';
 import { createTask } from '../src/main/agents/dispatcher/tasks';
 import { workers } from '../src/main/agents/workers';
 import { bots } from '../src/main/bots';
+import { saveEntry, writeMemory } from '../src/main/memory';
 import { AgentSession } from '../src/main/agents/session';
 import { store } from '../src/main/store';
 import { checkDeadlines } from '../src/main/decisionDeadlines';
@@ -272,6 +273,30 @@ test("a Worker's line says a task is merged by its PR or in a local-only reposit
     store.data.tasks = store.data.tasks.filter((x) => !added.includes(x));
     store.data.workers = store.data.workers.filter((w) => w.id !== 'W-635');
   }
+});
+
+test('a memory change is told once with the next message, in the same session; its own is not (T-0393, T-0670)', async () => {
+  saveEntry('preference', 'Reply in Korean.', null, { always: true });
+  dispatcher.send('Hello.');
+  const first = dispatcher.session;
+  turn('Hi.');
+  dispatcher.send('Nothing changed.');
+  assert.ok(!sent.at(-1)!.includes('[Memory updated]'), 'the session began with it');
+  turn('Right.');
+  // By hand in the Memory view, by a card into a topic file, and by the session's own tool.
+  writeMemory('preferences.md', '# Prefs\n\n- Reply in English.\n');
+  const card = saveEntry('preference', 'Buttons show an icon only.');
+  dispatcher.memorySaved(card.file, 'Buttons show an icon only.');
+  await callTool('remember', { scope: 'preference', text: 'At most two Workers.', always: true });
+  dispatcher.send('Go on.');
+  assert.equal(dispatcher.session, first);
+  const msg = sent.at(-1)!;
+  assert.match(msg, /\[Memory updated\]\n- Taken out of preferences\.md: Reply in Korean\..*\n- preferences\.md: Reply in English\.\n- Index: preferences\/ui\.md: .+\n- preferences\/ui\.md: Buttons show an icon only\./);
+  assert.doesNotMatch(msg, /two Workers/);
+  turn('Noted.');
+  dispatcher.send('And now?');
+  assert.ok(!sent.at(-1)!.includes('[Memory updated]'));
+  turn('All told.');
 });
 
 test('a new day never cuts the turn under way; the next message starts a new session, said in the chat, with the end of the earlier conversation (M6)', async () => {
