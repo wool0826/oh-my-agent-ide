@@ -4,10 +4,11 @@
 // same way.
 import { byUser, isHandout, type HandoutItem } from './handouts';
 import { LANGS, tr } from './i18n';
+import type { TaskStatus } from './types';
 import { scopeLine, type TaskScope } from './requestScope';
 
 export interface ScopeItem extends HandoutItem { text: string }
-export interface ScopeTask { id: string; scope?: TaskScope | null }
+export interface ScopeTask { id: string; status: TaskStatus; scope?: TaskScope | null }
 
 /** The line's labels in every language: a chat may hold lines said before the language was changed. */
 const LABELS = LANGS.map((l) => ({ target: tr(l, 'scope.target'), change: tr(l, 'scope.change'), keep: tr(l, 'scope.keep') }));
@@ -24,7 +25,7 @@ export function scopeParts(s: TaskScope | null | undefined): (keyof TaskScope)[]
  * The scope lines among `items`, by message id, each with its task and the hand-out line it leads to. A hand-out takes
  * the nearest line above it that says its task's scope; with none (the scope was amended since), the line right before
  * it. A line of a task that is not handed out yet, in the turn going on, is one too (`handout` null), so it does not
- * show as a bubble while the Worker is made. Any other line stays a message.
+ * show as a bubble while the Worker is made; one that ended without a hand-out has no card. Any other line stays a message.
  */
 export function scopeLines(items: ScopeItem[], tasks: readonly ScopeTask[]): Map<string, { task: string; handout: string | null }> {
   const out = new Map<string, { task: string; handout: string | null }>();
@@ -53,7 +54,7 @@ export function scopeLines(items: ScopeItem[], tasks: readonly ScopeTask[]): Map
   }
   for (const c of turn) {
     if (out.has(c.id)) continue;
-    const x = tasks.find((y) => !handed.has(y.id) && saysScope(c.text, y));
+    const x = tasks.find((y) => !handed.has(y.id) && y.status !== 'failed' && y.status !== 'cancelled' && saysScope(c.text, y));
     if (x) { handed.add(x.id); out.set(c.id, { task: x.id, handout: null }); }
   }
   return out;

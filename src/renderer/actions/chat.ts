@@ -120,9 +120,13 @@ export async function chatAct(a: string, el: HTMLElement, e: Event, pass: () => 
       // A task's scope is in the task's row, not a message of its own.
       const line = th?.id === 'chat-thread' ? quotedScope(chatAll(), el.dataset.quote ?? '') : null;
       const at = line && lineAnchor(chatAll(), line);
-      if (at) renderChat();
-      const card = at ? th!.querySelector<HTMLElement>(`[data-msg="${CSS.escape(at)}"]`) : null;
-      if (card) flashCard(card); else toast(t('reply.gone'));
+      if (!at) { toast(t('reply.gone')); break; }
+      renderChat();
+      const card = () => th!.querySelector<HTMLElement>(`[data-msg="${CSS.escape(at)}"]`);
+      // The card starts above the page shown: the chat from there on.
+      if (!card() && (await jumpToChat(line!)) === null) break;
+      const to = card();
+      if (to) flashCard(to); else toast(t('reply.gone'));
       break;
     }
     case 'evs-fold': {

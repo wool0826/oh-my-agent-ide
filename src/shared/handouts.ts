@@ -11,7 +11,10 @@ export type HandoutState = 'ask' | 'run' | 'asked' | 'failed' | 'paused' | 'queu
 
 export const isHandout = (c: HandoutItem | null | undefined): boolean => c?.kind === 'event' && c.sub === 'handout';
 
-/** The user's own word in the chat: a message, or an answer to a decision. What comes after it is about that. */
+/**
+ * The user's word in the chat: a message, or an answer to a decision (one the app gave for them, away or at its deadline,
+ * too). What comes after it is about that.
+ */
 export const byUser = (c: { kind: string }): boolean => c.kind === 'user' || c.kind === 'decision';
 
 /**

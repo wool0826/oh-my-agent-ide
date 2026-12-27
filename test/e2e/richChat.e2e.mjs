@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { flow } from './harness.mjs';
 import { richState } from './richChatState.mjs';
 
-const seeded = (filler = 0) => ({ files: { get 'data/state.json'() { return JSON.stringify(richState(filler)); } } });
+const seeded = (filler = 0, quoted = null) => ({ files: { get 'data/state.json'() { return JSON.stringify(richState(filler, quoted)); } } });
 const T = '#chat-thread';
 const texts = (sel) => `[...document.querySelectorAll('${sel}')].map((x) => x.textContent)`;
 /** The buttons of the answer that starts with `text`: Worker, state, note and task. */
@@ -33,6 +33,17 @@ flow('a task\'s scope is folded in its hand-out row, not a bubble, and a decisio
   await app.until("const el = [...document.querySelectorAll('.cmdk-it')].find((x) => x.innerText.includes('margin and padding')); el?.click(); return !!el;", 'the scope among the results');
   await app.until(`${texts(`${T} .scope dd`)}.join() === 'the resource chip,its margin and padding,other screens'`, 'the scope of the task found');
 });
+
+// The quoted scope's card in the page shown; its first line above that page, its second in it; all of it above.
+for (const [where, quoted] of [['in sight', 0], ['cut by the page', 87], ['above the page', 160]]) {
+  flow(`the quote of a scope goes to its hand-out card, ${where} (T-0688)`, seeded(0, quoted), async (app) => {
+    const quote = `${T} [data-action="goto-quote"]`;
+    await app.until(`document.querySelector('${quote}')`, 'the reply with the quote');
+    await app.click(quote);
+    await app.until(`${texts(`${T} .scope dd`)}.join() === 'the Settings screen,the order of its sections'`, 'the quoted scope, open');
+    assert.equal(await app.evaluate(`return document.querySelector('${T} .scope').closest('.hand').querySelectorAll('.hrow').length;`), 2);
+  });
+}
 
 flow('a scope said for a new task shows only in its row, while and after its Worker is made (T-0688)', { repos: ['demo'] }, async (app) => {
   await app.evaluate(`window.__said = []; new MutationObserver(() => { for (const b of document.querySelectorAll('${T} .bub.ai')) if (b.textContent.startsWith('Target ')) window.__said.push(b.textContent); }).observe(document.querySelector('${T}'), { childList: true, subtree: true }); return 1;`);

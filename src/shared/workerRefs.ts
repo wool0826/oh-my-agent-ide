@@ -42,8 +42,8 @@ export type AnswerTask = Pick<Task, 'id' | 'createdAt'> & Partial<Pick<Task, 'st
 
 /**
  * The task an answer was about, of the tasks of the Worker it names (`own`). The one its text names; else the one
- * handed out around it, the last before it first; else the one whose report it answers; else the one the Worker was on
- * when it was said. Null: the Worker had none then, and a later task is not taken for it.
+ * handed out last before it; else the one whose report it answers; else the first one handed out after it; else the one
+ * the Worker was on when it was said. Null: the Worker had none then, and a later task is not taken for it.
  */
 export function answerTask(c: Pick<AnswerItem, 'ts' | 'text'>, ctx: AnswerContext | undefined, own: readonly AnswerTask[]): string | null {
   const ids = taskIds(c.text);
@@ -52,9 +52,8 @@ export function answerTask(c: Pick<AnswerItem, 'ts' | 'text'>, ctx: AnswerContex
   const of = named.length ? named : own;
   const mine = (id: string | null | undefined) => (id && of.some((x) => x.id === id) ? id : null);
   if (ctx) {
-    const near = ctx.handed.slice(0, ctx.before).filter((id) => mine(id)).pop() ?? ctx.handed.slice(ctx.before).find((id) => mine(id));
+    const near = ctx.handed.slice(0, ctx.before).filter((id) => mine(id)).pop() ?? mine(ctx.report) ?? ctx.handed.slice(ctx.before).find((id) => mine(id));
     if (near) return near;
-    if (mine(ctx.report)) return ctx.report;
   }
   // Null: it waits and has not started. Unset: a task from before the start was kept.
   const start = (x: AnswerTask) => (x.startedAt === null ? Infinity : Date.parse(x.startedAt ?? x.createdAt));

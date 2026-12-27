@@ -50,6 +50,12 @@ test('workerRefs: an answer to a report is about that report\'s task', () => {
   assert.equal(task(a, [r, a]), 'T-0001');
 });
 
+test('workerRefs: the next task, handed out after an answer to a report, is not what the answer is about', () => {
+  const r = item('result', 12, '', { ref: 'T-0001' });
+  const a = item('dispatcher', 12, 'W-04 finished', { replyTo: r.id });
+  assert.equal(task(a, [r, a, hand(13, 'T-0002')]), 'T-0001');
+});
+
 test('workerRefs: otherwise the task the Worker was on when it was said, never a later one', () => {
   const a = item('dispatcher', 5, 'W-04 is on it');
   const late = item('dispatcher', 11, 'W-04 is on it');

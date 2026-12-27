@@ -4,8 +4,8 @@ import os from 'node:os';
 
 const LONG = 'Moves the figure beside the clock and keeps the rest of the bar as it is today. ';
 
-/** `filler`: how many plain messages stand before the rest. */
-export function richState(filler = 0) {
+/** `filler`: how many plain messages stand before the rest. `quoted`: how many stand between it and a reply to a scope. */
+export function richState(filler = 0, quoted = null) {
   const at = (min) => new Date(Date.now() - min * 60_000).toISOString();
   const worker = (id, title, taskIds, status = 'idle') => ({ id, title, model: 'opus', accountId: null, sessionId: null, cwd: os.tmpdir(), repo: 'demo', status, statusText: '', contextTokens: 0, taskIds, createdAt: at(300), lastActiveAt: at(5), knowledge: '' });
   const steps = (done, all) => Array.from({ length: all }, (_, i) => ({ title: `Part ${i + 1}`, doneAt: i < done ? at(30) : null }));
@@ -41,6 +41,10 @@ export function richState(filler = 0) {
     c('dispatcher', 48, 'In order:\n\n3. **First:** the spacing\n4. **Second:** the notes'),
     c('dispatcher', 47, '- **Chip:** has a title\n- this one has none\n  - **Inner:** a\n  - **Other:** b'),
   ];
+  if (quoted !== null) chat.push(...Array.from({ length: quoted }, (_, i) => c('dispatcher', 46, `Note ${i}. ${LONG}`)), c('user', 45, `[Reply to Dispatcher]
+> ${of(2)}
+
+In this order?`));
   return {
     version: 1, counters: { task: 5, worker: 4 }, tasks, chat,
     workers: [worker('W-01', 'Bar work', ['T-0001', 'T-0003']), worker('W-02', 'Settings work', ['T-0002']), worker('W-03', 'Old work', ['T-0004'], 'archived'), worker('W-04', 'Notes', ['T-0005'])],
