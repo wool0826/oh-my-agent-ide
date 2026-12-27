@@ -88,6 +88,17 @@ export const markerPid = (name) => Number(/^(?:first|wait)-(\d+)$/.exec(name)?.[
  * the PC is back to its number of windows. Runs that go first share their slots among themselves.
  */
 export const standsBack = (first, firstRuns) => !first && firstRuns > 0;
+/**
+ * Whether a run pauses after a file so that another gets the slot it gave back: an ordinary run when another one
+ * waits, a run that goes first when another run goes first too (two apps on one PC), so they share the queue's slots.
+ */
+export const givesWay = (first, othersWait, firstRuns) => (first ? firstRuns > 0 : othersWait);
+/**
+ * What test/e2e/affected.mjs adds for the runner when the merge queue runs it (the queue sets CI and the base,
+ * main/mergeTests.ts): it goes first, and it is carried on when `tree` names what it tests ('' for a checkout with
+ * something uncommitted). A Worker's own run gets neither: its checkout may change while it runs.
+ */
+export const queueFlags = (env, tree) => (env.CI === '1' && !!env.OMA_E2E_BASE ? ['--first', ...(/^[0-9a-f]{40,64}$/.test(tree) ? [`--carry=${tree}`] : [])] : []);
 /** A slot's lock file: the runs that go first have their own, which a run of a branch from before T-0699 never takes. */
 export const lockName = (first, n) => `${first ? 'first' : ''}${n}.lock`;
 
@@ -106,6 +117,8 @@ export function carriedOver(text, files, now) {
   if (!rec || !Array.isArray(rec.passed) || !(now - rec.at < CARRY_MS) || now < rec.at) return [];
   return files.filter((f) => rec.passed.includes(f));
 }
+/** A file that passed whole: only such a file is not run again. */
+export const passedWhole = (r) => r.code === 0 && !!r.summary && !r.summary.fail && !r.summary.cancelled;
 /** The record after one more file passed. */
 export const carryRecord = (passed, now) => JSON.stringify({ at: now, passed: [...new Set(passed)] });
 

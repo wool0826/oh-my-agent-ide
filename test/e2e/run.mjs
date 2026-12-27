@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { BEAT_MS, CARRY_MS, badOptions, carriedOver, carryFile, carryRecord, defaultJobs, flowCount, freeSlot, holderLive, jobCount, lockName, markerLive, markerPid, pickFiles, readSummary, slotCount, standsBack, startOrder, total, withoutSummary } from './pool.mjs';
+import { BEAT_MS, CARRY_MS, badOptions, carriedOver, carryFile, carryRecord, defaultJobs, flowCount, freeSlot, givesWay, holderLive, jobCount, lockName, markerLive, markerPid, passedWhole, pickFiles, readSummary, slotCount, standsBack, startOrder, total, withoutSummary } from './pool.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -32,6 +32,10 @@ if (unknown.length) {
 }
 const planned = startOrder(files.map((f) => ({ f, flows: flowCount(fs.readFileSync(path.join(here, f), 'utf8')) })));
 const age = (file) => { try { return Date.now() - fs.statSync(file).mtimeMs; } catch { return Infinity; } };
+// A marker or a record that cannot be written or removed now (a scanner has it open) never ends the run: it is
+// written again at the next look, and one left behind counts no more once it is old or its run ended.
+const drop = (file) => { try { fs.rmSync(file, { force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* goes stale */ } };
+const mark = (file, text = '') => { try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); } catch { /* the next look writes it */ } };
 
 // What passed in an earlier run of the same tree is not run again (`--carry=<tree>`, T-0699): the record is written
 // after each file that passed and removed by the run in which the last of them passed. A run that was cut off (the
@@ -39,7 +43,7 @@ const age = (file) => { try { return Date.now() - fs.statSync(file).mtimeMs; } c
 const carryKey = argv.find((a) => a.startsWith('--carry='))?.slice('--carry='.length);
 const CARRIES = path.join(os.tmpdir(), 'oma-e2e-carry');
 const CARRY = carryKey ? path.join(CARRIES, carryFile(carryKey)) : null;
-try { for (const f of fs.readdirSync(CARRIES)) if (age(path.join(CARRIES, f)) > CARRY_MS) fs.rmSync(path.join(CARRIES, f), { force: true }); } catch { /* no record yet */ }
+try { for (const f of fs.readdirSync(CARRIES)) if (age(path.join(CARRIES, f)) > CARRY_MS) drop(path.join(CARRIES, f)); } catch { /* no record yet */ }
 const carried = CARRY ? carriedOver((() => { try { return fs.readFileSync(CARRY, 'utf8'); } catch { return ''; } })(), planned, Date.now()) : [];
 const passed = [...carried];
 const order = planned.filter((f) => !carried.includes(f));
@@ -80,8 +84,8 @@ const takeSlot = () => guarded(() => {
   return n;
 }) ?? null;
 /** A lock that cannot be removed now (a scanner has it open) is no longer touched, so it frees itself. */
-const giveSlot = (n) => { mine.delete(n); try { fs.rmSync(lock(n), { force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* goes stale */ } };
-const giveAll = () => { for (const n of [...mine]) giveSlot(n); fs.rmSync(WAITING, { force: true }); fs.rmSync(FIRST, { force: true }); };
+const giveSlot = (n) => { mine.delete(n); drop(lock(n)); };
+const giveAll = () => { for (const n of [...mine]) giveSlot(n); drop(WAITING); drop(FIRST); };
 /** The markers other runs left in the slots folder: `wait-<pid>` while one waits, `first-<pid>` while one goes first. */
 const markers = (kind) => { try { return fs.readdirSync(SLOTS).filter((f) => f.startsWith(`${kind}-`) && markerPid(f) !== process.pid).map((f) => ({ f, pid: markerPid(f), ageMs: age(path.join(SLOTS, f)) })); } catch { return []; } };
 /** Another run waits for a slot now: its marker is touched at every look. */
@@ -92,10 +96,11 @@ const othersWait = () => markers('wait').some((m) => m.ageMs < 3_000);
  */
 const FIRST = path.join(SLOTS, `first-${process.pid}`);
 let unplaced = 0;
-const goesFirst = () => { if (first && (order.length || unplaced)) { fs.mkdirSync(SLOTS, { recursive: true }); fs.writeFileSync(FIRST, ''); } else fs.rmSync(FIRST, { force: true }); };
-const standBack = () => standsBack(first, markers('first').filter((m) => markerLive(m, pidAlive)).length);
+const goesFirst = () => { if (first && (order.length || unplaced)) mark(FIRST); else if (first) drop(FIRST); };
+const firstRuns = () => markers('first').filter((m) => markerLive(m, pidAlive)).length;
+const standBack = () => standsBack(first, firstRuns());
 // Markers of runs that were killed (no chance to remove them) go with the next run.
-for (const m of [...markers('wait'), ...markers('first')]) if (!pidAlive(m.pid)) fs.rmSync(path.join(SLOTS, m.f), { force: true });
+for (const m of [...markers('wait'), ...markers('first')]) if (!pidAlive(m.pid)) drop(path.join(SLOTS, m.f));
 goesFirst();
 // eslint-disable-next-line no-restricted-syntax -- not a wait for the app: a run looks again for a free slot, which only another process's lock file tells
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -125,45 +130,44 @@ if (carried.length) console.log(`ℹ ${carried.length} files passed in an earlie
 const began = Date.now();
 const results = [];
 let waited = 0;
-let told = false;
+const told = new Set();
 async function worker() {
   for (;;) {
     const f = order.shift();
     if (!f) return;
     unplaced++;
-    const take = () => (standBack() ? null : takeSlot());
+    let back = false;
+    const take = () => { back = standBack(); return back ? null : takeSlot(); };
     let slot = take();
     const from = Date.now();
     // Another run on this PC holds the slots, or the merge queue's run goes first: wait for a slot.
     while (slot === null) {
-      if (!told) { told = true; console.log(standBack() ? 'ℹ waiting: the merge queue\'s e2e run on this PC goes first' : `ℹ waiting for a free e2e slot: other runs on this PC hold all ${TOTAL} (${SLOTS})`); }
-      fs.writeFileSync(WAITING, '');
+      // Said once for each reason.
+      if (!told.has(back)) { told.add(back); console.log(back ? 'ℹ waiting: the merge queue\'s e2e run on this PC goes first' : `ℹ waiting for a free e2e slot: other runs on this PC hold all ${TOTAL} (${SLOTS})`); }
+      mark(WAITING);
       await pause(500);
       slot = take();
     }
     unplaced--;
     goesFirst();
-    fs.rmSync(WAITING, { force: true });
+    drop(WAITING);
     waited += Date.now() - from;
     const r = await runFile(f);
     giveSlot(slot);
     results.push(r);
-    if (CARRY && r.code === 0 && r.summary && !r.summary.fail && !r.summary.cancelled) {
-      passed.push(r.f);
-      try { fs.mkdirSync(CARRIES, { recursive: true }); fs.writeFileSync(CARRY, carryRecord(passed, Date.now())); } catch { /* the next run starts over */ }
-    }
+    if (CARRY && passedWhole(r)) { passed.push(r.f); mark(CARRY, carryRecord(passed, Date.now())); }
     const said = withoutSummary(r.out);
     if (r.code !== 0 || !r.summary || r.summary.fail) console.log(`${said}\n`);
     if (argv.includes('--times')) console.log(`  ${f}: ${(r.ms / 1000).toFixed(0)}s, ${r.summary ? `${r.summary.pass}/${r.summary.tests}` : 'no result'}`);
     // A run that waits gets the slot just given back: without this the run that holds the slots would take it again
     // before the other one looks, and two runs would go one after the other instead of sharing.
-    if (!first && order.length && othersWait()) await pause(1_000);
+    if (order.length && givesWay(first, othersWait(), firstRuns())) await pause(1_000);
   }
 }
 await Promise.all(Array.from({ length: Math.min(jobs, order.length) }, worker));
 if (waited > 5000) console.log(`ℹ waited ${(waited / 1000).toFixed(0)}s in all for other e2e runs on this PC`);
 const sum = total(results, Date.now() - began, jobs);
 // Every file passed, here or in the earlier run: nothing is left to carry on with.
-if (CARRY && sum.ok) fs.rmSync(CARRY, { force: true });
+if (CARRY && sum.ok) drop(CARRY);
 console.log(sum.line);
 process.exit(sum.ok ? 0 : 1);

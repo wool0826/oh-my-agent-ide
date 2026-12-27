@@ -7,6 +7,8 @@
    - While it has files left to start it keeps a marker (`first-<pid>`, touched every 5 s). A run that sees a live one
      starts no new file (`standsBack`); its files that run now end by themselves, and it says once that it waits. A
      marker not touched for 15 s, or whose process ended, counts no more, so a killed run holds nobody back.
+   - Two runs that go first (two apps on one PC) share the queue's slots: each pauses a second after a file while the
+     other has files left to start (`givesWay`).
    - Why not the limit: every merge waits for this run, and a Worker's own run has no limit, so the one that can wait
      waits. The limit stays at 15 minutes; see 4 for the numbers.
    - Until the Workers' branches hold this change their runs do not stand back, and the PC shows up to eight windows
@@ -25,7 +27,8 @@
    - Rejected: narrowing the "everything" list further (the harness and the build do reach every flow).
 
 3. **A run that was cut off is carried on: the files that passed are not run again.**
-   - `affected.mjs` passes `--carry=<tree>`, the git tree of the checkout, when nothing in it is uncommitted. The
+   - `affected.mjs` passes `--carry=<tree>`, the git tree of the checkout, for the queue's run only and when nothing
+     in it is uncommitted (`queueFlags`); a Worker's checkout may change while its run goes on. The
      runner writes the files that passed to `<temp>/oma-e2e-carry/<tree>.json` after each one; the next run of the same
      tree leaves them out and says which. The record goes when the last of the files passed, and after 6 hours. A run
      that failed keeps it too: the same tree run again ("Try again" on a card) runs what did not pass.
@@ -80,3 +83,5 @@ them:
 - A run cut off after 50 s (6 files, 5 passed): the next run of the same tree ran the one file left.
 - A Worker's run started while a queue marker stood: it waited 18 s, until the marker went, and then ran.
 - The full run on main (`f19bb1d6`): 412 of 413 flows passed; the one that failed is in 5.
+- The full run of this branch, as a Worker runs it, at the same hour: 421 of 421 passed in 1,275 s, of which its
+  files waited 3,068 s in all for a slot. That is what the queue's run had to share before.
