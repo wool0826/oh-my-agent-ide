@@ -133,6 +133,40 @@ flow('a queue that was at work when the app quit goes on at the next start', {
   assert.deepEqual((await app.state()).mergeQueue, []);
 });
 
+flow('a conflict notice that waits for a slot outlives a restart: it reaches its Worker once, and one that is over is dropped (T-0674)', {
+  repos: ['demo'], settings: { maxWorkers: 1 },
+  gh: { prs: { [pr(1)]: open(), [pr(2)]: open({ conflictOnUpdate: true }), [pr(3)]: open({ conflictOnUpdate: true }) } },
+}, async (app) => {
+  await app.say([1, 2, 3].map(one).join('\n'));
+  await app.until("return (await window.ide.call('state')).tasks.filter((x) => x.status === 'pr_open').length === 3;", 'three PRs open');
+  // Another task takes the only slot, so the two conflicts wait.
+  await app.say('@fake task - Long work\n@@fake wait 120000\n@@fake result Worked.');
+  await app.until("return (await window.ide.call('state')).tasks.some((x) => x.title === 'Long work' && x.status === 'running');", 'the long task running');
+  const s = await app.state();
+  const ids = [1, 2, 3].map((n) => task(s, `Change ${n}`).id);
+  await app.evaluate(`await window.ide.call('pr:check'); await window.ide.call('mq:add', ${JSON.stringify(ids)}); return 1;`);
+  await app.until(`${RUN} const s = await window.ide.call('state'); return s.mergeQueue.filter((e) => e.left?.why === 'conflict').length === 2 && s.tasks.filter((x) => x.status === 'queued').length === 2;`, 'both conflicts waiting for a slot');
+  const file = path.join(app.home, 'data', 'state.json');
+  const kept = () => { try { return (JSON.parse(fs.readFileSync(file, 'utf8')).notices ?? []).map((x) => x.taskId); } catch { return null; } };
+  await waitFor(() => kept()?.length === 2, 'The notices were never saved');
+  // The third PR's conflict is solved while the app is closed.
+  await app.ghPr(pr(3), { mergeable: 'MERGEABLE' });
+  await app.restart();
+  /** The turns a change's Worker ended with a result: the first made the PR. */
+  const rounds = async (n) => (await app.state()).chat.filter((c) => c.kind === 'result' && c.ref === ids[n - 1]).length;
+  await app.evaluate(`const x = (await window.ide.call('state')).tasks.find((t) => t.title === 'Long work'); if (x.status === 'running') await window.ide.call('task:cancel', x.id); return 1;`);
+  await app.until("return (await window.ide.call('state')).tasks.filter((x) => x.status === 'pr_open').length === 2;", 'both PRs settled again');
+  await waitFor(() => kept()?.length === 0, 'The notices were never cleared');
+  assert.deepEqual([await rounds(2), await rounds(3)], [2, 1]);
+  const told = await app.evaluate("return await window.ide.call('e2e:updates')");
+  assert.ok(told.some((u) => /conflict of T-[0-9]+ "Change 3" .* was gone before its Worker heard of it/.test(u)), told.join('\n'));
+  assert.equal(told.some((u) => /conflict of T-[0-9]+ "Change 2"/.test(u)), false);
+  // Nothing goes out again at the next start.
+  await app.restart();
+  await app.evaluate(`await window.ide.call('pr:check'); ${RUN} return 1;`);
+  assert.deepEqual([await rounds(2), await rounds(3)], [2, 1]);
+});
+
 flow('merges in a local-only repository, by the queue and by hand, are told like merged PRs, once each and not again after a restart (T-0641)', {
   repos: ['demo'], local: ['demo'],
 }, async (app) => {
@@ -423,4 +457,39 @@ flow('build only: a PR merges without its tests and e2e files, a failing build s
   await app.evaluate("await window.ide.call('e2e:mergeChecks', 'full', null); return 1;");
   await again(2);
   await app.until(`${queued}.some((e) => e.left?.why === 'tests')`, 'the second held by its tests again');
+});
+
+flow('a test run that does not end is tried once more, then a card names it and asks, and "Try again" merges the PR (T-0674)', {
+  repos: ['demo'], env: { OMA_CHECK_LIMIT_MS: '5000' },
+  gh: { prs: { [pr(1)]: open({ head: 'slow-1', files: ['a.txt'] }), [pr(2)]: open({ head: 'slow-2', files: ['b.txt'] }) } },
+}, async (app) => {
+  const pkg = JSON.stringify({ name: 'demo', scripts: { test: 'node t.js' } });
+  fs.writeFileSync(path.join(app.dir, 'repos', 'demo', 'package.json'), pkg);
+  const runs = (n) => path.join(app.dir, `runs-${n}.txt`);
+  const count = (n) => fs.readFileSync(runs(n), 'utf8').length;
+  const script = (n, more) => `const fs = require('fs'); fs.appendFileSync(${JSON.stringify(runs(n))}, 'x'); ${more}\n`;
+  // The first hangs in its first two runs; the second fails.
+  await app.ghPr(pr(1), { headOid: visualBranch(app, 'slow-1', { 'package.json': pkg, 't.js': script(1, `if (fs.readFileSync(${JSON.stringify(runs(1))}, 'utf8').length < 3) { console.log('test/slow.test.js still running'); setInterval(() => {}, 1000); }`) }) });
+  await app.ghPr(pr(2), { headOid: visualBranch(app, 'slow-2', { 'package.json': pkg, 't.js': script(2, "console.log('boom'); process.exit(1);") }) });
+  await queueAll(app, 2);
+  await app.until(`${RUN} return (await window.ide.call('state')).mergeQueue.filter((e) => e.left).length === 2;`, 'both out of the queue');
+  assert.deepEqual([count(1), count(2)], [2, 1], 'the one that hung ran twice, the one that failed once');
+  let s = await app.state();
+  const cards = () => s.decisions.filter((d) => d.status === 'pending' && d.mergeHold);
+  assert.deepEqual(cards().map((d) => [d.title, d.mergeHold.kind, d.userOnly, d.options.map((o) => o.label)]), [['The checks of #1 "Change 1" did not finish twice. What next?', 'unfinished', true, ['Try again', 'Hand to its Worker']]]);
+  assert.match(cards()[0].detail, /Stuck file: test.slow.test.js/);
+  // The answer is still open after a restart, and nothing is tried meanwhile.
+  const file = path.join(app.home, 'data', 'state.json');
+  await waitFor(() => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).decisions.some((d) => d.status === 'pending' && d.mergeHold); } catch { return false; } }, 'The card was never saved');
+  await app.restart();
+  await app.evaluate(`${RUN} ${RUN} return 1;`);
+  s = await app.state();
+  assert.equal(cards().length, 1);
+  assert.equal(count(1), 2);
+  await app.evaluate(`await window.ide.call('decision:answer', ${JSON.stringify(cards()[0].id)}, 'Try again'); return 1;`);
+  await app.until(mergedCount(1), 'the first PR merged at the third run');
+  assert.equal(count(1), 3);
+  s = await app.state();
+  assert.equal(cards().length, 0);
+  assert.equal(app.gh().prs[pr(2)].state, 'OPEN');
 });

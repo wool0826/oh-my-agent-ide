@@ -13,7 +13,7 @@ import { needsPlan, taskStarted } from '../workerPrompt';
 import { LIMIT_RESET_MSG, QUESTION_TAG, RESUME_MSG, SLOT_FREE_MSG, planFormatRule, planSummaryRule } from '../workerText';
 import { resumeText } from './carry';
 import { recoverOne } from './recover';
-import type { FeedbackKind, WorkerManager, WorkerSession } from '../workers';
+import type { WorkerManager, WorkerSession } from '../workers';
 import { lastTask } from '../../../shared/currentTask';
 import { directAfter } from '../../../shared/directTurn';
 import { baseRef, isLocalRepo, localTaskLines } from '../../../shared/localRepo';
@@ -22,18 +22,18 @@ import { shellOf } from '../../../shared/shellWords';
 import { waitsForSlot } from '../../../shared/slots';
 import { isUsageHeld } from '../../../shared/usageHold';
 import { isPaused } from '../../../shared/pause';
-import { reopenNote, reopenSteps, stepView } from '../../../shared/steps';
-import { answerResumes, setStatus, takesFeedback } from '../../../shared/taskStatus';
+import { reopenNote, stepView } from '../../../shared/steps';
+import { answerResumes, setStatus } from '../../../shared/taskStatus';
 import { followUpLine, followUpTask, followUpTitle, isCommit, isOver, lastWay } from '../../../shared/followUp';
 import { adoptBranch, branchNow, branchRead } from '../../taskBranch';
 import { defaultTaskBranch } from '../../../shared/taskBranch';
 import type { ShellRelayLog, Task, Worker } from '../../../shared/types';
 import { skillsTaskLine } from '../../../shared/skills';
 import { skillsWhere } from '../../skills';
-import { restoreWorker } from './archive';
 import { hasSlot, hold, startTask, waitForSlot } from './queue';
+import { takeNotices } from './notices';
 import { checkpoint } from './results';
-import { WORKER_MARK, noteCommentUse, type GhCommentUse } from '../../../shared/prComments';
+import { noteCommentUse, type GhCommentUse } from '../../../shared/prComments';
 import { scopePrompt } from '../../../shared/requestScope';
 import { localRevertMergeLine } from '../../../shared/revert';
 import type { CommandInWay } from '../../../shared/longCommand';
@@ -78,7 +78,7 @@ export function taskMessage(m: WorkerManager, w: Worker, task: Task) {
 
 /**
  * Send to a Worker whose session is open. Messages held while a usage limit lasted, or while its task waited
- * for a slot, go first. A queued task runs again: it starts if the Worker never got it, and is told to continue
+ * for a slot, go first, and the task's notices last. A queued task runs again: it starts if the Worker never got it, and is told to continue
  * when there is nothing else to send. Otherwise a follow-up may reopen the last task (reopenLast);
  * a question from the Dispatcher is no follow-up and reopens nothing.
  */
@@ -97,6 +97,8 @@ export function deliver(m: WorkerManager, w: Worker, s: WorkerSession, msgs: str
       return;
     }
   }
+  const notices = takeNotices(m, task);
+  out.push(...notices.msgs);
   checkpoint(m, w, out[0] ?? task?.title ?? '');
   const paused = task?.status === 'queued';
   const slot = !!task && waitsForSlot(task);
@@ -111,6 +113,7 @@ export function deliver(m: WorkerManager, w: Worker, s: WorkerSession, msgs: str
     task.updatedAt = nowIso();
     if (!taskStarted(w, task)) {
       startTask(m, w, s, task, out);
+      notices.sent();
       return m.touch(w);
     }
     if (!out.length) out.push(slot ? SLOT_FREE_MSG : LIMIT_RESET_MSG);
@@ -119,6 +122,7 @@ export function deliver(m: WorkerManager, w: Worker, s: WorkerSession, msgs: str
   // A resume held for a slot gets its task's record now, as it is when sent.
   const sent = out.map((msg) => (msg === RESUME_MSG ? resumeText(m, w) : msg));
   sent.forEach((msg, i) => s.send(i ? msg : withNotes(m, w, msg)));
+  notices.sent();
   m.touch(w);
 }
 
@@ -246,56 +250,6 @@ export async function commandsInWay(m: WorkerManager, workerId: string): Promise
   return s && 'commandsInWay' in s ? s.commandsInWay() : [];
 }
 
-/** New review comments on a PR (`n` of them), its failed CI checks, or a conflict with its base. */
-export function sendReview(m: WorkerManager, task: Task, body: string, kind: FeedbackKind = 'review', n = 0) {
-  const w = task.workerId ? store.worker(task.workerId) : null;
-  if (!w) return;
-  // The Worker is on another task: the turn that handled this would settle that one. It waits until that is settled.
-  // Paused (T-0494), the task itself waits: the feedback goes once it is resumed and settled.
-  const other = m.currentTask(w);
-  if (other && (other.id !== task.id || isPaused(other))) {
-    const list = m.feedback.get(w.id) ?? [];
-    if (list.some((f) => f.taskId === task.id && f.kind === kind && f.body === body)) return;
-    m.feedback.set(w.id, [...list, { taskId: task.id, body, kind, n }]);
-    store.log(w.id, 'event', t('log.feedbackHeld', { id: task.id, other: other.id }));
-    return store.changed();
-  }
-  if (w.status === 'archived') {
-    void restoreWorker(m, w).then((err) => {
-      if (err === null) m.sendReview(task, body, kind, n);
-      else store.pushUpdate(`${w.id} could not get its worktree back, so the ${kind === 'ci' ? 'CI failure' : kind === 'conflict' ? 'merge conflict' : kind === 'queue' ? 'merge queue hand-back' : 'review comments'} on ${task.id} "${task.title}" (${task.prUrl ?? task.branch}) did not reach it.`, true);
-    });
-    return;
-  }
-  if (kind === 'ci') m.ciFixing.add(task.id);
-  else if (kind === 'queue') m.followups.add(task.id);
-  else m.reviewing.set(task.id, (m.reviewing.get(task.id) ?? 0) + (kind === 'review' ? n : 0));
-  // The app's own feedback: what the turn makes of it is the Dispatcher's to hear.
-  m.direct.delete(w.id);
-  store.log(w.id, 'event', t(kind === 'ci' ? 'log.ciFix' : kind === 'conflict' ? 'log.conflictFix' : kind === 'queue' ? 'log.queueFix' : 'log.review'));
-  const steps = followUpStepsLine(task);
-  // A new round of work, also when it waits for a slot or a usage limit first (those do not go through setStatus).
-  reopenSteps(task, 'running');
-  const msg = kind === 'queue'
-    ? `${body}
-${steps}`
-    : kind === 'conflict'
-    ? `[Merge conflict] ${task.prUrl} conflicts with its base branch and cannot be merged. Resolve it on the same branch (${task.branch}) and report what you resolved.\n${steps}\n\n${body}`
-    : kind === 'ci'
-    ? `[CI failure] Checks failed on ${task.prUrl}. Fix them on the same branch (${task.branch}), push, and report what you changed. If a failure does not come from this branch (a flaky test, CI setup, a missing secret), do not change unrelated code; say so in the report.\n${steps}\n\n${body}`
-    : `[Review comments] New comments on ${task.prUrl}. Address them on the same branch (${task.branch}), push, and report what you changed. If you leave a comment unaddressed, say why in the report. A reply you post on the PR ends with the line \`${WORKER_MARK}\`.\n${steps}\n\n${body}`;
-  if (!hasSlot(m, w)) return waitForSlot(m, w, task, msg);
-  task.status = 'running';
-  task.updatedAt = nowIso();
-  const s = m.ensureSession(w);
-  if (!s) {
-    task.status = 'queued';
-    task.queueReason = 'limit';
-    return hold(m, w, msg);
-  }
-  deliver(m, w, s, [msg], task);
-}
-
 /**
  * The Worker read or posted PR comments with gh in a turn on its task: what it posted, and what was written before it
  * read them, is never handed back to it as a review comment (shared/prComments.ts, T-0364).
@@ -305,26 +259,6 @@ export function notePrComments(m: WorkerManager, w: Worker, use: GhCommentUse, o
   if (!task) return;
   noteCommentUse(task, use, output, at);
   store.changed();
-}
-
-/**
- * PR feedback held while its Worker was on another task (sendReview), sent once that task is settled.
- * All of one task's goes out together; another task's waits until that one is settled in turn.
- */
-export function sendFeedback(m: WorkerManager) {
-  for (const [id, list] of [...m.feedback]) {
-    const w = store.worker(id);
-    if (!w) { m.feedback.delete(id); continue; }
-    if (m.currentTask(w)) continue;
-    const first = list[0].taskId;
-    const rest = list.filter((f) => f.taskId !== first);
-    if (rest.length) m.feedback.set(id, rest);
-    else m.feedback.delete(id);
-    const task = store.task(first);
-    // Merged, closed or cancelled meanwhile: nothing is left to fix.
-    if (!task || !takesFeedback(task, isLocalRepo(task.repo ? store.repo(task.repo) : null))) continue;
-    for (const f of list) if (f.taskId === first) m.sendReview(task, f.body, f.kind, f.n);
-  }
 }
 
 export function withNotes(m: WorkerManager, w: Worker, msg: string) {

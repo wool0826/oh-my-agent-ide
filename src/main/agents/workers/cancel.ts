@@ -14,7 +14,7 @@ import { isLocalRepo } from '../../../shared/localRepo';
 import { type CancelReport, type CancelWhy, cancelSet, describeCancel, isQueued, statusAfterCancel } from '../../../shared/queue';
 import type { Task } from '../../../shared/types';
 import { working } from './archive';
-import { sendFeedback } from './messages';
+import { dropQueued, sendFeedback } from './notices';
 import { followUp } from './queue';
 
 /** Cancel one task that is waiting to start (queued or blocked), with the tasks waiting on it. */
@@ -97,6 +97,7 @@ export function markCancelled(m: WorkerManager, task: Task, followerOf: string |
     if (wasQueued) {
       // Messages held for the paused work go with it, and the "until the limit resets" status too.
       m.held.delete(w.id);
+      dropQueued(task);
       if (!w.taskIds.some((id) => store.task(id)?.status === 'queued')) w.statusText = '';
       // Its session may have started on it: tell it before it hears anything else.
       if (taskStarted(w, task) && task.status === 'cancelled') m.notes.set(w.id, [...(m.notes.get(w.id) ?? []), task.id]);

@@ -21,7 +21,7 @@ import { ensureDir, nowIso, oneLine, run } from '../util';
 import { log } from '../log';
 import { artifactCommentLine } from '../../shared/artifactComment';
 import { AT_WORK } from '../../shared/taskStatus';
-import type { Provider, ShellRelayLog, Task, Worker } from '../../shared/types';
+import type { Notice, Provider, ShellRelayLog, Task, Worker } from '../../shared/types';
 import type { MoveWhy } from './accountMove';
 import { currentTask, openTask, spendTask } from '../../shared/currentTask';
 import { isPaused } from '../../shared/pause';
@@ -51,6 +51,7 @@ import * as cancel from './workers/cancel';
 import * as amend from './workers/amend';
 import * as localChain from './workers/localChain';
 import * as messages from './workers/messages';
+import * as notices from './workers/notices';
 import * as permissions from './workers/permissions';
 import * as pausing from './workers/pause';
 import * as plans from './workers/plans';
@@ -67,9 +68,6 @@ import * as uiOverlap from './workers/uiOverlap';
 
 /** A Worker's session: Claude Code, or Codex for a ChatGPT model. The owner uses what the two have in common. */
 export type WorkerSession = AgentSession | CodexSession | FakeSession;
-/** queue: the merge queue hands a failed test run or a local-only conflict back; its body is the whole message (T-0522). */
-export type FeedbackKind = 'review' | 'ci' | 'conflict' | 'queue';
-
 export class WorkerManager {
   // What the area files keep between calls, per Worker or per task. Only they and this class change it.
   sessions = new Map<string, WorkerSession>();
@@ -127,8 +125,6 @@ export class WorkerManager {
   unarchiving = new Map<string, Promise<void>>();
   /** Messages that came while a usage limit held every account, per Worker; sent when the first limit resets. */
   held = new Map<string, string[]>();
-  /** PR feedback for a finished task that came while its Worker was on another one, per Worker, oldest first. */
-  feedback = new Map<string, { taskId: string; body: string; kind: FeedbackKind; n?: number }[]>();
   /** Tasks that waited unassigned and are being given a Worker now (its worktree is made): each holds a slot meanwhile. */
   binding = new Set<string>();
 
@@ -550,7 +546,7 @@ export class WorkerManager {
   effortFor(task: Task | null) { return queue.effortFor(this, task); }
   send(workerId: string, from: 'user' | 'dispatcher', text: string, forward = false, title: string | null = null) { return messages.send(this, workerId, from, text, forward, title); }
   commandsInWay(workerId: string) { return messages.commandsInWay(this, workerId); }
-  sendReview(task: Task, body: string, kind?: FeedbackKind, n?: number) { return messages.sendReview(this, task, body, kind, n); }
+  sendReview(task: Task, body: string, kind?: Notice['kind'], n?: number, conflict?: boolean) { return notices.sendReview(this, task, body, kind, n, conflict); }
   relayShell(workerId: string, text: string, shell: ShellRelayLog) { return messages.relayShell(this, workerId, text, shell); }
   cancelTask(id: string, by: 'user' | 'dispatcher') { return cancel.cancelTask(this, id, by); }
   pauseTask(id: string, by: 'user' | 'dispatcher') { return pausing.pauseTask(this, id, by); }
