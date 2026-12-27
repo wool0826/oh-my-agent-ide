@@ -27,6 +27,7 @@ export const AREAS = {
   memory: /memory|memories|lessons/i,
   mergeQueue: /merge(Queue|Tests|Hold|Retry|Request|Policy)|fullRun|notice(s|Check)\.ts$|visual(Check|Gate)|queueRecovery|localMerge|localChain|localBranches|taskMerged|ci(Gate|Baseline)|prmonitor|(^|\/)(queue|queueWhy)\.ts$|i18n\/repos\.ts$/i,
   monitor: /(^|\/)(resources|sysMem|monitor)\.ts$|i18n\/monitor\.ts$/i,
+  opinion: /opinion|(^|\/)(decisionParts|decisions|questions)\.ts$/i,
   overlap: /overlap/i,
   popups: /(^|\/)(popup|cpop|layer|menu|tip)\.ts$|\.(css|html)$/i,
   prs: /(^|\/)(prs|prchecks|prmonitor|prMerge|prOwner|prPoll|prComments|taskMerged|taskPrs|automations|autoRuns|issues|jira|resultCard|rerun|tryBranch|taskBranch|gitwork|repos|repoStatus|preflight|checkpoints|revert)\.ts$|i18n\/repos\.ts$/i,

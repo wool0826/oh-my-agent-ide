@@ -55,11 +55,12 @@ function settleAtDeadline(d: Decision): void {
   const got = defaultAnswer(d);
   // Its option is gone (changed under it): the deadline is dropped and the card waits for the user.
   if (!got) { d.deadline = null; store.changed(); return; }
+  const unsent = got.parts ? {} : { pick: d.pick, say: d.say };
   d.deadline = { ...d.deadline!, hit: true };
   if (got.parts) { d.parts = got.parts; d.step = got.parts.length; }
   if (!answer(d.id, got.answer, false)) return;
   // As a user's answer reads there; that it was the deadline is in the line's own words.
   store.chat('decision', t('dec.ddl.settled', { q: oneLine(decisionName(d), 80), a: shownAnswer(t, { source: d.source, parts: d.parts }, got.answer) }));
   const mockup = mockupNote(d, got.answer, store.data.tasks);
-  store.pushUpdate(deadlineNote(d.title, got.answer, !!got.parts) + (mockup ? `\n${mockup}` : ''), true);
+  store.pushUpdate(deadlineNote(d.title, got.answer, !!got.parts, unsent) + (mockup ? `\n${mockup}` : ''), true);
 }

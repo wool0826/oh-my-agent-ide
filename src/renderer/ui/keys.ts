@@ -12,7 +12,8 @@ import { secretKey } from './botTabs';
 import { askKey } from './bots';
 import { shotOpen, shotZoomKey, stepShot } from './shotview';
 import { cardKey, keyAnswer } from '../../shared/decisionView';
-import { partKey } from '../../shared/decisionParts';
+import { onSummary, partKey, stepOf } from '../../shared/decisionParts';
+import { sendsWords } from './opinion';
 import { closePop, openFontPicker, pop, popKeys, stepValue } from './controls';
 import { $, fileTarget, isMac, S, task, ui, worker } from './core';
 import { go, navKey, navStep } from './history';
@@ -194,7 +195,9 @@ export function windowKeys(e: KeyboardEvent) {
     const val = d && k ? keyAnswer(d, k) : null;
     // A card with several questions: a number picks on the question shown, Enter sends from the summary (T-0500).
     const part = d?.parts?.length && k ? partKey(d, k) : null;
-    const btn = val ? card.querySelector<HTMLButtonElement>(`button[data-action="answer"][data-val="${CSS.escape(val)}"]`)
+    // Enter on a card with words, or an option marked for them, sends these (T-0682).
+    const own = d && k?.act === 'enter' && !onSummary(d) && sendsWords(d, d.parts?.length ? stepOf(d) : undefined);
+    const btn = own ? card.querySelector<HTMLButtonElement>('button[data-action="answer-custom"]') : val ? card.querySelector<HTMLButtonElement>(`button[data-action="answer"][data-val="${CSS.escape(val)}"]`)
       : part ? card.querySelector<HTMLButtonElement>(part.action === 'dec-send' ? 'button[data-action="dec-send"]' : `button[data-action="dec-pick"][data-val="${CSS.escape(part.val)}"]`) : null;
     if (btn) { e.preventDefault(); if (!btn.disabled) void act(btn, e); return; }
   }

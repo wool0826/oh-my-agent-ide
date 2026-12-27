@@ -22,6 +22,7 @@
    - Dependencies that differ from the lockfile also make a repair task: the default branch is broken either way.
 6. **A run that did not finish follows the rule of the merge queue (follows T-0674).**
    - One more try, then a card: try again, or create a repair task. Only the user answers it. The count uses `src/shared/mergeRetry.ts`.
+   - An answer with the user's own words starts nothing (follows T-0682). The Dispatcher is told how: setting build only once more runs it again, full ends the wait. Rejected: posting the card again, as the words may already say what to do.
    - Closing the app during the run counts as a try, so a run that brings the PC down cannot repeat forever.
    - A run that could not start at all asks at once, as a second try would say the same.
    - A default branch that cannot be read (offline) is looked at again after 5 minutes and is not counted.

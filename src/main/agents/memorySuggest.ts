@@ -10,6 +10,7 @@ import { langName, t } from '../i18n';
 import { nowIso, oneLine, uid } from '../util';
 import { alreadyKnown, answerWorthChecking, canSuggest, pickSuggestion, sourceTag, trimSuggestions, type Picked } from '../../shared/memorySuggest';
 import { lessonAsk, lessonDue, lessonLines, lessonsToday, LESSONS_PER_DAY, proposeRefusal, proposeReply, stuckSignals, taskCorrections } from '../../shared/lessons';
+import { withWords } from '../../shared/opinion';
 import { SUGGEST_TIMEOUT_MS } from '../../shared/timeLimit';
 import type { AutoAnswer, Decision, Task } from '../../shared/types';
 
@@ -49,7 +50,7 @@ export function suggestFromDecision(d: Decision, ask?: HelperAsk, limitMs = SUGG
       d.source === 'permission' ? `The user denied it, giving this reason: ${d.answer}`
         : d.source === 'plan' ? `The user asked for this change to the plan: ${d.answer}`
         : d.source === 'bot' ? `The user rejected it, saying: ${d.answer}`
-        : `The user's answer: ${d.answer}`,
+        : `The user's answer: ${withWords(d.answer, d.say)}`,
     ],
   }, ask, limitMs);
 }

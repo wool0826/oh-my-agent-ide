@@ -264,12 +264,15 @@ async function repair(repo: Repo, r: FullRun, f: Found) {
   }
 }
 
-/** The answer on the card of a run that did not finish: run it again, or a task to find out why. `heard`: as the Dispatcher hears it. */
-export function answerFullRunCard(d: Decision, answer: string): { heard: string } {
+/** The answer on the card of a run that did not finish: run it again, or a task to find out why; neither when words came with
+ * the answer (`back`, T-0682). `heard`: as the Dispatcher hears it. */
+export function answerFullRunCard(d: Decision, answer: string, back = false): { heard: string } {
   const { repo: name, commit } = d.fullRun!;
   const repo = store.repo(name);
   const r = rec(name);
   if (!repo || r?.phase !== 'asked' || r.commit !== commit) return { heard: `${answer} (nothing was done: that full run is not waiting any more)` };
+  // No card is left then, so the Dispatcher hears how each of the two is done.
+  if (back) return { heard: `${answer} (not done yet: the user wrote words with it, so nothing ran and no task was made; follow the words: set_merge_policy with checks "build" for ${name} runs its full checks again, checks "full" ends the wait without them, and a repair task is one you create)` };
   switch (d.options.findIndex((o) => o.label === answer)) {
     case 0:
       due.set(name, { at: Date.now() });
@@ -303,6 +306,10 @@ export const fullRuns = {
     if (timer) clearTimeout(timer.id);
     timer = null;
     due.clear();
+  },
+  /** Build only was set once more, for one repository or all (null): a run that waits for an answer with no card left starts over. */
+  startOver(name: string | null) {
+    for (const [n, r] of Object.entries(store.data.fullRuns ?? {})) if ((name === null || n === name) && r.phase === 'asked' && !cardsOf(n).length) put(n, again(r, nowIso()));
   },
   /** A removed repository's record goes, with the card about it. */
   forget(name: string) {

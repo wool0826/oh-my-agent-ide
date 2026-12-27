@@ -344,6 +344,9 @@ test('remoteBridge: a card with several questions changed by the Dispatcher keep
   await box.idle();
   const before = keys(s.state.sent[0], true);
   assert.deepEqual(before.slice(0, 2), ['q:abc:0:0', 'q:abc:0:1']);
+  // The message remembers the question it shows, for a reply to it (T-0682).
+  const id = s.state.edits.length + 1;
+  assert.equal(box.steps.get(id), 'A');
   box.revise(card('new background'));
   await box.idle();
   assert.match(s.state.edits[0].text ?? '', /new background/);
@@ -352,6 +355,10 @@ test('remoteBridge: a card with several questions changed by the Dispatcher keep
   box.revise(card('newer', 1));
   await box.idle();
   assert.deepEqual(keys(s.state.edits[1], true).slice(0, 2), ['q:abc:1:0', 'q:abc:1:1']);
+  assert.equal(box.steps.get(id), 'B');
+  box.revise(card('newest', 2));
+  await box.idle();
+  assert.equal(box.steps.get(id), '');
 }));
 
 test('remoteBridge: a question answered in words in the app shows them on the phone, cut when long, and keeps its buttons (T-0629)', () => withOutbox(async (s, box) => {

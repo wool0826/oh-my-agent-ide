@@ -47,6 +47,8 @@ test('merge hold: only the first option merges, and only a PR still held and ope
   assert.match(holdHeard('Merge anyway', 'merge'), /back in the merge queue and merges without the screen check/);
   assert.match(holdHeard('Keep held', 'held'), /stays out of the merge queue/);
   assert.match(holdHeard('Merge anyway', 'gone'), /nothing done/);
+  assert.match(holdHeard('Merge anyway', 'words'), /not done yet: .*stays out of the merge queue.*compares its screens again/);
+  assert.match(holdHeard('Try again', 'words', 'unfinished'), /not done yet: .*the merge stays out.*runs its checks again/);
 });
 
 test('merge hold: "merge anyway" puts the PR at the back, to merge without the screen check', () => {

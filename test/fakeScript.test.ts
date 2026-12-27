@@ -80,6 +80,10 @@ test('fakeScript: pspermission asks for its command as PowerShell', () => {
   assert.deepEqual(parseFakeScript('@fake pspermission Remove-Item -Recurse .\\dist'), [{ do: 'permission', command: 'Remove-Item -Recurse .\\dist', tool: 'PowerShell' }]);
 });
 
+test('fakeScript: recard is a new question and options for the last card', () => {
+  assert.deepEqual(parseFakeScript('@fake recard Merge it? | Now | Later\n@fake recard Merge it?'), [{ do: 'recard', question: 'Merge it?', options: ['Now', 'Later'] }]);
+});
+
 test('fakeScript: sleep calls sleep_when_done on or off, and anything else is no step', () => {
   assert.deepEqual(parseFakeScript('@fake sleep on\n@fake sleep off\n@fake sleep maybe'), [{ do: 'sleep', on: true }, { do: 'sleep', on: false }]);
 });

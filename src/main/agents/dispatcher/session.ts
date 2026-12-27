@@ -175,6 +175,10 @@ export function open(disp: Dispatcher): AgentSession | CodexSession | FakeSessio
         return `${task.id} ${w ? `assigned to ${w.id}` : 'queued with no Worker yet'}.${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;
       },
       decide: (a) => { try { disp.postDecision(a); } catch (e) { if (!(e instanceof CardError)) throw e; } },
+      recard: (a) => {
+        const open = store.data.decisions.filter((x) => x.source === 'dispatcher' && x.status === 'pending').at(-1);
+        if (open) disp.editCard({ decision_id: open.id, ...a });
+      },
       sleep: (on) => sleepWhenDone(on, disp.remoteTurn),
     }, disp.sessionEvents());
     disp.session = fake;

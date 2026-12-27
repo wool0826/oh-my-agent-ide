@@ -5,6 +5,7 @@ import type { Decision } from '../shared/types';
 import type { AwayAct } from '../shared/awayMode';
 import { withPermission } from '../shared/retro';
 import { applyStep, type StepAct } from '../shared/decisionParts';
+import { applyDraft, pickOn, type DraftAct } from '../shared/opinion';
 
 type Waiter = (answer: string) => void;
 const waiters = new Map<string, Waiter>();
@@ -83,28 +84,32 @@ export function waitFor(id: string, signal?: AbortSignal): Promise<string> {
 }
 
 /**
- * A step on a card with several questions (T-0500): a pick or a move, kept on the decision so the inbox and the phone
- * show the same step after a restart. The card, or null when it waits no more or the step means nothing on it.
+ * A step on a card with several questions (T-0500), or a pick or words not sent yet on any (T-0682), kept on the
+ * decision so the inbox and the phone show the same after a restart. The card, or null when it waits no more or the step means nothing on it.
  */
-export function stepDecision(id: string, act: StepAct): Decision | null {
+export function stepDecision(id: string, act: StepAct | DraftAct): Decision | null {
   const d = store.data.decisions.find((x) => x.id === id);
   if (!d || d.status !== 'pending') return null;
-  const next = applyStep(d, act);
+  const next = applyDraft(d, act) ?? applyStep(d, act as StepAct);
   if (!next) return null;
-  d.parts = next.parts;
-  d.step = next.step;
+  Object.assign(d, next);
   store.changed();
   return d;
 }
 
-/** `late`: with no one waiting (the app restarted), the answer is handed on; Away's answer as a decision comes in is not. */
-export function answer(id: string, ans: string, late = true) {
+/**
+ * `late`: with no one waiting (the app restarted), the answer is handed on; Away's answer as a decision comes in is not.
+ * `say`: the user's words with the option (T-0682); what was only written and not sent does not stay as theirs.
+ */
+export function answer(id: string, ans: string, late = true, say = '') {
   const d = store.data.decisions.find((x) => x.id === id);
   if (!d || d.status !== 'pending') return null;
   // The user answered while the Dispatcher was still judging it for Away: the answer is theirs (its late judgment is dropped).
   if (d.away?.judging) d.away = null;
   d.status = 'answered';
   d.answer = ans;
+  delete d.pick;
+  if (say.trim()) d.say = say.trim(); else delete d.say;
   d.answeredAt = nowIso();
   // Answered decisions go after a day; the task keeps its permission decisions for the look back.
   const task = d.source === 'permission' && d.taskId ? store.task(d.taskId) : null;
@@ -137,6 +142,8 @@ export function editDecision(id: string, fields: Partial<Pick<Decision, 'title' 
   const d = store.data.decisions.find((x) => x.id === id && x.status === 'pending');
   if (!d) return null;
   Object.assign(d, fields);
+  // The words written so far stay; a marked option that is gone does not (T-0682).
+  if (d.pick && !pickOn(d.options, d.pick)) delete d.pick;
   if (fields.refs === null || (fields.refs && !fields.refs.length)) delete d.refs;
   store.changed();
   for (const fn of edited) {

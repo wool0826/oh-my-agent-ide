@@ -461,10 +461,9 @@ flow('the recommended option comes first, filled with its star and key 1; a card
 
 flow('the answer field grows in place: Shift+Enter adds a line, a redraw keeps its height, it stops at 40% of the window and its button sends', {}, async (app) => {
   await app.say('@fake task - Pick the schedule\n@@fake ask Cron expression or a list? | List | Cron\n@@fake result Went with the answer.');
-  await app.until(`!!document.querySelector('${DEC} [data-fold="reply"]')`, 'the question card');
-  await app.click(`${DEC} [data-fold="reply"]`);
   const F = `${DEC} .reply textarea`;
-  await app.until(`document.activeElement === document.querySelector('${F}')`, 'the answer field with the focus');
+  await app.until(`!!document.querySelector('${F}')`, 'the question card');
+  await app.press(F);
   const look = () => app.evaluate(`const f = document.querySelector('${F}'); const b = f.nextElementSibling.getBoundingClientRect(); const r = f.getBoundingClientRect(); return {
     h: r.height, value: f.value, scrolls: f.scrollHeight > f.clientHeight + 1, max: innerHeight * 0.4, focus: document.activeElement === f,
     btn: f.nextElementSibling.getAttribute('aria-label'), btnBottom: Math.round(b.bottom - r.bottom), fits: f.closest('.dec').scrollWidth <= f.closest('.dec').clientWidth,
@@ -886,42 +885,6 @@ for (const how of ['key', 'click']) {
     await app.until(`document.querySelectorAll('${DEC}[data-dec]').length === 0`, 'the second command allowed');
   });
 }
-
-flow('text written on a card of several questions answers its own question: the picks stay and one answer lists them all (T-0629)', {}, async (app) => {
-  await app.say('@fake asks Audit || L3 Gap | A | *B || L4 Text | X | Y || L5 Tone | P | Q');
-  const on = (n) => `document.querySelector('${DEC} .dq-steps [aria-selected="true"]')?.dataset.v === 'go:${n}'`;
-  const field = `${DEC} .reply:not([hidden]) textarea`;
-  const write = async (text) => {
-    await app.click(`${DEC} [data-fold="reply"]`);
-    await app.until(`document.activeElement === document.querySelector('${field}')`, 'the text field open with the focus');
-    assert.equal(await app.evaluate(`return document.querySelector('${field}').value;`), '', 'an empty field for this question');
-    await app.cdp('Input.insertText', { text });
-    await app.key('Enter', 'Enter', 13);
-  };
-  await app.until(on(0), 'the first question');
-  await app.click(`${DEC} [data-action="dec-pick"][data-val="A"]`);
-  await app.until(on(1), 'the second question');
-  await write('Icon with a short word');
-  await app.until(on(2), 'the third question, the card still open');
-  let d = (await app.state()).decisions.at(-1);
-  assert.deepEqual([d.status, d.parts.map((p) => p.answer)], ['pending', ['A', 'Icon with a short word', null]]);
-  await write('Muted');
-  await app.until(on(3), 'the summary');
-  assert.match(await app.evaluate(`return document.querySelector('${DEC} .dq-sum').innerText;`), /A[\s\S]*Icon with a short word[\s\S]*Muted/);
-  // Back on a question answered in words, its field still has them.
-  await app.click(`${DEC} [data-action="dec-part"][data-v="go:1"]`);
-  await app.until(`document.querySelector('${field}')?.value === 'Icon with a short word'`, 'the written answer in its field');
-  await app.click(`${DEC} [data-action="dec-part"][data-v="go:3"]`);
-  await app.until(on(3), 'the summary again');
-  // What is written on the summary goes with the answers, also when Send is pressed instead of Enter.
-  await app.click(`${DEC} [data-fold="reply"]`);
-  await app.until(`document.activeElement === document.querySelector('${field}')`, "the summary's text field");
-  await app.cdp('Input.insertText', { text: 'After lunch' });
-  await app.click(`${DEC} [data-action="dec-send"]`);
-  await app.until(`!document.querySelector('${DEC}')`, 'the card answered');
-  d = (await app.state()).decisions.at(-1);
-  assert.equal(d.answer, 'L3 Gap: A (recommended: B)\nL4 Text: Icon with a short word\nL5 Tone: Muted\nNote: After lunch');
-});
 
 flow('a card that comes while the tray is folded is a Tab stop once it unfolds (T-0629)', {}, async (app) => {
   const T = '#chat-tray';

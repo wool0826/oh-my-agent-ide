@@ -6,6 +6,7 @@
 import { autoTitle } from './automations';
 import { afterDependency, canRerun, saidByUser } from './queue';
 import { localStamp, parseStartAt } from './schedule';
+import { withWords } from './opinion';
 import { slotHolders } from './slots';
 import { isMerged, prSettled } from './taskStatus';
 import type { ChatItem, Decision, Loop, LoopAuto, LoopLimits, LoopNote, LoopRound, LoopState, LoopView, LoopWhy, Task } from './types';
@@ -252,14 +253,14 @@ export function loopWait(x: Task, loops: readonly LoopGate[], tasks: readonly Ta
 
 // ---- What is read -------------------------------------------------------------------------------------------------
 
-type Cards = readonly Pick<Decision, 'id' | 'status' | 'answer'>[];
+type Cards = readonly Pick<Decision, 'id' | 'status' | 'answer' | 'say'>[];
 
-/** Keep each card's answer: the decision itself is deleted a day after it. True when one came. */
+/** Keep each card's answer, with the words the user wrote beside it (T-0682): the decision itself is deleted a day after it. True when one came. */
 export function keepAnswers(l: Loop, decisions: Cards): boolean {
   let changed = false;
   for (const c of l.cards) {
     const d = c.answer == null ? decisions.find((x) => x.id === c.id && x.status === 'answered') : null;
-    if (d) { c.answer = d.answer ?? ''; changed = true; }
+    if (d) { c.answer = withWords(d.answer, d.say); changed = true; }
   }
   return changed;
 }
@@ -356,7 +357,7 @@ export function pickNote(cardId: string, loops: readonly LoopAuto[]): string {
   const by = loops.find((x) => x.loop.ask === cardId);
   if (by) {
     const { state } = by.loop;
-    if (state === 'paused') return `Loop ${by.id} "${by.title}" is still paused: this answer is neither to go on nor to stop. Do what it asks, then resume_loop or stop_loop.`;
+    if (state === 'paused') return `Loop ${by.id} "${by.title}" is still paused: the app did nothing on this answer, as it is in the user's own words. Do what it asks, then resume_loop or stop_loop.`;
     return `The app already ${state === 'running' ? 'went on with' : 'stopped'} loop ${by.id} "${by.title}" on this answer. Nothing to do.`;
   }
   const a = loops.find((x) => x.loop.cards.some((c) => c.id === cardId));

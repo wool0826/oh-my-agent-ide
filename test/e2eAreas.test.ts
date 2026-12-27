@@ -66,7 +66,7 @@ test('e2e areas: every sheet named is a file of the stylesheet, and its e2e file
 
 test("e2e areas: a module of the window's actions runs the files of its views (T-0587)", () => {
   assert.deepEqual(files(['src/renderer/actions/today.ts']), ['crash', 'realuse', 'render', 'storage', 'today']);
-  assert.deepEqual(files(['src/renderer/actions/decisions.ts']), ['crash', 'decisions', 'inbox', 'realuse', 'render', 'storage']);
+  assert.deepEqual(files(['src/renderer/actions/decisions.ts']), ['crash', 'decisions', 'inbox', 'opinion', 'realuse', 'render', 'storage']);
   for (const n of ['afterMerge', 'mergeQueue', 'prs', 'render']) assert.ok(files(['src/renderer/actions/repos.ts']).includes(n), n);
   assert.ok(!files(['src/renderer/actions/today.ts']).includes('chat'));
   // The start-up and the window-wide modules: the draw check and what they hold.

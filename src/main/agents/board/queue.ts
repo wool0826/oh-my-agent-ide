@@ -1,6 +1,7 @@
 // The Dispatcher's board tools for the queue: pause, resume, cancel, amend, start, reorder, schedule, chain, merge policy (split from dispatcher.ts, T-0523).
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
+import { fullRuns } from '../../fullRun';
 import { cachedModels } from '../../models';
 import { plansFirst, providerOf } from '../../../shared/models';
 import { comparePicks } from '../../../shared/preset';
@@ -239,6 +240,7 @@ export function queueTools(d: Dispatcher) {
         if (a.waive) waiveCi(a.scope, x?.id, 'dispatcher'); else unwaiveCi(a.scope, x?.id);
       }
       if (a.checks) setMergeChecks(a.checks, repo?.name ?? null, 'dispatcher');
+      if (a.checks === 'build') fullRuns.startOver(repo?.name ?? null);
       void runMergeQueue();
       d.acted();
       const now = policies();

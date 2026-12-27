@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildOnly, setMergeChecks } from '../src/main/ciGate';
+import { answer } from '../src/main/decisions';
 import { answerFullRunCard, fullRuns } from '../src/main/fullRun';
 import { runMergeQueue } from '../src/main/prmonitor';
 import { store } from '../src/main/store';
@@ -92,4 +93,23 @@ test('fullRunRetry: a merge that waits for the full run of another repository is
   a.go();
   await merging;
   assert.equal(b.tested().length, 1);
+});
+
+test('fullRunRetry: an answer with words starts nothing; build only set again starts the run over', async () => {
+  const g = fixture('demo', ['hang', 'hang']);
+  process.env.OMA_CHECK_LIMIT_MS = '3000';
+  try {
+    setMergeChecks('build', 'demo', 'dispatcher');
+    await g.merge();
+    await until(() => cards().length > 0, 'the card');
+    const d = cards()[0]!;
+    fullRuns.startOver('demo');
+    assert.equal(rec('demo')?.phase, 'asked', 'the card still asks');
+    answer(d.id, 'Try again');
+    assert.match(answerFullRunCard(d, 'Try again', true).heard, /not done yet: the user wrote words/);
+    assert.deepEqual([rec('demo')?.phase, repairs.length, g.tested().length], ['asked', 0, 2]);
+    fullRuns.startOver('demo');
+    await until(() => !buildOnly('demo'), 'the checks are full again');
+    assert.equal(g.tested().length, 3);
+  } finally { delete process.env.OMA_CHECK_LIMIT_MS; }
 });
