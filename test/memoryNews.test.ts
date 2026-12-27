@@ -33,6 +33,20 @@ test('memoryNews: a file that is gone and one described anew', () => {
   assert.equal(memoryNote(was, now, [], none), '[Memory updated]\n- No longer in the index: preferences/ui.md\n- Index: notes.md: Other notes.');
 });
 
+test('memoryNews: an entry that only went to a topic file is told as moved, not as taken out', () => {
+  const was = toldOf([file('preferences.md', null, 'Icons only', 'Old rule')]);
+  const now = toldOf([file('preferences.md', null), file('preferences/ui.md', 'Screens.', 'Icons only')]);
+  assert.equal(memoryNote(was, now, [], none), '[Memory updated]\n- Moved from preferences.md to preferences/ui.md: Icons only\n- Taken out of preferences.md: Old rule\n- Index: preferences/ui.md: Screens.');
+});
+
+test('memoryNews: files whose index lines are folded into one are not told as gone', () => {
+  const some = (n: number) => Array.from({ length: n }, (_, r) => ['code', 'tests', 'ui'].map((t) => file(`repos/repo-${r}/${t}.md`, 'What it holds and when to read it. '.repeat(4), 'x'))).flat();
+  const was = toldOf(some(3)), now = toldOf(some(12));
+  assert.ok(now.index.some((l) => l.includes('code, tests, ui (.md)')));
+  assert.doesNotMatch(memoryNote(was, now, [], none), /No longer/);
+  assert.doesNotMatch(memoryNote(now, was, [], () => ''), /repos\/repo-[012]\/\w+\.md\n- No longer|No longer in the index: repos\/repo-[012]\//);
+});
+
 test('memoryNews: a change too large to list sends the digest once', () => {
   const now = toldOf([file('preferences.md', null, ...Array.from({ length: MEMORY_NOTES_MAX + 1 }, (_, i) => `rule ${i}`))]);
   assert.match(memoryNote(toldOf([]), now, ['preferences/ui.md: y'], () => 'THE DIGEST'), /^\[Memory updated\]\n- preferences\/ui\.md: y\n.*in place of.*\nTHE DIGEST$/);

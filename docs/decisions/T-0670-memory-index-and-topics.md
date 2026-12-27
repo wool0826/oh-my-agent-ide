@@ -26,8 +26,9 @@ choices behind it and the ones made on the way.
    - A topic file that changed is only named ("Changed: …"): the session may have opened it, and its entries are in no prompt.
 9. **The move runs once, checks itself, and can be cut off anywhere.**
    - Commit, copies in `data/backups`, topic files, a check that every entry is in a file of its scope, and only then the shorter core files. An entry not found puts everything back.
-   - `.moving.md` holds the list of moved entries while the core files are written, so a move cut off there still knows them. A file that is locked stops the move, not the start of the app; it goes on at the next start or sync.
-   - A file made by hand whose name no repository would get (`repos/my notes.md`) stays as it is.
+   - `data/memory-moving.json` is there from the start of the move to its end, with what it moves and keeps, so a move cut off anywhere goes on as it began. It is outside the synced folder: another PC has its own move. A file that is locked stops the move, not the start of the app; it goes on at the next start or sync.
+   - A file made by hand whose name no repository would get (`repos/my notes.md`) stays as it is, and the move stops rather than write over a file it does not read as a topic.
+   - A file that is there but cannot be read makes a save fail; read as empty, it would be written over.
    - With a remote it waits for the first good sync, as another PC may have moved the files already.
 10. **`.moved.md` lists a hash of each moved entry, so an older app on another PC cannot bring them back.**
     - Git merges these files line by line, which can return moved entries to a core. After a sync they are taken out again, but only when a topic file has the entry: the core never loses the only copy. An entry put back by hand on this PC leaves the list.

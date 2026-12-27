@@ -4,7 +4,7 @@ import path from 'node:path';
 import { loadSettings } from './settings';
 import { debounce, ensureDir, month, nowIso, run, today } from './util';
 import { commitAll, commitHas, syncRepo } from './memorySync';
-import { backupMemoryFile, memoryAbs, memoryRel, memoryRoot as root, memoryTexts, readMemoryText, walkMemory, writeMemoryText } from './memoryFiles';
+import { backupMemoryFile, memoryAbs, memoryRel, memoryRoot as root, memoryTexts, readToChange, walkMemory, writeMemoryText } from './memoryFiles';
 import { cleanAfterPull, coreEntries, coreWritten, markMoved, moveDone, moveToTopics } from './memoryMove';
 import { log } from './log';
 import { t } from './i18n';
@@ -157,15 +157,18 @@ const titleOf = (scope: MemScope, repo?: string | null) => (scope === 'preferenc
   : scope === 'task' ? t('mem.taskTitle', { month: month() })
   : t('mem.notesTitle'));
 
-/** The files a scope's entries are in: its one file, and behind it the topic files of the preferences or a repository. */
+/**
+ * The files a scope's entries are in: its one file, and behind it the topic files of the preferences or a repository.
+ * One that cannot be read throws: a save on an empty text would write over its entries.
+ */
 function scopeFiles(scope: MemScope, repo?: string | null): MemText[] {
   const rel = memoryRel(fileFor(scope, repo));
   const own = inTopics(scope) ? ruleFile(rel) : null;
-  const topics = !own ? [] : memoryTexts().filter((f) => {
+  const topics = !own ? [] : memoryTexts(readToChange).filter((f) => {
     const r = ruleFile(f.rel);
     return !!r && r.topic !== null && r.scope === own.scope && sameRepo(r.repo, own.repo);
   }).sort((a, b) => (a.rel < b.rel ? -1 : 1));
-  return [{ rel, text: readMemoryText(rel) }, ...topics];
+  return [{ rel, text: readToChange(rel) }, ...topics];
 }
 
 interface Found { f: MemText; e: Entry }
@@ -260,7 +263,7 @@ function save(scope: MemScope, text: string, repo: string | null | undefined, op
       head = topicHead(scope, repo, place.topic, place.about);
     }
   }
-  const now = appendEntry(readMemoryText(to) || head, entry);
+  const now = appendEntry(readToChange(to) || head, entry);
   // The new one first: cut off here, an entry is there twice, never gone.
   writeEntryFile(to, now);
   if (old) writeEntryFile(old.f.rel, swapEntry(old.f.text, old.e, null));

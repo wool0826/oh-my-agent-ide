@@ -11,7 +11,7 @@ import { memoryTexts, readMemoryText } from '../src/main/memoryFiles';
 import { commitAll, syncRepo } from '../src/main/memorySync';
 import { paths } from '../src/main/paths';
 import { loadSettings } from '../src/main/settings';
-import { MOVED_FILE, MOVING_FILE, afterPull, lostEntries, planMove } from '../src/shared/memoryMove';
+import { MOVED_FILE, afterPull, lostEntries, planMove } from '../src/shared/memoryMove';
 import { fileEntries } from '../src/shared/memoryEdit';
 import { ruleFile, type MemText } from '../src/shared/memoryTopics';
 
@@ -64,6 +64,7 @@ async function profile(files: Record<string, string> | null = OLD, memoryRemote 
   loadSettings().memoryRemote = '';
   if (fs.existsSync(root)) await syncMemory();
   for (const dir of [root, paths().backups]) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  fs.rmSync(paths().memoryMoving, { force: true });
   loadSettings().memoryRemote = memoryRemote;
   if (files) seed(root, files);
   return root;
@@ -147,14 +148,15 @@ test('memoryMove: a move cut off between the core files still lists what had gon
   const whole = readMemoryText(MOVED_FILE);
   const root = await profile();
   const plan = planMove(oldTexts(), '', (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 12));
-  for (const f of [...plan.topics, plan.cores[0], { rel: MOVING_FILE, text: plan.moved }]) {
+  fs.writeFileSync(paths().memoryMoving, JSON.stringify({ keep: [], moved: plan.moved, copied: true }));
+  for (const f of [...plan.topics, plan.cores[0]]) {
     fs.mkdirSync(path.dirname(path.join(root, f.rel)), { recursive: true });
     fs.writeFileSync(path.join(root, f.rel), f.text);
   }
   await initMemory();
   assert.deepEqual(everyRule(), [...PREFS, ...APP, ...LIB].sort());
   assert.deepEqual(readMemoryText(MOVED_FILE).split('\n').sort(), whole.split('\n').sort());
-  assert.equal(readMemoryText(MOVING_FILE), '');
+  assert.equal(fs.existsSync(paths().memoryMoving), false);
 });
 
 test('memoryMove: a file that cannot be written does not stop the start, and the move ends at the next one', async () => {
@@ -167,6 +169,40 @@ test('memoryMove: a file that cannot be written does not stop the start, and the
   await initMemory();
   assert.ok(readMemoryText(MOVED_FILE));
   assert.deepEqual(everyRule(), [...PREFS, ...APP, ...LIB].sort());
+});
+
+/** Runs `fn` with one file held by another program: it is there and cannot be read. */
+async function unreadable(file: string, fn: () => unknown) {
+  const read = fs.readFileSync;
+  fs.readFileSync = ((f: fs.PathOrFileDescriptor, ...rest: []) => {
+    if (typeof f === 'string' && path.resolve(f) === path.resolve(file)) throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' });
+    return read(f, ...rest);
+  }) as typeof fs.readFileSync;
+  try { await fn(); } finally { fs.readFileSync = read; }
+}
+
+test('memoryMove: a file that cannot be read is never taken for an empty one', async () => {
+  const kept = lesson(2, 'An e2e flow of its own.');
+  const root = await profile({ ...OLD, 'repos/app/tests.md': `# app: tests\n\n${kept}\n` });
+  const tests = path.join(root, 'repos/app/tests.md');
+  await unreadable(tests, initMemory);
+  assert.deepEqual(entries('repos/app/tests.md'), [kept], 'the move waits');
+  assert.equal(readMemoryText('repos/app.md'), OLD['repos/app.md']);
+  await initMemory();
+  assert.equal(entries('repos/app/tests.md').length, 9);
+  await unreadable(tests, () => assert.throws(() => saveEntry('repo', 'Another fact.', 'app', { topic: 'tests' }), /EBUSY/));
+  assert.equal(entries('repos/app/tests.md').length, 9);
+});
+
+test('memoryMove: the move does not write over a file it does not read as a topic', async () => {
+  const root = await profile();
+  fs.mkdirSync(path.join(root, 'preferences'));
+  // The disk holds one file for both names where it ignores case.
+  const own = path.join(root, 'preferences/ui.MD');
+  fs.writeFileSync(own, 'Mine.');
+  await initMemory();
+  assert.equal(fs.readFileSync(own, 'utf8'), 'Mine.');
+  assert.deepEqual(new Set(everyRule()), new Set([...PREFS, ...APP, ...LIB]));
 });
 
 test('memoryMove: a file made by hand with an odd name is left as it is and does not stop the others', async () => {
@@ -322,6 +358,35 @@ test('memoryMove: what an older PC brought back is taken out also when the push 
   await syncMemory();
   assert.equal(memorySync().state, 'ok');
   assert.deepEqual(everyRule(), [...PREFS, ...APP, ...LIB].sort());
+});
+
+test('memoryMove: when an old remote joins and a file is locked, the next sync ends the move and keeps the own core', async () => {
+  const remote = bare();
+  git(await profile(OLD), 'push', '-q', remote, 'master');
+  const root = await profile(null);
+  await initMemory();
+  const mine = 'Buttons on every screen of mine show an icon.';
+  saveEntry('preference', mine, null, { always: true });
+  await syncMemory();
+  loadSettings().memoryRemote = remote;
+  // The core file of the old remote is locked as soon as it is there.
+  const write = fs.writeFileSync;
+  const lib = path.join(root, 'repos/lib.md');
+  fs.writeFileSync = ((f: fs.PathOrFileDescriptor, ...rest: [string]) => {
+    if (typeof f === 'string' && path.resolve(f) === path.resolve(lib)) throw new Error('EBUSY: resource busy');
+    return write(f, ...rest);
+  }) as typeof fs.writeFileSync;
+  try { await syncMemory(); } finally { fs.writeFileSync = write; }
+  assert.equal(entries('repos/lib.md').length, 2);
+  assert.ok(fs.existsSync(paths().memoryMoving));
+  assert.equal(git(root, 'status', '--porcelain', '--', '.moving.md'), '', 'nothing of it is in the synced folder');
+  await syncMemory();
+  assert.equal(memorySync().state, 'ok');
+  assert.equal(fs.existsSync(paths().memoryMoving), false);
+  const all = everyRule();
+  assert.equal(new Set(all).size, all.length, 'no entry twice');
+  assert.equal(all.length, PREFS.length + APP.length + LIB.length + 1);
+  assert.ok(entries('preferences.md').some((e) => e.includes(mine)), 'what this PC had in its core stays there');
 });
 
 test('memoryMove: two PCs that both move make the same files', async () => {

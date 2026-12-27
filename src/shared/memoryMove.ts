@@ -8,8 +8,6 @@ import { autoTopic, isCore, isLesson, repoSlug, ruleFile, topicFile, topicHead, 
 
 /** Synced with the others; its name keeps it out of the Memory view, the index and search. */
 export const MOVED_FILE = '.moved.md';
-/** The list while the core files are being written: a move cut off there still knows what had gone. */
-export const MOVING_FILE = '.moving.md';
 const MOVED_HEAD = '# Moved entries\n\n';
 
 /** A short, stable name of a text (main gives a sha). */
@@ -27,7 +25,7 @@ export interface MovePlan {
 }
 
 /**
- * Where every entry of the core files goes. An entry of `keep` stays (what this PC's core files already held, when an
+ * Where every entry of the core files goes. An entry whose hash is in `keep` stays (what this PC's core files already held, when an
  * old remote joins); so does a withdrawal and the rule it names, which only say something side by side. An entry its
  * topic file has already, from a move that was cut off, is not written twice. A file made by hand with a name no
  * repository's file has ("my notes.md") is left alone: its topics would be another repository's.
@@ -42,7 +40,7 @@ export function planMove(files: MemText[], moved: string, hash: Hash, keep: Read
     const tied = withdrawnLines(f.text);
     const gone = new Set<string>();
     for (const e of fileEntries(f.text)) {
-      if (keep.has(e.text) || withdrawal(e.text) || tied.has(e.start + 1)) continue;
+      if (keep.has(hash(e.text)) || withdrawal(e.text) || tied.has(e.start + 1)) continue;
       const topic = autoTopic(scope, entryShown(e.text), isLesson(e.text));
       if (topic === null) continue;
       gone.add(e.text);

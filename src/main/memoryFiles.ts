@@ -24,6 +24,13 @@ export function walkMemory(dir = memoryRoot(), out: string[] = []): string[] {
 }
 
 export const readMemoryText = (rel: string) => { try { return fs.readFileSync(memoryAbs(rel), 'utf8'); } catch { return ''; } };
+/** The same for a text that is changed and written back: a file that is there but cannot be read throws, it is not empty. */
+export function readToChange(rel: string): string {
+  try { return fs.readFileSync(memoryAbs(rel), 'utf8'); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return '';
+    throw e;
+  }
+}
 
 export function writeMemoryText(rel: string, text: string) {
   ensureDir(path.dirname(memoryAbs(rel)));
@@ -31,12 +38,12 @@ export function writeMemoryText(rel: string, text: string) {
 }
 
 /** Every file with its text, but for the records (tasks/, decisions/): those are named only, their text is ''. */
-export function memoryTexts(): MemoryText[] {
+export function memoryTexts(read = readMemoryText): MemoryText[] {
   return walkMemory().map((p) => {
     const rel = memoryRel(p);
     let updatedAt = '';
     try { updatedAt = fs.statSync(p).mtime.toISOString(); } catch { /* gone meanwhile */ }
-    return { rel, updatedAt, text: /^(?:tasks|decisions)\//.test(rel) ? '' : readMemoryText(rel) };
+    return { rel, updatedAt, text: /^(?:tasks|decisions)\//.test(rel) ? '' : read(rel) };
   });
 }
 

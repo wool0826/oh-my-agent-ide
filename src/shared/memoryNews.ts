@@ -41,28 +41,28 @@ export function absorb(told: Told, before: Told, after: Told): Told {
 export const MEMORY_NOTES_MAX = 20;
 
 const said = (entry: string) => entry.replace(/^(?:[-*]|\d+\.) /, '');
-const fileOf = (indexLine: string) => said(indexLine).split(': ')[0];
 
 /** Files of the index that changed in more than what `saved` says: the session may have read them. */
 function changed(was: Told, now: Told, saved: string[]): string[] {
   const told = (rel: string, entry: string) => saved.some((s) => s.startsWith(`${rel}: `) && entryShown(s.slice(rel.length + 2)) === entryShown(entry));
-  return Object.keys(now.files).filter((rel) => rel in was.files && was.files[rel].length
+  return Object.keys(now.files).filter((rel) => was.files[rel]?.length && now.files[rel].length
     && (minus(was.files[rel], now.files[rel]).length || minus(now.files[rel], was.files[rel]).some((x) => !told(rel, x)))).sort();
 }
 
 /**
- * The note for the next message: core entries and index lines that came or went, files of the index that changed, and
+ * The note for the next message: core entries that came, went or moved to a topic file, index lines that came or went, files of the index that changed, and
  * `saved` (a card's entry that went to a topic file, which no prompt holds); '' when there is nothing to tell.
  * `digest` gives all of the prompt's part, for a change too large to list.
  */
 export function memoryNote(was: Told, now: Told, saved: string[], digest: () => string): string {
   const lines = names(was.cores, now.cores).flatMap((rel) => {
     const a = was.cores[rel] ?? [], b = now.cores[rel] ?? [];
-    return [...minus(a, b).map((x) => `- Taken out of ${rel}: ${said(x)}`), ...minus(b, a).map((x) => `- ${rel}: ${said(x)}`)];
+    const to = (x: string) => Object.keys(now.files).find((f) => now.files[f].includes(x));
+    return [...minus(a, b).map((x) => `- ${to(x) ? `Moved from ${rel} to ${to(x)}` : `Taken out of ${rel}`}: ${said(x)}`), ...minus(b, a).map((x) => `- ${rel}: ${said(x)}`)];
   });
-  const files = now.index.map(fileOf);
   lines.push(
-    ...minus(was.index, now.index).map(fileOf).filter((x) => !files.includes(x)).map((x) => `- No longer in the index: ${x}`),
+    // By the files: a long index folds a repository's lines into one, and its files are still there.
+    ...Object.keys(was.files).filter((x) => was.files[x].length && !now.files[x]?.length).sort().map((x) => `- No longer in the index: ${x}`),
     ...minus(now.index, was.index).map((x) => `- Index: ${said(x)}`),
   );
   const behind = [...saved.slice(-MEMORY_NOTES_MAX).map((x) => `- ${x}`), ...changed(was, now, saved).map((x) => `- Changed: ${x}`)];
