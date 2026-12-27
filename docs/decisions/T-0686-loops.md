@@ -38,3 +38,6 @@ way. The sidebar card and the start card come with the next task.
 12. **One Worker slot stays free of all loops together.**
     - With two slots or more, loop tasks hold at most all but one, however many loops there are. In the queue the user's tasks go first unless the user moved a loop's task up.
 13. **A repository that is no longer registered ends its loop.**
+14. **`localMergeFlow.test.ts` is two files.**
+    - The merge queue's `npm test` ended it at 120 s. It took 76 to 90 s by itself, on main too, so the loops did not slow it down. The tests of the queue's checks are now in `localMergeChecks.test.ts`, the shared set-up in `localMergeFixtures.ts`.
+    - Rejected: a longer limit (CLAUDE.md), and shorter time limits inside the tests, which a busy PC would break.
