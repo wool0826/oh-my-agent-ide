@@ -15,6 +15,7 @@ import { VIEW_ICON } from '../../shared/iconRoles';
 import { act } from './act';
 import { addLayer } from './close';
 import { goWaiting, openWorker, switchAway } from './goto';
+import { lineAnchor } from './handouts';
 import { toggleBesideKey } from './split';
 import { chatAll, renderChat, renderChatInspector } from './chat';
 import { closePop } from './controls';
@@ -195,15 +196,17 @@ export async function jumpToChat(id: string, query = ''): Promise<boolean | null
     ui.chatOlder = [...r.items, ...ui.chatOlder];
   }
   if (!chatAll().some((c) => c.id === id)) return false;
-  ui.chatFrom = id;
+  // A line drawn inside a hand-out card: the card, opened.
+  const at = lineAnchor(chatAll(), id);
+  ui.chatFrom = at;
   ui.lastChatKey = '';
   // The top is within reach right after the jump: the page before the message waits until the user scrolls up.
   holdTop($('#chat-thread'));
   renderChat(false, true);
-  startFind('chat-thread', query, id);
+  startFind('chat-thread', query, at);
   // Nothing to mark (the words are in a card's hidden detail): the message itself comes to the middle.
   const th = $('#chat-thread');
-  if (!th.querySelector('mark.find')) th.querySelector<HTMLElement>(`[data-msg="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' });
+  if (!th.querySelector('mark.find')) th.querySelector<HTMLElement>(`[data-msg="${CSS.escape(at)}"]`)?.scrollIntoView({ block: 'center' });
   return true;
 }
 
