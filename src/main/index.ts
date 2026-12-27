@@ -13,6 +13,8 @@ import { startDeadlines } from './decisionDeadlines';
 import { dispatcher } from './agents/dispatcher';
 import { createTask } from './agents/dispatcher/tasks';
 import { workers } from './agents/workers';
+import { setNoticeFacts } from './agents/workers/notices';
+import { noticeFacts } from './noticeCheck';
 import { runs } from './runs';
 import { tries } from './tryBranch';
 import { shell as shellRuns } from './shell';
@@ -362,6 +364,8 @@ async function boot() {
   accounts.startPolling();
   setSessionModelSource(async () => (await dispatcher.session?.supportedModels()) ?? null);
   void listModels(6 * 3600_000);
+  // Before the notices the last run left are sent (T-0674).
+  setNoticeFacts(noticeFacts);
   workers.resumeAfterRestart();
   startPrMonitor();
   // A Dispatcher card's deadline (T-0513): one that passed while the app was closed settles now.

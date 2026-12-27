@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { holdAnswer, holdAsked, holdHeard, holdLive, mergeAnyway, mergedNote, staleHolds } from '../src/shared/mergeHold';
+import { holdAnswer, holdAsked, holdHeard, holdLive, mergeAnyway, mergedNote, staleHolds, tryAgain } from '../src/shared/mergeHold';
 import { headEntry, leave, nextStep, removeEntry } from '../src/shared/mergeQueue';
 import { awayVerdict } from '../src/shared/awayMode';
 import type { MergeQueueEntry, Task } from '../src/shared/types';
@@ -36,14 +36,14 @@ test('merge hold: one card per held PR, withdrawn once the PR is no longer held'
 });
 
 test('merge hold: only the first option merges, and only a PR still held and open', () => {
-  assert.equal(holdAnswer(hold, 'Merge anyway', 'Merge anyway', held, task(1)), 'merge');
-  assert.equal(holdAnswer(hold, 'Keep held', 'Merge anyway', held, task(1)), 'held');
-  assert.equal(holdAnswer(hold, 'yes, go on', 'Merge anyway', held, task(1)), 'held');
-  assert.equal(holdAnswer(hold, 'Merge anyway', 'Merge anyway', held, task(1, 'MERGED')), 'gone');
-  assert.equal(holdAnswer(hold, 'Merge anyway', 'Merge anyway', held, null), 'gone');
+  assert.equal(holdAnswer(hold, 'Merge anyway', ['Merge anyway'], held, task(1)), 'merge');
+  assert.equal(holdAnswer(hold, 'Keep held', ['Merge anyway'], held, task(1)), 'held');
+  assert.equal(holdAnswer(hold, 'yes, go on', ['Merge anyway'], held, task(1)), 'held');
+  assert.equal(holdAnswer(hold, 'Merge anyway', ['Merge anyway'], held, task(1, 'MERGED')), 'gone');
+  assert.equal(holdAnswer(hold, 'Merge anyway', ['Merge anyway'], held, null), 'gone');
   // The task opened another PR since: the answer was not about that one.
-  assert.equal(holdAnswer(hold, 'Merge anyway', 'Merge anyway', held, { ...task(1), prUrl: pr(7) }), 'gone');
-  assert.equal(holdAnswer(hold, 'Merge anyway', 'Merge anyway', [entry(1)], task(1)), 'gone');
+  assert.equal(holdAnswer(hold, 'Merge anyway', ['Merge anyway'], held, { ...task(1), prUrl: pr(7) }), 'gone');
+  assert.equal(holdAnswer(hold, 'Merge anyway', ['Merge anyway'], [entry(1)], task(1)), 'gone');
   assert.match(holdHeard('Merge anyway', 'merge'), /back in the merge queue and merges without the screen check/);
   assert.match(holdHeard('Keep held', 'held'), /stays out of the merge queue/);
   assert.match(holdHeard('Merge anyway', 'gone'), /nothing done/);
@@ -92,4 +92,29 @@ test('merge hold: a PR whose e2e files could not be run is held the same way, an
   // The queue leaves on it, like on tests that could not run.
   const facts = { state: 'OPEN' as const, headSha: 'a', behind: 0, mergeable: 'MERGEABLE', checks: { ci: 'passing' as const, failed: [], conflicts: false, review: null }, names: [], busy: false, tests: { state: 'e2eError' as const } };
   assert.deepEqual(nextStep(entry(1), facts, Date.parse(NOW)), { do: 'leave', why: 'e2eError' });
+});
+
+test('merge hold: a merge whose checks did not finish twice asks to try again or hand it over, for a PR and a local-only branch', () => {
+  const labels = ['Try again', 'Hand to its Worker'];
+  const twice = (e: MergeQueueEntry) => leave([{ ...e, unfinished: 2 }, entry(2)], 'T-1', 'testsError', NOW, 'npm test did not finish');
+  const heldPr = twice(entry(1));
+  const stuck = { ...hold, kind: 'unfinished' as const };
+  assert.equal(holdLive(stuck, heldPr), true);
+  assert.equal(holdLive(stuck, leave([{ ...entry(1), unfinished: 1 }], 'T-1', 'testsError', NOW)), false);
+  assert.equal(holdAnswer(stuck, 'Try again', labels, heldPr, task(1)), 'again');
+  assert.equal(holdAnswer(stuck, 'Hand to its Worker', labels, heldPr, task(1)), 'worker');
+  assert.equal(holdAnswer(stuck, 'later', labels, heldPr, task(1)), 'held');
+  assert.equal(holdAnswer(stuck, 'Try again', labels, heldPr, task(1, 'MERGED')), 'gone');
+  // Back at the end of the line, its tries counted from the start, and the card is over.
+  const q = tryAgain(heldPr, [task(1), task(2)], 'T-1', NOW);
+  assert.deepEqual(q.map((e) => [e.taskId, !!e.left, e.unfinished]), [['T-2', false, undefined], ['T-1', false, undefined]]);
+  assert.deepEqual(staleHolds([card('a', { mergeHold: stuck })], q), ['a']);
+
+  const local = { taskId: 'T-1', prUrl: '', branch: 'agent/t-1', repo: 'demo' };
+  const heldLocal = twice({ ...local, phase: 'waiting', since: NOW });
+  const mine = { prUrl: null, prState: null, branch: 'agent/t-1', status: 'done' as const };
+  assert.equal(holdAnswer({ ...local, kind: 'unfinished' }, 'Try again', labels, heldLocal, mine), 'again');
+  assert.equal(holdAnswer({ ...local, kind: 'unfinished' }, 'Try again', labels, heldLocal, { ...mine, mergeCommit: 'abc' }), 'gone');
+  const back = tryAgain(heldLocal, [], 'T-1', NOW).find((e) => e.taskId === 'T-1')!;
+  assert.deepEqual([back.branch, back.repo, back.left, back.unfinished], ['agent/t-1', 'demo', undefined, undefined]);
 });

@@ -26,7 +26,7 @@ import { t } from './i18n';
 import { clearForeignPrs } from '../shared/prOwner';
 import { trimAutoAnswers } from '../shared/memorySuggest';
 import { knownQueue } from '../shared/mergeQueue';
-import type { AwayRun, Memo, Automation, Bot, MergeQueueEntry, MergePolicy, ShellScript, AfterMerge } from '../shared/types';
+import type { AwayRun, Memo, Automation, Bot, MergeQueueEntry, MergePolicy, Notice, ShellScript, AfterMerge } from '../shared/types';
 import type { DaySpend } from '../shared/budget';
 import type { ChatEv } from '../shared/chatEvents';
 import { replaceNote } from '../shared/directTurn';
@@ -77,6 +77,8 @@ export interface Data {
   attachments?: string[];
   /** The merge queue (shared/mergeQueue.ts). Unset in state files saved before it existed. */
   mergeQueue?: MergeQueueEntry[];
+  /** What still has to reach a Worker about its finished tasks (shared/notices.ts, T-0674), oldest first. Unset before it existed. */
+  notices?: Notice[];
   /**
    * Since when a local-only repository's merges are news (shared/taskMerged.ts, T-0641): the first start of an app that
    * tells of them, or the start that took a backup's state, which has lost what was told since (startMergeNews).

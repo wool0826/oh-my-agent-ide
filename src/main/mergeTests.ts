@@ -13,7 +13,8 @@ import { run } from './util';
 import { lockContent } from '../shared/lockfile';
 import { E2E_COMMAND, E2E_MS, checkCommands, e2eEnd, installsPackages, outputTail, type RunMode, type TestState } from '../shared/mergeQueue';
 import { cutMerge, nameStatus, staleLock, statusPaths } from '../shared/queueRecovery';
-import type { Repo } from '../shared/types';
+import { unfinishedRun, unfinishedText } from '../shared/mergeRetry';
+import type { Repo, UnfinishedCheck } from '../shared/types';
 
 type Result =
   | { state: 'running' }
@@ -21,10 +22,13 @@ type Result =
   | { state: 'pass'; commit?: string }
   | { state: 'fail'; cmd: string; tail: string }
   | { state: 'conflict'; files: string[] }
-  /** `tail`: the output of a command that failed, where the failure is not handed to the Worker (other dependencies). */
-  | { state: 'error'; detail: string; tail?: string }
+  /**
+   * `tail`: the output of a command that failed, where the failure is not handed to the Worker (other dependencies).
+   * `unfinished`: a command did not end by itself, so the run is tried once more (T-0674, shared/mergeRetry.ts).
+   */
+  | { state: 'error'; detail: string; tail?: string; unfinished?: UnfinishedCheck }
   /** The tests and the build passed; the e2e files of what it changes could not be run (T-0570). */
-  | { state: 'e2eError'; detail: string; tail?: string };
+  | { state: 'e2eError'; detail: string; tail?: string; unfinished?: UnfinishedCheck };
 
 const results = new Map<string, Result>();
 const MAX_KEPT = 100;
@@ -46,6 +50,14 @@ export const stopMergeChecks = () => quit.abort();
 
 /** Longest one command may take. */
 const COMMAND_MS = 20 * 60_000;
+/** A command's time limit; a test sets a short one for all of them. */
+const limitMs = (ms: number) => Number(process.env.OMA_CHECK_LIMIT_MS) || ms;
+
+/** A run whose command did not end by itself. */
+function unfinished(cmd: string, r: { timedOut: boolean; out: string }, ms: number): { detail: string; unfinished: UnfinishedCheck } {
+  const u = unfinishedRun(cmd, r, ms);
+  return { detail: unfinishedText(u), unfinished: u };
+}
 
 /**
  * A run that leaves checks out (without the e2e files, or build only) is another run of the same head: what it found
@@ -160,7 +172,7 @@ async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: st
   for (const cmd of cmds) {
     if (signal.aborted) return { state: 'error', detail: 'stopped' };
     if (cmd === E2E_COMMAND) {
-      const r = await runLine(cmd, dir, E2E_MS, { env: { CI: '1', OMA_E2E_BASE: e2e.base }, signal, atQuit: quitSignal });
+      const r = await runLine(cmd, dir, limitMs(E2E_MS), { env: { CI: '1', OMA_E2E_BASE: e2e.base }, signal, atQuit: quitSignal });
       const end = e2eEnd(r);
       if (end === 'pass') continue;
       const error = e2e.hold ? 'e2eError' : 'error';
@@ -168,11 +180,12 @@ async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: st
         const f = failed(repo, dir, cmd, r.out);
         return f.state === 'fail' ? f : { ...f, state: error };
       }
-      const detail = r.timedOut || r.code === null ? `${cmd} did not finish in ${E2E_MS / 60_000} minutes` : `${cmd} could not run its files (exit ${r.code}): ${outputTail(r.out).split('\n').filter((l) => l.trim()).pop()?.slice(0, 160) ?? ''}`;
+      if (r.timedOut || r.code === null) return { state: error, ...unfinished(cmd, r, limitMs(E2E_MS)) };
+      const detail = `${cmd} could not run its files (exit ${r.code}): ${outputTail(r.out).split('\n').filter((l) => l.trim()).pop()?.slice(0, 160) ?? ''}`;
       return { state: error, detail };
     }
-    const r = await runLine(cmd, dir, COMMAND_MS, { signal, atQuit: quitSignal });
-    if (r.timedOut || r.code === null) return { state: 'error', detail: `${cmd} did not finish in ${COMMAND_MS / 60_000} minutes` };
+    const r = await runLine(cmd, dir, limitMs(COMMAND_MS), { signal, atQuit: quitSignal });
+    if (r.timedOut || r.code === null) return { state: 'error', ...unfinished(cmd, r, limitMs(COMMAND_MS)) };
     if (r.code !== 0) return failed(repo, dir, cmd, r.out);
   }
   return { state: 'pass' };
