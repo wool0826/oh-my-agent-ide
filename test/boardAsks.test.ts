@@ -35,6 +35,8 @@ test('merge hold: the Dispatcher cannot withdraw, change or close the card of a 
   assert.match(closeRefusal(d, 'd')!, /screens could not be compared/);
   assert.match(closeRefusal({ ...d, mergeHold: { ...d.mergeHold, kind: 'e2e' as const } }, 'd')!, /e2e files could not be run/);
   assert.match(closeRefusal({ ...d, mergeHold: { ...d.mergeHold, kind: 'unfinished' as const } }, 'd')!, /checks did not finish twice/);
+  const full = { id: 'd', source: 'dispatcher' as const, status: 'pending' as const, fullRun: { repo: 'demo', commit: 'abc' } };
+  assert.match(closeRefusal(full, 'd')!, /full run that did not finish/);
 });
 
 test('board asks: a loop\'s start card is changed by start_loop and answered by the user\'s press only', () => {

@@ -2,7 +2,7 @@
 // chat. By default a failure main has too does not hold a merge and a new one does (shared/ciBaseline.ts). The user
 // can waive CI for one task's PR or for the rest of today; the Dispatcher and the Workers read it from here.
 // It also says which checks the merge queue runs itself (T-0659): all of them, or build only, for one repository or all,
-// until it is set back.
+// until it is set back, or until the full run after the last merge (shared/fullRun.ts, T-0675).
 
 import { prSettled } from './taskStatus';
 import { localDay } from './budget';
@@ -25,7 +25,7 @@ type PolicyTask = Pick<Task, 'id' | 'prState'>;
 
 /**
  * The policies still in force: a waiver not past its end, and a task's only while the task is there and its PR not
- * settled. The queue's checks have no end: they hold until they are set back.
+ * settled. The queue's checks end with no time: they are set back, by the app after its full run at the latest.
  */
 export function livePolicies(ps: readonly MergePolicy[] | undefined, now: number, tasks: readonly PolicyTask[]): MergePolicy[] {
   return (ps ?? []).filter((p) => {
@@ -131,7 +131,7 @@ export function localPolicyLine(ps: readonly MergePolicy[], repo: string): strin
   return checksFor(ps, repo) === 'build' ? `Merge policy (app state; it overrides any wording in this message about tests before a merge): call request_merge once typecheck, lint and build pass. ${BUILD_ONLY}` : null;
 }
 
-/** What the Dispatcher reads about the queue's checks: where they are build only, since when, and that it must be set back. */
+/** What the Dispatcher reads about the queue's checks: where they are build only, since when, and how it ends. */
 function checksNote(ps: readonly MergePolicy[]): string | null {
   const own = ps.filter((p): p is ChecksPolicy => p.scope === 'checks');
   const all = own.find((p) => p.repo === null && p.checks === 'build');
@@ -140,7 +140,7 @@ function checksNote(ps: readonly MergePolicy[]): string | null {
   const full = own.filter((p) => p.repo !== null && p.checks === 'full').map((p) => p.repo);
   if (!all && !build.length) return null;
   const where = all ? `every repository (${since(all)})${full.length ? ` except ${full.join(', ')}` : ''}` : build.join(', ');
-  return `The merge queue is BUILD ONLY for ${where}: it runs typecheck, lint and build, and no npm test, e2e files or screen comparison. It stays so until it is set back with set_merge_policy (checks: full): when the user's batch is over, remind them.`;
+  return `The merge queue is BUILD ONLY for ${where}: it runs typecheck, lint and build, and no npm test, e2e files or screen comparison. It ends by itself: once such merges were made and no code task of the repository is open (held ones aside), the app runs every check once on the default branch, sets it back to full, and makes a task to repair what fails. Do not run them, ask for them or set it back yourself; set full (set_merge_policy) only when the user wants it to end sooner, and no such run follows then.`;
 }
 
 /** The Dispatcher's line under each turn while a waiver is on or the queue is build only; null when all is as usual. */

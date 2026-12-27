@@ -6,6 +6,7 @@ import { addingRepo } from './repos';
 import { dispatcher } from './agents/dispatcher';
 import { runs } from './runs';
 import { afterMerge } from './afterMerge';
+import { fullRuns } from './fullRun';
 import { automations } from './automations';
 import { loops } from './loops';
 import { bots } from './bots';
@@ -26,7 +27,7 @@ import { PREVIEW_ENV } from '../shared/tryBranch';
 import type { AppState } from '../shared/types';
 
 /** What a restart into a downloaded update would wait for. */
-export const updateBlockers = () => applyBlockers({ workers: store.data.workers, tasks: store.data.tasks, dispatcherBusy: dispatcher.busy, dispatcherDue: dispatcher.wakeSoon, commands: afterMerge.commands });
+export const updateBlockers = () => applyBlockers({ workers: store.data.workers, tasks: store.data.tasks, dispatcherBusy: dispatcher.busy, dispatcherDue: dispatcher.wakeSoon, commands: afterMerge.commands + fullRuns.commands });
 
 /** The state the window shows. */
 export function snapshot(): AppState {

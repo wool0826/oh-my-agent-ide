@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process';
 import { SLEEP_COMMAND_MS, SLEEP_SECONDS, busyReason, finishedSince, sleepArm, sleepCommand, sleepNote, sleepOutcome, tellThenSleep, type SleepInput, type SleepView } from '../shared/autoSleep';
 import { store } from './store';
 import { afterMerge } from './afterMerge';
+import { fullRuns } from './fullRun';
 import { log } from './log';
 import { t, whenText } from './i18n';
 import { notifyInfo } from './notify';
@@ -69,7 +70,7 @@ function input(): SleepInput {
     mergeQueue: d.mergeQueue ?? [],
     dispatcherBusy: hooks?.dispatcherBusy() ?? false,
     dispatcherDue: hooks?.dispatcherDue() ?? false,
-    commands: afterMerge.commands,
+    commands: afterMerge.commands + fullRuns.commands,
   };
 }
 

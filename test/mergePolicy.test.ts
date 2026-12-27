@@ -112,9 +112,10 @@ test('mergePolicy: the Worker hears that no tests run at the merge, and which ch
   assert.equal(localPolicyLine(ps, 'other'), null);
 });
 
-test('mergePolicy: the Dispatcher reads under each turn where the queue is build only, since when, and to set it back', () => {
+test('mergePolicy: the Dispatcher reads under each turn where the queue is build only, since when, and that the app ends it', () => {
   const one = dispatcherPolicyNote(checks([], 'build', 'demo'), tasks)!;
-  assert.match(one, /^\[Merge policy\] The merge queue is BUILD ONLY for demo \(since 2026-12-17\): .*set back with set_merge_policy \(checks: full\)/);
+  assert.match(one, /^\[Merge policy\] The merge queue is BUILD ONLY for demo \(since 2026-12-17\): .*the app runs every check once on the default branch, sets it back to full/);
+  assert.doesNotMatch(one, /remind/);
   const but = dispatcherPolicyNote(checks(checks([today], 'build', null), 'full', 'demo'), tasks)!;
   assert.match(but, /CI is waived for every PR until 23:59 today\. The merge queue is BUILD ONLY for every repository \(since 2026-12-17\) except demo:/);
   assert.equal(dispatcherPolicyNote(checks(checks([], 'build', 'demo'), 'full', 'demo'), tasks), null);

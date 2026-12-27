@@ -4,9 +4,9 @@
 /** Worker states that mean work is going on: starting, in a turn, or waiting on a decision or an approval. */
 export const WORKING = new Set(['starting', 'running', 'waiting']);
 
-/** Should the computer stay awake: the setting is on and a Worker works or the Dispatcher is in a turn. */
-export function shouldStayAwake(s: { on: boolean; workers: { status: string }[]; dispatcherBusy: boolean }): boolean {
-  return s.on && (s.dispatcherBusy || s.workers.some((w) => WORKING.has(w.status)));
+/** Should the computer stay awake: the setting is on and a Worker works, the Dispatcher is in a turn, or a full run is on (T-0675). */
+export function shouldStayAwake(s: { on: boolean; workers: { status: string }[]; dispatcherBusy: boolean; checking?: boolean }): boolean {
+  return s.on && (s.dispatcherBusy || !!s.checking || s.workers.some((w) => WORKING.has(w.status)));
 }
 
 /** What holds the computer awake: powerSaveBlocker's start and stop. */

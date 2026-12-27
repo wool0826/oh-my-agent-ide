@@ -101,6 +101,8 @@ test('opinion: a card the app acts on is held back when words came with its yes'
   const stuck = { options: ['Try again', 'To its Worker', 'Merge anyway'].map((label) => ({ label })), mergeHold: { taskId: 'T-1', prUrl: 'x', kind: 'unfinished' as const } };
   for (const o of stuck.options) assert.equal(heldByWords(stuck, o.label, 'after lunch'), true, o.label);
   assert.equal(heldByWords({ options, mergeHold: { taskId: 'T-1', prUrl: 'x' } }, 'Wait', 'after lunch'), false);
+  // Both options of a full run that did not finish act too (T-0675).
+  for (const o of options) assert.equal(heldByWords({ options, fullRun: { repo: 'demo', commit: 'c' } }, o.label, 'after lunch'), true, o.label);
 });
 
 test('opinion: a Worker reads the option, then the words that win over it', () => {

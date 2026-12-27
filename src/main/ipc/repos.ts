@@ -1,6 +1,7 @@
 import { dialog } from 'electron';
 import { handle, handleUser, type IpcContext } from './handle';
 import { afterMerge } from '../afterMerge';
+import { fullRuns } from '../fullRun';
 import { store } from '../store';
 import { registerRepo, removeRepo, updateRepo, listIssues, cancelAddRepo } from '../repos';
 import { dispatcher } from '../agents/dispatcher';
@@ -34,6 +35,7 @@ export function registerRepoIpc(ctx: IpcContext) {
     const kept = await workers.retireRepo(name);
     removeRepo(name);
     afterMerge.forget(name);
+    fullRuns.forget(name);
     dispatcher.refreshContext();
     return kept;
   });

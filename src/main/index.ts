@@ -11,7 +11,7 @@ import { installPlugin } from './runtime';
 import { onDecisionCreated, onDecisionEdited, onDecisionSettled, onLateAnswer, pruneDecisions, withdraw } from './decisions';
 import { startDeadlines } from './decisionDeadlines';
 import { dispatcher } from './agents/dispatcher';
-import { createTask } from './agents/dispatcher/tasks';
+import { assignedEvent, createTask } from './agents/dispatcher/tasks';
 import { workers } from './agents/workers';
 import { setNoticeFacts } from './agents/workers/notices';
 import { noticeFacts } from './noticeCheck';
@@ -19,6 +19,7 @@ import { runs } from './runs';
 import { tries } from './tryBranch';
 import { shell as shellRuns } from './shell';
 import { afterMerge } from './afterMerge';
+import { fullRuns } from './fullRun';
 import { terminal } from './terminal';
 import { ptys } from './pty';
 import { side } from './side';
@@ -30,7 +31,7 @@ import { botsReady, runFromLaunch } from './botCli';
 import { botWatch } from './botWatch';
 import { startBotBuild } from './botBuild';
 import { startNightlyTidy } from './memoryTidy';
-import { startPrMonitor, checkPrsSoon, prWatchChanged, resumeCiQuestion } from './prmonitor';
+import { startPrMonitor, runMergeQueue, checkPrsSoon, prWatchChanged, resumeCiQuestion } from './prmonitor';
 import { notifyDecision, notifyInfo, notifyUsage, setWindow, settleDecisionNotice } from './notify';
 import { resources } from './resources';
 import { notifyActions } from '../shared/notifyActions';
@@ -96,7 +97,7 @@ let trayHinted = false;
 let lightsAt = '';
 /** Keeps the computer from sleeping (not the screen from dimming) while work runs; the same call on macOS and Windows. */
 const awake = awakeHolder({ start: () => powerSaveBlocker.start('prevent-app-suspension'), stop: (id) => { if (powerSaveBlocker.isStarted(id)) powerSaveBlocker.stop(id); } });
-const syncAwake = () => awake.sync(!quitting && shouldStayAwake({ on: loadSettings().keepAwake !== false, workers: store.data.workers, dispatcherBusy: dispatcher.busy }));
+const syncAwake = () => awake.sync(!quitting && shouldStayAwake({ on: loadSettings().keepAwake !== false, workers: store.data.workers, dispatcherBusy: dispatcher.busy, checking: fullRuns.running }));
 
 /** A newer release was found or downloaded: the gear and Settings show it, and one notification says so. */
 const updateHooks = {
@@ -369,6 +370,14 @@ async function boot() {
   setNoticeFacts(noticeFacts);
   workers.resumeAfterRestart();
   startPrMonitor();
+  // The full run after build-only merges (T-0675); its repair task is made like any other.
+  fullRuns.start({
+    repair: async (a, created) => {
+      const { task, worker } = await createTask({ ...a, kind: 'code', by_kind: true, scope: { target: `the default branch of ${a.repo}`, change: 'repair what its full checks found', keep: 'what the merges were for' } }, created);
+      store.handout(assignedEvent(task, worker, false), task.id);
+    },
+    runQueue: () => void runMergeQueue(),
+  });
   // A Dispatcher card's deadline (T-0513): one that passed while the app was closed settles now.
   startDeadlines();
   // The phone channel (decision 241): off unless the user turned it on.
@@ -465,6 +474,7 @@ else {
     runs.stopAll();
     tries.stopAll();
     afterMerge.stop();
+    fullRuns.stop();
     shellRuns.stopAll();
     terminal.stopAll();
     ptys.stopAll();

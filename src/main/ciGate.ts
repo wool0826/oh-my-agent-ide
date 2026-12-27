@@ -9,7 +9,7 @@ import { dispatcherBrief } from '../shared/brief';
 import { dispatcherReason } from '../shared/askWhy';
 import { rankOptions } from '../shared/recommend';
 import type { Check } from './prchecks';
-import type { CiWaiver, MergeChecks, PrChecks } from '../shared/types';
+import type { ChecksPolicy, CiWaiver, MergeChecks, PrChecks } from '../shared/types';
 
 /**
  * CI against main's own (T-0424): which failed checks of a PR main fails the same way, main's red runs offered for
@@ -194,7 +194,7 @@ export function unwaiveCi(scope: 'task' | 'today', taskId?: string) {
 }
 
 /** Which checks the merge queue runs on what it merges (T-0659), for one repository or all (null), until set again. */
-export function setMergeChecks(checks: MergeChecks, repo: string | null, by: MergePolicy['by']) {
+export function setMergeChecks(checks: MergeChecks, repo: string | null, by: ChecksPolicy['by']) {
   store.data.mergePolicy = setChecks(policies(), { repo, checks, by, at: nowIso() });
   store.changed();
 }

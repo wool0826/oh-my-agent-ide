@@ -2,7 +2,8 @@
 // because the app closed, or GitHub's checks over the queue's wait. Such a run says nothing about the branch, so the
 // merge is tried once more by itself; when the second try does not finish either, a card asks the user
 // (shared/mergeHold.ts). The count is on the saved entry, so a restart does not start it over. A check that finished and
-// failed is not of this kind: it goes to its Worker as before. The rules only; main/prmonitor.ts carries them out.
+// failed is not of this kind: it goes to its Worker as before. The rules only; main/prmonitor.ts carries them out, and
+// main/fullRun.ts for the full run after the last build-only merge (T-0675).
 
 import type { MergeQueueEntry, MergeQueueLeft, UnfinishedCheck } from './types';
 import { E2E_COMMAND, askAgain, outputTail, type QueueStep } from './mergeQueue';
@@ -29,10 +30,12 @@ export function unfinishedRun(cmd: string, r: { timedOut: boolean; out: string }
 
 /** The reasons a run of this app's own checks gives when it said nothing of the branch. */
 const NOT_RUN = new Set<MergeQueueLeft>(['testsError', 'buildError', 'e2eError']);
-const RUN_PHASES = new Set<MergeQueueEntry['phase']>(['testing', 'building', 'visual']);
+/** What a try is counted on: a merge queue entry, or a repository's full run (shared/fullRun.ts). */
+interface Tried { phase: string; since: string; unfinished?: number }
+const RUN_PHASES: ReadonlySet<string> = new Set<MergeQueueEntry['phase']>(['testing', 'building', 'visual']);
 
 /** A run of this app's own checks began before this start of the app: the app closed during it. */
-const cutOff = (e: Pick<MergeQueueEntry, 'phase' | 'since'>, startedMs: number) => RUN_PHASES.has(e.phase) && Date.parse(e.since) < startedMs;
+export const cutOff = (e: Pick<Tried, 'phase' | 'since'>, startedMs: number) => RUN_PHASES.has(e.phase) && Date.parse(e.since) < startedMs;
 
 /**
  * What did not finish, when the entry's next step says so; null for every other step. A PR that is merged, closed or
@@ -45,12 +48,12 @@ export function unfinishedIn(step: QueueStep, entry: MergeQueueEntry, tested: { 
 }
 
 /** The entry after a try that did not finish: back to waiting at its place in line, the try counted. */
-export function triedAgain(entry: MergeQueueEntry, now: string): MergeQueueEntry {
+export function triedAgain<T extends Tried>(entry: T, now: string): T {
   return { ...entry, phase: 'waiting', since: now, unfinished: (entry.unfinished ?? 0) + 1 };
 }
 
 /** The tries are used up: the entry leaves, and the user is asked. */
-export const triesOver = (e: Pick<MergeQueueEntry, 'unfinished'>) => (e.unfinished ?? 0) >= CHECK_TRIES;
+export const triesOver = (e: Pick<Tried, 'unfinished'>) => (e.unfinished ?? 0) >= CHECK_TRIES;
 
 /** An entry that left because its checks did not finish, each time they were tried. */
 export const leftUnfinished = (e: Pick<MergeQueueEntry, 'left' | 'unfinished'>) => !!e.left && triesOver(e);

@@ -9,11 +9,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { log } from './log';
 import { run } from './util';
-import { alive, quitSignal } from './mergeTests';
+import { alive, quitSignal, type CheckGit } from './mergeTests';
 import { VISUAL_MAX_FILES, VISUAL_MAX_MS, VISUAL_OUT, VISUAL_SCRIPT, VISUAL_TRIES, baselineNames, errorDetail, intentScreens, staleCheckDirs, visualRelevant, visualScript, visualVerdict, type VisualVerdict } from '../shared/visualGate';
 import type { Repo } from '../shared/types';
 
-type Result = { state: 'running' } | { state: VisualVerdict['state'] | 'skip'; detail?: string; screens?: string[]; outside?: string[]; fresh?: string[]; lost?: string[]; final?: boolean };
+type Verdict = { state: VisualVerdict['state'] | 'skip'; detail?: string; screens?: string[]; outside?: string[]; fresh?: string[]; lost?: string[]; final?: boolean; timedOut?: boolean };
+type Result = { state: 'running' } | Verdict;
 
 /** By PR and head: `<url>#<sha>`. A head checked once keeps its result; a new head (the base taken in) is checked again. */
 const results = new Map<string, Result>();
@@ -98,6 +99,45 @@ async function sweep(repo: Repo) {
 }
 
 /**
+ * The screen check itself, in a worktree at the commit to check: the repository's node_modules linked, then
+ * `npm run e2e:visual`, and where screens differ once more at `base`, whose own differences do not count. `files`: what
+ * changed since then. Used for a PR here, and by the full run after build-only merges (main/fullRun.ts).
+ */
+export async function compareScreens(repo: Repo, dir: string, a: { base: string; files: readonly string[]; label: string }, git: CheckGit, signal: AbortSignal): Promise<Verdict> {
+  const script = hasScript(dir);
+  if (script === 'unreadable') return { state: 'error', detail: 'package.json could not be read' };
+  if (script === 'no') return { state: 'skip' };
+  const modules = path.join(repo.path, 'node_modules');
+  if (fs.existsSync(modules) && !fs.existsSync(path.join(dir, 'node_modules'))) fs.symlinkSync(modules, path.join(dir, 'node_modules'), 'junction');
+  const outDir = path.join(dir, VISUAL_OUT);
+  const shots = () => fs.existsSync(outDir) ? fs.readdirSync(outDir) : [];
+  // The pictures the checkout tracks, read before the run: one the run does not find though it is tracked was lost,
+  // not new.
+  const tracked = await git(['ls-files', '--', '*.png'], dir);
+  if (tracked.code !== 0) return { state: 'error', detail: 'baseline pictures not listed' };
+  const baselines = baselineNames(tracked.stdout.split(/\r?\n/));
+  if (signal.aborted) return { state: 'error', detail: 'the app quit' };
+  const r = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS, { signal, atQuit: quitSignal });
+  // A run stopped at the limit left only some pictures: not a verdict on the PR (on Windows its code is 1, T-0541).
+  if (r.timedOut) return { state: 'error', screens: [], outside: [], detail: 'did not finish', timedOut: true };
+  const actual = shots();
+  let v = visualVerdict(r.code, actual, intentScreens(a.files), [], baselines);
+  if (v.state === 'diff' && !signal.aborted) {
+    // Run once more on the base alone: a screen that differs there too is not this PR's doing.
+    fs.rmSync(outDir, { recursive: true, force: true });
+    if ((await git(['reset', '-q', '--hard', a.base], dir)).code === 0) {
+      if (hasScript(dir) === 'yes') {
+        const b = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS, { signal, atQuit: quitSignal });
+        if (b.timedOut) return { state: 'error', screens: [], outside: [], detail: 'did not finish', timedOut: true };
+        v = visualVerdict(r.code, actual, intentScreens(a.files), b.code === 0 ? [] : shots(), baselines);
+      }
+    }
+  }
+  if (v.state === 'error') log.warn('visual check: no screen compared', a.label, r.out.slice(-600));
+  return { ...v, detail: v.state === 'error' ? errorDetail(v, r.code) : undefined };
+}
+
+/**
  * Check a PR head: a worktree at its base (fetched), the PR merged in (the head the queue read, from GitHub or already here),
  * the repository's node_modules linked, then `npm run e2e:visual`. `done` is called once it has a result.
  */
@@ -106,7 +146,7 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
   if (quitSignal.aborted || running || results.has(key)) return;
   running = key;
   results.set(key, { state: 'running' });
-  const once = async (): Promise<Result> => {
+  const once = async (): Promise<Verdict> => {
     const dir = path.join(OWN, `${repo.name}-${a.num}-${Date.now()}`);
     let added = false;
     const git = (args: string[], cwd = repo.path) => run('git', args, { cwd, timeoutMs: 120_000 });
@@ -125,37 +165,7 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
       added = true;
       const merge = await git([...GIT_USER, 'merge', '-q', '--no-ff', '--no-edit', ref], dir);
       if (merge.code !== 0) return { state: 'error', detail: 'does not merge cleanly' };
-      const script = hasScript(dir);
-      if (script === 'unreadable') return { state: 'error', detail: 'package.json could not be read' };
-      if (script === 'no') return { state: 'skip' };
-      const modules = path.join(repo.path, 'node_modules');
-      if (fs.existsSync(modules) && !fs.existsSync(path.join(dir, 'node_modules'))) fs.symlinkSync(modules, path.join(dir, 'node_modules'), 'junction');
-      const outDir = path.join(dir, VISUAL_OUT);
-      const shots = () => fs.existsSync(outDir) ? fs.readdirSync(outDir) : [];
-      // The pictures the checkout tracks, read before the run: one the run does not find though it is tracked was lost,
-      // not new.
-      const tracked = await git(['ls-files', '--', '*.png'], dir);
-      if (tracked.code !== 0) return { state: 'error', detail: 'baseline pictures not listed' };
-      const baselines = baselineNames(tracked.stdout.split(/\r?\n/));
-      if (quitSignal.aborted) return { state: 'error', detail: 'the app quit' };
-      const r = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS, { signal: quitSignal, atQuit: quitSignal });
-      // A run stopped at the limit left only some pictures: not a verdict on the PR (on Windows its code is 1, T-0541).
-      if (r.timedOut) return { state: 'error', screens: [], outside: [], detail: 'did not finish' };
-      const actual = shots();
-      let v = visualVerdict(r.code, actual, intentScreens(a.files), [], baselines);
-      if (v.state === 'diff' && !quitSignal.aborted) {
-        // Run once more on the base alone: a screen that differs there too is not this PR's doing.
-        fs.rmSync(outDir, { recursive: true, force: true });
-        if ((await git(['reset', '-q', '--hard', `origin/${a.base}`], dir)).code === 0) {
-          if (hasScript(dir) === 'yes') {
-            const b = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS, { signal: quitSignal, atQuit: quitSignal });
-            if (b.timedOut) return { state: 'error', screens: [], outside: [], detail: 'did not finish' };
-            v = visualVerdict(r.code, actual, intentScreens(a.files), b.code === 0 ? [] : shots(), baselines);
-          }
-        }
-      }
-      if (v.state === 'error') log.warn('visual check: no screen compared', a.url, r.out.slice(-600));
-      return { ...v, detail: v.state === 'error' ? errorDetail(v, r.code) : undefined };
+      return await compareScreens(repo, dir, { base: `origin/${a.base}`, files: a.files, label: a.url }, git, quitSignal);
     } catch (e) {
       return { state: 'error', detail: (e as Error).message.slice(0, 200) };
     } finally {
@@ -165,7 +175,7 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
       }
     }
   };
-  void (async (): Promise<Result> => {
+  void (async (): Promise<Verdict> => {
     let r = await once();
     // It could not compare: once more, in a new worktree, before the PR is held for it (T-0569).
     for (let n = 1; n < VISUAL_TRIES && r.state === 'error' && !r.final && !quitSignal.aborted; n++) {

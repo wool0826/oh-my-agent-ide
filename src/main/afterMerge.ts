@@ -114,7 +114,7 @@ export async function readNamed(cmd: string, cwd: string, repo: Repo): Promise<A
 }
 
 /** The merged state from the remote, so the files are read as the merge left them. False when it could not be fetched. */
-async function fetchMerged(repo: Repo): Promise<boolean> {
+export async function fetchMerged(repo: Repo): Promise<boolean> {
   if (repo.local) return true;
   const r = await run('git', ['fetch', 'origin', repo.defaultBranch], { cwd: repo.path, env: ghEnv(), timeoutMs: 60_000 });
   if (r.code !== 0) log.warn('after-merge: fetch failed', repo.name, r.stderr.slice(0, 200));
