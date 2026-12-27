@@ -109,8 +109,11 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   `setHandlers` of `app.ts` and its line in `ACTIONS` of `test/e2e/areas.mjs`. What draws a screen is in
   `src/renderer/ui/`; the window's own listeners are there too (`events`, `keys`, `ctxmenu`), registered in `init()`.
 - **Chat parts.** The hand-out card with its scopes is `src/renderer/ui/handouts.ts`, a Worker named in an answer
-  `ui/workerRef.ts`, a list with titles `src/shared/titledList.ts` (T-0688); `ui/chat.ts` only calls them. A message's
+  `ui/workerRef.ts`, a list with titles `src/shared/titledList.ts` (T-0688), a result card's file previews
+  `ui/resultPreview.ts` (T-0689; which files, in `src/shared/resultPreview.ts`); `ui/chat.ts` only calls them. A message's
   markup holds no live state: a state is painted on what is drawn, so a progress step does not make messages again.
+  What the window asks for a preview goes through a `PreviewFeed` (`ui/previewFeed.ts`), the Files tab's and the cards';
+  a file that keeps secrets (`src/shared/secretFiles.ts`) never gets one.
 - **Popups and dialogs.** A new popup registers itself with `addLayer` (`src/renderer/ui/close.ts`) in its own file, so
   Escape, Ctrl/Cmd+W, Back and Forward know it; a dialog opens with `openDlg` and closes with `closeDlg`
   (`src/renderer/ui/popup.ts`). There is no list to edit (T-0636). A popup on a button, a field or a swatch is an

@@ -425,8 +425,9 @@ flow('the Files tab shows a preview a kind of file, made only for the tiles on s
   const names = ['shot.png', 'notes.md', 'runs.csv', 'page.html', 'trace.zip', 'data.bin.txt', 'huge.png'];
   await app.say(['@fake task - Every kind of file', '@@fake result Done.', ...names.map((n) => `@@fake file ${f(n)}`)].join('\n'));
   await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
-  // Nothing is made before the tab shows its tiles.
-  assert.equal(fs.existsSync(path.join(app.home, 'data', 'previews')), false);
+  // Before the tab shows its tiles there is at most the chat card's own picture of the page (T-0689).
+  const kept = () => { try { return fs.readdirSync(path.join(app.home, 'data', 'previews')).filter((n) => /^[0-9a-f]{40}\.png$/.test(n)).length; } catch { return 0; } };
+  assert.ok(kept() <= 1, `${kept()} pictures before the tab opens`);
   await app.click('#ins-tab-files');
   await app.until(`document.querySelectorAll('${ROWS}').length === 7`, 'seven tiles');
   const tile = (n) => `${ROWS}[data-path$="${n}"]`;
@@ -441,7 +442,8 @@ flow('the Files tab shows a preview a kind of file, made only for the tiles on s
   assert.equal(await app.evaluate(`document.querySelector('${tile('trace.zip')} .pv .ext').textContent`), 'ZIP');
   assert.equal(await app.evaluate(`document.querySelector('${tile('data.bin.txt')} .pv.na').getAttribute('aria-label')`), 'No preview');
   assert.equal(await app.evaluate(`document.querySelector('${tile('huge.png')} .pv.na').getAttribute('aria-label')`), 'No preview');
-  assert.equal(fs.readdirSync(path.join(app.home, 'data', 'previews')).filter((n) => /^[0-9a-f]{40}\.png$/.test(n)).length, 2);
+  // Two tiles' pictures, and the larger one of the page on the chat card.
+  await waitFor(() => kept() === 3, 'three pictures kept');
   // The window gets a preview only of a file a task reported.
   fs.writeFileSync(path.join(app.home, 'secret.md'), 'not reported');
   assert.deepEqual(await app.evaluate(`return await window.ide.call('files:preview', ${JSON.stringify(path.join(app.home, 'secret.md'))});`), { state: 'none', size: null });

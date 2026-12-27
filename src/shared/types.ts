@@ -13,6 +13,7 @@ import type { TelegramView } from './remote';
 import type { BotMemoryState } from './memoryTidy';
 import type { McpSeen } from './botMcp';
 import type { RelayState } from './shellRelay';
+import type { Published } from './published';
 
 export type Lang = 'en' | 'ko';
 
@@ -169,6 +170,8 @@ export interface Task {
   files: string[];
   /** URLs the final report named besides its PR (published artifacts, other PRs), as "url" or "[title](url)". Unset on tasks saved before this existed. */
   links?: string[];
+  /** The HTML files its Worker published, with the artifact each became (shared/published.ts). */
+  published?: Published[];
   createdAt: string;
   updatedAt: string;
   /** When the task message reached the Worker. Null while a usage limit has kept it from starting; unset on tasks saved before this existed. */

@@ -64,6 +64,9 @@ test('filePreview: a kept picture is named by the file\'s path, change time and 
   assert.notEqual(k, cacheKey('/o/a.png', 1700000001123, 2048));
   assert.notEqual(k, cacheKey('/o/a.png', 1700000000123, 2049));
   assert.notEqual(k, cacheKey('/o/b.png', 1700000000123, 2048));
+  // A tile's picture keeps its name; a card's wider one of the same file is another.
+  assert.equal(k, cacheKey('/o/a.png', 1700000000123, 2048, PREVIEW.thumb));
+  assert.notEqual(k, cacheKey('/o/a.png', 1700000000123, 2048, PREVIEW.card));
 });
 
 test('filePreview: over the limit, the pictures used longest ago are deleted first', () => {
@@ -152,4 +155,13 @@ test('filePreview: a picture with too many pixels, or no readable size, is not d
 
 test('filePreview: a .env-style file gets no text preview', () => {
   assert.equal(previewHow('C:/p/prod.env'), 'none');
+});
+
+test('filePreview: one file can be asked about again without the others', () => {
+  const s = new PreviewStore();
+  for (const p of ['C:/a.md', 'C:/b.md']) s.set(p, { state: 'ok', how: 'text', lines: ['x'], size: 1 });
+  s.stale('C:/a.md');
+  s.stale('C:/not-held.md');
+  assert.deepEqual([s.wants('C:/a.md'), s.wants('C:/b.md')], [true, false]);
+  assert.equal(s.loading('C:/a.md'), false);
 });

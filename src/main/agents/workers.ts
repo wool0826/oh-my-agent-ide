@@ -364,6 +364,7 @@ export class WorkerManager {
       },
       onArtifactComment: (e) => store.log(w.id, 'event', artifactCommentLine(t, e)),
       onPrComments: (use, output, at) => messages.notePrComments(this, w, use, output, at),
+      onPublished: (p) => messages.notePublished(this, w, p),
       onContext: (n) => { w.contextTokens = n; },
       onSpend: (turn, session) => {
         w.sessionSpend = session;
