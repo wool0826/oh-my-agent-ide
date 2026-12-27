@@ -6,11 +6,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { app } from 'electron';
 import { store } from './store';
+import { fakeMode } from './fake';
 import { run } from './util';
 import { gitEnv } from './repos';
 import { MAIN_API, installedCommit } from '../shared/update';
 import { askGitHub } from './githubApi';
-import { LOG_FORMAT, buildCompareApi, buildInfoFrom, compareCommits, isAppRepo, logCommits, tasksOf, type BuildInfo, type BuildStatus, type MainRead } from '../shared/buildStatus';
+import { LOG_FORMAT, appPr, buildCompareApi, buildInfoFrom, compareCommits, isAppRepo, logCommits, prsBehind, tasksOf, type BuildInfo, type BuildStatus, type MainRead } from '../shared/buildStatus';
 
 /** Embedded by build.mjs; missing under the unit tests' bundle. */
 declare const __OMA_BUILD__: unknown;
@@ -69,12 +70,32 @@ export function readMain(commit: string | null): Promise<MainRead> {
   const key = commit ?? '';
   let p = reading.get(key);
   if (!p) {
-    p = readMainNow(commit).finally(() => reading.delete(key));
+    p = readMainNow(commit).then((m) => { keepBehind(commit, m); return m; }).finally(() => reading.delete(key));
     reading.set(key, p);
   }
   return p;
 }
 const reading = new Map<string, Promise<MainRead>>();
+
+/** The app's own PRs that merged after the running build (AppState.appBehind), as of the last reading; null: not known. */
+let behind: number[] | null = null;
+export const appBehind = () => behind;
+
+function keepBehind(commit: string | null, m: MainRead) {
+  if (!commit || commit !== thisBuild().commit) return;
+  // A reading that failed says nothing new; the PRs behind before it still are.
+  const next = m.problem ? behind : prsBehind(m);
+  if (JSON.stringify(next) === JSON.stringify(behind)) return;
+  behind = next;
+  store.emit('changed');
+}
+
+/** Read it at the start and after a merge, when a task's merged PR is the app's own. */
+export function refreshBehind() {
+  const { commit } = thisBuild();
+  if (fakeMode() || !commit || !store.data.tasks.some((x) => x.mergedAt && appPr(x.prUrl))) return;
+  void readMain(commit).catch(() => {});
+}
 
 async function readMainNow(commit: string | null): Promise<MainRead> {
   const repo = store.data.repos.find((r) => !r.local && isAppRepo(r.url) && fs.existsSync(r.path)) ?? null;

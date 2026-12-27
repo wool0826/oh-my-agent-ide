@@ -44,6 +44,7 @@ import { notifyText } from '../shared/askWhy';
 import { lateAnswer } from '../shared/awayMode';
 import { HIDDEN_ARG, closeAction, trayCounts } from '../shared/tray';
 import { hasTray, showWindow, updateTray } from './tray';
+import { refreshBehind } from './buildStatus';
 import { startUpdateCheck, holdInstallOnQuit, installIfArmed, stopUpdateBuild, followSourceMove } from './update';
 import { stopMergeChecks } from './mergeTests';
 import { scheduleSpendFix } from './spendFix';
@@ -390,6 +391,7 @@ async function boot() {
   // A Worker that waits too long for an answer gives its slot to the queue (decision 118).
   setInterval(() => { workers.sweepWaiting(); workers.sweepNear(); workers.sweepStalled(); workers.compactIdle(); installIfArmed(); }, 30_000);
   startUpdateCheck(updateHooks);
+  refreshBehind();
   // What the app needs on this computer: checked once the window is up, so a missing tool shows before a task fails on it.
   setTimeout(() => void runPreflight().then(() => pushState()).catch((e) => log.warn('preflight', e)), 3_000);
   // Its result goes to the phone as one card when the turn that answers it ends.

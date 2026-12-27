@@ -1,9 +1,11 @@
 import { automations } from './automations';
+import { refreshBehind } from './buildStatus';
 import { t } from './i18n';
 import { notifyInfo } from './notify';
 import { tellRemote } from './remote/bridge';
 import { flushNow, store } from './store';
 import { workers } from './agents/workers';
+import { appPr } from '../shared/buildStatus';
 import { mergeEvent, mergeNews, type MergedBy, type SettledNews } from '../shared/taskMerged';
 import { nowIso } from './util';
 import type { Task } from '../shared/types';
@@ -55,4 +57,5 @@ export function onTaskMerged(m: { tasks: Task[]; how: MergedBy; news: boolean; s
   if (m.news || how.by === 'pr') workers.uiMerged(settled);
   store.changed();
   if (m.news) flushNow();
+  if (settled.some((x) => appPr(x.prUrl))) refreshBehind();
 }

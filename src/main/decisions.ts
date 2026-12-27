@@ -1,11 +1,18 @@
 import fs from 'node:fs';
 import { store } from './store';
+import { t } from './i18n';
 import { nowIso, uid } from './util';
-import type { Decision } from '../shared/types';
+import { decisionSaid } from '../shared/decisionLine';
+import type { Decision, DecisionSaid } from '../shared/types';
 import type { AwayAct } from '../shared/awayMode';
 import { withPermission } from '../shared/retro';
 import { applyStep, type StepAct } from '../shared/decisionParts';
 import { applyDraft, pickOn, type DraftAct } from '../shared/opinion';
+
+/** The chat's line of an answer: its sentence, as Telegram and the search read it, and the parts the window draws (T-0694). */
+export function sayDecision(text: string, d: Decision, ans: string, by?: DecisionSaid['by']) {
+  store.chat('decision', text).said = decisionSaid(t, d, ans, by);
+}
 
 type Waiter = (answer: string) => void;
 const waiters = new Map<string, Waiter>();

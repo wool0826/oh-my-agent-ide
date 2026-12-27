@@ -165,6 +165,8 @@ export interface Task {
   /** Where the other PRs its report names stand, by lower-case URL, for those no task opened (shared/taskPrs.ts). */
   prStates?: Record<string, 'OPEN' | 'MERGED' | 'CLOSED'>;
   summary: string | null;
+  /** The summary of its first result: what got better. `summary` becomes the story of the last fix (T-0694, shared/taskLine.ts). */
+  firstSummary?: string;
   /** The Dispatcher corrected `summary` (T-0512, edit_summary): the text before each edit, the latest last. A new result drops them. */
   summaryEdits?: TextEdit[];
   files: string[];
@@ -221,6 +223,8 @@ export interface Task {
    */
   account?: string | null;
   mergedAt?: string | null;
+  /** When GitHub merged its PR; mergedAt is when the app saw that, which may be after a deploy that has it (T-0694). */
+  landedAt?: string | null;
   /** A local-only repository's task: the commit on the default branch its branch was merged as (T-0514, shared/localMerge.ts). */
   mergeCommit?: string | null;
   /**
@@ -937,6 +941,12 @@ export interface ChatSender {
   name?: string;
 }
 
+/**
+ * An answered decision as its line shows it (T-0694, shared/decisionLine.ts): the question, then each question's answer in
+ * words ('' for none; `q` is '' on a card with one question). `by`: the app answered for the user.
+ */
+export interface DecisionSaid { q: string; a: { q: string; pick: string }[]; note?: string; by?: 'away' | 'deadline'; worker?: string; task?: string }
+
 export interface ChatItem {
   id: string;
   ts: string;
@@ -954,6 +964,8 @@ export interface ChatItem {
   sub?: 'handout';
   /** An event's parts, drawn as one row and folded with its neighbours (shared/chatEvents.ts). */
   ev?: ChatEv;
+  /** kind 'decision': its parts. Lines saved before T-0694 have none and show their sentence. */
+  said?: DecisionSaid;
   cleared?: boolean;
   /** kind 'user': sent from the phone (decision 250). */
   via?: 'telegram';
@@ -1287,6 +1299,8 @@ export interface AppState {
   scripts: ShellScript[];
   /** Each repository's after-merge script as approved, by repository name (shared/afterMerge.ts). */
   afterMerge: Record<string, AfterMerge>;
+  /** PRs of the app's own repository merged after the running build; null when not known (main/buildStatus.ts). */
+  appBehind: number[] | null;
   /** Run commands started in this session of the app. */
   runs: RunView[];
   /** Task branches of this app being built or open as a preview (T-0497, shared/tryBranch.ts). */
@@ -1316,6 +1330,8 @@ export interface ShellScript {
   createdAt: string;
   updatedAt: string;
   lastRunAt: string | null;
+  /** When its last run that went well started (T-0694). Unset: none since this was kept, or since its command changed. */
+  lastOkAt?: string;
 }
 
 /** What rides with the next chat message as chips over its text (shared/preset.ts). */

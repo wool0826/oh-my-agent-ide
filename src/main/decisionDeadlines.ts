@@ -2,7 +2,7 @@
 // settled with its default option, marked "auto: deadline", and the Dispatcher hears it as a "[Decision answer]" in a
 // turn of its own. A deadline that passed while the app was closed settles at launch.
 
-import { answer } from './decisions';
+import { answer, sayDecision } from './decisions';
 import { log } from './log';
 import { store } from './store';
 import { t } from './i18n';
@@ -60,7 +60,7 @@ function settleAtDeadline(d: Decision): void {
   if (got.parts) { d.parts = got.parts; d.step = got.parts.length; }
   if (!answer(d.id, got.answer, false)) return;
   // As a user's answer reads there; that it was the deadline is in the line's own words.
-  store.chat('decision', t('dec.ddl.settled', { q: oneLine(decisionName(d), 80), a: shownAnswer(t, { source: d.source, parts: d.parts }, got.answer) }));
+  sayDecision(t('dec.ddl.settled', { q: oneLine(decisionName(d), 80), a: shownAnswer(t, { source: d.source, parts: d.parts }, got.answer) }), d, got.answer, 'deadline');
   const mockup = mockupNote(d, got.answer, store.data.tasks);
   store.pushUpdate(deadlineNote(d.title, got.answer, !!got.parts, unsent) + (mockup ? `\n${mockup}` : ''), true);
 }
