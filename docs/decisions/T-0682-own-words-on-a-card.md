@@ -21,7 +21,8 @@
      decisions. All of it is in `src/shared/opinion.ts`.
    - Rejected: joining the two into one string, which hides that the option was only half meant.
 5. **An option the app itself acts on waits when words came with it.**
-   - Running a script, updating the app and every choice about a held merge (T-0569, T-0674): only the Dispatcher can tell whether "but after lunch"
+   - Running a script, updating the app, every choice about a held merge (T-0569, T-0674) and a paused loop's (T-0686):
+     only the Dispatcher can tell whether "but after lunch"
      changes the yes, so the app does nothing and the Dispatcher is told so. A no works as before.
    - The Dispatcher cannot ask about a held merge again, so it hears that it goes back in from its row instead.
 6. **Words not sent stay unsent when a card with one question is answered elsewhere.**

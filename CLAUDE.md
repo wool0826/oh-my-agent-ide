@@ -96,6 +96,9 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   T-0588) as a function that takes the Dispatcher first and calls back through its methods, never by importing
   `dispatcher.ts` for more than its type (`npm test` checks). Its tools are in `src/main/agents/board/` by group, listed
   by `board/list.ts` in the order of `board/order.ts`.
+- **Loops.** Work repeated in rounds (T-0686) is an automation with a `loop`: what it does next, its limits and what the
+  Dispatcher is told are in `src/shared/loops.ts`, carried out by `src/main/loops.ts`; its tools are in `agents/board/loops.ts`.
+  A task's `loop` says which round it belongs to. The window reads `state.loops` (`LoopView`).
 - **Window.** `src/renderer/app.ts` is start-up and wiring only (T-0587); nothing imports it. What a control does
   (`data-action`) is a `case` in its view's file under `src/renderer/actions/` (frame, chat, dock, inspector, files,
   decisions, workers, bots, repos, memory, settings, today, monitor): one owner per action, and the handler's

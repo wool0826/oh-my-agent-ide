@@ -1,4 +1,5 @@
 import { accounts } from '../../accounts';
+import { automations } from '../../automations';
 import { limitResetText, t } from '../../i18n';
 import { cachedModels } from '../../models';
 import { loadSettings } from '../../settings';
@@ -20,6 +21,7 @@ import { branchPrOwned } from '../../../shared/prOwner';
 import { defaultTaskBranch } from '../../../shared/taskBranch';
 import { afterDependency, branchPrDue, cancelWhy, describeCancel, heldToStart, isQueued, moveQueued, pickBranchPr, stillToTake, type QueueMove } from '../../../shared/queue';
 import { describePick, rerunWorker, startWorker } from '../../../shared/routing';
+import { loopGate, loopWait } from '../../../shared/loops';
 import { busyElsewhere, canStart, queueOrder, slotsUsed, waitStep, waitsForLimit, waitsForSlot } from '../../../shared/slots';
 import { isPaused } from '../../../shared/pause';
 import { isStalled } from '../../../shared/stall';
@@ -81,7 +83,7 @@ function take(m: WorkerManager, w: Worker, task: Task, late: boolean) {
     if (afterDependency(dep) !== 'wait') settleAllBlocked(m);
     return;
   }
-  if (!hasSlot(m, w)) return waitForSlot(m, w, task);
+  if (!hasSlot(m, w, task)) return waitForSlot(m, w, task);
   const near = usageHoldFor(task, w.model, taskStarted(w, task));
   if (near !== null) return waitNear(task, near, w);
   w.title = task.title;
@@ -118,7 +120,7 @@ export function startLate(m: WorkerManager, task: Task, dep: Task | null = null)
   const model = task.model ?? loadSettings().workerModel;
   // Its account was removed while it waited: it can never start, so it fails and says why.
   if (pinGone(task)) return unassigned(m, task, pinGoneText(task));
-  if (!slotFree(m)) return waitUnassigned(task, 'slot');
+  if (!slotFree(m, task)) return waitUnassigned(task, 'slot');
   if (!accountFree(model, task.account)) return waitUnassigned(task, 'limit');
   const near = usageHoldFor(task, model);
   if (near !== null) return waitNear(task, near);
@@ -277,13 +279,13 @@ export function settleBlocked(m: WorkerManager, dep: Task, how: 'start' | 'cance
       continue;
     }
     if (!task.workerId) {
-      if (!merged && !slotFree(m)) store.pushUpdate(`${task.id} "${task.title}" waited for ${dep.id}, which ${ENDED_AS[ended]}; it now waits for a free Worker slot.`);
+      if (!merged && !slotFree(m, task)) store.pushUpdate(`${task.id} "${task.title}" waited for ${dep.id}, which ${ENDED_AS[ended]}; it now waits for a free Worker slot.`);
       startLate(m, task, dep);
       continue;
     }
     const w = store.worker(task.workerId!)!;
     // A Worker still on another task (a review fix, say) takes this one once that ends (fillSlots).
-    const slot = hasSlot(m, w) && !busyElsewhere(store.data.tasks, w.id, task.id);
+    const slot = hasSlot(m, w, task) && !busyElsewhere(store.data.tasks, w.id, task.id);
     // New work held near the usage limit waits on for that (T-0579).
     const near = slot ? usageHoldFor(task, w.model, taskStarted(w, task)) : null;
     if (!merged) store.pushUpdate(`${task.id} "${task.title}" (${w.id}) waited for ${dep.id}, which ${ENDED_AS[ended]}; it ${!slot ? 'now waits for a free Worker slot' : near !== null ? 'is now held near the usage limit' : 'started'}.`);
@@ -450,14 +452,18 @@ export function startNow(m: WorkerManager, id: string): boolean {
   return true;
 }
 
-/** Its Worker already holds a slot, or one is free (Settings > Workers > Workers at once). Tasks given a Worker right now hold one. */
-export function hasSlot(m: WorkerManager, w: Worker) {
-  return canStart(store.data.tasks, w.id, loadSettings().maxWorkers - m.binding.size);
+/** A loop's task may start (T-0686): its loop is not paused, and it leaves one slot for the user's own work. */
+const loopLets = (m: WorkerManager, task: Task | undefined) =>
+  !task?.loop || !loopWait(task, automations.loops().map(loopGate), store.data.tasks, loadSettings().maxWorkers, m.binding);
+
+/** Its Worker already holds a slot, or one is free (Settings > Workers > Workers at once). Tasks given a Worker right now hold one. `task`: the one to start. */
+export function hasSlot(m: WorkerManager, w: Worker, task?: Task) {
+  return loopLets(m, task) && canStart(store.data.tasks, w.id, loadSettings().maxWorkers - m.binding.size);
 }
 
-/** A slot is free for a task with no Worker yet. */
-export function slotFree(m: WorkerManager) {
-  return slotsUsed(store.data.tasks) + m.binding.size < loadSettings().maxWorkers;
+/** A slot is free for a task with no Worker yet (`task`). */
+export function slotFree(m: WorkerManager, task?: Task) {
+  return loopLets(m, task) && slotsUsed(store.data.tasks) + m.binding.size < loadSettings().maxWorkers;
 }
 
 /**
@@ -591,9 +597,9 @@ export function compactIdle(m: WorkerManager, now = Date.now()) {
  */
 export function fillSlots(m: WorkerManager) {
   for (const task of queueOrder(store.data.tasks, 'slot')) {
-    if (!task.workerId) { if (slotFree(m)) startLate(m, task); continue; }
+    if (!task.workerId) { if (slotFree(m, task)) startLate(m, task); continue; }
     const w = store.worker(task.workerId);
-    if (!w || !waitsForSlot(task) || !hasSlot(m, w) || busyElsewhere(store.data.tasks, w.id, task.id)) continue;
+    if (!w || !waitsForSlot(task) || !hasSlot(m, w, task) || busyElsewhere(store.data.tasks, w.id, task.id)) continue;
     // Its worktree is made again first; the queue is filled again once it is there.
     if (w.status === 'archived') {
       // A restore already under way (this fill's, a message's, the user's) fills the queue again when it ends.
@@ -683,7 +689,7 @@ export function retryQueued(m: WorkerManager) {
     task.usageHold = null;
     const s = w && m.ensureSession(w);
     if (!w || !s) continue;
-    if (!hasSlot(m, w)) { waitForSlot(m, w, task); continue; }
+    if (!hasSlot(m, w, task)) { waitForSlot(m, w, task); continue; }
     if (!queuedHold(m, task)) continue;
     if (!taskStarted(w, task)) w.title = task.title;
     deliver(m, w, s, [], task);

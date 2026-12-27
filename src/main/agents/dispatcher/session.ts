@@ -10,6 +10,7 @@ import { applyPreset } from '../../../shared/preset';
 import { accounts } from '../../accounts';
 import { store } from '../../store';
 import { bots } from '../../bots';
+import { loops } from '../../loops';
 import { botNotifies } from '../../../shared/bots';
 import { paths } from '../../paths';
 import { loadSettings } from '../../settings';
@@ -34,12 +35,14 @@ import { systemPrompt } from './prompt';
 import { assignedEvent, createTask } from './tasks';
 import type { Dispatcher } from '../dispatcher';
 
-/** Automations whose turn ended: each one's result card to the phone. */
-function tellRuns(done: RunDone[]) {
+/** Automations whose turn ended: each one's result card to the phone. `stopped`: the user stopped it. */
+function tellRuns(done: RunDone[], bad: 'stopped' | 'failed' | null = null) {
+  // A loop goes on from here (T-0686): it has its own lines, not a card for every step.
+  for (const d of done) if (d.loop) loops.turnEnded(d.id, bad ?? (d.ok ? 'ok' : 'failed'));
   // A bot keeps its triggers' runs (T-0339).
   for (const d of done) if (d.bot) bots.recordRun(d.bot, d);
   // A bot's run goes to the phone only when the bot is set to (T-0317); a question asked at the computer stays there (T-0347).
-  for (const d of done) if (!d.ask && botNotifies(d.bot, bots.list())) tellRemote({ type: 'auto', ...d });
+  for (const d of done) if (!d.ask && !d.loop && botNotifies(d.bot, bots.list())) tellRemote({ type: 'auto', ...d });
 }
 
 /** What the Dispatcher's session reports, whichever agent runs it. */
@@ -61,11 +64,13 @@ export function sessionEvents(disp: Dispatcher): SessionEvents {
     onTurnEnd: (r) => {
       disp.turnCards = [];
       disp.turnMsgs = [];
+      // A session reports its turn's end before the error or the stop it ended in (onStatus).
+      const bad = disp.stopping ? 'stopped' : r.isError ? 'failed' : null;
       disp.turnWords = r.queued ? disp.queuedWords ?? '' : '';
       disp.queuedWords = undefined;
       // With more input queued, another turn follows: it answers what was queued.
       if (r.queued) {
-        tellRuns(disp.runs.end(true, true));
+        tellRuns(disp.runs.end(true, true), bad);
         if (disp.queuedReply !== undefined) { disp.replyTo = disp.queuedReply; disp.queuedReply = undefined; }
         if (disp.queuedRemote !== undefined) { disp.remoteTurn = disp.queuedRemote; disp.queuedRemote = undefined; }
         return;
@@ -74,7 +79,7 @@ export function sessionEvents(disp: Dispatcher): SessionEvents {
       disp.queuedReply = undefined;
       disp.remoteTurn = false;
       disp.queuedRemote = undefined;
-      tellRuns(disp.runs.end(true, false));
+      tellRuns(disp.runs.end(true, false), bad);
       if (!r.internal) {
         if (disp.auto && disp.autoActed) disp.autoTurns += 1;
         disp.auto = false;
@@ -88,6 +93,7 @@ export function sessionEvents(disp: Dispatcher): SessionEvents {
     onContext: (n) => { d.contextTokens = n; store.changed(); },
     onSpend: (turn, session) => {
       d.sessionSpend = session;
+      loops.spent(disp.turnLoop(), turn.costUsd);
       if (hasSpend(turn)) store.dispatcherSpent(turn);
       else store.changed();
     },
@@ -107,7 +113,7 @@ export function sessionEvents(disp: Dispatcher): SessionEvents {
       if (stopped) {
         disp.stopping = false;
         store.event(t('ev.dispatcherStopped'), { k: 'dStopped' });
-        tellRuns(disp.runs.end(false, false));
+        tellRuns(disp.runs.end(false, false), 'stopped');
         disp.queuedReply = undefined;
         disp.queuedRemote = undefined;
         disp.auto = false;
@@ -163,7 +169,7 @@ export function open(disp: Dispatcher): AgentSession | CodexSession | FakeSessio
         const args = applyPreset(a, disp.preset);
         const owner = disp.taskBot(undefined);
         if ('error' in owner) throw new Error(owner.error);
-        const { task, worker: w, reused } = await createTask({ ...args, by_kind: true, picked_skills: userPicks(args.picked_skills, a.skills, disp.userSkills), bot_id: owner.bot }, (x) => disp.sayScope(x.scope ?? null));
+        const { task, worker: w, reused } = await createTask({ ...args, by_kind: true, picked_skills: userPicks(args.picked_skills, a.skills, disp.userSkills), bot_id: owner.bot, loop_turn: disp.turnLoop() }, (x) => disp.sayScope(x.scope ?? null));
         disp.acted();
         store.handout(assignedEvent(task, w, !!reused), task.id);
         return `${task.id} ${w ? `assigned to ${w.id}` : 'queued with no Worker yet'}.${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;

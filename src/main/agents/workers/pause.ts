@@ -7,7 +7,7 @@ import { store } from '../../store';
 import { nowIso } from '../../util';
 import { PAUSE_RESUME_MSG } from '../workerText';
 import type { WorkerManager } from '../workers';
-import { clearPause, markPaused, pauseRefusal, resumeRefusal, type PauseRefusal } from '../../../shared/pause';
+import { clearPause, isPaused, markPaused, pauseRefusal, resumeRefusal, type PauseRefusal } from '../../../shared/pause';
 import { setStatus } from '../../../shared/taskStatus';
 import type { Task } from '../../../shared/types';
 import { restoreWorker } from './archive';
@@ -69,6 +69,21 @@ export async function pauseTask(m: WorkerManager, id: string, by: 'user' | 'disp
 }
 
 /**
+ * Stop a paused task for good, as Stop does with one at work: it ends as stopped, and its branch and PR stay. What was
+ * held for the resume goes, or it would open the task again.
+ */
+export async function stopPaused(m: WorkerManager, id: string, by: 'user' | 'dispatcher'): Promise<void> {
+  await pausing.get(id);
+  const task = store.task(id);
+  const w = task?.workerId ? store.worker(task.workerId) : null;
+  if (!task || !w || !isPaused(task)) return;
+  m.held.delete(w.id);
+  clearPause(task);
+  setStatus(task, 'running');
+  await m.stop(w.id, by);
+}
+
+/**
  * Go on with a paused task in the same session, from where it stopped: now when its Worker has a slot, otherwise it
  * waits in the queue for one like any task (the queue's order is kept). What reached the Worker while it was paused
  * goes with the resume.
@@ -84,7 +99,7 @@ export async function resumeTask(m: WorkerManager, id: string, by: 'user' | 'dis
     if (err) throw new Error(err);
   }
   // Before the pause is cleared: a task that kept its slot while paused still has it.
-  const slot = hasSlot(m, w);
+  const slot = hasSlot(m, w, task);
   clearPause(task);
   const msgs = [PAUSE_RESUME_MSG, ...(m.held.get(w.id) ?? [])];
   m.held.delete(w.id);

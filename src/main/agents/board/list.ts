@@ -9,6 +9,7 @@ import { queueTools } from './queue';
 import { decisionsTools } from './decisions';
 import { memoryTools } from './memory';
 import { appTools } from './app';
+import { loopsTools } from './loops';
 import { BOARD_ORDER } from './order';
 import type { Dispatcher } from '../dispatcher';
 
@@ -27,7 +28,7 @@ export function boardServer(d: Dispatcher) {
 /** The Dispatcher's tools, the same list whether it runs on Claude Code (an MCP server) or on Codex (dynamic tools).
  * Each group is a module beside this one; they are listed in BOARD_ORDER (T-0523). */
 export function boardTools(d: Dispatcher) {
-  const all = [...reposTools(d), ...workersTools(d), ...tasksTools(d), ...queueTools(d), ...decisionsTools(d), ...memoryTools(d), ...appTools(d)];
+  const all = [...reposTools(d), ...workersTools(d), ...tasksTools(d), ...queueTools(d), ...decisionsTools(d), ...memoryTools(d), ...appTools(d), ...loopsTools(d)];
   const at = (n: string) => { const i = BOARD_ORDER.indexOf(n); return i < 0 ? BOARD_ORDER.length : i; };
   return all.sort((a, b) => at(a.name) - at(b.name));
 }

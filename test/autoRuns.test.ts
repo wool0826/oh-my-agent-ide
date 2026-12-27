@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AutoRuns, afterTurn, botRunStarts, nextBotRun, otherWaits, type AutoRun } from '../src/shared/autoRuns';
+import { AutoRuns, afterTurn, botRunStarts, nextBotRun, otherWaits, ownTurn, type AutoRun } from '../src/shared/autoRuns';
 
 const run = (n: number): AutoRun => ({ id: `a${n}`, title: `Auto ${n}`, run: `c${n}`, at: '09:00' });
 
@@ -146,4 +146,28 @@ test('autoRuns: a bot\'s turn cut off by a usage limit stays the bot\'s and goes
   assert.deepEqual(r.end(true, false).map((d) => d.id), ['a1']);
   r.deliver(null, false);
   assert.deepEqual(r.end(true, false).map((d) => d.id), ['a2']);
+});
+
+test('autoRuns: a loop\'s step gets a turn of its own, and its loop is known through the wait and the turn (T-0686)', () => {
+  const step = { ...run(1), loop: true };
+  assert.equal(ownTurn(step), true);
+  assert.equal(ownTurn({ bot: 'b1' }), true);
+  assert.equal(ownTurn(run(2)), false);
+  const r = new AutoRuns();
+  r.hold(step);
+  assert.equal(r.hasLoop('a1'), true);
+  assert.equal(r.loop, null);
+  r.deliver(null, false);
+  assert.equal(r.loop, 'a1');
+  assert.equal(r.botTurn, true);
+  r.end(true, false);
+  assert.equal(r.hasLoop('a1'), false);
+  assert.equal(r.loop, null);
+});
+
+test('autoRuns: a waiting step of a loop that no longer runs is dropped, not sent (T-0686)', () => {
+  const waiting = [{ run: { ...run(1), loop: true } }, { run: { ...run(2), loop: true } }];
+  const r = nextBotRun(waiting, () => false, (id) => id === 'a1');
+  assert.equal(r.next, waiting[1]);
+  assert.deepEqual(r.dropped, [waiting[0]]);
 });
