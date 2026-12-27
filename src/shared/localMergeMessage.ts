@@ -8,7 +8,7 @@ import type { Task } from './types';
 export const SUBJECT_FORMAT = '%cI%x1f%s';
 
 /** A subject that names no change: nothing, a note to squash it into another commit, or work in progress. */
-const UNUSABLE = /^\s*$|^(fixup|squash|amend)! |^\W*wip\b/i;
+const UNUSABLE = /^\s*$|^(fixup|squash|amend)! |^[\s[(]*wip\s*([\]):-]|$)/i;
 
 /**
  * When the latest earlier task on this branch was merged, or null. A follow-up may go on with its parent's branch

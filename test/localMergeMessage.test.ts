@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mergedBefore, squashMessage, squashTitle } from '../src/shared/localMergeMessage';
+import { localTaskLines } from '../src/shared/localRepo';
 import { queueCommitOf } from '../src/shared/queueRecovery';
 
 // The message of a local-only squash merge (T-0714). `git log` gives the branch's own commits, oldest first.
@@ -16,8 +17,12 @@ test('localMergeMessage: of several commits the first one names the change', () 
 });
 
 test('localMergeMessage: a subject that names no change is passed over', () => {
-  assert.equal(squashTitle(log('', 'WIP', '[wip] try', 'fixup! Start', 'Fix blocked tasks'), TITLE), 'Fix blocked tasks');
-  assert.equal(squashTitle(log('Wipe old caches'), TITLE), 'Wipe old caches');
+  assert.equal(squashTitle(log('', 'WIP', '[wip] try', 'wip: try', 'fixup! Start', 'Fix blocked tasks'), TITLE), 'Fix blocked tasks');
+  for (const s of ['Wipe old caches', 'WIP limits for the board', '진행 중(WIP) 카드 고치기']) assert.equal(squashTitle(log(s, 'Address review'), TITLE), s);
+});
+
+test('localMergeMessage: the task message of a local-only repository says that the first commit names the merge', () => {
+  assert.match(localTaskLines({ defaultBranch: 'main' }, 'agent/t-1').at(-1)!, /with the subject of your first commit there as the commit's title/);
 });
 
 test('localMergeMessage: with no usable subject, or a log that was not read, the task title stands in', () => {

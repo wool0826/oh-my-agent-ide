@@ -6,7 +6,7 @@
    - Rejected: a title argument on `request_merge`. The title would have to be kept on the queue entry through a hand-back, a hold and "Merge anyway", and a merge the user queues has none.
    - Rejected: the last commit, which is mostly a fix from the review.
 2. **A subject that names no change is passed over; the task's title is the last resort.**
-   - Passed over: an empty one, `fixup!`, `squash!`, `amend!`, and `WIP`.
+   - Passed over: an empty one, `fixup!`, `squash!`, `amend!`, and `WIP` alone or as a mark (`WIP: …`, `[WIP] …`).
    - The language is not checked: a repository may have commits in another one.
 3. **The Worker hears of it in the task message of a local-only repository (`localTaskLines`), before its first commit.**
    - Rejected: the tool's description, which it reads too late to name the first commit.
