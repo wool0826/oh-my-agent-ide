@@ -64,12 +64,13 @@ export function lastDeploy(repo: string, f: Pick<DeployFacts, 'scripts' | 'after
  * Merged, but not where it is used yet: the app's own work not in the running build, or a repository's work merged after
  * its last deploy started. False wherever the app cannot know (no deploy script, none that ran well yet).
  */
-export function undeployed(x: Pick<Task, 'repo' | 'prUrl' | 'prState' | 'mergeCommit' | 'mergedAt'>, f: DeployFacts): boolean {
+export function undeployed(x: Pick<Task, 'repo' | 'prUrl' | 'prState' | 'mergeCommit' | 'mergedAt'> & Partial<Pick<Task, 'landedAt'>>, f: DeployFacts): boolean {
   if (!isMerged(x)) return false;
   const pr = appPr(x.prUrl);
   if (pr) return !!f.appBehind?.includes(pr);
-  const at = x.repo && x.mergedAt ? lastDeploy(x.repo, f) : null;
-  return !!at && Date.parse(x.mergedAt!) > Date.parse(at);
+  const landed = x.landedAt ?? x.mergedAt;
+  const at = x.repo && landed ? lastDeploy(x.repo, f) : null;
+  return !!at && Date.parse(landed!) > Date.parse(at);
 }
 
 /** Where a task stands, in the words of its line. `undeployed`: finished, not yet where it is used. */

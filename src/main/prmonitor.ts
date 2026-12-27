@@ -104,8 +104,10 @@ export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', _
     asking.get(task.id)?.abort.abort(); // the CI question no longer applies
     task.prState = state;
     task.updatedAt = nowIso();
-    // GitHub's time: the app may see the merge much later, after the deploy that has it.
-    if (merged) task.mergedAt = mergeTime(at, new Date());
+    if (merged) {
+      task.mergedAt = nowIso();
+      task.landedAt = mergeTime(at, new Date());
+    }
     if (tasks.includes(task)) setStatus(task, 'done'); // its plan reads done too (T-0545)
   }
   // Before the branch cleanup below, which fetches and pushes: the board and the waiting tasks should not wait for the
@@ -191,7 +193,7 @@ async function fixCi(task: Task, env: NodeJS.ProcessEnv, checks: Check[], headSh
 function sendCiFix(task: Task, body: string) {
   task.ciFixAttempts = (task.ciFixAttempts ?? 0) + 1;
   task.ciFixTotal = (task.ciFixTotal ?? 0) + 1;
-  store.event(t('ev.ciFixing', { id: task.workerId ?? '', title: task.title, n: task.ciFixAttempts, max: MAX_CI_FIXES }), { k: 'ci', ...evAbout(task), n: task.ciFixAttempts, max: MAX_CI_FIXES });
+  store.event(t('ev.ciFixing', { id: task.workerId ?? '', title: task.title, n: task.ciFixAttempts, max: MAX_CI_FIXES }), { k: 'ci', ...evPr(task), n: task.ciFixAttempts, max: MAX_CI_FIXES });
   workers.sendReview(task, body, 'ci');
 }
 
@@ -296,11 +298,14 @@ async function checkOne(watch: PrWatch<Task>) {
 /** Hand a conflict with the base to the Worker, once per pair of head and base commits. True when it was sent. */
 function sendConflict(task: Task, conflicts: boolean, headSha: string, baseSha: string, base: string, requeue = false): boolean {
   if (!planConflictFix(task, conflicts, headSha, baseSha)) return false;
-  store.event(t('ev.conflictFixing', { id: task.workerId ?? '', title: task.title }), { k: 'conflict', ...evAbout(task) });
+  store.event(t('ev.conflictFixing', { id: task.workerId ?? '', title: task.title }), { k: 'conflict', ...evPr(task) });
   workers.sendReview(task, conflictBody(base || 'main', false, buildOnly(task.repo)) + (requeue ? `\n${REQUEUE}` : ''), 'conflict');
   store.changed();
   return true;
 }
+
+/** An event about a task's PR, which another task on the same PR may take on (shared/chatRecords.ts). */
+const evPr = (x: Task) => ({ ...evAbout(x), pr: Number(x.prUrl && parsePr(x.prUrl)?.num) || undefined });
 
 const firstLine = (text: string) => text.trim().split('\n')[0];
 
@@ -391,7 +396,7 @@ function moveQueue(after: readonly MergeQueueEntry[]) {
   for (const e of newlyLeft(before, after)) {
     const x = store.task(e.taskId);
     if (!x) continue;
-    store.event(t('ev.queueLeft', { title: x.title, why: t(leftKey(e.left!.why)) }), { k: 'queueLeft', ...evAbout(x), note: t(leftKey(e.left!.why)), why: e.left!.why });
+    store.event(t('ev.queueLeft', { title: x.title, why: t(leftKey(e.left!.why)) }), { k: 'queueLeft', ...evPr(x), note: t(leftKey(e.left!.why)), why: e.left!.why });
     const repo = x.repo ? store.repo(x.repo) : null;
     const waits = !x.prUrl && isLocalRepo(repo) ? waitersNote(waitersOf(x.id), repo!.defaultBranch) : '';
     store.pushUpdate(`${leftNote({ ...x, branch: e.branch ?? null }, e.left!.why, e.left!.detail, unfinishedNote(e))}${waits ? ` ${waits}` : ''}`);
@@ -604,7 +609,7 @@ const waitPhase = (phase: MergeQueueEntry['phase'], testKey: string) => ((phase 
 /** Hand the queue's verdict back to the task's Worker as a follow-up (T-0522), when it is one for it; the chat hears of it. */
 function handBack(task: Task, body: string | null, conflict = false) {
   if (!body) return;
-  store.event(t('ev.queueFixing', { id: task.workerId ?? '', title: task.title }), { k: 'conflict', ...evAbout(task) });
+  store.event(t('ev.queueFixing', { id: task.workerId ?? '', title: task.title }), { k: 'conflict', ...evPr(task) });
   workers.sendReview(task, body, 'queue', 0, conflict);
   store.changed();
 }

@@ -223,6 +223,8 @@ export interface Task {
    */
   account?: string | null;
   mergedAt?: string | null;
+  /** When GitHub merged its PR; mergedAt is when the app saw that, which may be after a deploy that has it (T-0694). */
+  landedAt?: string | null;
   /** A local-only repository's task: the commit on the default branch its branch was merged as (T-0514, shared/localMerge.ts). */
   mergeCommit?: string | null;
   /**

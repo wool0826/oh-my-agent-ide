@@ -61,7 +61,7 @@ import { strip, syncStrip } from './strip';
 import { pastedFiles, planPaste } from '../../shared/paste';
 import { refsHtml } from './taskRef';
 import { hourMinute } from '../../shared/clockText';
-import { internalRecord } from '../../shared/chatRecords';
+import { drawnLines } from '../../shared/chatRecords';
 import { taskName } from '../../shared/taskLine';
 import { answeredHtml, evIcon, evName, evTime, layTaskLines, mergedHtml, startedHtml, taskLineKey, titleTip } from './taskLine';
 import { $, iconButton, spinner, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, msgPiece, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, threadView, toEnd, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
@@ -518,7 +518,7 @@ export function bindBranches() {
 }
 
 /** The chat's lines among the items held: without the records between the app and its Workers (shared/chatRecords.ts). */
-export const chatAll = (): ChatItem[] => chatHeld().filter((c) => !internalRecord(c));
+export const chatAll = (): ChatItem[] => drawnLines(chatHeld());
 
 /** The chat items held: pages loaded with chat:page, then the state's snapshot. */
 export function chatHeld(): ChatItem[] {
@@ -545,7 +545,7 @@ export function renderChat(force = false, older = false) {
   const from = threadStart(all.length, all.findIndex((c) => c.id === ui.chatFrom), PAGE.chat, (nearBottom || force) && !older);
   ui.chatFrom = all[from]?.id ?? null;
   // Pages no longer shown are let go; scrolling up loads them again.
-  if (from > 0 && ui.chatOlder.length && from >= ui.chatOlder.filter((c) => !internalRecord(c)).length) ui.chatOlder = [];
+  if (from > 0 && ui.chatOlder.length && !ui.chatOlder.includes(all[from])) ui.chatOlder = [];
   const earlier = from > 0 || chatHasEarlier(held);
   const hidden = layHandouts(all, from);
   layTaskLines(all, !chatHasEarlier(held));
@@ -764,7 +764,7 @@ export async function olderChat() {
     if (r.items.length) {
       ui.chatOlder = [...r.items, ...ui.chatOlder];
       // A page of nothing but records shows no more lines: the button stays and asks for the one before it.
-      ui.chatFrom = r.items.find((c) => !internalRecord(c))?.id ?? ui.chatFrom;
+      ui.chatFrom = chatAll().find((c) => r.items.includes(c))?.id ?? ui.chatFrom;
     }
     // None left: stop asking from this item.
     if (!r.more) ui.chatEndAt = r.items[0]?.id ?? first;

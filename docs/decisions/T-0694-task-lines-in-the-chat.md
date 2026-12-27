@@ -11,11 +11,11 @@ Workers and the app out of the chat, and the Korean name in the left list and th
    - A repository: a saved script whose name or command says `deploy` or `배포`, and a merge after the start of its last good run. A merge during a run may not be in it, so the start counts and not the end.
    - A script that has not run well since this update says nothing, and neither does one whose command changed.
    - This app: the PRs on the default branch that the commit of the running build does not have. A build from another branch, or a list GitHub gave in part, is "not known".
-   - The merge time is GitHub's, not the moment the app noticed.
+   - The merge time is GitHub's (`landedAt`), not the moment the app noticed, which `mergedAt` stays for the summaries that list what is new.
    - Rejected: a setting for the deploy script; one more thing to set up for a word on a line.
 3. **Which events the chat leaves out is one list, applied when it draws (`src/shared/chatRecords.ts`).**
    - Left out: context added, questions and answers between the Dispatcher and Workers, a Worker that is stuck or silent, review comments, CI and conflicts handed to a Worker, UI overlap, memory saves, and the Dispatcher's own session (compacted, new, cleared, resumed, stopped).
-   - Leaving the merge queue is left out while somebody works on it (conflict, failed tests, build or checks, changes asked for). It stays for a review nobody gave, a timeout, a merge GitHub refused and a check that could not run.
+   - Leaving the merge queue for something to fix (conflict, failed tests, build or checks, changes asked for) is left out once the history shows that a Worker got it, and stays when none did. It always stays for a review nobody gave, a timeout, a merge GitHub refused and a check that could not run.
    - A compaction that failed stays: the user has to do something.
    - The history keeps every line, so what the Dispatcher and Telegram are told does not change, and old chats lose the same lines. A line saved before its reason was kept is told by its words, in either language.
    - Rejected: not saving them, which would change the Dispatcher's history and leave old chats as they are.

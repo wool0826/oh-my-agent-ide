@@ -140,7 +140,10 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
   task.stopped = false;
   task.prState = own ? (merged ? 'MERGED' : 'OPEN') : null;
   // A PR in review is not merged yet, whatever became of the one before it.
-  if (own) task.mergedAt = merged ? task.mergedAt ?? merged.mergedAt : null;
+  if (own) {
+    task.mergedAt = merged ? task.mergedAt ?? merged.mergedAt : null;
+    task.landedAt = merged ? task.landedAt ?? merged.landedAt : null;
+  }
   task.finishedAt = nowIso();
   if (task.prUrl && !task.reviewSyncedAt) task.reviewSyncedAt = nowIso();
   const label = wasReview ? t('res.reviewLabel') : wasCi ? t('res.ciFixLabel') : wasFollowup ? t('res.followupLabel') : t('res.doneLabel');
