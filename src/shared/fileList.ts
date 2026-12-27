@@ -27,7 +27,7 @@ export interface FileGroup {
 export const fileName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 
 /** Windows paths differ in case and slashes only: the same file reported twice is one row. */
-const sameKey = (p: string) => (/^[a-zA-Z]:[\\/]/.test(p) || p.startsWith('\\\\') ? p.replace(/\//g, '\\').toLowerCase() : p);
+export const sameKey = (p: string) => (/^[a-zA-Z]:[\\/]/.test(p) || p.startsWith('\\\\') ? p.replace(/\//g, '\\').toLowerCase() : p);
 
 /** Every task's files as one list, newest first. A file reported by more than one task is listed once, with its newest task. */
 export function fileEntries(tasks: Pick<Task, 'id' | 'title' | 'workerId' | 'files' | 'finishedAt' | 'updatedAt'>[]): FileEntry[] {

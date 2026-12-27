@@ -174,10 +174,11 @@ export async function launch({ settings = {}, repos = [], local = [], gh = {}, f
   });
   if (repoRows.length) fs.writeFileSync(path.join(home, 'data', 'state.json'), JSON.stringify({ repos: repoRows }));
 
-  // Files a test wants in place before the app starts, by their path under the home folder (a state file, a backup).
+  // Files a test wants in place before the app starts, by their path under the home folder (a state file, a backup);
+  // one that names the home folder is a function of it.
   for (const [rel, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(home, rel)), { recursive: true });
-    fs.writeFileSync(path.join(home, rel), text);
+    fs.writeFileSync(path.join(home, rel), typeof text === 'function' ? text(home) : text);
   }
 
   const port = await freePort();

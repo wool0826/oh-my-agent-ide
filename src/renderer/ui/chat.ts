@@ -21,9 +21,9 @@ import { EV_KINDS, TONE_COLOR, evBadge, eventBlocks, type EvBlock, type EvIcon, 
 import { type Key } from '../../shared/i18n';
 import { formatUsd, hasSpend, spendUnsure, spendVars, type Spend } from '../../shared/spend';
 import { isOver, taskBudget } from '../../shared/budget';
-import { cardLinks, linkify, type ReportLink } from '../../shared/linkify';
+import { cardLinks, linkify } from '../../shared/linkify';
 import { notChips, taskPrs, type PrSt, type TaskPr } from '../../shared/taskPrs';
-import { cardDiff, diffKey, linkSource, resultZones, type ResultZone } from '../../shared/resultCard';
+import { cardDiff, diffKey, resultZones, type ResultZone } from '../../shared/resultCard';
 import { mdInline } from '../../shared/markdown';
 import { busyPrs, gateCi, mergeWait, newFailures, type MergeWait } from '../../shared/prMerge';
 import { mergeGoing, queuedPrs, queuePlace } from '../../shared/mergeQueue';
@@ -55,6 +55,8 @@ import { recommendedOf } from '../../shared/recommend';
 import { planItems, planSteps } from '../../shared/plan';
 import { shellBlockHtml, shellKey } from './shell';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
+import { linkRowHtml } from './reportLink';
+import { resultFilesHtml, watchPreviews } from './resultPreview';
 import { strip, syncStrip } from './strip';
 import { pastedFiles, planPaste } from '../../shared/paste';
 import { refsHtml } from './taskRef';
@@ -140,12 +142,6 @@ export function prBadges(x: Task) {
   return b.length ? `<span class="prst">${b.join('')}</span>` : '';
 }
 
-/** A link a report names, by its short name: "PR #158" as everywhere else, an artifact's title or a page's host with ↗. */
-export function reportLinkHtml(l: ReportLink) {
-  const name = l.kind === 'pr' ? `PR #${l.name}` : l.name || t('link.artifact');
-  return `<a tabindex="0" role="link" data-action="open-url" data-href="${esc(l.url)}" data-tip="${esc(l.url)}">${esc(name)}${l.kind === 'pr' ? '' : ' ↗'}</a>`;
-}
-
 /** A report's text with its URLs as links, in the same color as the card's link row. */
 export const reportText = (s: string) => refsHtml(mdInline(s));
 
@@ -168,17 +164,19 @@ export function prChip(p: TaskPr<Task>) {
  * What a result carries, drawn the same on its chat card and its inbox row (decision 232): its files (screenshots as
  * before/after pairs with switches, the others as chips), its links (its PR, then the URLs its report named, one to a
  * line) and its cost. `own` is the links a card's own report named (T-0263); without it (an older card) the task's,
- * added up over its turns. `key` names the place, so its switches are its own.
+ * added up over its turns. `key` names the place, so its switches are its own. `preview`: the files show what is in
+ * them (T-0689, ui/resultPreview.ts), and an artifact goes with the file it was published from.
  */
-function resultParts(x: Task | null, own: readonly string[] | null | undefined, key: string) {
+function resultParts(x: Task | null, own: readonly string[] | null | undefined, key: string, preview = false) {
   const { html: shots, rest } = shotsOf(x?.files ?? [], key);
   const urls = cardLinks(own, x?.links, x?.prUrl);
   // Every PR of the task is a chip in its own zone, the links zone keeps the rest (item 2A of T-0261), with the PRs of
   // other repositories it cites (T-0601).
   const prs = x ? taskPrs(x, S?.tasks ?? [], S?.repos ?? [], own) : [];
-  const rest2 = notChips(urls, prs);
-  const rows = rest2.map((l) => { const at = linkSource(l); return `<span class="lrow">${reportLinkHtml(l)}${at ? `<small>${esc(at)}</small>` : ''}</span>`; }).join('');
-  return { files: shots + fileChips(rest, key), nFiles: x?.files.length ?? 0, prs: prs.length ? `<div class="prs">${prs.map(prChip).join('')}</div>` : '', nPrs: prs.length, links: rows, nLinks: rest2.length, spend: spendHtml(x?.spend, true, x ?? undefined) };
+  const cited = notChips(urls, prs);
+  const nFiles = x?.files.length ?? 0;
+  const { html: files, links } = preview ? resultFilesHtml(rest, cited, x?.published, key, nFiles === 1, x?.finishedAt ?? '') : { html: fileChips(rest, key), links: cited };
+  return { files: shots + files, nFiles, prs: prs.length ? `<div class="prs">${prs.map(prChip).join('')}</div>` : '', nPrs: prs.length, links: links.map(linkRowHtml).join(''), nLinks: links.length, spend: spendHtml(x?.spend, true, x ?? undefined) };
 }
 
 /** A result's foot: its buttons (and the room a bookmark button will take), then its cost at the far end. */
@@ -399,7 +397,7 @@ export function chatItemHtml(c: ChatItem) {
     case 'result': {
       const x = task(c.ref);
       const conv = x?.workerId ? iconBtn('s-chat', t('chat.viewWorker', { id: x.workerId }), `data-action="open-worker" data-id="${esc(x.workerId)}"`) : '';
-      const p = resultParts(x, c.links, `card:${c.id}`);
+      const p = resultParts(x, c.links, `card:${c.id}`, true);
       return `<div class="attach" data-task="${esc(c.ref ?? '')}"${x ? ` data-src="card:${esc(x.id)}"` : ''}>${zonesHtml({
         head: `<span class="tile">${resultGlyph(x)}</span><b>${esc(x?.title ?? t('task'))}</b>${resultMeta(x)}`,
         body: `<span class="sm">${reportText(plainStatus(c.text))}</span>`,
@@ -625,6 +623,7 @@ export function renderChat(force = false, older = false) {
   ui.chatSeen = tail;
   const jf = jumpHasFocus(th);
   setThread(th, pieces, nearBottom || force, older, () => void paintWorkerRefs(th));
+  watchPreviews(th);
   // Scrolled up, what came in below shows as a count on the jump button.
   jumpAfterDraw(th, 'chat', seenAt >= 0 ? listed.length - seenAt - 1 : 0, nearBottom || force, jf);
   refreshFind('chat-thread');

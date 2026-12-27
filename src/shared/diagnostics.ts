@@ -1,19 +1,29 @@
 // One text file that says what the app is and what state it is in, for finding out why something went wrong (decision 132).
 // It is written for sharing, so secrets are taken out here, in one place, and the test pins what counts as one.
 
-const SECRETS: [RegExp, string][] = [
+/** Tokens known by their prefixes alone. */
+const TOKENS: [RegExp, string][] = [
   // Anthropic, OpenAI and GitHub tokens, by their prefixes.
   [/\bsk-ant-[A-Za-z0-9_-]{8,}/g, 'sk-ant-***'],
   [/\bsk-[A-Za-z0-9_-]{20,}/g, 'sk-***'],
   [/\b(gh[pousr]|github_pat)_[A-Za-z0-9_]{16,}/g, '$1_***'],
   // Atlassian API tokens.
   [/\bATATT[A-Za-z0-9_=-]{16,}/g, 'ATATT***'],
+];
+/** Tokens known by their shape: AWS, GitLab, Slack, npm, Google, Hugging Face, Stripe, Telegram and JWT. */
+const SHAPES = /\b(?:(?:AKIA|ASIA)[A-Z0-9]{16}|glpat-[\w-]{16,}|xox[a-z]-[\w-]{10,}|npm_[A-Za-z0-9]{30,}|AIza[\w-]{30,}|hf_[A-Za-z0-9]{30,}|[sr]k_live_\w{16,}|\d{8,10}:[\w-]{35}|eyJ[\w-]{10,}\.[\w-]+\.[\w-]+)/g;
+
+const SECRETS: [RegExp, string][] = [
+  ...TOKENS,
   // Anything sent as a credential.
   [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 ***'],
   [/("?(?:token|tokenEnc|jiraTokenEnc|password|secret|authorization|api[_-]?key)"?\s*[:=]\s*)("[^"]*"|[^\s,}]+)/gi, '$1"***"'],
   // Credentials inside a URL.
   [/(https?:\/\/)[^\s/@:]+:[^\s/@]+@/g, '$1***@'],
 ];
+
+/** Whether a text holds a token that its own look gives away; a name beside a value ("token: x") is not enough. */
+export const holdsToken = (text: string) => [...TOKENS.map(([re]) => re), SHAPES].some((re) => text.search(re) >= 0);
 
 /** The text with anything that looks like a credential replaced. */
 export function redact(text: string): string {
@@ -74,8 +84,7 @@ const COMMAND_SECRETS: [RegExp, string][] = [
   [new RegExp(String.raw`(\bsecret\s+set\b[^\n|;&]*?\s(?:--body|-b)[\s=]+)${WORD}`, 'g'), '$1***'],
   // user:x@ and x@ in a URL of any scheme.
   [/\b([a-z][a-z0-9+.-]{0,20}:\/\/)[^\s/"']+@/gi, '$1***@'],
-  // Tokens known by their shape: AWS, GitLab, Slack, npm, Google, Hugging Face, Stripe, Telegram and JWT.
-  [/\b(?:(?:AKIA|ASIA)[A-Z0-9]{16}|glpat-[\w-]{16,}|xox[a-z]-[\w-]{10,}|npm_[A-Za-z0-9]{30,}|AIza[\w-]{30,}|hf_[A-Za-z0-9]{30,}|[sr]k_live_\w{16,}|\d{8,10}:[\w-]{35}|eyJ[\w-]{10,}\.[\w-]+\.[\w-]+)/g, '***'],
+  [SHAPES, '***'],
   [/(hooks\.slack\.com\/services\/)[\w/]+/g, '$1***'],
 ];
 

@@ -4,6 +4,7 @@ import { app, shell } from 'electron';
 import { handle } from './handle';
 import { log } from '../log';
 import { paths } from '../paths';
+import { PREVIEW } from '../../shared/filePreview';
 import { opensSafely } from '../../shared/openSafe';
 import { revealAttachment, savePastedImage, stageAttachments } from '../attachments';
 import { applyUpdate, buildUpdate, recheckUpdate, restartIntoUpdate } from '../update';
@@ -67,7 +68,7 @@ export function registerAppIpc() {
   })));
   // A Files tab tile's preview (T-0300), for a tile on screen: only of a file some task reported.
   const reported = (f: string) => store.loaded && store.data.tasks.some((x) => (x.files ?? []).some((y) => y.trim() === f));
-  handle('files:preview', (p: unknown) => filePreview(p, reported));
+  handle('files:preview', (p: unknown, place: unknown) => filePreview(p, reported, place === 'card' ? PREVIEW.card : PREVIEW.thumb));
   // A reported .diff opened in its result card (T-0367): only a file some task reported, as a preview.
   handle('files:diff', (p: unknown) => diffFile(p, reported));
   // A reported Markdown or HTML file in the right sidebar's viewer (T-0502): only a file some task reported.

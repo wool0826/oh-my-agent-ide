@@ -108,13 +108,13 @@ const CARD = '#chat-thread .attach[data-task]';
 const shown = (root) => `[...document.querySelectorAll('${root} .shot[data-path]')].map((b) => b.dataset.path.split(/[\\\\/]/).pop())`;
 
 flow('a result card shows one before/after pair of its screenshots, with switches for width and theme (T-0138)', { repos: ['demo'] }, async (app) => {
-  // The 8 shots a UI task leaves (before/after × wide/narrow × dark/light), a report and a log beside them, and a PR.
+  // The 8 shots a UI task leaves (before/after × wide/narrow × dark/light), two archives (no preview, T-0689) beside them, and a PR.
   const dir = path.join(app.home, 'T-0136');
   fs.mkdirSync(dir);
   const png = Buffer.from((await app.capture()).result.data, 'base64');
   const shots = ['before', 'after'].flatMap((r) => ['wide', 'narrow'].flatMap((w) => ['dark', 'light'].map((t) => path.join(dir, `${r}-inbox-${w}-${t}.png`))));
   for (const f of shots) fs.writeFileSync(f, png);
-  const report = path.join(dir, 'report.md'), log = path.join(dir, 'preflight-run-with-a-rather-long-name-2026-11-26.log');
+  const report = path.join(dir, 'report.zip'), log = path.join(dir, 'preflight-run-with-a-rather-long-name-2026-11-26.zip');
   fs.writeFileSync(report, 'report');
   fs.writeFileSync(log, 'log');
   const url = 'https://github.com/o/demo/pull/7';
@@ -157,7 +157,7 @@ flow('a result card shows one before/after pair of its screenshots, with switche
 
   // The other files are one-line chips; the action row has the PR chip, icon-only buttons and the cost.
   // The long name is cut by the chip's room in its middle (T-0238): its start ends in an ellipsis, its end shows whole.
-  assert.deepEqual(await app.evaluate(`return [...document.querySelectorAll('${CARD} .rfiles .fchip')].map((c) => { const h = c.querySelector('.nh'), t = c.querySelector('.nt'); return [c.querySelector('.fn').textContent, c.getBoundingClientRect().height, h.scrollWidth > h.clientWidth, !!t && t.scrollWidth === t.clientWidth && t.getBoundingClientRect().right <= c.querySelector('.fn').getBoundingClientRect().right + 0.5]; })`), [['report.md', 24, false, false], ['preflight-run-with-a-rather-long-name-2026-11-26.log', 24, true, true]]);
+  assert.deepEqual(await app.evaluate(`return [...document.querySelectorAll('${CARD} .rfiles .fchip')].map((c) => { const h = c.querySelector('.nh'), t = c.querySelector('.nt'); return [c.querySelector('.fn').textContent, c.getBoundingClientRect().height, h.scrollWidth > h.clientWidth, !!t && t.scrollWidth === t.clientWidth && t.getBoundingClientRect().right <= c.querySelector('.fn').getBoundingClientRect().right + 0.5]; })`), [['report.zip', 24, false, false], ['preflight-run-with-a-rather-long-name-2026-11-26.zip', 24, true, true]]);
   // A chip with no remove button keeps the same room on both sides of its name (T-0142).
   const room = await app.evaluate(`return [...document.querySelectorAll('${CARD} .rfiles .fchip')].map((c) => {
     const s = getComputedStyle(c), r = c.getBoundingClientRect(), fn = c.querySelector('.fn').getBoundingClientRect();

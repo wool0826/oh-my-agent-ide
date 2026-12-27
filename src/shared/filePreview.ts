@@ -1,7 +1,11 @@
 // The Files tab's previews (T-0300): what a reported file shows on its tile, by its kind, and how the small pictures
 // made for it are kept. Main makes a preview only for a tile that came on screen (main/previews.ts); the window
 // draws it (renderer/ui/files.ts).
+import { fileExt } from './fileExt';
+import { isSecretFile } from './secretFiles';
 import { SHOT_SCHEME, isImagePath, isLocalPath } from './shots';
+
+export { fileExt };
 
 /** What a file is, for its icon. */
 export type FileKind = 'img' | 'html' | 'md' | 'text' | 'code' | 'json' | 'csv' | 'pdf' | 'other';
@@ -16,13 +20,6 @@ const CODE = new Set([
   'php', 'sh', 'bash', 'zsh', 'ps1', 'bat', 'cmd', 'sql', 'css', 'scss', 'less', 'vue', 'svelte', 'xml', 'yml', 'yaml', 'toml', 'ini', 'cfg', 'conf', 'gradle', 'lua', 'r', 'dart',
 ]);
 const JSONS = new Set(['json', 'jsonl', 'ndjson', 'json5', 'jsonc']);
-
-/** The extension of a path's file name, lower case, without its dot ("" when it has none). */
-export function fileExt(p: string): string {
-  const name = p.trim().split(/[\\/]/).pop() ?? '';
-  const dot = name.lastIndexOf('.');
-  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
-}
 
 export function fileKind(p: string): FileKind {
   if (isImagePath(p)) return 'img';
@@ -40,12 +37,13 @@ export function fileKind(p: string): FileKind {
 /**
  * How a file's preview is made: `image` (the picture, made small), `page` (an HTML file's first screen, drawn in a
  * closed-off hidden page), `text` (its first lines), `table` (its first rows), or `none` (its icon only: a PDF, an
- * archive, anything not known). A path that is not on this computer's own disks from its root has none.
+ * archive, anything not known). A path that is not on this computer's own disks from its root has none, nor has a file
+ * that keeps secrets (secretFiles.ts), which is never read for one.
  */
 export type PreviewHow = 'image' | 'page' | 'text' | 'table' | 'none';
 
 export function previewHow(p: string): PreviewHow {
-  if (!isLocalPath(p.trim())) return 'none';
+  if (!isLocalPath(p.trim()) || isSecretFile(p)) return 'none';
   const k = fileKind(p);
   if (k === 'img') return 'image';
   if (k === 'html') return 'page';
@@ -72,6 +70,8 @@ export const PREVIEW = {
   cellChars: 24,
   /** The width of a small picture, in pixels: a tile at 2x and the hover card. */
   thumb: 320,
+  /** The width of a page's picture on a result card (T-0689): the hidden page's own, about 2x of the card. */
+  card: 960,
   /** The small pictures kept on disk, in all. */
   cacheBytes: 50 * 1024 * 1024,
 } as const;
@@ -175,9 +175,10 @@ export function csvRows(head: string, whole: boolean): string[][] | null {
 
 /**
  * What a small picture is kept under: the file's path, when it last changed and its size, so a file written again
- * gets a new picture and the old one is left to be pruned. Main hashes this for the file name.
+ * gets a new picture and the old one is left to be pruned. A picture wider than a tile's is another one. Main hashes this
+ * for the file name.
  */
-export const cacheKey = (p: string, mtimeMs: number, size: number) => `v1|${p}|${Math.floor(mtimeMs)}|${size}`;
+export const cacheKey = (p: string, mtimeMs: number, size: number, width: number = PREVIEW.thumb) => `v1|${p}|${Math.floor(mtimeMs)}|${size}${width === PREVIEW.thumb ? '' : `|w${width}`}`;
 
 export interface CachedFile { name: string; size: number; /** When it was last used, ms. */ at: number }
 
@@ -255,5 +256,9 @@ export class PreviewStore {
   /** The picture did not load (its kept file was pruned): forget it, so it is asked again. */
   drop(p: string) { this.got.delete(p); this.old.delete(p); }
 
-  stale() { for (const k of this.got.keys()) this.old.add(k); }
+  /** `p`: that file only. */
+  stale(p?: string) {
+    if (p === undefined) for (const k of this.got.keys()) this.old.add(k);
+    else if (this.got.has(p)) this.old.add(p);
+  }
 }
