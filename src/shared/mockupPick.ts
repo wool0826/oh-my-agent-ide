@@ -4,11 +4,12 @@
 // area, the repository and the scope into the new task, and the two tasks point at each other.
 import { partsNote } from './decisionParts';
 import { linkKey, linkUrl } from './linkify';
+import { partWords, withWords } from './opinion';
 import { standing } from './revert';
 import type { TaskScope } from './requestScope';
 import type { Decision, DecisionRef, Task } from './types';
 
-type Card = Pick<Decision, 'id' | 'source' | 'status' | 'options' | 'answer' | 'refs' | 'parts' | 'mockupTask' | 'answeredAt'>;
+type Card = Pick<Decision, 'id' | 'source' | 'status' | 'options' | 'answer' | 'refs' | 'parts' | 'mockupTask' | 'answeredAt'> & Partial<Pick<Decision, 'say'>>;
 
 const pathKey = (p: string) => p.trim().replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 const refKey = (r: DecisionRef) => (r.url ? linkKey(r.url) : r.path ? pathKey(r.path) : '');
@@ -101,9 +102,9 @@ export function buildFrom<A extends BuildAsk>(a: A, m: Task, cards: readonly Car
   const all = (m.links ?? []).map(linkUrl);
   const links = picks.length ? picks.flatMap((p) => p.refs.map((r) => r.url ?? r.path ?? '')).filter(Boolean) : all;
   // An answer that matched no option (free words, two labels) goes as it was, so the Worker does not pick one itself;
-  // so does a card's whole list when a question was answered in words or a note went along (T-0629).
-  const worded = !!answered?.parts?.length && (answered.parts.some((p) => p.answer && !p.options.some((o) => o.label === p.answer)) || !!partsNote(answered.parts, answered.answer ?? ''));
-  const said = answered && (!picks.length || worded) ? (answered.answer ?? '').replace(/\s+/g, ' ').trim() : '';
+  // so do words written with the option, and a card's whole list when a question has words or a note went along (T-0629, T-0682).
+  const worded = answered?.parts?.length ? answered.parts.some((p) => !!partWords(p)) || !!partsNote(answered.parts, answered.answer ?? '') : !!answered?.say;
+  const said = answered && (!picks.length || worded) ? withWords(answered.answer, answered.say).replace(/\s+/g, ' ').trim() : '';
   const lines = [
     `Mock-up: ${m.id} "${m.title}"`,
     ...(picks.length ? [`Chosen option: ${picks.map((p) => p.option).join(', ')}`] : []),

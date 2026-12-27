@@ -10,6 +10,7 @@ import { hourMinute } from './clockText';
 import { canMerge } from './prMerge';
 import { recommendedOf } from './recommend';
 import { recommendedAnswer } from './decisionParts';
+import { answerWithWords } from './opinion';
 import { commandPaths, hidesOption, pathsOf, searchPatterns, searchRuns, sedReaches, steers, unsaidOption } from './shellPaths';
 import { GIT_RUNS, readShell, shellOf, type Shell, type ShellCmd, type ShellPath } from './shellWords';
 import { protectedBranchWhy } from './taskBranch';
@@ -932,8 +933,8 @@ export function answerForWorker(answer: string, away: Decision['away']): string 
 }
 
 /** The message for a Worker whose question was answered with no one waiting for it (the app restarted), and whose message it is. */
-export function lateAnswer(d: Pick<Decision, 'title' | 'answer' | 'away'>): { from: 'user' | 'dispatcher'; text: string } {
-  return { from: d.away ? 'dispatcher' : 'user', text: `[${d.away ? 'Answer' : 'User answer'}] Question: ${d.title}\nAnswer: ${answerForWorker(d.answer ?? '', d.away)}` };
+export function lateAnswer(d: Pick<Decision, 'title' | 'answer' | 'away'> & Partial<Pick<Decision, 'say'>>): { from: 'user' | 'dispatcher'; text: string } {
+  return { from: d.away ? 'dispatcher' : 'user', text: `[${d.away ? 'Answer' : 'User answer'}] Question: ${d.title}\nAnswer: ${answerForWorker(answerWithWords(d.answer ?? '', d.say), d.away)}` };
 }
 
 /** One judge at a time for a decision: a token per decision being judged. */

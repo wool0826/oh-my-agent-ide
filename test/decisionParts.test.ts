@@ -47,11 +47,11 @@ test('decisionParts: a pick goes on to the next unanswered question, then to the
 test('decisionParts: an answer in words is that question\'s only, keeps the picks and goes on like a pick (T-0629)', () => {
   let d = applyStep(card(), { act: 'pick', q: 0, label: 'A 4px' })!;
   d = applyStep(d, { act: 'say', q: 1, text: '  An icon,\n  then a word ' })!;
-  assert.deepEqual(d.parts.map((p) => p.answer), ['A 4px', 'An icon,\n  then a word', null]);
+  assert.deepEqual(d.parts.map((p) => [p.answer, p.say]), [['A 4px', undefined], [null, 'An icon,\n  then a word'], [null, undefined]]);
   assert.equal(d.step, 2);
   d = applyStep(d, { act: 'pick', q: 2, label: 'B' })!;
   assert.equal(onSummary(d), true);
-  assert.equal(partsAnswer(d.parts), 'L3 Chip gap: A 4px (recommended: B 6px)\nL4 Button text: An icon,\n  then a word (recommended: A icon)\nL6 Contrast: B');
+  assert.equal(partsAnswer(d.parts), 'L3 Chip gap: A 4px (recommended: B 6px)\nL4 Button text: (no option picked) (recommended: A icon)\n  The user\'s own words: An icon,\n    then a word\nL6 Contrast: B');
   assert.equal(partsShown(d.parts), 'L3 A 4px · L4 An icon, then a word · L6 B');
   assert.equal(applyStep(d, { act: 'say', q: 1, text: '  ' }), null);
   assert.equal(applyStep(d, { act: 'say', q: 9, text: 'x' }), null);

@@ -326,8 +326,9 @@ test('loops: a new loop knows what the repository\'s earlier ones did, and not a
 
 test('loops: a card\'s answer is kept, and the window reads the whole state', () => {
   const a = loop({ cards: [{ id: 'D-1', round: 1, title: 'Which?' }, { id: 'D-2', round: 1, title: 'And?' }], turnUsd: 1 });
-  const cards = [{ id: 'D-1', status: 'answered', answer: 'B' }, { id: 'D-2', status: 'pending', answer: null }] as never;
+  const cards = [{ id: 'D-1', status: 'answered', answer: 'B', say: 'only the header' }, { id: 'D-2', status: 'pending', answer: null }] as never;
   assert.equal(keepAnswers(a.loop, cards), true);
+  assert.equal(a.loop.cards[0].answer, 'B “only the header”');
   assert.equal(keepAnswers(a.loop, cards), false);
   const tasks = [task('T-1', { status: 'running', spend: { costUsd: 2 } as Task['spend'] })];
   const v = loopView(a, tasks, cards);

@@ -5,6 +5,7 @@
 
 import { hourMinute } from './clockText';
 import { applyStep, partsAnswer } from './decisionParts';
+import { answered, ownWords } from './opinion';
 import { recommendedOf } from './recommend';
 import type { Decision, DecisionDeadline, DecisionPart } from './types';
 
@@ -17,7 +18,7 @@ export const DEADLINE_MAX_MIN = 7 * 24 * 60;
 /** The tool's deadline fields. */
 export interface DeadlineAsk { deadline_minutes?: number; deadline_at?: string; default_option?: string }
 
-type Card = Pick<Decision, 'options'> & Partial<Pick<Decision, 'parts' | 'userOnly' | 'script' | 'appUpdate' | 'deadline'>>;
+type Card = Pick<Decision, 'options'> & Partial<Pick<Decision, 'parts' | 'userOnly' | 'script' | 'appUpdate' | 'deadline' | 'say'>>;
 
 /** Whether the tool call says anything about a deadline. */
 export const asksDeadline = (a: DeadlineAsk) => a.deadline_minutes !== undefined || !!a.deadline_at?.trim() || !!a.default_option?.trim();
@@ -70,7 +71,7 @@ export function defaultAnswer(d: Card): { answer: string; parts?: DecisionPart[]
     if (dl.option !== null) return null;
     const parts = applyStep({ parts: d.parts, step: d.parts.length }, { act: 'rec' })?.parts;
     // As Away does: only when every question not answered yet has a recommended option.
-    return parts?.every((p) => p.answer) ?{ answer: partsAnswer(parts), parts } : null;
+    return parts?.every(answered) ? { answer: partsAnswer(parts, d.say), parts } : null;
   }
   const label = dl.option === null ? recommendedOf(d.options)?.label : d.options.find((o) => o.label === dl.option)?.label;
   return label ? { answer: label } : null;
@@ -112,11 +113,12 @@ export function deadlineOption(d: Card): string | null {
   return d.deadline.option ?? recommendedOf(d.options)?.label ?? null;
 }
 
-/** What the Dispatcher hears when a card settled at its deadline. */
-export function deadlineNote(title: string, answer: string, several: boolean): string {
+/** What the Dispatcher hears when a card settled at its deadline; `unsent`: the option the user had marked and the words they had written on it but not sent (T-0682). */
+export function deadlineNote(title: string, answer: string, several: boolean, unsent: { pick?: string | null; say?: string } = {}): string {
   const head = `[Decision answer] Question: ${title.replace(/\s+/g, ' ').trim()}`;
   const tail = several
     ? '(auto: deadline. No answer came by the card\'s deadline, so the questions the user had not answered took their recommended option; those are not the user\'s own answers.)'
     : '(auto: deadline. No answer came by the card\'s deadline, so it was settled with its default option; it is not the user\'s own answer.)';
-  return several ? `${head}\nAnswers:\n${answer}\n${tail}` : `${head}\nAnswer: ${answer} ${tail}`;
+  const draft = [unsent.pick ? `Option marked: ${unsent.pick}.` : '', ownWords(unsent.say)].filter(Boolean).join(' ');
+  return (several ? `${head}\nAnswers:\n${answer}\n${tail}` : `${head}\nAnswer: ${answer} ${tail}`) + (draft ? `\nWritten on the card but not sent. ${draft}` : '');
 }

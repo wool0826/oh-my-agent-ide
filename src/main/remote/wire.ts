@@ -13,7 +13,7 @@ import { outbox } from './bridge';
 import { notSentNote } from '../../shared/tgAttach';
 import { telegram } from './telegramLink';
 import { onDecisionEdited, onDecisionSettled, stepDecision } from '../decisions';
-import { userAnswer } from '../ipc/decisions';
+import { sendParts, userAnswer } from '../ipc/decisions';
 import { remoteChoices, shownAnswer } from '../../shared/remoteDecision';
 import { rerunTask } from '../ipc/workers';
 import { openOnScreen } from '../notify';
@@ -56,6 +56,7 @@ export function wireRemote() {
     decision: (id) => store.data.decisions.find((d) => d.id === id) ?? null,
     answerDecision: (id, ans) => userAnswer(id, ans, 'telegram'),
     stepDecision: (id, act) => stepDecision(id, act),
+    sendParts: (id) => sendParts(id, 'telegram'),
     redrawDecision: (msg, d) => {
       const task = d.taskId ? store.data.tasks.find((x) => x.id === d.taskId) : undefined;
       outbox.redrawDecision(msg, decisionNews(d, [], task?.repo ?? null));
@@ -63,6 +64,7 @@ export function wireRemote() {
     ack: (id, text) => { void telegram.ack(id, text); },
     clearButtons: (id) => outbox.clearButtons(id),
     refOf: (id) => outbox.sent.get(id),
+    stepShown: (id) => outbox.steps.get(id),
     statusText: () => statusText(t, { dispatcherBusy: dispatcher.busy, workers: store.data.workers, tasks: store.data.tasks, decisions: store.data.decisions, at: hourMinute(new Date()) }),
     statusButtons: () => statusButtons(t, { waiting: waiting(), busy: dispatcher.busy }),
     redraw: (id, text, buttons) => { outbox.redraw(id, text, buttons); },

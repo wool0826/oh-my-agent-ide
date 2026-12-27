@@ -1,4 +1,5 @@
 import type { CardKey } from './decisionView';
+import { answered, NO_PICK, ownWords, partPick, partSaid, partWords, pickOn } from './opinion';
 import { rankOptions, recommendedOf, stripMark } from './recommend';
 import type { Decision, DecisionPart, DecisionRef } from './types';
 
@@ -50,38 +51,49 @@ export function stepOf(d: Steps): number {
   return Math.min(n, Math.max(0, Math.trunc(Number(d.step) || 0)));
 }
 
+/** The key of the question the card shows, '' for its summary: what a message about the card remembers it asked (T-0682). */
+export const stepKey = (d: Steps): string => d.parts?.[stepOf(d)]?.key ?? '';
+
 /** Whether the card shows its summary, the step that sends. */
 export const onSummary = (d: Steps) => !!d.parts?.length && stepOf(d) === d.parts.length;
 
 /**
- * What the user does on a step: pick an option of question q, answer it in words (T-0629), go back, skip on, jump to a
- * step, or take every recommendation left.
+ * What the user does on a step: pick an option of question q (null takes the pick off), write on it in their own words
+ * (T-0629, T-0682), go back, skip on, jump to a step, or take every recommendation left. `stay`: the pick or the words
+ * are kept and the step stays, as while the user is still writing.
  */
-export type StepAct = { act: 'pick'; q: number; label: string } | { act: 'say'; q: number; text: string } | { act: 'back' } | { act: 'next' } | { act: 'go'; step: number } | { act: 'rec' };
+export type StepAct = { act: 'pick'; q: number; label: string | null; stay?: boolean } | { act: 'say'; q: number; text: string; stay?: boolean } | { act: 'back' } | { act: 'next' } | { act: 'go'; step: number } | { act: 'rec' };
 
 /**
  * The card after the act, or null when it means nothing on it (no parts, an unknown question or option).
- * A pick, and an answer in words, goes on to the next question not answered after it, else to the summary. A question with no
- * recommendation stays unanswered by `rec`: only a pick answers it.
+ * A pick, and words, go on to the next question not answered after it, else to the summary; words that are empty on a
+ * question with no pick go nowhere. A question with no recommendation stays unanswered by `rec`, and one answered in
+ * words only gets no pick from it.
  */
 export function applyStep(d: Steps, a: StepAct): { parts: DecisionPart[]; step: number } | null {
   const parts = d.parts;
   if (!parts?.length) return null;
   const n = parts.length;
   const at = stepOf(d);
-  const put = (q: number, answer: string) => {
-    if (!parts[q] || !answer) return null;
-    const next = parts.map((x, i) => (i === q ? { ...x, answer } : x));
-    const after = next.findIndex((x, i) => i > q && !x.answer);
+  const put = (q: number, to: { answer?: string | null; say?: string }, stay = false) => {
+    const was = parts[q];
+    if (!was) return null;
+    const { say = '', ...p } = { ...was, answer: partPick(was), say: was.say ?? partWords(was), ...to };
+    const now: DecisionPart = say ? { ...p, say } : p;
+    if (!stay && !answered(now)) return null;
+    const next = parts.map((x, i) => (i === q ? now : x));
+    if (stay) return { parts: next, step: at };
+    const after = next.findIndex((x, i) => i > q && !answered(x));
     return { parts: next, step: after < 0 ? n : after };
   };
   switch (a.act) {
-    case 'pick': return parts[a.q]?.options.some((o) => o.label === a.label) ? put(a.q, a.label) : null;
-    case 'say': return put(a.q, String(a.text ?? '').trim());
+    case 'pick': return a.label === null || pickOn(parts[a.q]?.options ?? [], a.label) ? put(a.q, { answer: a.label }, a.stay) : null;
+    // Kept as typed while writing, so the field gets its own text back.
+    case 'say': return put(a.q, { say: a.stay ? String(a.text ?? '') : String(a.text ?? '').trim() }, a.stay);
     case 'back': return { parts, step: Math.max(0, at - 1) };
     case 'next': return { parts, step: Math.min(n, at + 1) };
     case 'go': return Number.isInteger(a.step) ? { parts, step: Math.min(n, Math.max(0, a.step)) } : null;
-    case 'rec': return { parts: parts.map((x) => (x.answer ? x : { ...x, answer: recommendedOf(x.options)?.label ?? null })), step: n };
+    case 'rec': return { parts: parts.map((x) => (answered(x) ? x : { ...x, answer: recommendedOf(x.options)?.label ?? null })), step: n };
   }
 }
 
@@ -91,14 +103,16 @@ const NOTE = '\nNote: ';
 const under = (s: string) => s.replace(/\s*\n\s*/g, '\n  ');
 
 /**
- * One line per question: its key, its text and the answer, with the recommendation when the user picked another; then
- * the note written on the summary, if any.
+ * One line per question: its key, its text and the option picked exactly as written, with the recommendation when the
+ * user picked another; under it the user's own words, marked as theirs (T-0682); then the note written on the summary.
  */
 export function partsAnswer(parts: readonly DecisionPart[], note = ''): string {
   return parts.map((p) => {
     const rec = recommendedOf(p.options)?.label;
-    const other = p.answer && rec && rec !== p.answer ? ` (recommended: ${rec})` : '';
-    return `${p.key} ${p.question}: ${p.answer ? under(p.answer) : NO_ANSWER}${other}`;
+    const pick = partPick(p);
+    const own = ownWords(partWords(p)).replace(/\n/g, '\n  ');
+    const other = answered(p) && rec && rec !== pick ? ` (recommended: ${rec})` : '';
+    return `${p.key} ${p.question}: ${pick ?? (own ? NO_PICK : NO_ANSWER)}${other}${own ? `\n  ${own}` : ''}`;
   }).join('\n') + (note.trim() ? `${NOTE}${under(note.trim())}` : '');
 }
 
@@ -115,13 +129,13 @@ export function partsNote(parts: readonly DecisionPart[] | null | undefined, ans
  * has none: it waits for the user.
  */
 export function recommendedAnswer(parts: readonly DecisionPart[]): string | null {
-  if (!parts.length || parts.some((p) => !p.answer && !recommendedOf(p.options))) return null;
-  return partsAnswer(parts.map((p) => (p.answer ? p : { ...p, answer: recommendedOf(p.options)!.label })));
+  if (!parts.length || parts.some((p) => !answered(p) && !recommendedOf(p.options))) return null;
+  return partsAnswer(parts.map((p) => (answered(p) ? p : { ...p, answer: recommendedOf(p.options)!.label })));
 }
 
-/** The answers in one line, as the chat log and the phone show them: "L3 B · L4 —". */
+/** The answers in one line, as the chat log and the phone show them: "L3 B · L4 A “smaller” · L5 —". */
 export function partsShown(parts: readonly DecisionPart[]): string {
-  return parts.map((p) => `${p.key} ${p.answer?.replace(/\s+/g, ' ') ?? '—'}`).join(' · ');
+  return parts.map((p) => `${p.key} ${partSaid(p).replace(/\s+/g, ' ') || '—'}`).join(' · ');
 }
 
 /** What a key does on a card with parts: a number picks on the question shown, Enter sends from the summary. */

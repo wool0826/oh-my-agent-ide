@@ -212,10 +212,18 @@
 .dec .dq-sub { display: flex; align-items: baseline; gap: var(--space-8); min-width: 0; font-size: var(--fs-body); font-weight: 600; }
 .dec .dq-t { min-width: 0; overflow-wrap: anywhere; }
 .dec .btns .btn.picked { box-shadow: inset 0 0 0 2px var(--accent); }
+/* On the filled recommendation an accent ring inside would not show: it stands off the button. */
+.dec .btns .btn.btn-primary.picked { box-shadow: none; outline: 2px solid var(--accent); outline-offset: var(--space-2); }
 .dec .btns .btn.rec:not(.btn-primary) .rec-mark { color: var(--accent-text); }
 .dec .dq-foot { align-items: center; justify-content: flex-end; }
 .dec .dq-nav { display: inline-flex; gap: var(--space-4); margin-right: auto; }
-.dec .dq-sum dt { display: flex; align-items: baseline; gap: var(--space-6); }
+/* The summary: a row a question, which goes back to it; the option picked, then the user's own words under it (T-0682). */
+.dec .dq-sum { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); column-gap: var(--space-10); font-size: var(--fs-caption); line-height: var(--lh-ui); }
+.dec .dq-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; min-width: 0; padding: var(--space-4) var(--space-6); border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-primary); font: inherit; text-align: left; overflow-wrap: anywhere; word-break: keep-all; }
+.dec .dq-row:hover { background: var(--surface-hover); }
+.dec .dq-r { display: flex; align-items: baseline; gap: var(--space-6); min-width: 0; color: var(--text-tertiary); }
+.dec .dq-v { display: grid; gap: var(--space-2); min-width: 0; }
+.dec .dq-w { color: var(--text-secondary); white-space: pre-line; }
 .dec .dq-sum .rec-mark { display: inline-flex; margin-right: var(--space-4); color: var(--accent-text); vertical-align: -1px; }
 .dec .dq-sum .rec-mark svg { width: var(--icon-xs); height: var(--icon-xs); }
 .dec .dq-none { color: var(--warning-text); }

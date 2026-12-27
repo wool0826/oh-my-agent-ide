@@ -183,6 +183,16 @@ test('loop engine: Stop on the card that asks ends the loop', async () => {
   assert.equal(sent.length, 3);
 });
 
+test('loop engine: the loop stays paused when words came with the answer, for the Dispatcher to follow (T-0682)', async () => {
+  const a = begin();
+  for (let i = 0; i < 3; i += 1) { loops.pass(); inTurn.delete(a.id); loops.turnEnded(a.id, 'failed'); }
+  loops.pass();
+  answer(a.loop.ask!, 'Go on', true, 'but only one more round');
+  await settle();
+  assert.equal(a.loop.state, 'paused');
+  await loops.stop(a.id, 'now', 'dispatcher');
+});
+
 test('loop engine: pause pauses its running tasks and holds the waiting ones, and resume goes on from there', async () => {
   const a = begin();
   loops.pass();
