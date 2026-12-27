@@ -17,7 +17,7 @@ export const DEADLINE_MAX_MIN = 7 * 24 * 60;
 /** The tool's deadline fields. */
 export interface DeadlineAsk { deadline_minutes?: number; deadline_at?: string; default_option?: string }
 
-type Card = Pick<Decision, 'options'> & Partial<Pick<Decision, 'parts' | 'userOnly' | 'script' | 'appUpdate' | 'deadline'>>;
+type Card = Pick<Decision, 'options'> & Partial<Pick<Decision, 'parts' | 'userOnly' | 'script' | 'appUpdate' | 'loopStart' | 'deadline'>>;
 
 /** Whether the tool call says anything about a deadline. */
 export const asksDeadline = (a: DeadlineAsk) => a.deadline_minutes !== undefined || !!a.deadline_at?.trim() || !!a.default_option?.trim();
@@ -31,6 +31,7 @@ export function deadlineFrom(a: DeadlineAsk, card: Card, now: number): { keep: t
   if (!asksDeadline(a)) return { keep: true };
   if (card.script) return { error: 'A run_script card has no deadline: it runs on the user\'s approval only.' };
   if (card.appUpdate) return { error: 'An update_app card has no deadline: it starts on the user\'s approval only.' };
+  if (card.loopStart) return { error: 'A loop\'s start card has no deadline: it starts on the user\'s own press only.' };
   if (card.userOnly !== false) return { error: 'A deadline needs needs_user false: a card only the user may decide waits for them.' };
   if (a.deadline_minutes !== undefined && a.deadline_at?.trim()) return { error: 'Give deadline_minutes or deadline_at, not both.' };
   let at: number | null = null;

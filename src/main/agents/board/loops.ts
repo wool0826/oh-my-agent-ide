@@ -3,7 +3,8 @@ import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { store } from '../../store';
 import { loops } from '../../loops';
-import { ROUND_TASKS, STEPS_MAX, cleanLimits, limitsText, raisesLimit, userTexts, whyText, wordRefusal } from '../../../shared/loops';
+import { askStart } from '../../loopStart';
+import { ROUND_TASKS, STEPS_MAX, cleanLimits, hasLimit, limitsText, raisesLimit, userTexts, whyText, wordRefusal } from '../../../shared/loops';
 import { remoteRefusal } from '../../../shared/remoteChat';
 import { langName } from '../../i18n';
 import type { LoopLimits } from '../../../shared/types';
@@ -28,7 +29,7 @@ export function loopsTools(d: Dispatcher) {
   const refusal = (said: string | undefined, what: string) =>
     wordRefusal({ auto: d.autoTurn() || d.runs.active, userSaid: said, userTexts: userTexts(store.data.chat) }, what);
   return [
-    tool('start_loop', `Start a loop: work on one repository that repeats in rounds. Each round sends you its steps one by one as a message, and the next step, then the next round, starts once every task of the round is over (at most ${ROUND_TASKS} a round). Only when the user asks for repeating work, never on your own, also while they are away. It needs at least one limit the user gave (rounds, until or usd); there is no default, so when they gave none, ask them and do not pick one. One loop per repository.`, {
+    tool('start_loop', `Ask the user to start a loop: work on one repository that repeats in rounds. Each round sends you its steps one by one as a message, and the next step, then the next round, starts once every task of the round is over (at most ${ROUND_TASKS} a round). Only when the user asks for repeating work, never on your own, also while they are away. It posts a start card with the steps, the repository and the limits (rounds, until, usd); the loop starts only when the user presses Start on it, and not before it has a limit. Give the limits the user named and no others: what they did not name stays empty for them to set on the card, so do not ask for limits in the chat. Called again for the same repository while its card is open, it changes that card. One loop per repository.`, {
       repo: z.string().describe('The registered repository.'),
       steps: z.array(z.string()).min(1).max(STEPS_MAX).describe('What each step of a round asks for, in order, in the user\'s words and complete on its own. For "propose improvements, build the recommended ones, again": one step that proposes, one that builds.'),
       title: z.string().optional().describe(`Short name for the list, in ${langName()}.`),
@@ -40,8 +41,8 @@ export function loopsTools(d: Dispatcher) {
       const limits = cleanLimits(a, Date.now());
       if ('error' in limits) return fail(limits.error);
       return attempt(() => {
-        const made = loops.begin({ repo: a.repo, steps: a.steps, title: a.title, limits });
-        return `Loop ${made.id} "${made.title}" started on ${made.loop.repo}. Limits: ${limitsText(limits)}. Its first step comes to you as a message once this turn ends; do not start on it now.`;
+        const { id, again, start } = askStart({ repo: a.repo, steps: a.steps, title: a.title, limits });
+        return `Start card ${id} for "${start.title}" on ${start.repo} ${again ? 'changed' : 'posted'}. Limits: ${hasLimit(start.limits) ? limitsText(start.limits) : 'none yet, the user sets them on the card'}. Nothing runs until they press Start; you hear when it starts. Do not ask the same in the chat, and do not start on the steps yourself.`;
       });
     }),
     tool('list_loops', 'List the loops: state, round, step, tasks and spend of each round, limits, cards that wait for the user, and why one stopped.', {}, async () => {

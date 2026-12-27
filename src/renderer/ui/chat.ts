@@ -77,6 +77,8 @@ import { mockupLinks } from './mockupLink';
 import { fit } from './fit';
 import { syncViewerWidth } from './resize';
 import { botCardHtml } from './botCard';
+import { loopStartHtml } from './loopCard';
+import { loopOfDecision } from '../../shared/loopCard';
 
 export const CI_BADGE: Record<string, [string, Key]> = { passing: ['ok', 'pr.ciPassing'], failing: ['bad', 'pr.ciFailing'], pending: ['run', 'pr.ciPending'] };
 
@@ -828,7 +830,7 @@ export function decisionHint(d: Decision) {
   return t(d.source === 'permission' || d.source === 'bot' ? 'dec.denyWhy' : d.source === 'plan' ? 'plan.revise' : 'dec.other');
 }
 
-const KIND_ICON: Record<DecisionKind, string> = { command: 's-term', permission: 's-edit', question: 's-chat', plan: 's-doc', bot: 's-bot' };
+const KIND_ICON: Record<DecisionKind, string> = { command: 's-term', permission: 's-edit', question: 's-chat', plan: 's-doc', bot: 's-bot', loop: 's-loop' };
 
 /** The kind of a decision as a grey chip with its icon; colour is left to the age and the slot clock. */
 export function kindChip(d: Decision) {
@@ -1045,16 +1047,20 @@ export function decisionHtml(d: Decision, where: boolean | 'today' = false) {
   // While away the Dispatcher may be deciding it now (T-0316); an answer here still goes first.
   const judging = d.away?.judging ? `<span class="pill" data-tone="accent">${sym('s-coffee')}${t('awm.judging')}</span>` : '';
   // In the Dispatcher's tray a card that is not the selected one is its head only (T-0352): who asks and what, in one line.
-  const sum = d.source === 'permission' ? (d.code?.trim().split('\n')[0] || b.what) : d.title;
+  const sum = d.source === 'permission' ? (d.code?.trim().split('\n')[0] || b.what) : d.loopStart?.title ?? d.title;
   const whoHtml = inWorker ? esc(src) : `${esc(who)}${x?.title ? `<span class="wt"> · ${esc(x.title)}</span>` : ''}${sum && !inRow ? `<span class="ws"> · ${esc(sum)}</span>` : ''}`;
+  // A card that comes from a loop names it with its round (T-0687).
+  const from = d.loopStart ? null : loopOfDecision(d, S!.loops ?? [], x);
+  const fromText = from ? `${from.title} · ${t('loop.round', { n: from.round })}` : '';
+  const loop = from ? `<span class="lp-who" data-tip="${esc(fromText)}" data-tip-clip>${sym('s-loop')}<span>${esc(fromText)}</span></span>` : '';
   const openBtn = where ? '' : `<button type="button" class="btn btn-icon btn-sm btn-ghost dopen" data-action="dec-open" data-id="${d.id}" tabindex="-1" aria-label="${esc(t('dec.open'))}" data-tip="${esc(t('dec.open'))}">${sym('s-chev')}</button>`;
   // A folded card says how many refs it has (T-0366); the open one lists them.
   const nRefs = d.refs?.length ?? 0;
   const refsN = nRefs && !where ? `<span class="shot-n drefs-n" role="img" aria-label="${esc(t('dec.refsN', { n: nRefs }))}" data-tip="${esc(t('dec.refsN', { n: nRefs }))}">${sym('s-doc')}${nRefs}</span>` : '';
-  const headOf = (extra = '') => `<div class="src">${kindChip(d)}<span class="who">${whoHtml}</span>${judging}${refsN}${deadlineHtml(d)}${ageHtml(d)}${extra}${openBtn}</div>`;
+  const headOf = (extra = '') => `<div class="src">${kindChip(d)}<span class="who">${whoHtml}</span>${loop}${judging}${refsN}${deadlineHtml(d)}${ageHtml(d)}${extra}${openBtn}</div>`;
   const head = headOf();
   const hold = d.taskId ? `<div class="dhold" data-task="${esc(d.taskId)}" hidden><i><b></b></i><span></span></div>` : '';
-  const btn = (val: string, text: string, cls = '') => `<button class="btn${cls}" data-action="answer" data-id="${d.id}" data-val="${esc(val)}">${text}${kbd(val)}</button>`;
+  const btn = (val: string, text: string, cls = '', attrs = '') => `<button class="btn${cls}" data-action="answer" data-id="${d.id}" data-val="${esc(val)}"${attrs}>${text}${kbd(val)}</button>`;
   // Its id says where it is drawn, so the same card in two places is two elements (T-0323).
   const id = `${inWorker ? 'wdec' : inRow ? 'tdec' : 'dec'}-${d.id}`;
   if (d.source === 'permission') {
@@ -1127,6 +1133,7 @@ export function decisionHtml(d: Decision, where: boolean | 'today' = false) {
   if (d.source === 'bot' && d.bot) {
     return botCardHtml(d, { cls: `${sel ? ' sel' : ''}${full}`, id, card, head, hold, approve: btn(ALLOW, t('bot.approve'), ' btn-primary'), reject: btn(DENY, t('bot.reject')), reply: inWorker ? '' : foldBtn('reply', d, hint), custom });
   }
+  if (d.loopStart) return loopStartHtml(d, { cls: `${sel ? ' sel' : ''}${full}`, id, card, head, hold, btn, reply: inWorker ? '' : foldBtn('reply', d, hint), custom });
   if (d.source === 'plan') {
     return planCardHtml(d, inWorker, { cls: `${sel ? ' sel' : ''}${full}`, open: sel || !!where, id, card, head, hold, approve: btn(ALLOW, t('plan.approve'), ' btn-primary'), reply: inWorker ? '' : foldBtn('reply', d, hint), custom });
   }

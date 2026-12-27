@@ -5,9 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { loopsTools } from '../src/main/agents/board/loops';
 import { automations } from '../src/main/automations';
+import { answerStart, changeStart, checkStart } from '../src/main/loopStart';
+import { loops } from '../src/main/loops';
 import { store } from '../src/main/store';
 import type { Dispatcher } from '../src/main/agents/dispatcher';
-import type { Repo } from '../src/shared/types';
+import type { LoopLimits, Repo } from '../src/shared/types';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-loop-tools-'));
 process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 }); } catch { /* the OS temp cleanup takes it */ } });
@@ -25,23 +27,48 @@ async function call(name: string, args: Record<string, unknown> = {}) {
 }
 const START = { repo: 'demo', steps: ['Propose improvements', 'Build the recommended ones'] };
 const one = () => automations.loops()[0];
+/** The open start card, and a loop started as the user's Start does. */
+const card = () => store.data.decisions.find((d) => d.loopStart && d.status === 'pending')!;
+const begin = (limits: LoopLimits) => loops.begin({ ...START, limits });
 
 beforeEach(() => {
   Object.assign(turn, { auto: false, run: false, loop: null, remote: false });
   Object.assign(store.data, { automations: [], chat: [], tasks: [], decisions: [], repos: [{ name: 'demo', url: '', path: tmp, description: '', defaultBranch: 'main', addedAt: '' } as Repo] });
 });
 
-test('loop tools: a loop starts in the user\'s turn with their limit, and not without one', async () => {
-  const none = await call('start_loop', START);
-  assert.ok(none.bad);
-  assert.match(none.text, /at least one limit from the user/);
-  assert.equal(automations.loops().length, 0);
+test('loop tools: start_loop posts a card with the limits the user named, and starts nothing', async () => {
   const made = await call('start_loop', { ...START, rounds: 3, usd: 50 });
   assert.equal(made.bad, false);
   assert.match(made.text, /Limits: 3 round\(s\), \$50/);
-  assert.deepEqual(one().loop.steps, START.steps);
-  assert.ok((await call('start_loop', { ...START, rounds: 1 })).bad, 'one per repository');
+  assert.equal(automations.loops().length, 0);
+  assert.deepEqual(card().loopStart!.limits, { rounds: 3, usd: 50 });
+  assert.equal(card().userOnly, true);
   assert.ok((await call('start_loop', { ...START, repo: 'nope', rounds: 1 })).bad);
+});
+
+test('loop tools: with no limit named the card has none, and Start is refused until the user sets one', async () => {
+  assert.match((await call('start_loop', START)).text, /none yet/);
+  const d = card();
+  assert.deepEqual(d.loopStart!.limits, {});
+  const yes = d.options[0].label;
+  assert.throws(() => checkStart(d, yes), /at least one limit/);
+  changeStart(d.id, { rounds: 2 });
+  checkStart(d, yes);
+  assert.equal(answerStart(d, yes), true);
+  assert.deepEqual(one().loop.steps, START.steps);
+  assert.deepEqual(one().loop.limits, { rounds: 2 });
+  assert.ok((await call('start_loop', { ...START, rounds: 1 })).bad, 'one per repository');
+});
+
+test('loop tools: called again, the open card changes; Cancel starts nothing and the user\'s own words are for the Dispatcher', async () => {
+  await call('start_loop', { ...START, rounds: 3 });
+  const { id } = card();
+  assert.match((await call('start_loop', { ...START, usd: 20 })).text, /changed/);
+  assert.equal(card().id, id);
+  assert.deepEqual(card().loopStart!.limits, { rounds: 3, usd: 20 });
+  assert.equal(answerStart(card(), 'only the first step please'), false);
+  assert.equal(answerStart(card(), card().options[1].label), true);
+  assert.equal(automations.loops().length, 0);
 });
 
 test('loop tools: in a turn the user did not start, only their own words start a loop', async () => {
@@ -56,7 +83,7 @@ test('loop tools: in a turn the user did not start, only their own words start a
 });
 
 test('loop tools: a limit is lowered freely, and raised or taken off only on the user\'s word', async () => {
-  await call('start_loop', { ...START, rounds: 3, usd: 50 });
+  begin({ rounds: 3, usd: 50 });
   turn.auto = true;
   const { id } = one();
   assert.equal((await call('set_loop_limits', { id, rounds: 2 })).bad, false);
@@ -75,7 +102,7 @@ test('loop tools: a loop is not started or given more from the phone', async () 
 });
 
 test('loop tools: pause, resume, stop after the round and the list say how it stands', async () => {
-  await call('start_loop', { ...START, rounds: 3 });
+  begin({ rounds: 3 });
   const { id } = one();
   await call('pause_loop', { id });
   assert.match((await call('list_loops')).text, /"state": "paused"/);
@@ -92,7 +119,7 @@ test('loop tools: pause, resume, stop after the round and the list say how it st
 });
 
 test('loop tools: report_loop keeps what was turned down, only in the loop\'s own turn', async () => {
-  await call('start_loop', { ...START, rounds: 3 });
+  begin({ rounds: 3 });
   assert.ok((await call('report_loop', { nothing_left: true })).bad);
   turn.loop = one().id;
   await call('report_loop', { nothing_left: true, rejected: [{ title: 'Rewrite it', why: 'too large' }], skipped: [{ title: 'Later', why: 'six already' }] });

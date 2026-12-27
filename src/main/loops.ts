@@ -65,7 +65,7 @@ class Loops {
     return briefing(a, automations.loops(), store.data.tasks, store.data.decisions);
   }
 
-  private get(id: string): LoopAuto {
+  get(id: string): LoopAuto {
     const a = automations.loops().find((x) => x.id === id);
     if (!a) throw new Error(`No loop ${id}. Check list_loops.`);
     return a;
@@ -210,6 +210,8 @@ class Loops {
     if (why) throw new Error(why);
     const a = newLoop({ id: uid(), repo: repo.name, steps, title: x.title, limits: x.limits, now: nowIso() });
     const note = limitsLine(a.loop.limits);
+    // The card of the repository's last loop gives way to this one's.
+    for (const old of automations.loops()) if (old.loop.repo === repo.name) old.loop.hidden = true;
     store.event(t('ev.loopStarted', { title: a.title, repo: repo.name, limits: note }), { k: 'loopStarted', title: a.title, note });
     automations.addLoop(a);
     return a;
@@ -276,6 +278,14 @@ class Loops {
       if (isPaused(x)) await workers.stopPaused(x.id, 'dispatcher');
       else if (w && workers.currentTask(w)?.id === x.id && x.status !== 'done') await workers.stop(w.id, 'dispatcher');
     });
+    store.changed();
+  }
+
+  /** One that is over: its card leaves the sidebar. The loop itself stays, for what the next one is told. */
+  hide(id: string) {
+    const { loop: l } = this.get(id);
+    if (l.state !== 'ended') return;
+    l.hidden = true;
     store.changed();
   }
 

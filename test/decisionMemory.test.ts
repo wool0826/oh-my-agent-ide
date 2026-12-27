@@ -123,3 +123,7 @@ test('decisionMemory: an older line whose answer only put off or cancelled is cl
   assert.equal(noiseLine('- Dispatcher: Release now? → 대기 _(2026-12-05)_'), true);
   assert.equal(noiseLine('- Dispatcher: Which CI provider? → GitHub Actions _(2026-12-05)_'), false);
 });
+
+test('decisionMemory: a loop\'s start card is not a decision to remember', () => {
+  assert.equal(worthRemembering({ ...d('dispatcher', 'Repeat this?', 'Start'), loopStart: { title: 'Improve it', repo: 'demo', steps: ['Improve it'], limits: { rounds: 3 } } } as never), false);
+});

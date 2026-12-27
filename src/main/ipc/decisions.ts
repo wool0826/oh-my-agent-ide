@@ -18,6 +18,7 @@ import { away } from '../away';
 import { answerScriptCard } from '../scripts';
 import { answerUpdateCard } from '../updateApp';
 import { answerHoldCard } from '../prmonitor';
+import { answerStart, checkStart } from '../loopStart';
 import { AWAY_CHOICES, AWAY_RULES, type AwayChoice } from '../../shared/awayMode';
 
 /**
@@ -26,18 +27,23 @@ import { AWAY_CHOICES, AWAY_RULES, type AwayChoice } from '../../shared/awayMode
  * Dispatcher, which hears it with that message, so no turn of its own starts.
  */
 export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = false) {
+  const card = store.data.decisions.find((x) => x.id === id);
+  if (card) checkStart(card, ans);
   const d = answerDecision(id, ans);
   if (!d) return;
   const shown = shownAnswer(t, d, ans);
   const who = d.workerId ? `${d.workerId}: ` : '';
   store.chat('decision', `${who}${oneLine(decisionName(d), 80)} → ${shown}`);
+  // A loop's start card (T-0687): Start and Cancel are the app's to carry out; the Dispatcher hears of it with its next turn.
+  if (d.loopStart && answerStart(d, ans)) return;
   // run_script (T-0486): the run answer runs the script as shown; its [Shell run] result is the Dispatcher's next turn.
   const run = d.script ? answerScriptCard(d, ans) : null;
   // update_app (T-0519): the yes starts the update; the Dispatcher hears whether it did.
   const update = d.appUpdate ? answerUpdateCard(d, ans) : null;
   // A PR held because its screens could not be compared (T-0569): the first option puts it back to merge without them.
   const hold = d.mergeHold ? answerHoldCard(d, ans) : null;
-  const heard = update ? update.heard : hold ? hold.heard : run === 'changed' ? `${ans} (it did not run: the saved script was changed or removed after the card was posted; call run_script again to ask with the command as it is now)` : ans;
+  const heard = update ? update.heard : hold ? hold.heard : run === 'changed' ? `${ans} (it did not run: the saved script was changed or removed after the card was posted; call run_script again to ask with the command as it is now)`
+    : d.loopStart ? `${ans} (the loop "${d.loopStart.title}" on ${d.loopStart.repo} did not start; to ask with what they want changed, call start_loop again)` : ans;
   // A mock-up's card (T-0520) tells the Dispatcher the mock-up task and the chosen option's link too.
   if (d.source === 'dispatcher' && !inChat && run !== 'run') dispatcher.decisionAnswered(d.title, heard, via === 'telegram', partsNote(d.parts, ans) !== null, [mockupNote(d, ans, store.data.tasks), pickNote(d.id, automations.loops())].filter(Boolean).join('\n'));
   update?.start();

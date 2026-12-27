@@ -93,3 +93,7 @@ test('decision deadline: the phone message shows it, and the answer it settled w
   assert.equal(shownAnswer(say, { source: 'dispatcher', deadline: { at, option: null, hit: true } }, 'Split'), 'Split · dec.ddl.auto');
   assert.equal(shownAnswer(say, { source: 'dispatcher' }, 'Split'), 'Split');
 });
+
+test('decision deadline: a loop\'s start card takes none', () => {
+  assert.match(String(got(deadlineFrom({ deadline_minutes: 10 }, { ...card(), loopStart: { title: 'Improve it', repo: 'demo', steps: ['Improve it'], limits: { rounds: 3 } } }, NOW))), /own press only/);
+});

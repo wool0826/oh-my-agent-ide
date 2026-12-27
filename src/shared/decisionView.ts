@@ -7,12 +7,13 @@ import type { Decision, Task } from './types';
  * keeps meanwhile, and the keys of the selected card. Pure, so the renderer and the tests share it.
  */
 
-export type DecisionKind = 'command' | 'permission' | 'question' | 'plan' | 'bot';
+export type DecisionKind = 'command' | 'permission' | 'question' | 'plan' | 'bot' | 'loop';
 
 /** A command asks to run a shell line (its code starts with "$ "); any other permission is about files or a tool. */
-export function decisionKind(d: Pick<Decision, 'source' | 'code'>): DecisionKind {
+export function decisionKind(d: Pick<Decision, 'source' | 'code'> & Partial<Pick<Decision, 'loopStart'>>): DecisionKind {
   if (d.source === 'plan') return 'plan';
   if (d.source === 'bot') return 'bot';
+  if (d.loopStart) return 'loop';
   if (d.source === 'permission') return String(d.code ?? '').startsWith('$ ') ? 'command' : 'permission';
   return 'question';
 }

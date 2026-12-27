@@ -1,0 +1,51 @@
+/* Loops (T-0687): the loop's card in the sidebar, its start card and its name on decision cards. */
+
+/* The loop's mark: its state's colour, still while it runs (a running task's glyph turns). */
+.lp-ic svg { animation: none; }
+.rg-h .lp-ic, .rg-h .lp-ic svg { width: var(--icon-md); height: var(--icon-md); }
+.lp > .rg-h > b { color: var(--text-primary); }
+.lp > .rg-h > small { flex: 0 1 auto; min-width: 0; max-width: 45%; font-size: inherit; font-weight: 400; color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* A round that is over: one line that opens to its tasks */
+.lp-old { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: start; }
+.row.lp-old > .t { flex-direction: row; align-items: baseline; gap: var(--space-6); }
+.row.lp-old > .t b { flex: 1; min-width: 0; font-weight: 600; color: var(--text-secondary); }
+.lp-old > .t small { flex: none; font-variant-numeric: tabular-nums; }
+.lp-chev { flex: none; width: var(--icon-chev); height: var(--icon-chev); color: var(--text-tertiary); transition: transform var(--dur-fast) var(--ease-out); }
+.lp-old[aria-expanded="true"] > .lp-chev { transform: rotate(90deg); }
+.lp-in { padding-left: var(--space-12); }
+
+/* The round under way: its number, what waits for the user, its step */
+.lp-cur { display: flex; align-items: center; gap: var(--space-6); padding: var(--space-6) var(--space-8) var(--space-2); font-size: var(--fs-caption2); font-weight: 600; color: var(--text-secondary); }
+.lp-cur > b { flex: 1 0 auto; font-weight: 600; color: var(--text-primary); white-space: nowrap; }
+.lp-ph { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Why a loop is over is a line of its own. */
+.lp-cur > .lp-ph:first-child { flex: 1; }
+.lp-cur > .lp-ph:first-child::first-letter { text-transform: uppercase; }
+.lp-pick { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); height: 18px; padding: 0 var(--space-6); border: 0; border-radius: var(--radius-full); background: var(--state-ask); color: var(--text-on-ask); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
+.lp-pick .sym { width: var(--icon-chev); height: var(--icon-chev); }
+.lp-pick:hover { filter: brightness(1.08); }
+
+/* The foot: spend against its limit, the end time, the buttons */
+.lp-ft { display: flex; align-items: center; gap: var(--space-4); margin-top: var(--space-4); padding: var(--space-4) var(--space-4) var(--space-2) var(--space-8); border-top: 1px solid var(--border-subtle); font-size: var(--fs-caption2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.lp-mt { flex: none; width: 44px; height: 4px; margin-right: var(--space-2); border-radius: var(--radius-full); background: var(--surface-track); box-shadow: var(--rim); overflow: hidden; }
+.lp-mt i { display: block; height: 100%; border-radius: inherit; background: var(--text-secondary); }
+.lp-sum { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The start card: the steps in a row, the repository, the three limits */
+.dec .kv.lp-kv { grid-template-columns: max-content minmax(0, 1fr); align-items: center; row-gap: var(--space-8); margin: var(--space-6) 0 var(--space-8); }
+.lp-steps, .lp-lim { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
+.lp-lim { gap: var(--space-8); }
+.lp-steps > .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-tertiary); }
+.lp-steps > .achip { white-space: normal; }
+.lp-kv .dd-btn > .ic { flex: none; }
+.lp-kv .dd-btn > .ic svg { width: var(--icon-md); height: var(--icon-md); color: inherit; }
+.lp-until { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--text-tertiary); }
+.lp-until .sym { width: var(--icon-md); height: var(--icon-md); }
+.lp-until .inp.time { width: 104px; text-align: center; font-variant-numeric: tabular-nums; }
+.lp-start .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
+
+/* The loop's name on a card that comes from it */
+.lp-who { flex: 0 1 auto; min-width: 0; max-width: 45%; display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--fs-caption2); color: var(--text-secondary); }
+.lp-who > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-who .sym { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--accent-text); }

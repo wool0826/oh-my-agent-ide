@@ -10,6 +10,7 @@ import { closePop, markFont, openFontPicker, pop, stepValue, syncStep } from './
 import { $, call, markBad, S, t, toast, tryCall, ui, worker } from './core';
 import { renderPalette } from './palette';
 import { afterMergeLimit } from './afterMerge';
+import { loopFieldLeft, loopFieldTyped } from './loopCard';
 import { setJira, setRepoSkill, syncPorts } from './repos';
 import { openMascotPicker } from './mascotSettings';
 import { pickSeg } from './segments';
@@ -54,6 +55,7 @@ export async function windowChange(e: Event) {
   const el = e.target as HTMLSelectElement;
   if (el.id === 'repo-step') syncPorts();
   if (el.id === 'am-limit') { await afterMergeLimit(el as unknown as HTMLInputElement); return; }
+  if (el.dataset.loopCard) { loopFieldLeft(el as unknown as HTMLInputElement); return; }
   if (el.dataset.change === 'sound-kind') syncSoundRows();
   if (el.dataset.change === 'away-on') { await switchAway((el as unknown as HTMLInputElement).checked); return; }
   if (el.dataset.change === 'theme-mode') { themeModeChanged((el as unknown as HTMLInputElement).value); return; }
@@ -107,6 +109,7 @@ export function windowInput(e: Event) {
   if (el.id === 'acc-ollama-url' || el.id === 'acc-ollama-key') ollamaForget();
   if (el.id === 'set-vol') syncSlider(el);
   if (el.classList.contains('step-v')) syncStep(el, false);
+  if (el.dataset.loopCard) { loopFieldTyped(el); return; }
   if (el.id === 'set-fsize') previewFont();
   if (el.id === 'dnote-in') { const d = ui.diffDraft.get(el.dataset.wid ?? ''); if (d) d.text = el.value; }
   if (el.id === 'bh-ask') { autosize(el as unknown as HTMLTextAreaElement); askReady(el as unknown as HTMLTextAreaElement); }

@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SIDE_GLYPH, SIDE_RAIL, railBadge, railOpensView, secShown } from '../src/shared/sideRail';
 
-test('side rail: eight sections in four groups, bots first, then decisions, and Today with the archive last', () => {
-  assert.deepEqual(SIDE_RAIL, [['bots'], ['dec'], ['run', 'pr', 'queue', 'err'], ['done', 'arch']]);
-  assert.equal(new Set(SIDE_RAIL.flat()).size, 8);
+test('side rail: nine sections in four groups, bots first, then decisions, loops above the running work, and Today with the archive last', () => {
+  assert.deepEqual(SIDE_RAIL, [['bots'], ['dec'], ['loop', 'run', 'pr', 'queue', 'err'], ['done', 'arch']]);
+  assert.equal(new Set(SIDE_RAIL.flat()).size, 9);
   for (const sec of SIDE_RAIL.flat()) assert.ok(SIDE_GLYPH[sec], sec);
 });
 
