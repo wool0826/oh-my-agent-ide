@@ -15,6 +15,8 @@ export type EvKind =
   // the Dispatcher
   | 'limitPaused' | 'limitHeld' | 'accountsOff' | 'resumed' | 'dStopped' | 'dError' | 'noAccount' | 'autoPaused' | 'newChat' | 'cleared'
   | 'compacted' | 'compactFailed' | 'dayBudget'
+  // a loop (T-0686)
+  | 'loopStarted' | 'loopResumed' | 'loopPaused' | 'loopEnded'
   // repositories and the saved state
   | 'cloning' | 'registered' | 'setupFailed' | 'state';
 
@@ -96,6 +98,10 @@ export const EV_KINDS: Record<EvKind, KindInfo> = {
   compacted: { icon: 'compact', tone: '' },
   compactFailed: { icon: 'alert', tone: 'danger', attention: true },
   dayBudget: { icon: 'alert', tone: 'warning', attention: true },
+  loopStarted: { icon: 'refresh', tone: 'accent' },
+  loopResumed: { icon: 'started', tone: 'accent' },
+  loopPaused: { icon: 'pause', tone: 'warning', attention: true },
+  loopEnded: { icon: 'check', tone: '', attention: true },
   cloning: { icon: 'repo', tone: '' },
   registered: { icon: 'repo', tone: 'success' },
   setupFailed: { icon: 'alert', tone: 'danger', attention: true },

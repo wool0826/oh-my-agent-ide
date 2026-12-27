@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { automations } from '../../automations';
 import { t } from '../../i18n';
 import { loadSettings } from '../../settings';
 import { log } from '../../log';
@@ -24,6 +25,7 @@ import { isUsageHeld } from '../../../shared/usageHold';
 import { isPaused } from '../../../shared/pause';
 import { reopenNote, stepView } from '../../../shared/steps';
 import { answerResumes, setStatus } from '../../../shared/taskStatus';
+import { joinLoop } from '../../../shared/loops';
 import { followUpLine, followUpTask, followUpTitle, isCommit, isOver, lastWay } from '../../../shared/followUp';
 import { adoptBranch, branchNow, branchRead } from '../../taskBranch';
 import { defaultTaskBranch } from '../../../shared/taskBranch';
@@ -225,7 +227,7 @@ export function post(m: WorkerManager, w: Worker, msg: string): 'sent' | 'slot' 
     return 'limit';
   }
   // Paused for a usage limit: going on needs a slot like any other resume.
-  if (cur?.status === 'queued' && !hasSlot(m, w)) {
+  if (cur?.status === 'queued' && !hasSlot(m, w, cur)) {
     waitForSlot(m, w, cur, msg);
     return 'slot';
   }
@@ -330,6 +332,9 @@ export function commitSeen(m: WorkerManager, w: Worker, tool: string, summary: s
   if (!parent || ask?.parentId !== parent.id) return;
   m.followUpAsk.delete(w.id);
   const task = followUpTask(parent, { id: store.nextTaskId(), title: followUpTitle(ask.title, ask.text, parent.title), prompt: ask.text, now: nowIso() });
+  // More work on a loop's task belongs to its round (T-0686).
+  const mark = joinLoop({ from: [parent] }, automations.loops(), store.data.tasks);
+  if (mark && 'loop' in mark) task.loop = mark.loop;
   task.workerId = w.id;
   store.data.tasks.push(task);
   w.taskIds.push(task.id);

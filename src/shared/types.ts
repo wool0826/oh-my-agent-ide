@@ -304,6 +304,8 @@ export interface Task {
   lessonChecked?: boolean;
   /** The bot whose run created it (shared/bots.ts); its Bot Home lists it. */
   botId?: string | null;
+  /** The loop it belongs to, with the round and the step it joined (T-0686, shared/loops.ts). `pick`: the user picked it, or it follows such a task. */
+  loop?: { id: string; round: number; step: number; pick?: boolean } | null;
   /** A bot builder task (T-0315, shared/botBuild.ts): its Worker may try a bot package and propose it for approval. */
   role?: 'bot-builder' | null;
 }
@@ -960,6 +962,91 @@ export interface Automation {
   botId?: string;
 }
 
+/** What ends a loop (T-0686, shared/loops.ts), as the user gave it: at least one. usd: the API-equivalent estimate. */
+export interface LoopLimits { rounds?: number; until?: string; usd?: number }
+
+/** running; paused: nothing of it goes on; ending: what runs finishes and nothing new starts; ended. */
+export type LoopState = 'running' | 'paused' | 'ending' | 'ended';
+
+/**
+ * Why a loop ends or is paused. rounds, until, usd: that limit; nothing: no work worth doing left; noMerge: two rounds
+ * in a row with nothing merged; user: the user stopped or paused it; failed: a task failed twice; error: its message
+ * did not get through; repo: its repository is no longer registered.
+ */
+export type LoopWhy = 'rounds' | 'until' | 'usd' | 'nothing' | 'noMerge' | 'user' | 'failed' | 'error' | 'repo';
+
+/** A proposal the Dispatcher turned down or left out in a round, with its reason. */
+export interface LoopNote { title: string; why: string }
+
+export interface LoopRound { n: number; startedAt: string; endedAt: string | null; rejected?: LoopNote[]; skipped?: LoopNote[] }
+
+/** A decision card a loop posted: its question and the answer once it came (a card itself is deleted a day after). */
+export interface LoopCard { id: string; round: number; title: string; answer?: string | null }
+
+/** Repeating work in rounds (T-0686): each step's text goes to the Dispatcher in turn, once the step before is over. */
+export interface Loop {
+  repo: string;
+  /** What each step asks for, in the user's words. */
+  steps: string[];
+  limits: LoopLimits;
+  state: LoopState;
+  why: LoopWhy | null;
+  /** The step of the round it is at, from 0. */
+  step: number;
+  /** The step's message: due to be sent, with the Dispatcher, or answered (its tasks are then waited for). */
+  turn: 'due' | 'sent' | 'done';
+  /** Times in a row the step's message got no answer. */
+  tries: number;
+  /** The step's message was sent before and its turn did not end: the next one says so. */
+  again?: boolean;
+  /** Every round, the one under way last. */
+  rounds: LoopRound[];
+  cards: LoopCard[];
+  /** Stop once this round is over. */
+  stopAfter?: boolean;
+  /** The Dispatcher found nothing worth doing: it ends with this round. */
+  nothing?: boolean;
+  /** The tasks its pause stopped, which its resume goes on with. */
+  paused?: string[];
+  /** The failed tasks the user was already asked about. */
+  asked?: string[];
+  /** The failed tasks the app could not run again: they count as failed twice. */
+  noRetry?: string[];
+  /** The card that asked whether to go on (why failed or error); kept once answered. */
+  ask?: string;
+  /** What the Dispatcher's own turns for it cost, besides its tasks (USD, API-equivalent). */
+  turnUsd?: number;
+  endedAt?: string | null;
+}
+
+/** A loop is an automation set off by its own rounds: kept in the same list, sent the same way. */
+export interface LoopAuto extends Omit<Automation, 'trigger'> { trigger: { kind: 'round' }; loop: Loop }
+
+/** A loop as the window and the Dispatcher's list_loops read it (shared/loops.ts loopView). */
+export interface LoopView {
+  id: string;
+  title: string;
+  repo: string;
+  steps: string[];
+  limits: LoopLimits;
+  state: LoopState;
+  why: LoopWhy | null;
+  stopAfter: boolean;
+  /** The round under way (or the last one), from 1, and its step, from 0. */
+  round: number;
+  step: number;
+  /** What it does now: its message is with the Dispatcher, its tasks are under way, or neither. */
+  doing: 'turn' | 'tasks' | null;
+  /** Everything it cost so far, its tasks and the Dispatcher's turns (USD, API-equivalent). */
+  usd: number;
+  createdAt: string;
+  endedAt: string | null;
+  /** Each round, oldest first: its task ids and what they cost. */
+  rounds: (LoopRound & { tasks: string[]; usd: number })[];
+  /** Its decision cards not answered yet. */
+  waiting: LoopCard[];
+}
+
 /**
  * How a bot's tasks run: the Workers' own modes. auto: as any task; plan: the Worker plans first and the user approves;
  * report: the Worker only reads and reports (T-0345, Task.readOnly).
@@ -1114,6 +1201,8 @@ export interface AppState {
   /** The user's memos, shown in the right sidebar's Memos tab. */
   memos: Memo[];
   automations: Automation[];
+  /** Loops (T-0686, shared/loops.ts), newest last: apart from `automations`, which has none of them. */
+  loops?: LoopView[];
   /** Bots (shared/bots.ts), with their triggers among `automations`. */
   bots: Bot[];
   /** Characters of each bot's memory file, by bot id (T-0339). */

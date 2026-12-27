@@ -3,7 +3,7 @@ import { log } from './log';
 import { nowIso, uid } from './util';
 import { t } from './i18n';
 import { atLimit, autoTitle, automationMessage, clampPerDay, countRun, editedAutomation, eventContext, isDue, matchesEvent, nextRun, normalizeTrigger, type AutoEvent } from '../shared/automations';
-import type { Automation, AutoTrigger } from '../shared/types';
+import type { Automation, AutoTrigger, LoopAuto } from '../shared/types';
 
 type Input = { prompt: string; title?: string; trigger: AutoTrigger; maxPerDay?: number | null; botId?: string };
 
@@ -12,21 +12,38 @@ type Input = { prompt: string; title?: string; trigger: AutoTrigger; maxPerDay?:
  * them). The message goes in like one the user typed, so tasks are made, routed and queued the way they always are.
  * A scheduled one whose time passed while the app was closed runs once at the next start. One at its limit for the
  * day skips what sets it off until the next day.
+ * A loop (T-0686, main/loops.ts) is kept in the same list and its steps go the same way, but its rounds set it off:
+ * what lists, edits or fires an automation does not see it.
  */
 class Automations {
   private timer: NodeJS.Timeout | null = null;
-  private send: (text: string, a: Automation) => string | void = () => undefined;
+  private send: (text: string, a: Automation | LoopAuto) => string | void = () => undefined;
   /** An automation that must not fire now: a paused bot's (main/bots.ts sets it). */
   held: (a: Automation) => boolean = () => false;
   /** A bot's precheck (T-0345, main/bots.ts): null when none applies, else whether the run goes on. */
   precheck: (a: Automation) => Promise<boolean> | null = () => null;
+  /** Hears each look at the clock (main/loops.ts): a loop's end time, and a step that waits for a free moment. */
+  onTick: (now: Date) => void = () => undefined;
 
-  list(): Automation[] {
+  private all(): (Automation | LoopAuto)[] {
     return (store.data.automations ??= []);
   }
 
+  list(): Automation[] {
+    return this.all().filter((x): x is Automation => !isLoop(x));
+  }
+
+  loops(): LoopAuto[] {
+    return this.all().filter(isLoop);
+  }
+
+  addLoop(a: LoopAuto) {
+    this.all().push(a);
+    store.changed();
+  }
+
   /** `send` hands an automation's message to the Dispatcher and gives back its chat message's id. */
-  start(send: (text: string, a: Automation) => string | void) {
+  start(send: (text: string, a: Automation | LoopAuto) => string | void) {
     this.send = send;
     this.timer ??= setInterval(() => this.tick(), 30_000);
     setTimeout(() => this.tick(), 5_000);
@@ -47,7 +64,7 @@ class Automations {
       maxPerDay: clampPerDay(input.maxPerDay),
       ...(input.botId ? { botId: input.botId } : {}),
     };
-    this.list().push(a);
+    this.all().push(a);
     store.changed();
     return a;
   }
@@ -74,10 +91,9 @@ class Automations {
   }
 
   remove(id: string): boolean {
-    const list = this.list();
-    const i = list.findIndex((x) => x.id === id);
-    if (i < 0) return false;
-    list.splice(i, 1);
+    const a = this.list().find((x) => x.id === id);
+    if (!a) return false;
+    this.all().splice(this.all().indexOf(a), 1);
     store.changed();
     return true;
   }
@@ -114,6 +130,12 @@ class Automations {
       }
       this.fire(a, '', now);
     }
+    this.onTick(now);
+  }
+
+  /** A loop's step, under a line that says where it is. */
+  sendStep(a: LoopAuto, text: string, context: string, now = new Date()) {
+    this.go(a, context, now, false, text);
   }
 
   /**
@@ -139,10 +161,10 @@ class Automations {
   /** Automations whose precheck is running. */
   private checking = new Set<string>();
 
-  private go(a: Automation, context: string, now: Date, schedule: boolean, prompt?: string) {
+  private go(a: Automation | LoopAuto, context: string, now: Date, schedule: boolean, prompt?: string) {
     a.lastRunAt = nowIso();
     a.runs = countRun(a, now);
-    if (schedule) a.nextRunAt = nextRun(a.trigger, now)?.toISOString() ?? null;
+    if (schedule && !isLoop(a)) a.nextRunAt = nextRun(a.trigger, now)?.toISOString() ?? null;
     log.info('automation fired', a.title);
     store.changed();
     try {
@@ -151,6 +173,8 @@ class Automations {
     } catch (e) { log.warn('automation failed to send', (e as Error).message); }
   }
 }
+
+const isLoop = (a: Automation | LoopAuto): a is LoopAuto => 'loop' in a;
 
 function normalize(trigger: AutoTrigger): AutoTrigger {
   const n = normalizeTrigger(trigger ?? { kind: 'merged' });
