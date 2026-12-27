@@ -9,6 +9,7 @@ are the choices made on the way. Follows T-0686.
    - Rejected: starting at once when the chat already named a limit. The card is then filled in, and the user still presses Start.
 2. **Asked for again, the open start card changes.**
    - One card per repository. Limits named now go over the ones on it; the rest stay, the user's own edits too.
+   - A card cannot be moved to a repository that has one open; the app says so.
 3. **Start stays pressable when it is blocked, and says why.**
    - It looks disabled (`aria-disabled`) and a press shows the reason: no limit, a time that cannot be read or has passed, a loop already in that repository. The app checks the same rule again (`startCardBlock`).
    - Rejected: a line of help on the card.
@@ -26,5 +27,5 @@ are the choices made on the way. Follows T-0686.
 9. **On the rail: the round of the one loop, or the number of loops when there are several.**
    - Its colour is that of the loop that needs the user most.
 10. **A loop that is over keeps its card until it is put away or its repository starts another.**
-    - "Again" opens a start card with the same steps and no limits.
+    - "Again" opens a start card with the same steps and no limits, or goes to the one open for that repository, unchanged.
 11. **A decision card names the loop and the round it came from**, not only the loop, since cards of earlier rounds wait on.

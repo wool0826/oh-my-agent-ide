@@ -58,9 +58,13 @@ test('loop card: loops under way come first, and one that is over goes once it i
   assert.deepEqual(shownLoops([{ ...over, hidden: true }, loop()]).map((l) => l.id), ['loop-1']);
 });
 
-test('loop card: a failed task gives way to its second run', () => {
-  const all: Record<string, { id: string; rerunOf?: string | null }> = { 'T-2': { id: 'T-2' }, 'T-3': { id: 'T-3', rerunOf: 'T-2' } };
-  assert.deepEqual(roundTasks(['T-2', 'T-3', 'T-gone'], (id) => all[id] ?? null).map((x) => x.id), ['T-3']);
+test('loop card: a task run again gives way to its second run, unless its PR is still open', () => {
+  const ids = (status: 'failed' | 'pr_open') => {
+    const all: Record<string, { id: string; status: typeof status | 'running'; rerunOf?: string }> = { 'T-2': { id: 'T-2', status }, 'T-3': { id: 'T-3', status: 'running', rerunOf: 'T-2' } };
+    return roundTasks(['T-2', 'T-3', 'T-gone'], (id) => all[id] ?? null).map((x) => x.id);
+  };
+  assert.deepEqual(ids('failed'), ['T-3']);
+  assert.deepEqual(ids('pr_open'), ['T-2', 'T-3']);
 });
 
 test('loop card: the sections below leave out the tasks of rounds under way only', () => {

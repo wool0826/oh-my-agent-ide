@@ -9,6 +9,8 @@ import { againStart, blockText, editStart, newStart, startCardBlock, stepLines, 
 import { limitsText, loopOn, startError } from '../shared/loops';
 import type { Decision, LoopLimits, LoopStart } from '../shared/types';
 
+const openCard = (repo: string) => store.data.decisions.find((d) => d.status === 'pending' && d.loopStart?.repo === repo);
+
 /** Asks the user to start a loop (T-0687): a card with its steps, repository and limits. A card open for the repository is changed instead. */
 export function askStart(x: { repo: string; steps: string[]; title?: string; limits: LoopLimits }): { id: string; again: boolean; start: LoopStart } {
   const repo = store.repo(x.repo)?.name;
@@ -17,7 +19,7 @@ export function askStart(x: { repo: string; steps: string[]; title?: string; lim
   const why = startError({ repo, steps, limits: false }, automations.loops());
   if (why) throw new Error(why);
   const now = { ...x, repo, steps };
-  const open = store.data.decisions.find((d) => d.status === 'pending' && d.loopStart?.repo === repo);
+  const open = openCard(repo);
   if (open) {
     const start = againStart(open.loopStart!, now);
     editDecision(open.id, { loopStart: start, detail: stepLines(steps) });
@@ -33,12 +35,21 @@ export function askStart(x: { repo: string; steps: string[]; title?: string; lim
   return { id: card.id, again: false, start };
 }
 
+/** The steps of a loop that is over, asked again with no limit filled in. A card open for the repository is left as it is. */
+export function repeatStart(id: string): string {
+  const { title, loop } = loops.get(id);
+  return openCard(loop.repo)?.id ?? askStart({ title, repo: loop.repo, steps: loop.steps, limits: {} }).id;
+}
+
 /** The user changed one thing on the card. */
 export function changeStart(id: string, edit: StartEdit) {
   const d = store.data.decisions.find((x) => x.id === id && x.status === 'pending');
   if (!d?.loopStart) return;
   const next = editStart(d.loopStart, edit, Date.now());
-  if (next.repo !== d.loopStart.repo && !store.repo(next.repo)) return;
+  if (next.repo !== d.loopStart.repo) {
+    if (!store.repo(next.repo)) return;
+    if (openCard(next.repo)) throw new Error(t('loop.no.card', { repo: next.repo }));
+  }
   d.loopStart = next;
   store.changed();
 }

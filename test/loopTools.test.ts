@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { loopsTools } from '../src/main/agents/board/loops';
 import { automations } from '../src/main/automations';
-import { answerStart, changeStart, checkStart } from '../src/main/loopStart';
+import { answerStart, changeStart, checkStart, repeatStart } from '../src/main/loopStart';
 import { loops } from '../src/main/loops';
 import { store } from '../src/main/store';
 import type { Dispatcher } from '../src/main/agents/dispatcher';
@@ -69,6 +69,26 @@ test('loop tools: called again, the open card changes; Cancel starts nothing and
   assert.equal(answerStart(card(), 'only the first step please'), false);
   assert.equal(answerStart(card(), card().options[1].label), true);
   assert.equal(automations.loops().length, 0);
+});
+
+test('loop tools: a loop that is over is asked again with no limits, and never over a card already open', async () => {
+  begin({ rounds: 3 });
+  const { id } = one();
+  await loops.stop(id, 'now', 'user');
+  const first = repeatStart(id);
+  assert.deepEqual([card().id, card().loopStart!.steps, card().loopStart!.limits], [first, START.steps, {}]);
+  changeStart(first, { rounds: 5 });
+  assert.equal(repeatStart(id), first);
+  assert.deepEqual(card().loopStart!.limits, { rounds: 5 });
+});
+
+test('loop tools: a card does not move to a repository that has one open', async () => {
+  store.data.repos.push({ ...store.data.repos[0], name: 'other' });
+  await call('start_loop', { ...START, rounds: 3 });
+  await call('start_loop', { ...START, repo: 'other', rounds: 3 });
+  const second = store.data.decisions.find((d) => d.loopStart?.repo === 'other')!;
+  assert.throws(() => changeStart(second.id, { repo: 'demo' }), /already has a start card/);
+  assert.equal(second.loopStart!.repo, 'other');
 });
 
 test('loop tools: in a turn the user did not start, only their own words start a loop', async () => {

@@ -57,11 +57,11 @@ export const loopMoney = (n: number) => (n >= 10 ? `$${Math.round(n).toLocaleStr
 /** How much of the spend limit is used, in percent; null without that limit. */
 export const loopBar = (l: Pick<LoopView, 'usd' | 'limits'>): number | null => (l.limits.usd ? Math.min(100, Math.max(0, Math.round((l.usd / l.limits.usd) * 100))) : null);
 
-/** A round's tasks as the card lists them: a failed one gives way to its second run. */
-export function roundTasks<T extends Pick<Task, 'id' | 'rerunOf'>>(ids: readonly string[], task: (id: string) => T | null): T[] {
+/** A round's tasks as the card lists them: one run again gives way to its second run, unless its PR still waits for a merge. */
+export function roundTasks<T extends Pick<Task, 'id' | 'rerunOf' | 'status'>>(ids: readonly string[], task: (id: string) => T | null): T[] {
   const all = ids.map(task).filter((x): x is T => !!x);
   const again = new Set(all.map((x) => x.rerunOf).filter(Boolean));
-  return all.filter((x) => !again.has(x.id));
+  return all.filter((x) => x.status === 'pr_open' || !again.has(x.id));
 }
 
 /** The tasks a card draws itself, so Running, PRs in review and Errors leave them out: those of the rounds under way. */
