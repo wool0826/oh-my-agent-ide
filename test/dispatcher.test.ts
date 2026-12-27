@@ -672,7 +672,7 @@ test('dispatcher: a card with several questions reaches it with each question an
   assert.deepEqual([d.status, d.step], ['pending', 2]);
   const ans = partsAnswer(d.parts!, 'After lunch');
   dispatcher.decisionAnswered(d.title, ans, false, partsNote(d.parts, ans) !== null);
-  assert.match(sent.join('\n'), /Question: Audit\nAnswers:\nL3 Gap: B\nL4 Text: An icon\nNote: After lunch/);
+  assert.match(sent.join('\n'), /Question: Audit\nAnswers:\nL3 Gap: B\nL4 Text: \(no option picked\)\n {2}The user's own words: An icon\nNote: After lunch/);
   turn('Noted.');
 });
 

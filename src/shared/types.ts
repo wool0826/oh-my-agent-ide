@@ -461,9 +461,10 @@ export interface DecisionRef { url?: string; path?: string; name?: string; optio
 
 /**
  * One question of a card that asks several (T-0500, shared/decisionParts.ts): its short key ("L3"), its text, its
- * options (the recommended one first), its refs and the user's pick so far (null until picked).
+ * options (the recommended one first), its refs, the user's pick so far (null until picked) and the words they wrote on
+ * it (T-0682, shared/opinion.ts).
  */
-export interface DecisionPart { key: string; question: string; options: DecisionOption[]; answer: string | null; refs?: DecisionRef[] }
+export interface DecisionPart { key: string; question: string; options: DecisionOption[]; answer: string | null; say?: string; refs?: DecisionRef[] }
 
 export interface Decision {
   id: string;
@@ -478,6 +479,13 @@ export interface Decision {
   questionKey: string | null;
   status: 'pending' | 'answered';
   answer: string | null;
+  /** question, dispatcher: the option marked while words are being written, not sent yet (T-0682). */
+  pick?: string;
+  /**
+   * The user's own words (T-0682): while it waits, what is written so far on its one question or on the summary of
+   * several; once answered, what they wrote with the option in `answer`. Words alone are the answer itself.
+   */
+  say?: string;
   createdAt: string;
   answeredAt: string | null;
   /** plan: the plan's WHAT / HOW / OUTPUT lines, shown on the card above the collapsed plan. */

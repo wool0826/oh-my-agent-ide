@@ -10,7 +10,8 @@ import { ALBUM_MAX, ALBUM_SETTLE_MS, pickFile, type PickedFile, type TgAttachmen
 import { HELD_DROP, HELD_RUN, answersByReply, choiceOf, readPress, remoteChoices, wordsRunScript, type TgButton } from '../../shared/remoteDecision';
 import { helloButtons, type RemoteLevel } from '../../shared/remoteNotice';
 import type { Decision } from '../../shared/types';
-import { partsAnswer, type StepAct } from '../../shared/decisionParts';
+import { onSummary, stepOf, type StepAct } from '../../shared/decisionParts';
+import type { DraftAct } from '../../shared/opinion';
 import { note } from '../../shared/tgMessage';
 
 /** A message that waits for /run or /drop, with the files it brought (already on the computer). */
@@ -45,7 +46,9 @@ export interface InboundDeps {
   /** Answers a decision as the user, from the phone. */
   answerDecision(id: string, answer: string): void;
   /** A step on a card with several questions (T-0500): the card after it, or null when it means nothing now. */
-  stepDecision(id: string, act: StepAct): Decision | null;
+  stepDecision(id: string, act: StepAct | DraftAct): Decision | null;
+  /** Sends a card with several questions as it is kept. */
+  sendParts(id: string): void;
   /** That card's message drawn again at its step. */
   redrawDecision(messageId: number, d: Decision): void;
   /** Ends a button press's spinner, with a short note. */
@@ -179,7 +182,7 @@ export class Inbound {
         note = say('tg.r.handled');
         if (msg !== undefined) this.d.clearButtons(msg);
       } else if (s.act === 'send') {
-        this.d.answerDecision(d.id, partsAnswer(d.parts));
+        this.d.sendParts(d.id);
         note = say('tg.b.send');
       } else {
         const next = this.d.stepDecision(d.id, s.act === 'pick' ? { act: 'pick', q: s.q, label: label! } : { act: s.act });
@@ -262,6 +265,14 @@ export class Inbound {
         if (!answersByReply(d, { level: this.d.level(), stale: isStale(m.date, this.d.now()) })) return this.tell(say('tg.r.desktopOnly'), m.message_id);
         // A saved script runs from the button under its whole command: its card goes again, with it when it fits.
         if (wordsRunScript(d, r.text)) { this.d.showDecision(d.id); return; }
+        // On a card with several questions the words belong to the question it shows (T-0682): the card comes again
+        // with the next one. On its summary they are the note, and send it.
+        if (d.parts?.length) {
+          const sum = onSummary(d);
+          this.d.stepDecision(d.id, sum ? { act: 'note', text: r.text } : { act: 'say', q: stepOf(d), text: r.text });
+          if (sum) this.d.sendParts(d.id); else this.d.showDecision(d.id);
+          return;
+        }
         return this.d.answerDecision(d.id, r.text);
       }
     }

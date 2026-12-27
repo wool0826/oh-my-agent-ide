@@ -14,9 +14,10 @@ import { log } from './log';
 import { prSettled, setStatus } from '../shared/taskStatus';
 import { closedNews, commitTold, madeSince } from '../shared/taskMerged';
 import { automations } from './automations';
-import { ask, createDecision, waitFor, withdraw } from './decisions';
+import { createDecision, waitFor, withdraw } from './decisions';
 import { MAX_CI_FIXES, ciFixBody, failedLogTail, parseChecks, planCiFix, readiness, runsOf, type Check, type RollupItem } from './prchecks';
 import { ownsPr } from '../shared/prOwner';
+import { ownWords } from '../shared/opinion';
 import { commentRef, reviewBody, sortComments, type PrComment } from '../shared/prComments';
 import { ranCheck } from '../shared/checkResult';
 import { adoptSeen, isBot, keepAfterSettle, parsePages, prBusy, prsToWatch, type PrWatch } from '../shared/prs';
@@ -202,23 +203,33 @@ function askAboutCi(task: Task, body: string, names: string) {
   const retry = t('ci.retry');
   const leave = t('ci.leave');
   store.pushUpdate(`${task.id} "${task.title}" CI still fails after ${MAX_CI_FIXES} automatic fixes (${names}); asked the user whether to keep fixing`);
-  ask({
+  const dec = createDecision({
     source: 'question', kind: 'ci', workerId: task.workerId, taskId: task.id,
     title: t('ci.capTitle', { n: MAX_CI_FIXES }), detail: names, code: null,
     options: [{ label: retry, description: t('ci.retryDesc', { n: MAX_CI_FIXES }) }, { label: leave, description: t('ci.leaveDesc') }],
     questionKey: null,
     reason: ciReason(t, { who: task.workerId ?? 'Worker', task, prNum: task.prUrl?.match(/\/pull\/(\d+)/)?.[1] ?? '?', fixes: MAX_CI_FIXES, names }),
-  }, entry.abort.signal).then(onCiAnswer(task, entry, retry, leave), () => asking.delete(task.id));
+  });
+  awaitCiAnswer(task, entry, dec);
 }
 
-/** The user's answer to the CI question: keep fixing (with what they typed, if anything), or leave it. */
-function onCiAnswer(task: Task, entry: { body: string }, retry: string, leave: string) {
-  return (ans: string) => {
+/**
+ * The user's answer to the CI question: keep fixing (with what they typed, if anything), or leave it; the Dispatcher
+ * hears what they wrote with that (T-0682). The labels are the card's, in the language it was asked in.
+ */
+function awaitCiAnswer(task: Task, entry: { body: string; abort: AbortController }, d: Decision) {
+  const [retry, leave] = d.options.map((o) => o.label);
+  waitFor(d.id, entry.abort.signal).then((ans) => {
     asking.delete(task.id);
-    if (ans === leave || task.prState !== 'OPEN') return;
+    if (ans === leave) {
+      if (d.say) store.pushUpdate(`${task.id} "${task.title}": the user answered the question about its failing CI with "${ans}". ${ownWords(d.say)}`);
+      return;
+    }
+    if (task.prState !== 'OPEN') return;
     task.ciFixAttempts = 0;
-    sendCiFix(task, ans === retry ? entry.body : `${entry.body}\n\nThe user says: ${ans}`);
-  };
+    const words = ans === retry ? d.say : ans;
+    sendCiFix(task, words ? `${entry.body}\n\nThe user says: ${words}` : entry.body);
+  }, () => asking.delete(task.id));
 }
 
 /**
@@ -231,8 +242,7 @@ export function resumeCiQuestion(d: Decision): boolean {
   if (d.kind !== 'ci' || !task?.prUrl || task.prState !== 'OPEN' || asking.has(task.id)) return false;
   const entry = { body: `Checks still fail on ${task.prUrl}: ${d.detail}. Read their logs with \`gh run view --log-failed\`.`, abort: new AbortController() };
   asking.set(task.id, entry);
-  // The labels the card shows, in the language it was asked in.
-  waitFor(d.id, entry.abort.signal).then(onCiAnswer(task, entry, d.options[0]?.label ?? '', d.options[1]?.label ?? ''), () => asking.delete(task.id));
+  awaitCiAnswer(task, entry, d);
   return true;
 }
 

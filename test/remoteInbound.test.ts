@@ -5,9 +5,10 @@ import type { TgMessage, TgUpdate } from '../src/shared/remote';
 import { TG_FILE_MAX } from '../src/shared/remoteFile';
 import type { Decision } from '../src/shared/types';
 import { decisionButtons, remoteChoices } from '../src/shared/remoteDecision';
-import { applyStep, makeParts } from '../src/shared/decisionParts';
+import { applyStep, makeParts, partsAnswer, type StepAct } from '../src/shared/decisionParts';
+import { applyDraft } from '../src/shared/opinion';
 
-type Dec = Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title' | 'parts' | 'step'> & Partial<Pick<Decision, 'script'>>;
+type Dec = Pick<Decision, 'id' | 'source' | 'options' | 'status' | 'title' | 'parts' | 'step'> & Partial<Pick<Decision, 'script' | 'say'>>;
 
 const NOW = 1_800_000_000_000;
 
@@ -48,9 +49,10 @@ function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: b
     answer: (text, replyTo, b) => { log.answers.push({ text, replyTo, ...(b ? { buttons: b } : {}) }); },
     decision: (id) => o.decisions?.find((d) => d.id === id) ?? null,
     answerDecision: (id, ans) => { log.decided.push([id, ans]); },
+    sendParts: (id) => { const d = o.decisions?.find((x) => x.id === id); if (d?.parts) log.decided.push([id, partsAnswer(d.parts, d.say)]); },
     stepDecision: (id, act) => {
       const d = o.decisions?.find((x) => x.id === id);
-      const next = d ? applyStep(d, act) : null;
+      const next = d ? applyDraft(d, act) ?? applyStep(d, act as StepAct) : null;
       if (!d || !next) return null;
       Object.assign(d, next);
       return d as Decision;
@@ -642,7 +644,18 @@ test('remote inbound: a question answered in words in the app keeps them when th
   const { inbound, log } = setup({ decisions: [multi] });
   await inbound.handle(press('q:m1:1:1', 700));
   await inbound.handle(press('q:m1:s', 700));
-  assert.deepEqual(log.decided, [['m1', 'L3 Gap: 6px, but only here\nL4 Text: B']]);
+  assert.deepEqual(log.decided, [['m1', 'L3 Gap: (no option picked)\n  The user\'s own words: 6px, but only here\nL4 Text: B']]);
+});
+
+test('remote inbound: a reply to a card with several questions is the words on the question it shows, then the note that sends it (T-0682)', async () => {
+  const parts = makeParts([{ key: 'L3', question: 'Gap', options: ['A', 'B'] }, { key: 'L4', question: 'Text', options: ['A', 'B'] }]).parts;
+  const multi: Dec = { id: 'm1', source: 'dispatcher', status: 'pending', title: 'Audit', options: [], parts, step: 0 };
+  const { inbound, log } = setup({ decisions: [multi], refs: { 700: 'd:m1' } });
+  await inbound.handle(press('q:m1:0:1', 700));
+  await inbound.handle(msg('only on the board', { reply: 700 }));
+  assert.deepEqual([multi.parts![1].say, multi.step, log.shown, log.decided], ['only on the board', 2, ['m1'], []]);
+  await inbound.handle(msg('after lunch', { reply: 700 }));
+  assert.deepEqual(log.decided, [['m1', 'L3 Gap: B\nL4 Text: (no option picked)\n  The user\'s own words: only on the board\nNote: after lunch']]);
 });
 
 test('remote inbound: a step press on a settled card only loses its buttons', async () => {

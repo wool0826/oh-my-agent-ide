@@ -3,7 +3,7 @@ import { log } from '../log';
 import { checkLocalMerges } from '../localMerges';
 import { cancelPublish, exportSource, publishExport, saveExport } from '../exportMd';
 import { exportShots, publishTitle } from '../../shared/exportMd';
-import { userAnswer } from './decisions';
+import { answerInWords } from './decisions';
 import { store } from '../store';
 import { workers } from '../agents/workers';
 import { runs } from '../runs';
@@ -66,7 +66,8 @@ export function registerWorkerIpc(ctx: IpcContext) {
     // It answers a decision only when the composer said so above the text (decision 93, M7); a permission never.
     const open = answerTarget(store.data.decisions, id, answerId);
     if (!open) return workers.send(id, 'user', body, forward === true);
-    userAnswer(open.id, body);
+    // What was written on its card elsewhere, which this panel shows too, goes with it (T-0682).
+    answerInWords(open.id, [open.say?.trim(), body].filter(Boolean).join('\n'));
     return 'answered';
   });
   handle('worker:stop', (id: string) => workers.stop(id, 'user'));

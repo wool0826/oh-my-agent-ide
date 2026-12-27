@@ -523,8 +523,10 @@ export async function launch({ settings = {}, repos = [], local = [], gh = {}, f
      */
     async press(selector, { button = 'left' } = {}) {
       await pressReady(selector);
-      const p = await evaluate(`const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('No element: ' + ${JSON.stringify(selector)}); el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); return { x, y, hit: !!document.elementFromPoint(x, y)?.closest(${JSON.stringify(selector)}) };`);
-      if (!p.hit) throw new Error(`The press for ${selector} would land on another element`);
+      // One that something covers or that still moves (a tray growing up) is waited for, as a person would.
+      const spot = `const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('No element: ' + ${JSON.stringify(selector)}); el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);`;
+      await until(`${spot} const was = window.__spot; window.__spot = [x, y].join(); return was === window.__spot && !!document.elementFromPoint(x, y)?.closest(${JSON.stringify(selector)});`, `${selector} still and not covered`);
+      const p = await evaluate(`${spot} delete window.__spot; return { x, y };`);
       const at = { x: p.x, y: p.y, button, clickCount: 1 };
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y });
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at, buttons: button === 'right' ? 2 : 1 });

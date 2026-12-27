@@ -5,6 +5,7 @@ import { deadlineClock, deadlineOption } from './decisionDeadline';
 import type { Say } from './askWhy';
 import type { Decision, DecisionBrief, DecisionOption, DecisionPart } from './types';
 import { stepOf } from './decisionParts';
+import { answered, partSaid } from './opinion';
 import { BUTTON_LABEL_MAX, navButton, type Choice, type TgButton } from './remoteDecision';
 import { TG_TEXT_MAX, card, clip, esc, linkParts, prLabel, replyHtml, taskTag } from './tgMessage';
 import { refImages, type AttachFile } from './tgAttach';
@@ -240,8 +241,8 @@ function partRows(say: Say, n: DecisionNews): string[] {
   if (!parts.length) return [];
   const at = stepOf(n);
   const q = (p: DecisionPart) => `${esc(p.key)} ${esc(line(p.question, 120))}`;
-  if (at === parts.length) return ['', `📋 <b>${esc(say('tg.d.summary'))}</b>`, ...parts.map((p) => `${p.answer ? '✅' : '▫️'} ${q(p)}: <b>${esc(p.answer ? line(p.answer) : '—')}</b>`)];
-  return ['', ...parts.map((p, i) => (i === at ? `👉 <b>${q(p)}</b>` : `${p.answer ? '✅' : '▫️'} ${q(p)}${p.answer ? `: ${esc(line(p.answer))}` : ''}`))];
+  if (at === parts.length) return ['', `📋 <b>${esc(say('tg.d.summary'))}</b>`, ...parts.map((p) => `${answered(p) ? '✅' : '▫️'} ${q(p)}: <b>${esc(line(partSaid(p)) || '—')}</b>`)];
+  return ['', ...parts.map((p, i) => (i === at ? `👉 <b>${q(p)}</b>` : `${answered(p) ? '✅' : '▫️'} ${q(p)}${answered(p) ? `: ${esc(line(partSaid(p)))}` : ''}`))];
 }
 
 /**
