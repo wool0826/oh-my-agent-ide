@@ -1,7 +1,7 @@
 import { handle } from './handle';
 import { store } from '../store';
 import { remember, revisePreference } from '../memory';
-import { answer as answerDecision, onChatAnswer, stepDecision } from '../decisions';
+import { answer as answerDecision, onChatAnswer, sayDecision, stepDecision } from '../decisions';
 import { partsAnswer, partsNote, type StepAct } from '../../shared/decisionParts';
 import { HELD_BACK, heldByWords, toldAnswer, type DraftAct } from '../../shared/opinion';
 import { dispatcher } from '../agents/dispatcher';
@@ -36,7 +36,7 @@ export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = f
   if (!d) return;
   const shown = shownAnswer(t, d, ans);
   const who = d.workerId ? `${d.workerId}: ` : '';
-  store.chat('decision', `${who}${oneLine(decisionName(d), 80)} → ${shown}`);
+  sayDecision(`${who}${oneLine(decisionName(d), 80)} → ${shown}`, d, ans);
   // A loop's start card (T-0687): Start and Cancel are the app's to carry out, unless words came
   // with them; the Dispatcher hears of it with its next turn.
   if (d.loopStart && !say.trim() && answerStart(d, ans)) return;

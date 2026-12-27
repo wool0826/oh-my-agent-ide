@@ -54,10 +54,10 @@ export function prsInReview<T extends PrTask>(tasks: T[]): T[] {
  * The merge of a PR a task reports, when it or another task on the same PR has it recorded already: there is no review
  * left to wait for (T-0601). Only a merge is final: a closed PR may be open again, which the PR monitor finds out.
  */
-export function mergedPr(tasks: readonly Pick<Task, 'prUrl' | 'prState' | 'mergedAt'>[], url: string): { mergedAt: string | null } | null {
+export function mergedPr(tasks: readonly Pick<Task, 'prUrl' | 'prState' | 'mergedAt' | 'landedAt'>[], url: string): Pick<Task, 'landedAt'> & { mergedAt: string | null } | null {
   const key = prKey(url);
   const by = tasks.find((x) => x.prUrl && x.prState === 'MERGED' && prKey(x.prUrl) === key);
-  return by ? { mergedAt: by.mergedAt ?? null } : null;
+  return by ? { mergedAt: by.mergedAt ?? null, ...(by.landedAt ? { landedAt: by.landedAt } : {}) } : null;
 }
 
 export interface PrWatch<T> {

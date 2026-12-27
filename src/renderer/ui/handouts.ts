@@ -1,18 +1,21 @@
 // The hand-out card of the chat: the tasks one turn handed out, each with where it stands now and its scope folded in
 // its row (T-0688). Which lines make a card and which are scopes: shared/handouts.ts, shared/handScope.ts.
 import { handoutCounts, handoutFolded, handoutRuns, handoutSettled, handoutState, runTasks, type HandoutState } from '../../shared/handouts';
+import { nearestShown } from '../../shared/chatRecords';
 import { scopeLines, scopeParts } from '../../shared/handScope';
 import type { Key } from '../../shared/i18n';
 import { linkify } from '../../shared/linkify';
 import { clockText } from '../../shared/clockText';
 import { replyExcerpt } from '../../shared/reply';
 import { stepView } from '../../shared/steps';
+import { taskName } from '../../shared/taskLine';
 import { refJump } from '../../shared/taskRefs';
 import type { ChatItem, Task } from '../../shared/types';
 import { isUsageHeld } from '../../shared/usageHold';
 import { askLine, stepText } from '../../shared/workerState';
 import { esc, ic, iconButton, locale, msgPiece, oneLine, pillTone, prNum, redrawPiece, S, sym, t, task, taskLabel, ui, worker } from './core';
 import { skillTags } from './skills';
+import { titleTip } from './taskLine';
 import { refsHtml } from './taskRef';
 
 /** The hand-out runs of the thread drawn last, by their first line. */
@@ -63,7 +66,7 @@ function rowHtml({ x, d, st }: Row, card: string): string {
     : st === 'done' && x.prUrl ? `PR #${prNum(x.prUrl)}` : '';
   const [cls, label] = st === 'queued' && x.status === 'blocked' ? ['warning', 'st.afterMerge' as Key] : st === 'done' && x.prUrl && x.prState === 'OPEN' ? ['pr-open', 'st.prOpen' as Key] : HAND_PILL[st];
   const sub = [x.workerId, w?.repo ?? x.repo ?? t('general'), detail].filter(Boolean).join(' · ');
-  const body = `${ic(...HAND_ICON[st])}<span class="t"><b>${esc(x.title)}</b><small>${esc(sub)}</small>${skillTags(x)}</span><span class="pill"${pillTone(cls)}>${t(label)}</span>`;
+  const body = `${ic(...HAND_ICON[st])}<span class="t"><b${titleTip(x)}>${esc(taskName(x))}</b><small>${esc(sub)}</small>${skillTags(x)}</span><span class="pill"${pillTone(cls)}>${t(label)}</span>`;
   // The task's Worker, or its place in the queue while it waits for one; with neither there is nothing to open.
   const to = w ? { to: 'worker', id: w.id } : refJump(x);
   const row = to ? `<button type="button" class="hrow" data-action="open-${to.to}" data-id="${esc(to.id)}">${body}</button>` : `<div class="hrow">${body}</div>`;
@@ -102,9 +105,11 @@ export function redrawHandouts(th: HTMLElement, all: ChatItem[]): boolean {
 
 /**
  * The line to look for when going to message `id`: the line itself, or, for one drawn inside a card, the card's first
- * line, with the card and the task's scope opened (a search hit, a bookmark, a quote).
+ * line, with the card and the task's scope opened (a search hit, a bookmark, a quote). For a line the chat leaves out, the
+ * nearest one it draws.
  */
-export function lineAnchor(all: ChatItem[], id: string): string {
+export function lineAnchor(all: ChatItem[], hit: string): string {
+  const id = nearestShown(all, hit);
   const line = scopeLines(all, S!.tasks).get(id);
   const at = line ? line.handout : id;
   const run = [...handoutRuns(all).values()].find((r) => r.some((c) => c.id === at));

@@ -27,7 +27,7 @@ import { MERGE_QUEUE, enqueue, headEntry, releaseHeld, handBackBody, inPhase, ke
 import { ciReason } from '../shared/askWhy';
 import { evAbout } from '../shared/chatEvents';
 import { busyPrs, conflictBody, mayQueue, mergeMethod, planConflictFix } from '../shared/prMerge';
-import { PR_POLL, eachLimited, isFullRound, isRateLimited, nextPollDelay, parsePrUrl, prStateQueries, readPrStates, type PrState } from '../shared/prPoll';
+import { PR_POLL, eachLimited, isFullRound, isRateLimited, mergeTime, nextPollDelay, parsePrUrl, prStateQueries, readPrStates, type PrState } from '../shared/prPoll';
 import { extraPrs, extrasToAsk, keepPrStates, nextMisses, type PrSt } from '../shared/taskPrs';
 import { appsPr, eventWatches, freshEvents, needsLogin, parseEvents, watchArgs, watchKey } from '../shared/automations';
 import { ghRepoRef } from '../shared/issues';
@@ -95,7 +95,7 @@ async function fetchComments(task: Task): Promise<{ list: PrComment[]; inline: {
  * The PR was merged or closed: finish the tasks in review or being fixed, clean up each branch once, and announce it once.
  * Every other task that recorded the PR (failed or cancelled later work, for one) gets the PR's state too.
  */
-export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', _headRef: string) {
+export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', _headRef: string, at?: string | null) {
   const merged = state === 'MERGED';
   const { tasks } = watch;
   const settling = watch.all.filter((x) => !prSettled(x));
@@ -105,7 +105,10 @@ export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', _
     asking.get(task.id)?.abort.abort(); // the CI question no longer applies
     task.prState = state;
     task.updatedAt = nowIso();
-    if (merged) task.mergedAt = nowIso();
+    if (merged) {
+      task.mergedAt = nowIso();
+      task.landedAt = mergeTime(at, new Date());
+    }
     if (tasks.includes(task)) setStatus(task, 'done'); // its plan reads done too (T-0545)
   }
   // Before the branch cleanup below, which fetches and pushes: the board and the waiting tasks should not wait for the
@@ -140,8 +143,8 @@ export async function settle(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', _
 
 /** settle() one PR at a time: PRs checked side by side must not run git in the same repository at once. */
 let settleChain: Promise<unknown> = Promise.resolve();
-function settleInTurn(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', headRef: string) {
-  const p = settleChain.then(() => settle(watch, state, headRef));
+function settleInTurn(watch: PrWatch<Task>, state: 'MERGED' | 'CLOSED', headRef: string, at?: string | null) {
+  const p = settleChain.then(() => settle(watch, state, headRef, at));
   settleChain = p.catch(() => {});
   return p;
 }
@@ -191,7 +194,7 @@ async function fixCi(task: Task, env: NodeJS.ProcessEnv, checks: Check[], headSh
 function sendCiFix(task: Task, body: string) {
   task.ciFixAttempts = (task.ciFixAttempts ?? 0) + 1;
   task.ciFixTotal = (task.ciFixTotal ?? 0) + 1;
-  store.event(t('ev.ciFixing', { id: task.workerId ?? '', title: task.title, n: task.ciFixAttempts, max: MAX_CI_FIXES }), { k: 'ci', ...evAbout(task), n: task.ciFixAttempts, max: MAX_CI_FIXES });
+  store.event(t('ev.ciFixing', { id: task.workerId ?? '', title: task.title, n: task.ciFixAttempts, max: MAX_CI_FIXES }), { k: 'ci', ...evPr(task), n: task.ciFixAttempts, max: MAX_CI_FIXES });
   workers.sendReview(task, body, 'ci');
 }
 
@@ -254,7 +257,7 @@ async function checkOne(watch: PrWatch<Task>) {
   const p = parsePr(task.prUrl!);
   if (!p) return;
   const env = { ...ghEnv(), GH_HOST: p.host };
-  const r = await run('gh', ['pr', 'view', task.prUrl!, '--json', 'state,headRefName,headRefOid,baseRefName,baseRefOid,mergeable,reviewDecision,statusCheckRollup,isCrossRepository'], { env, timeoutMs: 60_000 });
+  const r = await run('gh', ['pr', 'view', task.prUrl!, '--json', 'state,headRefName,headRefOid,baseRefName,baseRefOid,mergeable,reviewDecision,statusCheckRollup,isCrossRepository,mergedAt'], { env, timeoutMs: 60_000 });
   if (r.code !== 0) {
     if (isRateLimited(r.stderr)) roundFailed = true;
     log.warn('pr view failed', task.prUrl, r.stderr.trim().slice(0, 200));
@@ -262,13 +265,13 @@ async function checkOne(watch: PrWatch<Task>) {
   }
   const j = JSON.parse(r.stdout) as {
     state: 'OPEN' | 'MERGED' | 'CLOSED'; headRefName: string; headRefOid?: string; baseRefName?: string; baseRefOid?: string;
-    mergeable?: string; reviewDecision?: string; statusCheckRollup?: RollupItem[]; isCrossRepository?: boolean;
+    mergeable?: string; reviewDecision?: string; statusCheckRollup?: RollupItem[]; isCrossRepository?: boolean; mergedAt?: string | null;
   };
   // The PR it opened names its branch (T-0557): a report read before the app saw the Worker's own name for it, or a
   // restart, leaves the start name on record. Not a fork's branch, and only one the task made (its reflog in the
   // repository says so): a PR a report merely cited cannot hand the task a user's branch to clean up.
   if (task.kind === 'code' && j.headRefName && j.isCrossRepository !== true) adoptBranch(task, j.headRefName, 'its PR');
-  if (j.state !== 'OPEN') return settleInTurn(watch, j.state, j.headRefName);
+  if (j.state !== 'OPEN') return settleInTurn(watch, j.state, j.headRefName, j.mergedAt);
   const checks = parseChecks(j.statusCheckRollup);
   // Failed checks main fails the same way, and the merge policy's waiver (T-0424).
   const ready = await withMainCompare(env, p, j.baseRefName || 'main', checks, readiness(checks, j.mergeable, j.reviewDecision), task.id);
@@ -296,11 +299,14 @@ async function checkOne(watch: PrWatch<Task>) {
 /** Hand a conflict with the base to the Worker, once per pair of head and base commits. True when it was sent. */
 function sendConflict(task: Task, conflicts: boolean, headSha: string, baseSha: string, base: string, requeue = false): boolean {
   if (!planConflictFix(task, conflicts, headSha, baseSha)) return false;
-  store.event(t('ev.conflictFixing', { id: task.workerId ?? '', title: task.title }), { k: 'conflict', ...evAbout(task) });
+  store.event(t('ev.conflictFixing', { id: task.workerId ?? '', title: task.title }), { k: 'conflict', ...evPr(task) });
   workers.sendReview(task, conflictBody(base || 'main', false, buildOnly(task.repo)) + (requeue ? `\n${REQUEUE}` : ''), 'conflict');
   store.changed();
   return true;
 }
+
+/** An event about a task's PR, which another task on the same PR may take on (shared/chatRecords.ts). */
+const evPr = (x: Task) => ({ ...evAbout(x), pr: Number(x.prUrl && parsePr(x.prUrl)?.num) || undefined });
 
 const firstLine = (text: string) => text.trim().split('\n')[0];
 
@@ -391,7 +397,7 @@ function moveQueue(after: readonly MergeQueueEntry[]) {
   for (const e of newlyLeft(before, after)) {
     const x = store.task(e.taskId);
     if (!x) continue;
-    store.event(t('ev.queueLeft', { title: x.title, why: t(leftKey(e.left!.why)) }), { k: 'queueLeft', ...evAbout(x), note: t(leftKey(e.left!.why)) });
+    store.event(t('ev.queueLeft', { title: x.title, why: t(leftKey(e.left!.why)) }), { k: 'queueLeft', ...evPr(x), note: t(leftKey(e.left!.why)), why: e.left!.why });
     const repo = x.repo ? store.repo(x.repo) : null;
     const waits = !x.prUrl && isLocalRepo(repo) ? waitersNote(waitersOf(x.id), repo!.defaultBranch) : '';
     store.pushUpdate(`${leftNote({ ...x, branch: e.branch ?? null }, e.left!.why, e.left!.detail, unfinishedNote(e))}${waits ? ` ${waits}` : ''}`);
@@ -604,7 +610,7 @@ const waitPhase = (phase: MergeQueueEntry['phase'], testKey: string) => ((phase 
 /** Hand the queue's verdict back to the task's Worker as a follow-up (T-0522), when it is one for it; the chat hears of it. */
 function handBack(task: Task, body: string | null, conflict = false) {
   if (!body) return;
-  store.event(t('ev.queueFixing', { id: task.workerId ?? '', title: task.title }), { k: 'conflict', ...evAbout(task) });
+  store.event(t('ev.queueFixing', { id: task.workerId ?? '', title: task.title }), { k: 'conflict', ...evPr(task) });
   workers.sendReview(task, body, 'queue', 0, conflict);
   store.changed();
 }
@@ -677,7 +683,7 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
       testForget(key);
       // Merged already was told then; a branch with nothing left to merge is told now, as what it is (T-0601).
       if (!task.mergeCommit) {
-        store.event(t('ev.queueNothing', { title: task.title }), { k: 'queueLeft', ...evAbout(task), note: t('ev.queueNothingNote') });
+        store.event(t('ev.queueNothing', { title: task.title }), { k: 'queueLeft', ...evAbout(task), note: t('ev.queueNothingNote'), why: 'nothing' });
         store.pushUpdate(`${task.id} "${task.title}" left the merge queue: there is nothing to merge, the changes of ${branch} are on ${base} of ${repo.name} already.`);
         store.changed();
       }
@@ -889,7 +895,7 @@ export async function checkPrs(opts: { full?: boolean } = {}): Promise<void> {
     for (const watch of watches) {
       const s = states.get(watch.url);
       if (s && s.state !== 'OPEN') {
-        try { await settleInTurn(watch, s.state, s.headRefName); } catch (e) { log.warn('pr settle', watch.url, (e as Error).message); }
+        try { await settleInTurn(watch, s.state, s.headRefName, s.mergedAt); } catch (e) { log.warn('pr settle', watch.url, (e as Error).message); }
       } else if (full) rest.push(watch);
     }
     await eachLimited(rest, PR_POLL.parallel, async (watch) => {

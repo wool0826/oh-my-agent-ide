@@ -3,6 +3,7 @@ import { imeKey } from '../../shared/ime';
 import { prSettled } from '../../shared/taskStatus';
 import type { ChatItem } from '../../shared/types';
 import { matchItems, stepIndex, type PaletteItem } from '../../shared/palette';
+import { otherTitle, taskName } from '../../shared/taskLine';
 import { taskGlyph } from '../../shared/taskList';
 import { SEARCH_MIN, type TextHit } from '../../shared/textSearch';
 import { PAGE } from '../../shared/paging';
@@ -17,7 +18,7 @@ import { addLayer } from './close';
 import { goWaiting, openWorker, switchAway } from './goto';
 import { lineAnchor } from './handouts';
 import { toggleBesideKey } from './split';
-import { chatAll, renderChat, renderChatInspector } from './chat';
+import { chatHeld, renderChat, renderChatInspector } from './chat';
 import { closePop } from './controls';
 import { startFind } from './find';
 import { $, call, esc, holdTop, ic, INS_TABS, isMac, modelLabel, oneLine, prNum, S, sym, t, taskLabel, toast, ui, when, worker, workerTask } from './core';
@@ -81,13 +82,13 @@ export function paletteItems(): Cmd[] {
   for (const w of [...live, ...arch]) {
     const x = workerTask(w);
     out.push({ id: `w:${w.id}`, group: w.status === 'archived' ? t('side.archived') : 'Worker', title: `${w.id} ${x?.title ?? w.title}`,
-      hint: [w.repo ?? t('general'), modelLabel(w.model)].join(' · '), icon: workerIcon(w), run: () => openWorker(w.id) });
+      hint: [x && otherTitle(x) && taskName(x), w.repo ?? t('general'), modelLabel(w.model)].filter(Boolean).join(' · '), icon: workerIcon(w), run: () => openWorker(w.id) });
   }
-  // Past work, found by typing: a task's id or title, its PR number, a word of its report.
+  // Past work, found by typing: a task's id, title or name, its PR number, a word of its report.
   for (const x of s.tasks.slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
     if (!x.workerId || !worker(x.workerId)) continue;
     const pr = x.prUrl ? `PR #${prNum(x.prUrl)}` : '';
-    out.push({ id: `task:${x.id}`, group: t('cmdk.tasks'), title: `${x.id} ${x.title}`, hint: [x.workerId, taskLabel(x), pr, x.summary ? oneLine(x.summary, 90) : ''].filter(Boolean).join(' · '),
+    out.push({ id: `task:${x.id}`, group: t('cmdk.tasks'), title: `${x.id} ${x.title}`, hint: [otherTitle(x) && taskName(x), x.workerId, taskLabel(x), pr, x.summary ? oneLine(x.summary, 90) : ''].filter(Boolean).join(' · '),
       icon: x.prUrl ? sym('s-pr') : ic(taskGlyph(x)), searchOnly: true, run: () => go({ view: 'worker', wSel: x.workerId, wOpen: true, wTab: 'chat' }) });
   }
   for (const r of s.repos) out.push({ id: `repo:${r.name}`, group: t('nav.repo'), title: r.name, hint: r.description || undefined, icon: sym(VIEW_ICON.repo), run: () => go({ view: 'repo', repoSel: r.name }) });
@@ -186,8 +187,8 @@ export function searchSaid(q: string) {
 export async function jumpToChat(id: string, query = ''): Promise<boolean | null> {
   const n = newJump();
   go({ view: 'chat' });
-  for (let i = 0; i < 40 && !chatAll().some((c) => c.id === id); i++) {
-    const first = chatAll()[0]?.id;
+  for (let i = 0; i < 40 && !chatHeld().some((c) => c.id === id); i++) {
+    const first = chatHeld()[0]?.id;
     if (!first) break;
     const r = await call<{ items: ChatItem[]; more: boolean }>('chat:page', first, PAGE.chat);
     // Another jump started, or the user went elsewhere, while the page came: null, and nothing is said (T-0323).
@@ -195,9 +196,9 @@ export async function jumpToChat(id: string, query = ''): Promise<boolean | null
     if (!r?.items.length) break;
     ui.chatOlder = [...r.items, ...ui.chatOlder];
   }
-  if (!chatAll().some((c) => c.id === id)) return false;
+  if (!chatHeld().some((c) => c.id === id)) return false;
   // A line drawn inside a hand-out card: the card, opened.
-  const at = lineAnchor(chatAll(), id);
+  const at = lineAnchor(chatHeld(), id);
   ui.chatFrom = at;
   ui.lastChatKey = '';
   // The top is within reach right after the jump: the page before the message waits until the user scrolls up.

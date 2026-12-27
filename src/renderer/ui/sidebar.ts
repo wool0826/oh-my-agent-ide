@@ -1,5 +1,6 @@
 // The left sidebar: what waits for the user, what runs, PRs in review, the queue, then Today and the archive.
 import { sureCls } from '../../shared/controlSize';
+import { otherTitle, taskName } from '../../shared/taskLine';
 import { CURRENT } from '../../shared/taskStatus';
 import type { AppState, Task, Worker, AccountView } from '../../shared/types';
 import { drawnMismatch } from '../../shared/currentTask';
@@ -29,6 +30,7 @@ import { narrowLayout } from '../../shared/panelWidth';
 import { ringFold, STRIP_STEPS, stripLevel } from '../../shared/stripFit';
 import { ageHtml, tickDecisions } from './chat';
 import { quietUntil } from '../../shared/notifyRules';
+import { titleTip } from './taskLine';
 import { refLine, refRow } from './taskRef';
 import { ddTrigger, $, agoHtml, awaitsDispatcher, patchInto, esc, hhmm, ic, isMac, keepFocus, locale, lv, meterLevel, oneLine, pct, prNum, S, store, stored, sym, t, task, tryCall, ui, when, workerTask, errLine, iconButton, pauseButton, taskStatus } from './core';
 import { addTipCards, setTip } from './tip';
@@ -140,7 +142,7 @@ export function renderSidebar() {
   // `brief`: in a loop's card, without the plan's steps under it.
   const workerRow = (w: Worker, grouped = false, brief = false) => {
     const x = workerTask(w);
-    const what = x?.title ?? w.title;
+    const what = x ? taskName(x) : w.title;
     const stalled = shownStalled(w);
     // The steps its Worker planned for the open task, when it gave some: how far it is, under the title. A Worker
     // stopped by an error keeps them, so the row says at which step.
@@ -152,7 +154,7 @@ export function renderSidebar() {
       : v ? esc(stepText(t, v, failed)) : agoHtml(x?.updatedAt ?? w.lastActiveAt);
     const small = `${esc(where)} · ${state}`;
     const why = failed ? plainStatus(w.status === 'error' ? w.statusText || x?.summary : x?.summary) : '';
-    const tip = [why, v ? stepsTip(x!) : ''].filter(Boolean).join('\n\n');
+    const tip = [x && otherTitle(x), why, v ? stepsTip(x!) : ''].filter(Boolean).join('\n\n');
     // A running row's tooltip is a card (shared/runCard.ts): the whole title, every step, what it does now, branch and PR.
     const card = grouped && x ? `run:${w.id}` : '';
     if (card) cards.set(card, runCardHtml(runCard(x!, w, why)));
@@ -163,7 +165,7 @@ export function renderSidebar() {
   // Its icon's colour and its word say what holds the PR up, by the rules of the result card (prMark).
   const prRow = (x: Task, brief = false) => {
     const m = prMark(x, s.mergeQueue, ui.mergeSent.get(x.id), Date.now());
-    return `<div tabindex="0" role="button" class="row${selCls(x.workerId)}" data-action="open-worker" data-id="${x.workerId ?? ''}">${ic(PR_GLYPH[m.tone], 'pr')}<span class="t"><b>${esc(x.title)}</b><small>${esc(`${brief ? '' : `${x.repo ?? ''} `}PR #${prNum(x.prUrl)} · ${t(m.key)}`)}</small></span></div>`;
+    return `<div tabindex="0" role="button" class="row${selCls(x.workerId)}" data-action="open-worker" data-id="${x.workerId ?? ''}"${titleTip(x)}>${ic(PR_GLYPH[m.tone], 'pr')}<span class="t"><b>${esc(taskName(x))}</b><small>${esc(`${brief ? '' : `${x.repo ?? ''} `}PR #${prNum(x.prUrl)} · ${t(m.key)}`)}</small></span></div>`;
   };
   // The loops first: a Worker's row is marked selected once, in its loop's card when it is there.
   const loopRows = loopsSideHtml({ worker: (w) => workerRow(w, true, true), pr: (x) => prRow(x, true), prs: new Set(allPrs.map((x) => x.id)), sel: selCls });
@@ -190,12 +192,12 @@ export function renderSidebar() {
     // A held task (T-0400) carries its start button beside the menu.
     // So does one held near the usage limit (T-0579): "start now".
     const go = isHeld(x) ? startHeldButton(x, 'btn btn-icon btn-ghost row-act') : isUsageHeld(x) ? startNowButton(x, 'btn btn-icon btn-ghost row-act') : '';
-    const more = `<span class="row-acts">${go}<button type="button" class="btn btn-icon btn-ghost row-act" data-action="queue-menu" data-id="${esc(x.id)}" data-tip="${t('side.qMenu')}" aria-label="${esc(`${t('side.qMenu')}: ${x.title}`)}" aria-haspopup="menu">${sym('s-more')}</button></span>`;
-    const tip = [x.workerId, why ? queueWhyText(why) : ''].filter(Boolean).join(' · ');
+    const more = `<span class="row-acts">${go}<button type="button" class="btn btn-icon btn-ghost row-act" data-action="queue-menu" data-id="${esc(x.id)}" data-tip="${t('side.qMenu')}" aria-label="${esc(`${t('side.qMenu')}: ${taskName(x)}`)}" aria-haspopup="menu">${sym('s-more')}</button></span>`;
+    const tip = [otherTitle(x), [x.workerId, why ? queueWhyText(why) : ''].filter(Boolean).join(' · ')].filter(Boolean).join('\n\n');
     // A task with no Worker yet (T-0146) opens its own waiting card.
     const open = x.workerId ? `data-action="open-worker" data-id="${esc(x.workerId)}"` : `data-action="open-queued" data-id="${esc(x.id)}"`;
     const sel = x.workerId ? selCls(x.workerId) : ui.view === 'worker' && !ui.wSel && ui.qSel === x.id ? ' sel' : '';
-    return { pos: line.pos, html: `<div class="row split q-row${cls}${pinned ? ' pinned' : ''}${sel}" data-ctx="queue" data-id="${esc(x.id)}" data-tip="${esc(tip)}"><button type="button" class="row-main" ${open}>${grip}${mark}<span class="t"><b>${esc(x.title)}</b><small${line.cancelled ? ' class="warn"' : ''}>${small}</small></span></button>${more}</div>` };
+    return { pos: line.pos, html: `<div class="row split q-row${cls}${pinned ? ' pinned' : ''}${sel}" data-ctx="queue" data-id="${esc(x.id)}" data-tip="${esc(tip)}"><button type="button" class="row-main" ${open}>${grip}${mark}<span class="t"><b>${esc(taskName(x))}</b><small${line.cancelled ? ' class="warn"' : ''}>${small}</small></span></button>${more}</div>` };
   };
   const qAll = queued.map(qRow);
   const inLine = qAll.filter((r) => r.pos !== null).sort((a, b) => a.pos! - b.pos!).map((r) => r.html).join('');

@@ -3,6 +3,8 @@
 // badge shows. The thread draws every event as a row (icon, task id, short title, Worker, badge, time); events that come
 // close together fold into one row that counts them by kind. What needs the user stays outside the fold.
 
+import type { MergeQueueLeft } from './types';
+
 /** What an event line says happened. */
 export type EvKind =
   // a task
@@ -41,6 +43,8 @@ export interface ChatEv {
   note?: string;
   /** Kind-specific variant of the badge: kept changes, a local repository, a comment left without a reply. */
   alt?: boolean;
+  /** queueLeft: the reason, or 'nothing' for a branch with nothing left to merge. Unset before T-0694. */
+  why?: MergeQueueLeft | 'nothing';
 }
 
 /** The icons of event rows: each a symbol in the window's sprite (index.html, `e-*`). */

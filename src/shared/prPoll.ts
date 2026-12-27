@@ -33,7 +33,7 @@ export function isRateLimited(stderr: string): boolean {
 }
 
 export interface PrRef { host: string; owner: string; repo: string; num: string }
-export interface PrState { state: 'OPEN' | 'MERGED' | 'CLOSED'; headRefName: string }
+export interface PrState { state: 'OPEN' | 'MERGED' | 'CLOSED'; headRefName: string; mergedAt?: string }
 
 export function parsePrUrl(url: string): PrRef | null {
   const m = url.match(/^https?:\/\/([^/]+)\/([^/]+)\/([^/]+)\/pull\/(\d+)/);
@@ -62,7 +62,7 @@ export function prStateQueries(urls: string[]): { host: string; query: string; k
   for (const [host, repos] of hosts) {
     const keys = new Map<string, string>();
     const parts = [...repos.values()].map((r, i) => {
-      const prs = [...r.prs].map(([num, url]) => { keys.set(`r${i}.p${num}`, url); return `p${num}: pullRequest(number: ${num}) { state headRefName }`; });
+      const prs = [...r.prs].map(([num, url]) => { keys.set(`r${i}.p${num}`, url); return `p${num}: pullRequest(number: ${num}) { state headRefName mergedAt }`; });
       return `r${i}: repository(owner: "${r.owner}", name: "${r.repo}") { ${prs.join(' ')} }`;
     });
     out.push({ host, query: `query { ${parts.join(' ')} }`, keys });
@@ -82,9 +82,15 @@ export function readPrStates(stdout: string, keys: Map<string, string>): Map<str
   for (const [alias, url] of keys) {
     const [r, p] = alias.split('.');
     const pr = data[r]?.[p];
-    if (pr && (pr.state === 'OPEN' || pr.state === 'MERGED' || pr.state === 'CLOSED')) out.set(url, { state: pr.state, headRefName: pr.headRefName ?? '' });
+    if (pr && (pr.state === 'OPEN' || pr.state === 'MERGED' || pr.state === 'CLOSED')) out.set(url, { state: pr.state, headRefName: pr.headRefName ?? '', ...(pr.mergedAt ? { mergedAt: pr.mergedAt } : {}) });
   }
   return out;
+}
+
+/** When a PR merged, as GitHub says; `now` when it does not say, or names a time to come. */
+export function mergeTime(at: string | null | undefined, now: Date): string {
+  const ms = at ? Date.parse(at) : NaN;
+  return ms <= now.getTime() ? new Date(ms).toISOString() : now.toISOString();
 }
 
 /** Run `fn` over the items, at most `limit` at a time. */

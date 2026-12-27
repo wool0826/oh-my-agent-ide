@@ -67,7 +67,7 @@ flow('a PR whose checks fail after the update leaves the queue, and the next one
   assert.equal(task(s, 'Change 2').prState, 'OPEN');
   assert.equal(app.gh().prs[pr(2)].state, 'OPEN');
   assert.deepEqual(asked(app), ['merge 1', 'update 2', 'update 3', 'merge 3']);
-  // It stays listed with the reason, the chat says so, and its Worker gets the failure to fix.
+  // It stays listed with the reason, and its Worker gets the failure to fix.
   await app.until(`return ${ROWS}.length === 1 && /#2 Change 2 demo · Left: checks failed/.test(${ROWS}[0]);`, 'the second PR listed as left');
   const wid = task(s, 'Change 2').workerId;
   await app.until(`return (await window.ide.call('worker:log', ${JSON.stringify(wid)})).items.some((x) => x.text.includes('CI checks failed'));`, 'the CI failure with its Worker');
@@ -77,9 +77,10 @@ flow('a PR whose checks fail after the update leaves the queue, and the next one
   await app.click('#wk-list .mq-row [data-action="mq-again"]');
   await app.until(mergedCount(3), 'the second PR merged too');
   await app.click('#views button[data-v="chat"]');
-  // A row for it, maybe inside a fold of the events around it: opened to find it.
+  // The merges, maybe inside a fold of the events around them. Leaving the queue is the Worker's to fix: no line (T-0694).
   await app.until(`document.querySelectorAll('#chat-thread .evs-h[aria-expanded="false"]').forEach((b) => b.click());
-    return [...document.querySelectorAll('#chat-thread .evrow[data-ev="queueLeft"]')].some((r) => /Change 2/.test(r.innerText) && /Left merge queue/.test(r.innerText) && /checks failed/.test(r.querySelector('.evt').dataset.tip));`, 'the chat event');
+    return [...document.querySelectorAll('#chat-thread .evrow[data-ev="merged"]')].some((r) => /Change 2/.test(r.innerText));`, 'the merge in the chat');
+  assert.equal(await app.evaluate(`document.querySelectorAll('#chat-thread [data-ev="queueLeft"]').length`), 0);
 });
 
 flow('a PR that conflicts with the new base leaves the queue and goes to its Worker', {
@@ -186,7 +187,7 @@ flow('merges in a local-only repository, by the queue and by hand, are told like
   const runs = "(await window.ide.call('state')).automations[0].runs?.n ?? 0";
   assert.deepEqual(await app.evaluate(`return [${lines(queued)}, ${runs}];`), [1, 1]);
   await app.until("document.querySelector('#chat-thread').innerText.includes('The automation ran.')", "the automation's turn in the chat");
-  await app.until("document.querySelector('#chat-thread .evrow[data-ev=merged] .evt')?.dataset.tip === 'Change 1: merged into main'", 'the merge in the chat');
+  await app.until("/^T-\\d+ Change 1$/.test(document.querySelector('#chat-thread .evrow[data-ev=merged] .evt')?.dataset.tip ?? '')", 'the merge in the chat');
   // Put in the queue again: refused, as it is merged.
   assert.match(await app.evaluate(`return window.ide.call('mq:add', ['${id}']).then(() => '', (e) => e.message);`), /merged already/);
 

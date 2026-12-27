@@ -27,6 +27,7 @@ import { mergeLinks } from '../../../shared/linkify';
 import { isLocalRepo } from '../../../shared/localRepo';
 import { doneNotice } from '../../../shared/notifyRules';
 import { hasSpend, spendVars } from '../../../shared/spend';
+import { keepFirst } from '../../../shared/taskLine';
 import { setStatus } from '../../../shared/taskStatus';
 import { openWork, reminderFor, turnOutcome } from '../../../shared/turnOutcome';
 import type { Task, Worker } from '../../../shared/types';
@@ -122,6 +123,7 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
   // Finished anyway: what it asked the Dispatcher for holds nothing up any more.
   w.request = null;
   m.requestWakes.delete(task.id);
+  keepFirst(task, parsed.summary);
   task.summary = summary;
   delete task.summaryEdits;
   // Read before the task takes a new PR: the state it holds is of the one it had.
@@ -138,7 +140,10 @@ export function finalize(m: WorkerManager, w: Worker, task: Task, text: string, 
   task.stopped = false;
   task.prState = own ? (merged ? 'MERGED' : 'OPEN') : null;
   // A PR in review is not merged yet, whatever became of the one before it.
-  if (own) task.mergedAt = merged ? task.mergedAt ?? merged.mergedAt : null;
+  if (own) {
+    task.mergedAt = merged ? task.mergedAt ?? merged.mergedAt : null;
+    task.landedAt = merged ? task.landedAt ?? merged.landedAt : null;
+  }
   task.finishedAt = nowIso();
   if (task.prUrl && !task.reviewSyncedAt) task.reviewSyncedAt = nowIso();
   const label = wasReview ? t('res.reviewLabel') : wasCi ? t('res.ciFixLabel') : wasFollowup ? t('res.followupLabel') : t('res.doneLabel');
@@ -174,6 +179,7 @@ export function fail(m: WorkerManager, w: Worker, task: Task, text: string) {
   const stopped = !!by;
   // A failure wakes the Dispatcher even after a turn the user started.
   m.direct.delete(w.id);
+  keepFirst(task, null);
   setStatus(task, 'failed');
   task.stopped = stopped;
   task.updatedAt = nowIso();

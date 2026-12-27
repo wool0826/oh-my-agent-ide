@@ -4,7 +4,7 @@ import { t } from './i18n';
 import { loadSettings } from './settings';
 import { nowIso, uid } from './util';
 import { cleanScript, type ScriptInput } from '../shared/scripts';
-import type { Decision, ShellScript } from '../shared/types';
+import type { Decision, ShellRun, ShellScript } from '../shared/types';
 import { scriptAnswer } from '../shared/boardAsks';
 
 /** Saved shell scripts (shared/scripts.ts), kept with the rest of the state. */
@@ -28,6 +28,8 @@ export function updateScript(id: string, input: Partial<ScriptInput>) {
   const s = store.data.scripts?.find((x) => x.id === id);
   if (!s) throw new Error(t('script.err.gone'));
   const v = clean(input);
+  // What the script did before says nothing about its new command.
+  if (v.cmd !== s.cmd || v.repo !== s.repo) delete s.lastOkAt;
   if (v.name !== s.name || v.cmd !== s.cmd || v.repo !== s.repo) Object.assign(s, v, { updatedAt: nowIso() });
   store.changed();
 }
@@ -39,13 +41,24 @@ export function removeScript(id: string) {
 }
 
 /**
+ * A run of a saved script ended, by hand or after a merge: the last one that went well is what tells whether a merge is
+ * deployed (shared/taskLine.ts). Its start counts, as a merge during the run may not be in it.
+ */
+export function scriptEnded(id: string, run: Pick<ShellRun, 'cmd' | 'repo' | 'code' | 'stopped' | 'startedAt'>) {
+  const s = store.data.scripts?.find((x) => x.id === id);
+  if (!s || run.code !== 0 || run.stopped || run.cmd !== s.cmd.trim() || run.repo !== s.repo) return;
+  s.lastOkAt = run.startedAt;
+  store.changed();
+}
+
+/**
  * Runs a saved script as it is stored, never a command the window sends with it: what runs is what the card shows.
  * Returns the chat item of the run.
  */
 export function runScript(id: string, ask = loadSettings().shellAsk): string {
   const s = store.data.scripts?.find((x) => x.id === id);
   if (!s) throw new Error(t('script.err.gone'));
-  const chatId = shell.run(s.cmd, s.repo || null, { script: s.name, ask });
+  const chatId = shell.run(s.cmd, s.repo || null, { script: s.name, ask, onEnd: (run) => scriptEnded(id, run) });
   s.lastRunAt = nowIso();
   store.changed();
   return chatId;
