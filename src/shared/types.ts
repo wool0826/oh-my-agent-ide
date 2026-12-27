@@ -383,6 +383,8 @@ export interface UntestedMerge {
 export interface FullRunFailure {
   cmd: string;
   tests: string[];
+  /** The error lines of its output, for a command that names no tests. */
+  lines?: string[];
   taskId: string;
 }
 
@@ -460,6 +462,8 @@ export interface MergeQueueEntry {
    * buildOnly: that commit was checked without tests (the merge policy was build only, T-0659).
    */
   moving?: { commit: string; at: string; buildOnly?: boolean } | null;
+  /** A PR being merged into the default branch on its build alone: that branch before the merge (shared/fullRun.ts, T-0675). */
+  untestedFrom?: string;
   /** The user said to merge it though its screens could not be compared (T-0569): no screen check for this entry. */
   noVisual?: boolean;
   /** The user said to merge it though its e2e files could not be run (T-0570): its tests and build run without them. */

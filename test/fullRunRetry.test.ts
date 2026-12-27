@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildOnly, setMergeChecks } from '../src/main/ciGate';
 import { answerFullRunCard, fullRuns } from '../src/main/fullRun';
+import { runMergeQueue } from '../src/main/prmonitor';
 import { store } from '../src/main/store';
-import { cards, fixture, press, rec, repairs, stand, task, until } from './fullRunFixtures';
+import { cards, fixture, now, press, rec, repairs, stand, task, until } from './fullRunFixtures';
 
 // The full run after build-only merges when it does not finish (T-0675): one more try, then the card.
 test('fullRunRetry: a run cut off by a restart is made once more, and cut off twice the user is asked', async () => {
@@ -67,4 +68,28 @@ test('fullRunRetry: the card can hand a run that never finished to a repair task
     assert.equal(buildOnly('demo'), false);
     assert.match(answerFullRunCard(d, 'Try again').heard, /nothing was done/, 'a second press');
   } finally { delete process.env.OMA_CHECK_LIMIT_MS; }
+});
+
+test('fullRunRetry: a local merge an app that died never noted is noted when its entry goes', async () => {
+  const g = fixture('demo');
+  setMergeChecks('build', 'demo', 'dispatcher');
+  task('demo');
+  const x = task('demo', { status: 'done', mergeCommit: g.tip() });
+  store.data.mergeQueue = [{ taskId: x.id, prUrl: '', branch: x.branch!, repo: 'demo', phase: 'merging', since: now(), moving: { commit: g.tip(), at: now(), buildOnly: true } }];
+  await runMergeQueue();
+  assert.deepEqual([store.data.mergeQueue, rec('demo')?.merges.map((m) => [m.taskId, m.commit])], [[], [[x.id, g.tip()]]]);
+});
+
+test('fullRunRetry: a merge that waits for the full run of another repository is not cut off with it', async () => {
+  const [a, b] = [fixture('one', ['wait']), fixture('two')];
+  setMergeChecks('build', 'one', 'dispatcher');
+  await a.merge();
+  await until(() => a.tested().length === 1, 'the full run is on');
+  const merging = b.merge();
+  await until(() => !!store.data.mergeQueue?.length, 'the other merge is in line');
+  await runMergeQueue();
+  assert.equal(store.data.mergeQueue![0]!.phase, 'waiting');
+  a.go();
+  await merging;
+  assert.equal(b.tested().length, 1);
 });

@@ -16,11 +16,11 @@ import { checksBusy, fullRunKey, onChecksIdle, startFullRun, startedMs, testForg
 import { flushNow, store } from './store';
 import { nowIso, run } from './util';
 import { compareScreens } from './visualCheck';
-import { afterRun, again, alreadyTested, askedFor, begun, dropped, fullRunStep, mayRetry, noteMerge, openWork, repairPrompt, repairTitle, sameFailure, settled, shortSha, type FullRunResult } from '../shared/fullRun';
+import { afterRun, again, alreadyTested, askedFor, begun, dropped, errorLines, fullRunStep, mayRetry, noteMerge, openWork, repairPrompt, repairTitle, sameFailure, settled, shortSha, untestedMerge, type FullRunResult } from '../shared/fullRun';
 import { baseRefFull } from '../shared/localRepo';
 import { cutOff, triedAgain, unfinishedText } from '../shared/mergeRetry';
 import { VISUAL_MAX_MS, VISUAL_OUT, VISUAL_SCRIPT, VISUAL_TRIES, visualRelevant } from '../shared/visualGate';
-import type { Decision, FullRun, Repo, Task, UnfinishedCheck } from '../shared/types';
+import type { Decision, FullRun, MergeQueueEntry, Repo, Task, UnfinishedCheck } from '../shared/types';
 
 interface Hooks {
   /** Make the repair task. `created` is called with it before anything else happens to it. */
@@ -54,9 +54,15 @@ function put(repo: string, r: FullRun | null) {
 const cardsOf = (repo: string) => store.data.decisions.filter((d) => d.status === 'pending' && d.fullRun?.repo === repo);
 const stepOf = (repo: string) => fullRunStep(rec(repo), { buildOnly: buildOnly(repo), open: openWork(repo, store.data.tasks, store.data.mergeQueue ?? []) });
 
-/** The queue merged into the default branch on the build alone: `from` is that branch before it. */
-export function recordMerge(repo: Repo, task: Task, at: { pr: string } | { commit: string }, from: string) {
-  put(repo.name, noteMerge(rec(repo.name), { taskId: task.id, title: task.title, ...at, at: nowIso() }, from, nowIso(), !!cardsOf(repo.name).length));
+/** A queue entry whose task is merged: noted when that was into the default branch on its build alone. Twice is once. */
+export function recordUntested(e: MergeQueueEntry, task: Pick<Task, 'id' | 'title' | 'repo' | 'prState' | 'mergeCommit'>) {
+  const repo = task.repo ? store.repo(task.repo) : undefined;
+  const m = repo && untestedMerge(e, task);
+  if (m) recordMerge(repo, task, m.at, m.from);
+}
+
+function recordMerge(repo: Repo, task: Pick<Task, 'id' | 'title'>, at: { pr: string } | { commit: string }, from: string) {
+  put(repo.name, noteMerge(rec(repo.name), { taskId: task.id, title: task.title, ...at, at: nowIso() }, from, nowIso(), { cardOpen: !!cardsOf(repo.name).length, buildOnly: buildOnly(repo.name) }));
 }
 
 function lookAt(at: number) {
@@ -108,7 +114,8 @@ async function begin(repo: Repo) {
     };
     const tip = (await fetchMerged(repo)) ? await commitOf(baseRefFull(repo)) : null;
     if (!tip) return later('the default branch could not be read');
-    const from = (await commitOf(rec(name)?.from || tip)) ?? (await commitOf(`${tip}~1`)) ?? tip;
+    const since = rec(name)?.from;
+    const from = (since ? await commitOf(since) : null) ?? (await commitOf(`${tip}~1`)) ?? tip;
     const files = (await git(['diff', '--name-only', '--no-renames', from, tip, '--'])).stdout.split(/\r?\n/).filter(Boolean);
     // Nothing is awaited from here on: work that began while git ran holds the run back.
     if (!hooks || stepOf(name) !== 'run' || checksBusy()) return;
@@ -224,7 +231,7 @@ interface Found { cmd?: string; tests: string[]; output?: string; detail?: strin
 async function repair(repo: Repo, r: FullRun, f: Found) {
   const name = repo.name;
   const commit = r.commit!;
-  const what = { cmd: f.cmd ?? '', tests: f.tests };
+  const what = { cmd: f.cmd ?? '', tests: f.tests, lines: errorLines(f.output ?? '') };
   const args = { repo: name, commit: shortSha(commit) };
   const facts = `The full checks of ${name} ${f.stuck ? 'did not finish' : 'failed'} on ${repo.defaultBranch} at ${commit}${f.cmd ? ` (${f.cmd})` : ''}, for the ${count(r.taken ?? r.merges.length)} made on the build alone.`;
   const say = (text: string, news: string, task?: string) => {

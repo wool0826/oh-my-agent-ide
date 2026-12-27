@@ -46,6 +46,8 @@ let current: { repo: string; mode: RunMode; keep: boolean; cut: AbortController 
 let idle: (() => void) | null = null;
 export const onChecksIdle = (fn: () => void) => { idle = fn; };
 export const checksBusy = () => !!running;
+/** The run going on is that one, not another one it waits for. */
+export const checksOn = (key: string) => running === key;
 /** Each process has its own folder, so a sweep never reaches a run of another app or test process. */
 const BASE = path.join(os.tmpdir(), 'oma-mergetest');
 const ROOT = path.join(BASE, String(process.pid));

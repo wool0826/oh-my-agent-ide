@@ -40,15 +40,26 @@ export function openWork(repo: string, tasks: readonly WorkTask[], queue: readon
 }
 
 /**
- * The record with a merge the queue made on its build alone. `from` is the default branch before it, kept only for the
- * first. `cardOpen`: a card still asks about the last run, so the merge waits for its answer with the others.
+ * What a queue entry merged on its build alone, once its task shows as merged: the merge, and the default branch before
+ * it. Null for every other entry. The entry itself says so, as the app may stop between the merge and its note.
  */
-export function noteMerge(r: FullRun | undefined, m: UntestedMerge, from: string, now: string, cardOpen: boolean): FullRun {
+export function untestedMerge(e: MergeQueueEntry, x: Pick<Task, 'prState' | 'mergeCommit'>): { at: { pr: string } | { commit: string }; from: string } | null {
+  if (e.left || e.phase !== 'merging') return null;
+  if (e.branch) return e.moving?.buildOnly && x.mergeCommit ? { at: { commit: x.mergeCommit }, from: `${x.mergeCommit}~1` } : null;
+  return e.untestedFrom !== undefined && x.prState === 'MERGED' ? { at: { pr: e.prUrl }, from: e.untestedFrom } : null;
+}
+
+/**
+ * The record with a merge the queue made on its build alone. `from` is the default branch before it, kept only for the
+ * first. `cardOpen`: a card still asks about the last run, so the merge waits for its answer with the others. With the
+ * checks full by now (a run ended while it merged) it is left for a run of its own.
+ */
+export function noteMerge(r: FullRun | undefined, m: UntestedMerge, from: string, now: string, a: { cardOpen: boolean; buildOnly: boolean }): FullRun {
   const old: FullRun = r ?? { from, merges: [], phase: 'waiting', since: now };
   if (old.merges.some((x) => (m.pr ? same(x.pr, m.pr) : same(x.commit, m.commit)))) return old;
   const { left: _left, ...rest } = old;
-  const next: FullRun = { ...rest, from: old.merges.length ? old.from : from, merges: [...old.merges, m] };
-  return next.phase === 'asked' && !cardOpen ? again(next, now) : next;
+  const next: FullRun = { ...rest, from: old.merges.length ? old.from : from, merges: [...old.merges, m], ...(a.buildOnly ? {} : { left: true as const }) };
+  return next.phase === 'asked' && !a.cardOpen ? again(next, now) : next;
 }
 
 /** Back to waiting with every try open again: the user's answer, or new work after a card nobody can answer any more. */
@@ -114,14 +125,24 @@ export function settled(r: FullRun, now: string, failure?: FullRunFailure): Full
   return { ...base, from: commit, tested: commit, merges: rest, ...(rest.length ? { left: true as const } : {}), ...(failure ? { failure } : {}) };
 }
 
+/** The lines of an output that name an error, without what differs from run to run (numbers, folders). */
+export function errorLines(out: string): string[] {
+  const lines = out.split(/\r?\n/).filter((l) => /error|fail|✖|×/i.test(l))
+    .map((l) => l.replace(/(?<![\w.@-])(?:[A-Za-z]:)?[\\/]\S*[\\/]/g, '').replace(/\d+/g, '#').trim());
+  return [...new Set(lines)].slice(0, 20);
+}
+
 /**
- * The failure is the one the last run had, whose repair task still stands for it: the same command, and no test that was
- * not in it. Not when that task's work was merged before this run began: then the repair did not hold.
+ * The failure is the one the last run had, whose repair task still stands for it: the same command, and no test (where
+ * it names none: no error line) that was not in it. Not when that task's work was merged before this run began: then the
+ * repair did not hold.
  */
-export function sameFailure(prev: FullRunFailure | undefined, now: Pick<FullRunFailure, 'cmd' | 'tests'>, repair: Pick<Task, 'prState' | 'mergeCommit' | 'mergedAt'> | null | undefined, since: string): boolean {
+export function sameFailure(prev: FullRunFailure | undefined, now: Pick<FullRunFailure, 'cmd' | 'tests' | 'lines'>, repair: Pick<Task, 'prState' | 'mergeCommit' | 'mergedAt'> | null | undefined, since: string): boolean {
   if (!prev || !repair || prev.cmd !== now.cmd) return false;
   if (isMerged(repair) && (!repair.mergedAt || Date.parse(repair.mergedAt) <= Date.parse(since))) return false;
-  return now.tests.every((x) => prev.tests.includes(x));
+  const names = now.tests.length ? now.tests : now.lines ?? [];
+  const known = [...prev.tests, ...(prev.lines ?? [])];
+  return names.length ? names.every((x) => known.includes(x)) : !known.length;
 }
 
 /** A commit as it is shown. */

@@ -17,6 +17,8 @@
    - A commit that had its run is never run again.
 5. **A failure makes one repair task; the same failure does not make a second one.**
    - Same: the same command fails with no new failing test, and the repair task of the first was not merged before this run began.
+   - A command that names no tests (typecheck, lint, build) is compared by the error lines of its output.
+   - A cancelled repair task counts too: the user did not want it, and the Dispatcher is told that nobody may be on it.
    - Dependencies that differ from the lockfile also make a repair task: the default branch is broken either way.
 6. **A run that did not finish follows the rule of the merge queue (follows T-0674).**
    - One more try, then a card: try again, or create a repair task. Only the user answers it. The count uses `src/shared/mergeRetry.ts`.
