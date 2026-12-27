@@ -29,7 +29,8 @@ with the e2e runs of other Workers on the same PC. One file or area: `node test/
 The app's merge queue runs `npm run e2e:affected` on what would merge, after the tests and the build: the e2e files
 of what the PR changed, by the rules in `test/e2e/areas.mjs` (`npm run e2e:affected -- --list` names them). A failing
 flow comes back to you like a failing test. It does not replace the full run before the PR. A new e2e file gets its
-line in `areas.mjs` (`npm test` fails until it has one).
+line in `areas.mjs` (`npm test` fails until it has one). The queue's run goes first (T-0699): while it has files left
+to start, your own e2e run starts no new file and says that it waits; do not stop it or start it again for that.
 
 `npm test` gives each test file 120 s (`test/hang.mjs`): one that does not end is named, ended with the processes it
 started, and counts as failed. Find what keeps it alive (its last output says); do not raise the limit.

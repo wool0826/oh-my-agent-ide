@@ -97,6 +97,12 @@ export function registerE2eIpc(awake: { readonly held: boolean }, pushWhole: () 
   handle('e2e:opened', () => e2eOpened);
   // The Worker news waiting for the Dispatcher's next turn.
   handle('e2e:updates', () => [...store.data.pendingUpdates]);
+  // All of it since the start, with what a turn already took: the Dispatcher starts one by itself a few seconds after
+  // a Worker's news, so a flow that looks for one line cannot count on it still waiting (T-0699).
+  const taken: string[] = [];
+  const take = store.takeUpdates.bind(store);
+  store.takeUpdates = () => { const u = take(); taken.push(...u); return u; };
+  handle('e2e:told', () => [...taken, ...store.data.pendingUpdates]);
   handle('e2e:badge', () => badge);
   // A click on a decision's OS notification (T-0548), which a test run cannot press.
   handle('e2e:notifyClick', (id: string) => openDecision(String(id)));
