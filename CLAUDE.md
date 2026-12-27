@@ -111,6 +111,11 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   finds a check of the event itself), a thread that follows its end is `following` (`src/shared/trayRoom.ts`), a field's
   height and send button are in `ui/field.ts`, a drag is `dragFrom` (`ui/drag.ts`), a view's header and empty state are in
   `ui/viewParts.ts`.
+- **Memory.** The user's memory is core files (`preferences.md`, `repos/<repo>.md`), which prompts hold, and topic files
+  below them, which an index line names and `recall` opens (T-0670). Which file an entry goes to and the index are in
+  `src/shared/memoryTopics.ts`, what each reader's prompt gets in `memoryBudget.ts`, finding and changing an entry in
+  `memoryEdit.ts`. The index is made from the files each time and never stored. A change goes to a running Dispatcher
+  session as "[Memory updated]" (`memoryNews.ts`), never as a new session. Only `src/main/memory.ts` saves entries.
 - **CSS.** The stylesheet is one file per screen area in `src/renderer/styles/` (`chat.css`, `sidebar.css`,
   `board.css`, …; T-0586). `index.css` there names them in load order, which is the cascade; the build joins them in
   that order into `dist/renderer/styles.css`. Add rules to the area's file next to the group for the same component

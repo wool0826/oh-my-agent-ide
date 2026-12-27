@@ -30,7 +30,8 @@ export function usedPct(chars: number, budget: number | null): string | null {
 export type TidyRefusal = 'same' | 'empty' | 'longer' | 'over' | 'link';
 
 const norm = (s: string) => s.replace(/\r\n/g, '\n').trim();
-const heading = (s: string) => /^# .*$/m.exec(s.split('\n').find((l) => l.trim()) ?? '')?.[0] ?? null;
+/** A file's own first lines: its heading, and under it the "> " line that says what a topic file holds (T-0670). */
+const HEAD = /^# .*(?:\n+> .*)?/;
 const hasEntry = (s: string) => /^(?:[-*]|\d+\.) /m.test(s);
 const links = (s: string) => s.match(/\b[a-z][a-z0-9+.-]*:\/\/[^\s)>\]"'`]+/gi) ?? [];
 
@@ -43,13 +44,12 @@ const links = (s: string) => s.match(/\b[a-z][a-z0-9+.-]*:\/\/[^\s)>\]"'`]+/gi) 
 export function cleanTidy(before: string, proposed: string, budget?: number | null): { text: string } | { refused: TidyRefusal } {
   const old = norm(before);
   let next = norm(proposed).replace(/^```[\w-]*\n([\s\S]*?)\n```$/, '$1').trim();
-  const title = heading(old);
-  // The heading, one blank line, then the rest: the model's own heading, if any, gives way to the file's.
+  const head = HEAD.exec(old)?.[0] ?? null;
+  // Those lines, one blank line, then the rest: the model's own, if any, give way to the file's.
   const titled = (s: string) => {
-    if (!title) return s;
-    const lines = s.split('\n');
-    const body = (lines[0]?.startsWith('# ') ? lines.slice(1).join('\n') : s).trim();
-    return body ? `${title}\n\n${body}` : title;
+    if (!head) return s;
+    const body = s.replace(HEAD, '').replace(/^\s*> .*/, (l) => (head.includes('\n') ? '' : l)).trim();
+    return body ? `${head}\n\n${body}` : head;
   };
   next = titled(next);
   if (next === titled(old)) return { refused: 'same' };

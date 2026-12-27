@@ -18,6 +18,8 @@ export interface SyncResult {
   pushed: number;
   /** Commits here that the remote still lacks (after a failed sync). */
   pending: number;
+  /** The remote's commit that was merged in, when one was. */
+  merged: string | null;
 }
 
 const GIT_ID = ['-c', 'user.name=Oh My Agent IDE', '-c', 'user.email=ide@localhost'];
@@ -58,8 +60,11 @@ async function remoteBranch(cwd: string, local: string): Promise<{ name: string;
   return { name, exists: true };
 }
 
+/** Whether a commit has a file. */
+export const commitHas = async (cwd: string, commit: string, file: string) => (await git(cwd, ['cat-file', '-e', `${commit}:${file}`])).code === 0;
+
 export async function syncRepo(cwd: string, remote: string): Promise<SyncResult> {
-  const res: SyncResult = { ok: false, error: null, pulled: 0, pushed: 0, pending: 0 };
+  const res: SyncResult = { ok: false, error: null, pulled: 0, pushed: 0, pending: 0, merged: null };
   const fail = async (r: RunResult, target?: string) => {
     res.error = firstLine(r);
     res.pending = target ? await count(cwd, `${target}..HEAD`) : await count(cwd, 'HEAD');
@@ -92,6 +97,7 @@ export async function syncRepo(cwd: string, remote: string): Promise<SyncResult>
         res.pulled = 0;
         return fail(merged, ref);
       }
+      res.merged = (await git(cwd, ['rev-parse', ref])).stdout.trim() || null;
     }
   }
 

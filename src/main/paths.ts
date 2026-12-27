@@ -27,6 +27,8 @@ export function paths() {
     /** Bookmarked messages, one a line, written whole on each change (main/bookmarks.ts, decision 322). */
     bookmarks: path.join(home, 'data', 'bookmarks.jsonl'),
     backups: path.join(home, 'data', 'backups'),
+    /** Present while the move of the memory files into topics is not finished (memoryMove.ts); this PC's own, so not in memory/. */
+    memoryMoving: path.join(home, 'data', 'memory-moving.json'),
     workerLogs: path.join(home, 'data', 'workers'),
     appLog: path.join(home, 'data', 'app.log'),
     /** Errors nothing caught and window pages that died, with their stacks (crash.ts). */

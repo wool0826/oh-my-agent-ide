@@ -2198,13 +2198,16 @@ test('worker prompt: holds the preferences and its repository note, and no other
   fs.writeFileSync(prefs, '# Prefs\n\n- answer in Korean _(2026-11-01)_\n');
   fs.writeFileSync(path.join(mem, 'repos', 'dg.md'), '# dg\n\n- e2e needs a build first _(2026-11-02)_\n');
   fs.writeFileSync(path.join(mem, 'repos', 'other.md'), '# other\n\n- other repository fact\n');
+  fs.mkdirSync(path.join(mem, 'repos', 'dg'), { recursive: true });
+  fs.writeFileSync(path.join(mem, 'repos', 'dg', 'tests.md'), '# dg: tests\n> Checks. Read before tests.\n\n- a port for each flow\n');
   try {
     for (const p of [workerPrompt(addWorker({ repo: 'dg' })), workerPrompt(addWorker({ repo: 'dg' }), true)]) {
-      assert.match(p, /<memory>\n# Prefs\n\n- answer in Korean[^]*- e2e needs a build first[^]*<\/memory>/);
-      assert.doesNotMatch(p, /other repository fact/);
+      assert.match(p, /<memory>\n# dg\n\n- e2e needs a build first[^]*# Prefs\n\n- answer in Korean[^]*- repos\/dg\/tests\.md: Checks\. Read before tests\.\n[^]*<\/memory>/);
+      assert.doesNotMatch(p, /other repository fact|a port for each flow/);
     }
   } finally {
     fs.rmSync(path.join(mem, 'repos', 'dg.md'));
+    fs.rmSync(path.join(mem, 'repos', 'dg'), { recursive: true });
     fs.rmSync(path.join(mem, 'repos', 'other.md'));
     if (before === null) fs.rmSync(prefs); else fs.writeFileSync(prefs, before);
   }

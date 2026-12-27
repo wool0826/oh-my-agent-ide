@@ -7,10 +7,10 @@ import { closeDlg, dlgHead, dlgOpen, drawDlg, openDlg, tile } from './popup';
 interface SkillPr { repo: string; lessons: Lesson[]; picked: Set<number>; name: string; busy: boolean }
 let sk: SkillPr | null = null;
 
-/** Lessons are read from the saved file, so the lines picked are the ones main reads again. */
+/** Lessons are read from the repository's saved files, so the lines picked are the ones main reads again. */
 export async function openSkillPr(repo: string) {
   if (dlgOpen()) return;
-  const text = await call<string>('memory:read', `repos/${repo}.md`);
+  const text = await call<string>('memory:repo', repo);
   // Not read (call() said why): that is not "no lessons".
   if (text === undefined || dlgOpen()) return;
   const lessons = repoLessons(text);

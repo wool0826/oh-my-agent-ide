@@ -3,8 +3,8 @@ import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { type CodexTool } from './codexSession';
 import { store } from '../store';
-import { searchMemory } from '../memory';
-import { memoryDirFor, searchClaudeMemory } from '../claudeContext';
+import { memoryDirFor } from '../claudeContext';
+import { RECALL_SCHEMA, RECALL_SHAPE, recall, recallAbout, type RecallAsk } from './recall';
 import { paths } from '../paths';
 import { HISTORY_MAX, type OwnTask } from '../../shared/historySearch';
 import { HISTORY_TOOL, searchHistory } from '../history';
@@ -94,12 +94,7 @@ export function workerTools(memDir: string | null, tell: (kind: TellKind, text: 
       tool('request_merge', REQUEST_MERGE, {}, async () => ({ content: [{ type: 'text' as const, text: await merge() }] })),
       tool('step_done', STEP_DONE, { step: z.number().int().describe('Step number, 1-based') },
         async (a) => ({ content: [{ type: 'text' as const, text: steps({ kind: 'done', step: a.step }) }] }), { annotations: { readOnlyHint: true } }),
-      tool('recall', "Search the user's memory: preferences, repository notes, past decisions and finished tasks (IDE memory), and the Claude Code memory shared for this repository.", { query: z.string() }, async (a) => {
-        const ide = searchMemory(a.query, 8).map((h) => `[ide] ${h.path}:${h.line} ${h.text}`);
-        const cc = memDir ? searchClaudeMemory(a.query, [memDir], 8).map((h) => `[claude] ${h.file}:${h.line} ${h.text}`) : [];
-        const lines = [...ide, ...cc];
-        return { content: [{ type: 'text' as const, text: lines.length ? lines.join('\n') : 'Nothing relevant in memory.' }] };
-      }),
+      tool('recall', RECALL, RECALL_SHAPE, async (a) => ({ content: [{ type: 'text' as const, text: recallText(memDir, a) }] }), { annotations: { readOnlyHint: true } }),
       tool('suggest_memory', SUGGEST_MEMORY, { text: z.string().describe(SUGGEST_TEXT), reason: z.string().describe(SUGGEST_REASON) },
         async (a) => ({ content: [{ type: 'text' as const, text: suggest(a.text, a.reason) }] }), { annotations: { readOnlyHint: true } }),
       tool('search_history', HISTORY_TOOL, { query: z.string(), limit: z.number().int().min(1).max(HISTORY_MAX).optional() },
@@ -121,13 +116,8 @@ export function workerTools(memDir: string | null, tell: (kind: TellKind, text: 
   });
 }
 
-/** What the recall tool answers: IDE memory, plus the Claude Code memory shared for the repository. */
-export function recallText(memDir: string | null, query: string) {
-  const ide = searchMemory(query, 8).map((h) => `[ide] ${h.path}:${h.line} ${h.text}`);
-  const cc = memDir ? searchClaudeMemory(query, [memDir], 8).map((h) => `[claude] ${h.file}:${h.line} ${h.text}`) : [];
-  const lines = [...ide, ...cc];
-  return lines.length ? lines.join('\n') : 'Nothing relevant in memory.';
-}
+const RECALL = recallAbout("the user's memory: preferences, repository notes, past decisions and finished tasks, and the Claude Code memory shared for this repository.");
+const recallText = (memDir: string | null, a: RecallAsk) => recall(a, memDir ? [memDir] : [], 8);
 
 /** The same tools for a Worker that runs on Codex. */
 export function workerCodexTools(memDir: string | null, tell: (kind: TellKind, text: string) => string, steps: StepsFn, current: CurrentFn = () => null, suggest: SuggestFn = noSuggest, bot: BotTools | null = null, merge: MergeFn = noMerge, read: ReadFn = noRead): CodexTool[] {
@@ -165,9 +155,9 @@ export function workerCodexTools(memDir: string | null, tell: (kind: TellKind, t
     },
     {
       name: 'recall',
-      description: "Search the user's memory: preferences, repository notes, past decisions and finished tasks.",
-      inputSchema: { type: 'object', additionalProperties: false, required: ['query'], properties: { query: { type: 'string' } } },
-      run: (a) => recallText(memDir, String(a?.query ?? '')),
+      description: RECALL,
+      inputSchema: RECALL_SCHEMA,
+      run: (a) => recallText(memDir, a ?? {}),
     },
     {
       name: 'suggest_memory',

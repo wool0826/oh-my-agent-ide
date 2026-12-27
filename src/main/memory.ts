@@ -1,26 +1,33 @@
 import fs from 'node:fs';
 import { EventEmitter } from 'node:events';
 import path from 'node:path';
-import { paths } from './paths';
 import { loadSettings } from './settings';
 import { debounce, ensureDir, month, nowIso, run, today } from './util';
-import { commitAll, syncRepo } from './memorySync';
+import { commitAll, commitHas, syncRepo } from './memorySync';
+import { backupMemoryFile, memoryAbs, memoryRel, memoryRoot as root, memoryTexts, readToChange, walkMemory, writeMemoryText } from './memoryFiles';
+import { cleanAfterPull, coreEntries, coreWritten, markMoved, moveDone, moveToTopics } from './memoryMove';
 import { log } from './log';
 import { t } from './i18n';
 import { alreadySaved, cleanDecisionFile } from '../shared/decisionMemory';
-import { TASK_HITS_MAX, botDigest, dispatcherDigest, memoryBudget, rankHits, workerDigest } from '../shared/memoryBudget';
+import { TASK_HITS_MAX, botDigest, coreRoom, dispatcherDigest, helperDigest, memoryBudget, overBudget, rankHits, wordScore, workerDigest } from '../shared/memoryBudget';
+import { MOVED_FILE } from '../shared/memoryMove';
+import { toldOf } from '../shared/memoryNews';
+import { coreFile, isCore, placeEntry, ruleFile, sameRepo, topicFile, topicHead, topicSlug, type MemText, type RuleScope } from '../shared/memoryTopics';
 import { archivedBotMemoryFile, botMemoryFile } from '../shared/bots';
 import { memoryPathOk } from '../shared/memoryPath';
 import { searchWords } from '../shared/searchWords';
-import { keepAdded, nearEntry, removeEntry, replaceEntry, sameEntry, withdrawnLines, type Miss } from '../shared/memoryEdit';
+import {
+  appendEntry, fileEntries, findEntryIn, keepAdded, nearEntry, quotedFrom, sameEntry, swapEntry, withdrawnLines,
+  type Entry, type Miss, type Saved,
+} from '../shared/memoryEdit';
 import type { MemoryFile, MemoryHit, MemoryHits, MemorySync } from '../shared/types';
 
 /**
  * IDE memory: markdown under <home>/memory is the source of truth, versioned with git.
  * There are few files, so search reads them each time and scores by word matches.
+ * Preferences and repository notes are a core file, which prompts hold, and topic files, which an index names (T-0670).
  */
 
-const root = () => paths().memory;
 const GIT_ID = ['-c', 'user.name=Oh My Agent IDE', '-c', 'user.email=ide@localhost'];
 
 export async function initMemory() {
@@ -28,7 +35,8 @@ export async function initMemory() {
   ensureDir(path.join(root(), 'repos'));
   ensureDir(path.join(root(), 'decisions'));
   ensureDir(path.join(root(), 'tasks'));
-  const pref = path.join(root(), 'preferences.md');
+  const pref = memoryAbs('preferences.md');
+  if (!fs.existsSync(path.join(root(), '.git')) && !walkMemory().length) markMoved();
   if (!fs.existsSync(pref)) fs.writeFileSync(pref, `# ${t('mem.prefTitle')}\n\n${t('mem.prefIntro')}\n`, 'utf8');
   if (!fs.existsSync(path.join(root(), '.git'))) {
     await run('git', ['init', '-q'], { cwd: root() });
@@ -36,13 +44,15 @@ export async function initMemory() {
     await run('git', [...GIT_ID, 'commit', '-q', '-m', 'Start memory'], { cwd: root() });
   }
   if (cleanDecisionFiles() > 0) await inTurn(() => commitAll(root(), 'Remove permission answers and repeats from decisions'));
+  // With a remote the move waits for its first good sync (settle): another PC may have done it already.
+  if (!loadSettings().memoryRemote.trim()) await inTurn(moveIfDue);
   // What another PC saved comes in at launch; commits a failed push left behind go out.
   void syncMemory();
 }
 
 /**
- * 'synced' after each sync (the status changed), 'pulled' when a sync merged commits from the remote
- * (memory files changed on disk, so whoever holds them in a prompt reads them again).
+ * 'synced' after each sync (the status changed). What a pull brought in needs no event: the Dispatcher tells its session
+ * what differs with its next message (T-0670).
  */
 export const memoryEvents = new EventEmitter();
 
@@ -57,6 +67,27 @@ const inTurn = <T>(fn: () => Promise<T>): Promise<T> => {
   return p;
 };
 
+/** The one move of the entries into topics (memoryMove.ts); what was last saved is committed first. */
+async function moveIfDue(): Promise<boolean> {
+  return moveDone() ? false : moveNow();
+}
+async function moveNow(keep?: ReadonlySet<string>): Promise<boolean> {
+  await commitAll(root(), 'Memory changes');
+  return moveToTopics(keep) && commitAll(root(), 'Move memory entries into topic files');
+}
+
+/**
+ * After a sync that reached the remote: the move when it is due, and what an older app on another PC brought back taken
+ * out again. That is looked for each time, also with nothing pulled: a file may have been locked the last time.
+ */
+async function settle(merged: string | null, had: ReadonlySet<string>): Promise<boolean> {
+  if (!moveDone()) return moveNow();
+  const cleaned = cleanAfterPull() && await commitAll(root(), 'Take moved memory entries out of the core files again');
+  // A remote from before topics joined a folder that has them: its entries move too, this PC's core stays as it is.
+  const old = !!merged && !(await commitHas(root(), merged, MOVED_FILE));
+  return (old && await moveNow(had)) || cleaned;
+}
+
 async function syncNow() {
   const remote = loadSettings().memoryRemote.trim();
   if (!remote) {
@@ -66,10 +97,16 @@ async function syncNow() {
   }
   sync = { ...sync, remote: true, state: 'syncing' };
   memoryEvents.emit('synced');
-  const r = await syncRepo(root(), remote);
+  let had = coreEntries();
+  let r = await syncRepo(root(), remote);
+  // What was merged is settled also when the push after it failed: the next sync has nothing to pull.
+  for (let i = 0; (r.ok || r.merged) && await settle(r.merged, had) && r.ok && i < 3; i++) {
+    had = coreEntries();
+    const again = await syncRepo(root(), remote);
+    r = { ...again, pulled: r.pulled + again.pulled, pushed: r.pushed + again.pushed };
+  }
   if (!r.ok) log.warn('memory sync failed', r.error ?? '');
   sync = { remote: true, state: r.ok ? 'ok' : 'error', at: nowIso(), error: r.error, pulled: r.pulled, pushed: r.pushed, pending: r.pending };
-  if (r.pulled > 0) memoryEvents.emit('pulled');
   memoryEvents.emit('synced');
 }
 
@@ -91,8 +128,7 @@ const commitSoon = debounce((msg: string) => {
 
 function fileFor(scope: string, repo?: string | null) {
   switch (scope) {
-    case 'preference': return path.join(root(), 'preferences.md');
-    case 'repo': return path.join(root(), 'repos', `${(repo || 'misc').replace(/[^\w.-]+/g, '-')}.md`);
+    case 'preference': case 'repo': return memoryAbs(coreFile(scope, repo));
     case 'bot': return path.join(root(), botMemoryFile((repo || 'misc').replace(/[^\w-]+/g, '-')));
     case 'decision': return path.join(root(), 'decisions', `${month()}.md`);
     case 'task': return path.join(root(), 'tasks', `${month()}.md`);
@@ -111,74 +147,148 @@ export function remember(scope: MemScope, text: string, repo?: string | null, so
 export type MemScope = 'preference' | 'repo' | 'decision' | 'task' | 'note' | 'bot';
 /** Scopes whose entries stand as rules: a save that repeats one is not added, and one can be replaced or taken out. */
 const RULES: MemScope[] = ['preference', 'repo', 'bot', 'note'];
-const relOf = (f: string) => path.relative(root(), f).replace(/\\/g, '/');
+/** The scopes with topic files. */
+const inTopics = (scope: MemScope): scope is RuleScope => scope === 'preference' || scope === 'repo';
 
-function fileOf(scope: MemScope, repo?: string | null) {
-  const f = fileFor(scope, repo);
-  ensureDir(path.dirname(f));
-  if (!fs.existsSync(f)) {
-    const title = scope === 'repo' ? t('mem.repoTitle', { name: repo ?? '' })
-      : scope === 'bot' ? t('bot.memTitle', { name: repo ?? '' })
-      : scope === 'decision' ? t('mem.decTitle', { month: month() })
-      : scope === 'task' ? t('mem.taskTitle', { month: month() })
-      : t('mem.notesTitle');
-    fs.writeFileSync(f, `# ${title}\n\n`, 'utf8');
-  }
-  return f;
+const titleOf = (scope: MemScope, repo?: string | null) => (scope === 'preference' ? t('mem.prefTitle')
+  : scope === 'repo' ? t('mem.repoTitle', { name: repo ?? '' })
+  : scope === 'bot' ? t('bot.memTitle', { name: repo ?? '' })
+  : scope === 'decision' ? t('mem.decTitle', { month: month() })
+  : scope === 'task' ? t('mem.taskTitle', { month: month() })
+  : t('mem.notesTitle'));
+
+/**
+ * The files a scope's entries are in: its one file, and behind it the topic files of the preferences or a repository.
+ * One that cannot be read throws: a save on an empty text would write over its entries.
+ */
+function scopeFiles(scope: MemScope, repo?: string | null): MemText[] {
+  const rel = memoryRel(fileFor(scope, repo));
+  const own = inTopics(scope) ? ruleFile(rel) : null;
+  const topics = !own ? [] : memoryTexts(readToChange).filter((f) => {
+    const r = ruleFile(f.rel);
+    return !!r && r.topic !== null && r.scope === own.scope && sameRepo(r.repo, own.repo);
+  }).sort((a, b) => (a.rel < b.rel ? -1 : 1));
+  return [{ rel, text: readToChange(rel) }, ...topics];
 }
 
-export interface Saved {
-  file: string;
-  /** Nothing was added: this saved entry already says it. */
-  kept?: string;
-  /** The saved entry the new one took the place of. */
-  replaced?: string;
-  /** `replaces` named no entry, or several: nothing was saved. */
-  miss?: Miss;
+interface Found { f: MemText; e: Entry }
+
+/** The saved entry a quote names: in the file it was quoted with when that is one of `files`, else in any of them. */
+function findSaved(files: MemText[], quote: string): Found | Miss {
+  const from = quotedFrom(quote);
+  const named = files.filter((f) => f.rel === from?.file);
+  for (const pool of named.length ? [named, files] : [files]) {
+    const r = findEntryIn(pool.map((f) => f.text), named.length ? from!.text : quote);
+    if (typeof r !== 'string') return { f: pool[r.at], e: r.e };
+    if (r === 'many' || pool === files) return r;
+  }
+  return 'none';
+}
+
+/** How a miss names where it looked. */
+const lookedIn = (files: MemText[]) => (files.length > 1 ? `${files[0].rel} or its topic files` : files[0].rel);
+
+function writeEntryFile(rel: string, text: string) {
+  writeMemoryText(rel, text);
+  coreWritten(rel);
+}
+
+export interface SaveOpts {
+  source?: string;
+  /** A quote of the saved entry the new one takes the place of. */
+  replaces?: string;
+  /** The topic file it goes to (T-0670); with `about`, what a new one holds and when to read it. */
+  topic?: string;
+  about?: string;
+  /** To the core file, which every prompt holds. */
+  always?: boolean;
 }
 
 /**
  * Save an entry (T-0393). An entry of a rule scope that repeats a saved one is not added (`kept`); with `replaces`
- * (a quote of a saved entry), the new entry takes that one's place, and nothing is saved when the quote names none.
+ * the new entry takes that one's place, and nothing is saved when the quote names none. A preference or repository
+ * entry goes to the core or a topic file (T-0670): the one asked for, else the one it replaces is in, else by its words.
  */
-export function saveEntry(scope: MemScope, text: string, repo?: string | null, opts: { source?: string; replaces?: string } = {}): Saved {
-  const f = fileOf(scope, repo);
-  const file = relOf(f);
-  const before = fs.readFileSync(f, 'utf8');
+export function saveEntry(scope: MemScope, text: string, repo?: string | null, opts: SaveOpts = {}): Saved {
+  return save(scope, text, repo, opts, opts.source ? `source: ${opts.source}` : '');
+}
+
+function save(scope: MemScope, text: string, repo: string | null | undefined, opts: SaveOpts, tag: string, found: Found | null = null): Saved {
+  const files = scopeFiles(scope, repo);
+  const home = files[0];
+  const rules = RULES.includes(scope);
   // A decision already saved, on any day, is not saved again.
-  if (scope === 'decision' && alreadySaved(before, text)) return { file };
-  const entry = `- ${text.trim().replace(/\n/g, '\n  ')} _(${today()}${opts.source ? `, source: ${opts.source}` : ''})_`;
-  if (RULES.includes(scope) && opts.replaces?.trim()) {
-    const r = replaceEntry(before, opts.replaces, entry);
-    if ('miss' in r) return { file, miss: r.miss };
-    fs.writeFileSync(f, r.text, 'utf8');
-    commitSoon(`${scope} replaced: ${text.slice(0, 60)}`);
-    return { file, replaced: r.replaced };
+  if (scope === 'decision' && alreadySaved(home.text, text)) return { file: home.rel };
+  const entry = `- ${text.trim().replace(/\n/g, '\n  ')} _(${today()}${tag ? `, ${tag}` : ''})_`;
+  // A topic's file as it is there, whatever its case; else the one it would get.
+  const pathOf = (topic: string) => files.slice(1).find((f) => ruleFile(f.rel)!.topic!.toLowerCase() === topic)?.rel ?? topicFile(scope as RuleScope, repo, topic);
+  const asked = !inTopics(scope) ? null : opts.always ? home.rel : opts.topic?.trim() ? pathOf(topicSlug(opts.topic)) : null;
+  let old = found;
+  if (!old && rules && opts.replaces?.trim()) {
+    const r = findSaved(files, opts.replaces);
+    if (typeof r === 'string') return { file: lookedIn(files), miss: r };
+    old = r;
   }
-  // A bot's file holds records of its runs too: only the same text is a repeat there.
-  const kept = RULES.includes(scope) ? sameEntry(before, text, scope === 'bot') : null;
-  if (kept) return { file, kept };
-  fs.appendFileSync(f, `${before.length && !before.endsWith('\n') ? '\n' : ''}${entry}\n`, 'utf8');
-  commitSoon(`${scope}: ${text.slice(0, 60)}`);
-  return { file };
+  if (!old && rules) {
+    for (const f of files) {
+      // A bot's file holds records of its runs too: only the same text is a repeat there.
+      const kept = sameEntry(f.text, text, scope === 'bot');
+      if (!kept) continue;
+      if (!asked || asked === f.rel) return { file: f.rel, kept };
+      // Saved already, but asked for in another file: it moves there.
+      old = { f, e: fileEntries(f.text).find((e) => e.text === kept)! };
+      break;
+    }
+  }
+  const done = (rel: string, now: string): Saved => {
+    commitSoon(`${scope}${old ? ' replaced' : ''}: ${text.slice(0, 60)}`);
+    return {
+      file: rel, ...(old ? { replaced: old.e.text } : {}), ...(old && old.f.rel !== rel ? { from: old.f.rel } : {}),
+      ...(inTopics(scope) && overBudget(now.replace(/\r\n/g, '\n').length, memoryBudget(rel)) ? { over: true } : {}),
+    };
+  };
+  if (old && (!asked || asked === old.f.rel)) {
+    const now = swapEntry(old.f.text, old.e, entry);
+    writeEntryFile(old.f.rel, now);
+    return done(old.f.rel, now);
+  }
+  let to = home.rel;
+  let head = `# ${titleOf(scope, repo)}\n\n`;
+  if (inTopics(scope)) {
+    const topics = files.slice(1).map((f) => ruleFile(f.rel)!.topic!.toLowerCase());
+    const place = placeEntry({ scope, text, source: opts.source, topic: opts.topic, always: opts.always, about: opts.about, topics, room: coreRoom(scope, home.text, entry) });
+    if ('refused' in place) return { file: home.rel, refused: place.refused, topics };
+    if (place.topic !== null) {
+      to = pathOf(place.topic);
+      head = topicHead(scope, repo, place.topic, place.about);
+    }
+  }
+  const now = appendEntry(readToChange(to) || head, entry);
+  // The new one first: cut off here, an entry is there twice, never gone.
+  writeEntryFile(to, now);
+  if (old) writeEntryFile(old.f.rel, swapEntry(old.f.text, old.e, null));
+  return done(to, now);
 }
 
-/** Take the entry a quote names out of a rule scope's file (T-0393): a withdrawn rule, an ended instruction, a repeat. */
+/** Take the entry a quote names out of a rule scope's files (T-0393): a withdrawn rule, an ended instruction, a repeat. */
 export function forgetEntry(scope: MemScope, quote: string, repo?: string | null): { file: string; removed: string } | { file: string; miss: Miss } {
-  const f = fileFor(scope, repo);
-  const file = relOf(f);
-  if (!RULES.includes(scope) || !fs.existsSync(f)) return { file, miss: 'none' };
-  const r = removeEntry(fs.readFileSync(f, 'utf8'), quote);
-  if ('miss' in r) return { file, miss: r.miss };
-  fs.writeFileSync(f, r.text, 'utf8');
-  commitSoon(`${scope} forgotten: ${r.removed.replace(/^- /, '').slice(0, 60)}`);
-  return { file, removed: r.removed };
+  const files = scopeFiles(scope, repo);
+  const r = RULES.includes(scope) ? findSaved(files, quote) : 'none';
+  if (typeof r === 'string') return { file: lookedIn(files), miss: r };
+  writeEntryFile(r.f.rel, swapEntry(r.f.text, r.e, null));
+  commitSoon(`${scope} forgotten: ${r.e.text.replace(/^- /, '').slice(0, 60)}`);
+  return { file: r.f.rel, removed: r.e.text };
 }
 
-/** The saved entry a "Remember this?" card would replace: the most alike in its file that is not a repeat (T-0393). */
-export function nearSaved(scope: 'preference' | 'repo', text: string, repo?: string | null): string | null {
-  return nearEntry(readOr(fileFor(scope, repo)), text);
+/** The saved entry a "Remember this?" card would replace: the most alike in its scope that is not a repeat (T-0393). */
+export function nearSaved(scope: RuleScope, text: string, repo?: string | null): string | null {
+  return nearEntry(allText(scope, repo), text);
 }
+
+const allText = (scope: RuleScope, repo?: string | null) => scopeFiles(scope, repo).map((f) => f.text.trim()).filter(Boolean).join('\n\n');
+
+/** Everything saved of a repository, its core file and its topics as one text (T-0670), for a PR from its notes. */
+export const repoMemory = (repo: string) => allText('repo', repo);
 
 /**
  * Take out of memory/decisions/*.md the permission answers and repeats saved before worthRemembering
@@ -197,8 +307,7 @@ export function cleanDecisionFiles(): number {
       const before = fs.readFileSync(f, 'utf8');
       const r = cleanDecisionFile(before);
       if (!r.removed) continue;
-      ensureDir(paths().backups);
-      fs.copyFileSync(f, path.join(paths().backups, `memory-decisions-${name.replace(/\.md$/, '')}-${stamp}.md`));
+      backupMemoryFile(`decisions/${name}`, stamp);
       fs.writeFileSync(f, r.text, 'utf8');
       total += r.removed;
       log.info(`memory: decisions/${name}: removed ${r.noise} permission and approval answers and ${r.repeats} repeats`);
@@ -209,40 +318,28 @@ export function cleanDecisionFiles(): number {
   return total;
 }
 
-/** Revise one preference line: replace the line holding the old text, or append. */
-export function revisePreference(oldText: string, newText: string) {
-  const f = fileFor('preference');
-  const lines = fs.readFileSync(f, 'utf8').split('\n');
-  const key = oldText.trim().slice(0, 40);
-  const idx = key ? lines.findIndex((l) => l.includes(key)) : -1;
-  const line = `- ${newText.trim()} _(${today()}, ${t('mem.corrected')})_`;
-  if (idx >= 0) lines[idx] = line;
-  else lines.push(line);
-  fs.writeFileSync(f, lines.join('\n'), 'utf8');
-  commitSoon(`preference corrected: ${newText.slice(0, 60)}`);
-}
-
-function walk(dir: string, out: string[] = []) {
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (e.name.startsWith('.')) continue;
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) walk(p, out);
-    else if (e.name.endsWith('.md')) out.push(p);
-  }
-  return out;
+/** The user corrected an answer given for them: the preference it was based on is revised, or a new one is saved. */
+export function revisePreference(basis: string, newText: string) {
+  const files = scopeFiles('preference');
+  const r = findSaved(files, basis);
+  const key = basis.trim().slice(0, 40);
+  const holds = (f: MemText) => (key ? fileEntries(f.text).find((e) => e.text.includes(key)) : undefined);
+  const f = typeof r === 'string' ? files.find(holds) : undefined;
+  save('preference', newText, null, {}, t('mem.corrected'), typeof r !== 'string' ? r : f ? { f, e: holds(f)! } : null);
 }
 
 export function listMemory(): MemoryFile[] {
-  if (!fs.existsSync(root())) return [];
-  return walk(root()).map((p) => {
-    const rel = path.relative(root(), p).replace(/\\/g, '/');
+  return walkMemory().map((p) => {
+    const rel = memoryRel(p);
     const st = fs.statSync(p);
     const text = fs.readFileSync(p, 'utf8');
     const first = text.split('\n').find((l) => l.startsWith('# '));
-    const kind: MemoryFile['kind'] = rel === 'preferences.md' ? 'preference' : rel.startsWith('repos/') ? 'repo' : rel.startsWith('decisions/') ? 'decision' : rel.startsWith('tasks/') ? 'task' : 'other';
+    const kind: MemoryFile['kind'] = ruleFile(rel)?.scope ?? (rel.startsWith('decisions/') ? 'decision' : rel.startsWith('tasks/') ? 'task' : 'other');
     return { path: rel, title: first ? first.slice(2).trim() : rel, kind, size: st.size, chars: text.replace(/\r\n/g, '\n').length, budget: memoryBudget(rel), updatedAt: st.mtime.toISOString() };
-  }).sort((a, b) => (a.kind === 'preference' ? -1 : b.kind === 'preference' ? 1 : b.updatedAt.localeCompare(a.updatedAt)));
+  }).sort((a, b) => place(a) - place(b) || (place(a) === 1 ? (a.path < b.path ? -1 : 1) : b.updatedAt.localeCompare(a.updatedAt)));
 }
+/** In the Memory view's list: the preferences, their topics by name, then the last changed first. */
+const place = (f: MemoryFile) => (f.kind !== 'preference' ? 2 : isCore(f.path) ? 0 : 1);
 
 /** A memory file's full path. A prefix check let `../memory-x/a.md` and `.git/hooks/*` through (T-0322). */
 function inside(rel: string) {
@@ -267,7 +364,8 @@ export function ensureBotMemory(name: string) {
 
 /** What a bot's run is told it remembers: no heading, its newest entries within its budget (botDigest); '' with no file. */
 export function botMemory(name: string): string {
-  try { return botDigest(fs.readFileSync(fileFor('bot', name), 'utf8').replace(/^# .*\r?\n/, '').trim()); } catch { return ''; }
+  const f = fileFor('bot', name);
+  try { return botDigest(fs.readFileSync(f, 'utf8').replace(/^# .*\r?\n/, '').trim(), memoryRel(f)); } catch { return ''; }
 }
 
 /** Each bot file's characters, read again only when its time or size changes: the snapshot asks on every push. */
@@ -321,10 +419,10 @@ export function writeMemory(rel: string, content: string, base?: string): string
   const f = inside(rel);
   const text = base !== undefined && fs.existsSync(f) ? keepAdded(base, fs.readFileSync(f, 'utf8'), content) : content;
   fs.writeFileSync(f, text, 'utf8');
+  coreWritten(rel);
   commitSoon(`edited: ${rel}`);
   return text;
 }
-
 
 /** An agent's recall: newer lines first among equal matches, and at most TASK_HITS_MAX task summaries ahead of other files. */
 export function searchMemory(query: string, limit = 8): MemoryHit[] {
@@ -339,40 +437,31 @@ export function searchMemoryPage(query: string, offset: number, limit: number): 
 
 function scoredHits(query: string): MemoryHit[] {
   const ts = searchWords(query);
-  if (!ts.length || !fs.existsSync(root())) return [];
+  if (!ts.length) return [];
   const hits: MemoryHit[] = [];
-  for (const p of walk(root())) {
-    const rel = path.relative(root(), p).replace(/\\/g, '/');
+  for (const p of walkMemory()) {
+    const rel = memoryRel(p);
     const text = fs.readFileSync(p, 'utf8');
     // Task summaries and decisions are records, not rules: only notes and preferences hold withdrawals.
     const gone = /^(?:tasks|decisions)\//.test(rel) ? null : withdrawnLines(text);
     text.split('\n').forEach((line, i) => {
-      const l = line.toLowerCase();
-      let score = 0;
-      for (const x of ts) if (l.includes(x)) score += x.length >= 4 ? 2 : 1;
+      const score = wordScore(line, ts);
       if (score > 0 && line.trim().length > 2) {
-        hits.push({ path: rel, line: i + 1, text: line.trim(), score: score + (rel === 'preferences.md' ? 1 : 0), ...(gone?.has(i + 1) ? { withdrawn: true } : {}) });
+        hits.push({ path: rel, line: i + 1, text: line.trim(), score: score + (ruleFile(rel)?.scope === 'preference' ? 1 : 0), ...(gone?.has(i + 1) ? { withdrawn: true } : {}) });
       }
     });
   }
   return hits;
 }
 
-const readOr = (f: string) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
+/** The Dispatcher's prompt: the core files and the index of the others. */
+export const memoryDigest = () => dispatcherDigest(memoryTexts());
 
-/** Digest for the Dispatcher's (and the advisor's) prompt: preferences and repository notes, each in its budget, newest kept. */
-export function memoryDigest(maxChars = 6000) {
-  const dir = path.join(root(), 'repos');
-  let names: string[] = [];
-  try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.md')); } catch { /* none yet */ }
-  const repos = names.map((n) => {
-    const f = path.join(dir, n);
-    try { return { text: fs.readFileSync(f, 'utf8'), updatedAt: fs.statSync(f).mtime.toISOString() }; } catch { return { text: '', updatedAt: '' }; }
-  });
-  return dispatcherDigest(readOr(fileFor('preference')), repos, maxChars);
-}
+/** A Worker's prompt: its repository's core file and the preferences', and the index of their topics (decision 293). */
+export const workerMemoryDigest = (repo: string | null) => workerDigest(memoryTexts(), repo);
 
-/** The short digest in a Worker's prompt: the preferences and its repository's note (decision 293). */
-export function workerMemoryDigest(repo: string | null) {
-  return workerDigest(readOr(fileFor('preference')), repo ? readOr(fileFor('repo', repo)) : '');
-}
+/** For a helper with no tools: the core files and what the topic files say on the subject (a question, an exchange). */
+export const helperMemoryDigest = (repo: string | null, about: string, maxChars?: number) => helperDigest(memoryTexts(), repo, searchWords(about), new Date(), maxChars);
+
+/** What a prompt built now would tell of memory: compared later to tell a running session what changed (memoryNews.ts). */
+export const memoryTold = () => toldOf(memoryTexts());
