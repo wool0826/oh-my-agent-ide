@@ -3,6 +3,8 @@
 //   --base <ref>   what the change is measured from (default: OMA_E2E_BASE, then origin/main); uncommitted and staged
 //                  changes count too
 //   --list         print the files only
+// The merge queue's run goes first on the PC's e2e slots, and a run that was cut off (the queue's time limit) or failed
+// is carried on by the next run of the same tree: the files that passed are not run again (rules in test/e2e/pool.mjs).
 // Ends with 0 when they passed or there is nothing to run, 1 when a flow failed, and 3 when it could not run them
 // (git gave no list, the build failed): the queue hands a 1 to the PR's Worker and holds the PR on anything else.
 import { spawnSync } from 'node:child_process';
@@ -10,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { affected } from './areas.mjs';
-import { LEFT_OUT } from './pool.mjs';
+import { LEFT_OUT, queueFlags } from './pool.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
@@ -39,5 +41,10 @@ if (argv.includes('--list') || !pick.files.length) process.exit(0);
 const build = spawnSync(process.execPath, [path.join(root, 'build.mjs')], { cwd: root, encoding: 'utf8' });
 if (build.status !== 0) cannot('the build failed', (build.stderr || build.stdout || '').slice(-2000));
 const jobs = i >= 0 ? argv.filter((_, n) => n !== i && n !== i + 1) : argv;
-const run = spawnSync(process.execPath, [path.join(here, 'run.mjs'), ...jobs.filter((a) => a.startsWith('--') || /^\d+$/.test(a)), ...(pick.all ? [] : pick.files)], { cwd: root, stdio: 'inherit' });
+// The merge queue's run goes before the Workers' own runs on this PC: every merge waits for it, and it has a time limit
+// (T-0699). Its checkout with nothing uncommitted is one tree: what passed in an earlier run of it is not run again.
+// The linked node_modules of the queue's checkout is no change (a link is not the folder .gitignore names).
+const clean = lists.slice(1).every((l) => !l.stdout.split(/\r?\n/).some((p) => p.trim() && p.trim() !== 'node_modules'));
+const more = queueFlags(process.env, clean ? git('rev-parse', 'HEAD^{tree}').stdout.trim() : '');
+const run = spawnSync(process.execPath, [path.join(here, 'run.mjs'), ...more, ...jobs.filter((a) => a.startsWith('--') || /^\d+$/.test(a)), ...(pick.all ? [] : pick.files)], { cwd: root, stdio: 'inherit' });
 process.exit(run.status === 0 ? 0 : run.status === 1 ? 1 : 3);
