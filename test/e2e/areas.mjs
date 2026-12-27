@@ -136,7 +136,11 @@ export const SMOKE = ['crash', 'storage', 'realuse'];
  * stand-ins, the reporter), the build (with the script that joins the stylesheet), what is installed, the preload, and what every flow starts through. Not the main process's wiring, the e2e hooks or the fake agent's script: nearly a
  * third of the PRs add a line to one of them for a flow of their own (which runs, being a changed e2e file), and the
  * smoke files start the app and take a task to its result through all of them.
+ * Nor the scripts beside the flows that no flow runs through (T-0699): this mapping, which only chooses the files (a
+ * third of the merges ran everything, most of them for the one line a new e2e file adds here; test/e2eAreas.test.ts
+ * guards it), the README's pictures and the old one-shard runner.
  */
+const NO_FLOW = /^test\/e2e\/(areas|readme-shots|shard)\.mjs$/;
 const EVERYTHING = /^(test\/e2e\/(?![^/]+\.e2e\.mjs$)[^/]+\.[cm]?js|test\/reporter\.mjs|build\.mjs|scripts\/stylesheet\.mjs|package\.json|package-lock\.json|src\/preload\/.*|src\/main\/paths\.ts|src\/main\/ipc\/(handle|index)\.ts)$/;
 /** The app's code: what the window, the main process and both use. */
 const APP = /^src\//;
@@ -148,11 +152,11 @@ const APP = /^src\//;
  * - a change to the runner, the build or the installed packages runs everything (`all: true`);
  * - app code runs the files whose area names it, plus the smoke files; an area's sheet also runs its screens' files,
  *   and a module of the window's actions or its listeners those of its views;
- * - docs, unit tests, scripts and the like run nothing.
+ * - docs, unit tests, scripts, this mapping and the like run nothing.
  */
 export function affected(changed, all = Object.keys(AREAS)) {
   const paths = changed.map((p) => p.replace(/\\/g, '/').trim()).filter(Boolean);
-  if (paths.some((p) => EVERYTHING.test(p))) return { all: true, files: [...all] };
+  if (paths.some((p) => EVERYTHING.test(p) && !NO_FLOW.test(p))) return { all: true, files: [...all] };
   const hit = new Set();
   for (const p of paths) {
     const own = /^test\/e2e\/([^/]+)\.e2e\.mjs$/.exec(p);

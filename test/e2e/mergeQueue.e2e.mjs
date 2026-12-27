@@ -158,7 +158,7 @@ flow('a conflict notice that waits for a slot outlives a restart: it reaches its
   await app.until("return (await window.ide.call('state')).tasks.filter((x) => x.status === 'pr_open').length === 2;", 'both PRs settled again');
   await waitFor(() => kept()?.length === 0, 'The notices were never cleared');
   assert.deepEqual([await rounds(2), await rounds(3)], [2, 1]);
-  const told = await app.evaluate("return await window.ide.call('e2e:updates')");
+  const told = await app.evaluate("return await window.ide.call('e2e:told')");
   assert.ok(told.some((u) => /conflict of T-[0-9]+ "Change 3" .* was gone before its Worker heard of it/.test(u)), told.join('\n'));
   assert.equal(told.some((u) => /conflict of T-[0-9]+ "Change 2"/.test(u)), false);
   // Nothing goes out again at the next start.
@@ -237,7 +237,7 @@ flow('a PR failing only where main fails can merge; a new failure holds it; main
   assert.equal(card.options[0].recommended, true);
   assert.match(card.detail, /Cause: 10101010 "Change the bots"/);
   assert.match(card.detail, /CI \/ e2e \(windows-latest\): the dots flow/);
-  assert.ok((await app.evaluate("return await window.ide.call('e2e:updates')")).some((u) => u.startsWith("CI on demo's main is red for 2 run(s)")));
+  assert.ok((await app.evaluate("return await window.ide.call('e2e:told')")).some((u) => u.startsWith("CI on demo's main is red for 2 run(s)")));
   // The next round offers no second card in the same red spell.
   await app.evaluate("await window.ide.call('pr:check'); return 1;");
   assert.equal((await app.evaluate(cards)).length, 1);
@@ -354,7 +354,7 @@ flow('a PR whose screens could not be compared is checked twice, then held for t
     assert.deepEqual(cards().map((d) => d.title).sort(), ['Screens of #1 "Change 1" could not be compared. Merge anyway?', 'Screens of #2 "Change 2" could not be compared. Merge anyway?']);
     assert.deepEqual(cards()[0].options.map((o) => o.label), ['Merge anyway', 'Keep held']);
     assert.ok(cards().every((d) => d.userOnly));
-    const updates = async () => await app.evaluate("return await window.ide.call('e2e:updates')");
+    const updates = async () => await app.evaluate("return await window.ide.call('e2e:told')");
     let told = await updates();
     assert.ok(told.some((u) => /Change 3" was merged; new screens with no baseline picture: menu-dark/.test(u)), told.join('\n'));
     // Nothing says the held PRs merged.
@@ -417,7 +417,7 @@ flow('the e2e files of what a PR changes run on what would merge: a failing flow
   await app.evaluate(`await window.ide.call('decision:answer', ${JSON.stringify(cards()[0].id)}, 'Merge anyway'); return 1;`);
   await app.until(mergedCount(2), 'the second PR merged on the user\'s word');
   assert.equal(fs.readFileSync(runs, 'utf8').split('2:').length - 1, 1, 'its e2e files not run again');
-  const told = await app.evaluate("return await window.ide.call('e2e:updates')");
+  const told = await app.evaluate("return await window.ide.call('e2e:told')");
   assert.ok(told.some((u) => /Change 2" was merged; its e2e files were not run on what merged \(the user said to merge it anyway\)/.test(u)), told.join('\n'));
   s = await app.state();
   assert.equal(cards().length, 0);
@@ -451,7 +451,7 @@ flow('build only: a PR merges without its tests and e2e files, a failing build s
   await app.until(mergedCount(1), 'the first PR merged on its build');
   await app.until(`${queued}.some((e) => e.left?.why === 'build')`, 'the second held by its build');
   assert.deepEqual([(await left(2))?.why, (await left(2))?.detail], ['build', 'npm run build']);
-  const told = await app.evaluate("return await window.ide.call('e2e:updates')");
+  const told = await app.evaluate("return await window.ide.call('e2e:told')");
   assert.ok(told.some((u) => /Change 1" was merged; its tests, e2e files and screens were not checked on what merged/.test(u)), told.join('\n'));
   // Back to full: the tests hold it again.
   await app.evaluate("await window.ide.call('e2e:mergeChecks', 'full', null); return 1;");
@@ -472,7 +472,8 @@ flow('a test run that does not end is tried once more, then a card names it and 
   await app.ghPr(pr(1), { headOid: visualBranch(app, 'slow-1', { 'package.json': pkg, 't.js': script(1, `if (fs.readFileSync(${JSON.stringify(runs(1))}, 'utf8').length < 3) { console.log('test/slow.test.js still running'); setInterval(() => {}, 1000); }`) }) });
   await app.ghPr(pr(2), { headOid: visualBranch(app, 'slow-2', { 'package.json': pkg, 't.js': script(2, "console.log('boom'); process.exit(1);") }) });
   await queueAll(app, 2);
-  await app.until(`${RUN} return (await window.ide.call('state')).mergeQueue.filter((e) => e.left).length === 2;`, 'both out of the queue');
+  // Two runs that are stopped at their limit (5 s each), one after the other, and a third one: more than the usual wait on a busy PC.
+  await app.until(`${RUN} return (await window.ide.call('state')).mergeQueue.filter((e) => e.left).length === 2;`, 'both out of the queue', 60_000);
   assert.deepEqual([count(1), count(2)], [2, 1], 'the one that hung ran twice, the one that failed once');
   let s = await app.state();
   const cards = () => s.decisions.filter((d) => d.status === 'pending' && d.mergeHold);
