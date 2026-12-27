@@ -199,6 +199,16 @@ button.hrow:focus-visible { outline: var(--focus-outline); outline-offset: -2px;
 .hrow .t b { font-size: var(--fs-caption); font-weight: 500; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hrow .t small { font-size: var(--fs-caption2); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hrow .pill { flex: none; }
+/* A task's scope (T-0688), folded in its row: the button beside the row opens it under the title. */
+.hrow-l { display: flex; align-items: center; gap: var(--space-2); }
+.hrow-l > .hrow { flex: 1; }
+/* A task without a scope keeps its pill in line with the others. */
+.hand-rows:has(> .hrow-w) > .hrow { padding-right: calc(var(--space-8) + var(--space-2) + var(--control-md)); }
+.hrow-l > .btn .sym { transition: rotate var(--dur-fast) var(--ease-standard); }
+.hrow-w.open > .hrow-l > .btn .sym { rotate: 90deg; }
+.scope { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-4) var(--space-12); margin: var(--space-2) var(--space-8) var(--space-8) calc(2 * var(--space-8) + var(--icon-lg)); font-size: var(--fs-caption); line-height: var(--lh-body); user-select: text; }
+.scope dt { color: var(--text-tertiary); }
+.scope dd { margin: 0; color: var(--text-secondary); overflow-wrap: anywhere; }
 /* A task's skills (T-0315): small tags under a hand-out's or a Worker's row; the Dispatcher's own are dashed. */
 .sktags { display: flex; flex-wrap: wrap; gap: var(--space-4); min-width: 0; margin-top: var(--space-2); }
 .sktag { flex: none; padding: 0 var(--space-6); border: 1px solid transparent; border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-secondary); font-size: var(--fs-caption2); line-height: 1.45; white-space: nowrap; }

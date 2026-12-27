@@ -27,6 +27,9 @@ const ko: Record<Key, string> = { ...common.ko, ...sidebar.ko, ...chat.ko, ...in
 
 const dicts: Record<Lang, Record<Key, string>> = { en, ko };
 
+/** Every language of the app, for text that may have been said in another one. */
+export const LANGS: readonly Lang[] = ['en', 'ko'];
+
 export function tr(lang: Lang, key: Key, vars?: Record<string, string | number>): string {
   const s = dicts[lang]?.[key] ?? en[key] ?? key;
   if (!vars) return s;
