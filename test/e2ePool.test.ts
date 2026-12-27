@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error -- a plain script of the e2e runner, no types
-import { MAX_JOBS, STALE_MS, badOptions, defaultJobs, flowCount, freeSlot, holderLive, jobCount, slotCount, pickFiles, readSummary, startOrder, total, withoutSummary } from './e2e/pool.mjs';
+import { CARRY_MS, FIRST_MS, MAX_JOBS, STALE_MS, badOptions, carriedOver, carryFile, carryRecord, defaultJobs, lockName, markerLive, markerPid, standsBack, flowCount, freeSlot, holderLive, jobCount, slotCount, pickFiles, readSummary, startOrder, total, withoutSummary } from './e2e/pool.mjs';
 
 const ALL = ['chat.e2e.mjs', 'mergeQueue.e2e.mjs', 'visual.e2e.mjs', 'harness.mjs', 'pool.mjs'];
 
@@ -65,4 +65,38 @@ test('e2e pool: the run ends with one summary line over all files', () => {
   assert.deepEqual(total([r('a', ok, 0), r('c.e2e.mjs', '', 0)], 1000, 2), { ok: false, line: '✖ 8/9 passed, 1 failed; no result from c.e2e.mjs in 1.0s (2 files, 2 at a time)' });
   // A summary of passes with a bad exit code is not a pass either.
   assert.equal(total([r('a', ok, 1)], 1000, 1).ok, false);
+});
+
+test('e2e pool: the merge queue\'s run goes first, and a run that was killed holds nobody back (T-0699)', () => {
+  const alive = (pid: number) => pid !== 99;
+  // While a run that goes first has files left to start, the others start none; such runs share among themselves.
+  assert.equal(standsBack(false, 1), true);
+  assert.equal(standsBack(false, 0), false);
+  assert.equal(standsBack(true, 1), false);
+  // It has slots of its own, so it never waits for a run that does not know it goes first.
+  assert.deepEqual([lockName(false, 2), lockName(true, 2)], ['2.lock', 'first2.lock']);
+  // Its marker counts while it is touched and its process lives.
+  assert.equal(markerLive({ pid: 10, ageMs: 0 }, alive), true);
+  assert.equal(markerLive({ pid: 10, ageMs: FIRST_MS }, alive), false);
+  assert.equal(markerLive({ pid: 99, ageMs: 0 }, alive), false);
+  assert.deepEqual(['first-123', 'wait-7', '3.lock', 'guard', 'first-x'].map(markerPid), [123, 7, 0, 0, 0]);
+  assert.deepEqual(badOptions(['--first', '--carry=0123abc', '--times']), []);
+  assert.deepEqual(badOptions(['--carry=../x', '--carry']), ['--carry=../x', '--carry']);
+  // The options are no file names.
+  assert.deepEqual(pickFiles(ALL, ['--first', '--carry=0123abc', 'chat']).files, ['chat.e2e.mjs']);
+});
+
+test('e2e pool: a run that was cut off is carried on with the files that did not pass yet (T-0699)', () => {
+  const now = 1_000_000_000;
+  const files = ['a.e2e.mjs', 'b.e2e.mjs', 'c.e2e.mjs'];
+  const rec = carryRecord(['a.e2e.mjs', 'c.e2e.mjs', 'a.e2e.mjs', 'gone.e2e.mjs'], now);
+  assert.deepEqual(JSON.parse(rec), { at: now, passed: ['a.e2e.mjs', 'c.e2e.mjs', 'gone.e2e.mjs'] });
+  assert.deepEqual(carriedOver(rec, files, now + 60_000), ['a.e2e.mjs', 'c.e2e.mjs']);
+  // Too old, from a clock that went back, missing or broken: every file runs.
+  assert.deepEqual(carriedOver(rec, files, now + CARRY_MS), []);
+  assert.deepEqual(carriedOver(rec, files, now - 1), []);
+  for (const text of ['', '{', 'null', '{"at":1}', '{"passed":["a.e2e.mjs"]}']) assert.deepEqual(carriedOver(text, files, now), [], text);
+  // The record is named by the tree it is of, as git names it, and by nothing else.
+  assert.equal(carryFile('0123456789abcdef0123456789abcdef01234567'), '0123456789abcdef0123456789abcdef01234567.json');
+  for (const key of ['', 'main', '../../x', '0123 abc']) assert.equal(carryFile(key), null, key);
 });

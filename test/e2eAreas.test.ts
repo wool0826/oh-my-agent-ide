@@ -106,3 +106,11 @@ test('e2e areas: the main wiring, an e2e hook and the fake agent\'s script run t
   assert.deepEqual(files(['src/main/index.ts', 'src/main/ipc/e2e.ts', 'src/shared/fakeScript.ts']), ['crash', 'realuse', 'storage']);
   assert.deepEqual(files(['src/main/ipc/e2e.ts', 'test/e2e/voice.e2e.mjs']), ['crash', 'realuse', 'storage', 'voice']);
 });
+
+test('e2e areas: the mapping itself and the scripts no flow runs through run nothing (T-0699)', () => {
+  assert.deepEqual(affected(['test/e2e/areas.mjs', 'test/e2e/readme-shots.mjs', 'test/e2e/shard.mjs', 'test/e2eAreas.test.ts'], ALL), { all: false, files: [] });
+  // A new e2e file with its line in the mapping runs itself, not every file.
+  assert.deepEqual(files(['test/e2e/areas.mjs', 'test/e2e/loops.e2e.mjs', 'src/shared/loops.ts']), ['crash', 'loops', 'realuse', 'storage']);
+  // Beside a helper every flow runs through, everything still runs.
+  assert.equal(affected(['test/e2e/areas.mjs', 'test/e2e/harness.mjs'], ALL).all, true);
+});

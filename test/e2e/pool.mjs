@@ -21,7 +21,7 @@ export function jobCount(argv, env, fallback = MAX_JOBS) {
 }
 
 /** The options the run does not know: it stops on one, so a mistyped `--job 1` never runs with the default. */
-export const badOptions = (argv) => argv.filter((a) => a.startsWith('--') && a !== '--jobs' && a !== '--times' && !/^--jobs=\d+$/.test(a));
+export const badOptions = (argv) => argv.filter((a) => a.startsWith('--') && !['--jobs', '--times', '--first'].includes(a) && !/^--jobs=\d+$/.test(a) && !(a.startsWith('--carry=') && carryFile(a.slice('--carry='.length))));
 
 /** The e2e files named on the command line (by path or by name, `chat` for chat.e2e.mjs); none named: all of them. */
 export function pickFiles(all, argv) {
@@ -71,6 +71,43 @@ export function freeSlot(holders, total, live) {
   }
   return null;
 }
+
+/**
+ * A run's marker in the slots folder (`first-<pid>`), touched every BEAT_MS while the run has files left to start. One
+ * not touched for this long, or whose process ended, counts no more: a run that was killed holds nobody back.
+ */
+export const FIRST_MS = 15_000;
+export const markerLive = (m, pidAlive) => m.pid > 0 && m.ageMs < FIRST_MS && pidAlive(m.pid);
+/** The pid in a marker's file name (`first-123`, `wait-123`), or 0. */
+export const markerPid = (name) => Number(/^(?:first|wait)-(\d+)$/.exec(name)?.[1] ?? 0);
+
+/**
+ * Whether a run starts no new file for now (T-0699): the merge queue's run goes first (`--first`), because every merge
+ * waits for it and it has a time limit. It has slots of its own (lockName), so it never waits for a Worker's run, and
+ * the other runs start no new file while it has files left to start: their files that run now end by themselves, and
+ * the PC is back to its number of windows. Runs that go first share their slots among themselves.
+ */
+export const standsBack = (first, firstRuns) => !first && firstRuns > 0;
+/** A slot's lock file: the runs that go first have their own, which a run of a branch from before T-0699 never takes. */
+export const lockName = (first, n) => `${first ? 'first' : ''}${n}.lock`;
+
+/** A run cut off (its time limit, the app closing) keeps what passed for this long, for the run that tries again. */
+export const CARRY_MS = 6 * 3600_000;
+/** The record's file name for `--carry=<key>`: the key is the tree the run tests, as git names it. Null: no such key. */
+export const carryFile = (key) => (/^[0-9a-f]{7,64}$/.test(key) ? `${key}.json` : null);
+/**
+ * The files that need no second run: those that passed in a run of the same tree that was cut off before its end
+ * (`text`: its record, written after each file that passed and removed by a run that reaches its end). A record too
+ * old, or one that cannot be read, carries nothing.
+ */
+export function carriedOver(text, files, now) {
+  let rec;
+  try { rec = JSON.parse(text); } catch { return []; }
+  if (!rec || !Array.isArray(rec.passed) || !(now - rec.at < CARRY_MS) || now < rec.at) return [];
+  return files.filter((f) => rec.passed.includes(f));
+}
+/** The record after one more file passed. */
+export const carryRecord = (passed, now) => JSON.stringify({ at: now, passed: [...new Set(passed)] });
 
 /** The counts on a file's summary line (test/reporter.mjs): `✔ 8/8 passed, 0 failed in 33.2s`. Null: it printed none. */
 export function readSummary(out) {
