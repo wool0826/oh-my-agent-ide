@@ -493,3 +493,52 @@ flow('a test run that does not end is tried once more, then a card names it and 
   assert.equal(cards().length, 0);
   assert.equal(app.gh().prs[pr(2)].state, 'OPEN');
 });
+
+flow('after a build-only merge the full tests run once by themselves: cut off by a quit they run again, and a failure makes one repair task (T-0675)', {
+  repos: ['demo'], env: { OMA_FULL_RUN_QUIET_MS: '0' },
+  gh: { prs: { [pr(1)]: open({ head: 'fr-1', files: ['a.txt'] }) } },
+}, async (app) => {
+  const repo = path.join(app.dir, 'repos', 'demo');
+  const runs = path.join(app.dir, 'full-runs.txt');
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.invalid', ...args], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const ran = () => (fs.existsSync(runs) ? fs.readFileSync(runs, 'utf8').trim().split(/\s+/) : []);
+  // The tests of main hang in their first run (they end by themselves once the flow is over) and fail in the next; the build passes.
+  const pkg = JSON.stringify({ name: 'demo', scripts: { test: 'node t.js', build: 'node b.js' } });
+  const files = {
+    'package.json': pkg, 'b.js': 'process.exit(0);\n',
+    't.js': `const fs = require('fs'); const sha = require('child_process').execFileSync('git', ['rev-parse', 'HEAD']).toString().trim();
+fs.appendFileSync(${JSON.stringify(runs)}, sha + ' ');
+if (fs.readFileSync(${JSON.stringify(runs)}, 'utf8').trim().split(' ').length < 2) { setTimeout(() => process.exit(1), 60000); setInterval(() => { if (!fs.existsSync(${JSON.stringify(runs)})) process.exit(1); }, 500); }
+else { console.log('✖ adds two numbers (1.2ms)'); process.exit(1); }`,
+  };
+  for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(repo, f), text);
+  git('add', '-A');
+  git('commit', '-q', '-m', 'tests');
+  git('push', '-q', 'origin', 'main');
+  const tip = git('rev-parse', 'main');
+  await app.ghPr(pr(1), { headOid: visualBranch(app, 'fr-1', { ...files, 'a.txt': 'a' }) });
+  await app.evaluate("await window.ide.call('e2e:mergeChecks', 'build', null); return 1;");
+  await app.say(one(1));
+  await app.until("return (await window.ide.call('state')).tasks.some((x) => x.status === 'pr_open');", 'the PR is open');
+  await app.until(`await window.ide.call('pr:check'); return window.ide.call('mq:add', ['${task(await app.state(), 'Change 1').id}']).then(() => true, () => false);`, 'the PR in the queue');
+  await app.until(mergedCount(1), 'the PR merged on its build');
+  await waitFor(() => ran().length === 1, 'The full run never started');
+  // Quit as the installer asks for it: a killed app would leave the hanging tests behind, holding its DevTools port.
+  await app.once(['--quit-for-update'], { beside: true });
+  await waitFor(() => !fs.existsSync(path.join(app.home, 'data', 'running.json')), 'The app never quit');
+  await app.restart();
+  await app.until("return (await window.ide.call('state')).tasks.some((x) => x.title.startsWith('Fix the full test run on main'));", 'the repair task');
+  assert.deepEqual(ran(), [tip, tip], 'cut off once, then run to its end, on the default branch as it is on GitHub');
+  const fixes = async () => (await app.state()).tasks.filter((x) => x.title.startsWith('Fix the full test run'));
+  const [fix] = await fixes();
+  for (const has of ['- adds two numbers', `"Change 1" (${pr(1)})`, tip]) assert.ok(fix.prompt.includes(has), `${has}\n${fix.prompt}`);
+  const said = `The full tests of demo failed, so ${fix.id} was created to fix them (${tip.slice(0, 7)})`;
+  await app.until(`return (await window.ide.call('state')).chat.filter((c) => c.text === ${JSON.stringify(said)}).length === 1;`, 'the line in the chat');
+  // Nothing more after another start: the commit had its run, and the checks are full again.
+  const file = path.join(app.home, 'data', 'state.json');
+  await waitFor(() => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).fullRuns.demo.failure.taskId === fix.id; } catch { return false; } }, 'The result was never saved');
+  await app.restart();
+  await app.evaluate(`${RUN} return 1;`);
+  assert.deepEqual([(await fixes()).length, ran().length], [1, 2]);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).mergePolicy.some((p) => p.checks === 'build' && p.repo === null), true, 'the other repositories under "*" keep build only');
+});

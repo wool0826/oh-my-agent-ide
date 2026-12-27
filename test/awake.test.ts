@@ -15,6 +15,7 @@ test('awake: idle, failed and archived Workers let the computer sleep', () => {
 
 test('awake: the Dispatcher in a turn keeps the computer awake', () => {
   assert.equal(shouldStayAwake({ on: true, workers: [], dispatcherBusy: true }), true);
+  assert.equal(shouldStayAwake({ on: true, workers: [], dispatcherBusy: false, checking: true }), true, 'a full run is on');
 });
 
 test('awake: with the setting off nothing keeps the computer awake', () => {

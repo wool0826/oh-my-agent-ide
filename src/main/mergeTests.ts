@@ -10,32 +10,42 @@ import path from 'node:path';
 import { runLine } from './cmdLine';
 import { log } from './log';
 import { run } from './util';
+import { failedTests } from '../shared/ciBaseline';
 import { outsideExit } from '../shared/crashRecovery';
 import { lockContent } from '../shared/lockfile';
 import { E2E_COMMAND, E2E_MS, checkCommands, e2eEnd, installsPackages, outputTail, type RunMode, type TestState } from '../shared/mergeQueue';
 import { cutMerge, nameStatus, staleLock, statusPaths } from '../shared/queueRecovery';
 import { unfinishedRun, unfinishedText } from '../shared/mergeRetry';
+import type { FullRunResult } from '../shared/fullRun';
 import type { Repo, UnfinishedCheck } from '../shared/types';
 
+/** `tests`: the failing tests by name, of a full run by itself only (startFullRun). */
 type Result =
   | { state: 'running' }
   | { state: 'skip' }
   | { state: 'pass'; commit?: string }
-  | { state: 'fail'; cmd: string; tail: string }
+  | { state: 'fail'; cmd: string; tail: string; tests?: string[] }
   | { state: 'conflict'; files: string[] }
   /**
    * `tail`: the output of a command that failed, where the failure is not handed to the Worker (other dependencies).
    * `unfinished`: a command did not end by itself, so the run is tried once more (T-0674, shared/mergeRetry.ts).
    */
-  | { state: 'error'; detail: string; tail?: string; unfinished?: UnfinishedCheck }
+  | { state: 'error'; detail: string; cmd?: string; tail?: string; tests?: string[]; unfinished?: UnfinishedCheck }
   /** The tests and the build passed; the e2e files of what it changes could not be run (T-0570). */
   | { state: 'e2eError'; detail: string; tail?: string; unfinished?: UnfinishedCheck };
+
+/** git in the repository, or in the folder given. */
+export type CheckGit = (args: string[], cwd?: string) => ReturnType<typeof run>;
 
 const results = new Map<string, Result>();
 const MAX_KEPT = 100;
 let running: string | null = null;
-/** The run going on: its repository, what it runs, and how to end it early (endFullRun). */
-let current: { repo: string; mode: RunMode; cut: AbortController } | null = null;
+/** The run going on: its repository, what it runs, and how to end it early (endFullRun), which one of `keep` is not. */
+let current: { repo: string; mode: RunMode; keep: boolean; cut: AbortController } | null = null;
+/** Called each time a run has ended: the next one may start (main/fullRun.ts). */
+let idle: (() => void) | null = null;
+export const onChecksIdle = (fn: () => void) => { idle = fn; };
+export const checksBusy = () => !!running;
 /** Each process has its own folder, so a sweep never reaches a run of another app or test process. */
 const BASE = path.join(os.tmpdir(), 'oma-mergetest');
 const ROOT = path.join(BASE, String(process.pid));
@@ -66,6 +76,7 @@ function unfinished(cmd: string, r: { timedOut: boolean; out: string }, ms: numb
  */
 const modeKey = (mode: RunMode) => (mode === 'full' ? '' : `:${mode.toLowerCase()}`);
 export const prTestKey = (url: string, head: string, mode: RunMode = 'full') => `${url.toLowerCase()}#${head}${modeKey(mode)}`;
+export const fullRunKey = (repo: string, commit: string) => `full:${repo}#${commit}`;
 export const localTestKey = (repo: string, branch: string, sha: string, base: string, mode: RunMode = 'full') => `local:${repo}/${branch}#${sha}:${base}${modeKey(mode)}`;
 
 /** The scripts in a checkout's package.json, or null. */
@@ -104,10 +115,10 @@ export function testForget(key: string) {
 
 /**
  * End the run going on when it runs tests that `buildOnly` says its repository no longer needs (T-0659): it has no
- * result, and the queue starts the shorter one in its place.
+ * result, and the queue starts the shorter one in its place. The full run after build-only merges is not one of them.
  */
 export function endFullRun(buildOnly: (repo: string) => boolean) {
-  if (current && current.mode !== 'build' && buildOnly(current.repo)) current.cut.abort();
+  if (current && !current.keep && current.mode !== 'build' && buildOnly(current.repo)) current.cut.abort();
 }
 
 /** Take the node_modules link out first: removing the worktree must never reach into the repository's own. */
@@ -150,20 +161,27 @@ function lock(dir: string): string | null {
 /**
  * A command that failed: the branch's failure, with its output, or an error when its dependencies differ from those of
  * the main checkout. The linked node_modules is that checkout's, so the failure may be the link's, not the branch's: it
- * is not handed to the Worker, and the output is kept for the Dispatcher (T-0659).
+ * is not handed to the Worker, and the output is kept for the Dispatcher (T-0659). `all`: the output of a full run by
+ * itself, as far as it is kept: more of it is handed on, with the failing tests by name.
  */
-function failed(repo: Repo, dir: string, cmd: string, out: string): Extract<Result, { state: 'fail' }> | { state: 'error'; detail: string; tail: string } {
-  const tail = outputTail(out);
-  if (lock(dir) === lock(repo.path)) return { state: 'fail', cmd, tail };
-  return { state: 'error', detail: `${cmd} failed, and its dependencies differ from the main checkout's node_modules`, tail };
+function failed(repo: Repo, dir: string, cmd: string, out: string, all?: string): Extract<Result, { state: 'fail' }> | { state: 'error'; detail: string; cmd: string; tail: string; tests?: string[] } {
+  const more = all === undefined ? {} : { tests: failedTests(all).get('') ?? [] };
+  const tail = all === undefined ? outputTail(out) : outputTail(all, FULL_TAIL);
+  if (lock(dir) === lock(repo.path)) return { state: 'fail', cmd, tail, ...more };
+  return { state: 'error', detail: `${cmd} failed, and its dependencies differ from the main checkout's node_modules`, cmd, tail, ...more };
 }
+
+/** What a full run by itself keeps of a command's output, in characters, and hands on of it, in lines. */
+const FULL_OUT = 200_000;
+const FULL_TAIL = 100;
 
 /**
  * The checkout's tests and build, one command after another until one fails; last, the e2e files of what it changes
  * since `e2e.base` (T-0570, with a time limit of its own). `e2e.hold`: a run of them that could not happen is told
- * apart (`e2eError`: a card asks the user); without it, it is an error like any other. `mode`: which of them run.
+ * apart (`e2eError`: a card asks the user); without it, it is an error like any other. `e2e.byName`: a failure names
+ * its tests (`failed`). `mode`: which of them run.
  */
-async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: string; hold: boolean }, signal: AbortSignal): Promise<Result> {
+async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: string; hold: boolean; byName?: boolean }, signal: AbortSignal): Promise<Result> {
   const scripts = scriptsIn(dir);
   const cmds = checkCommands(scripts, mode);
   if (!cmds.length) return { state: 'skip' };
@@ -172,32 +190,34 @@ async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: st
   if (!installsPackages(scripts, mode) && fs.existsSync(modules) && !fs.existsSync(path.join(dir, 'node_modules'))) fs.symlinkSync(modules, path.join(dir, 'node_modules'), 'junction');
   for (const cmd of cmds) {
     if (signal.aborted) return { state: 'error', detail: 'stopped' };
+    let all: string | undefined = e2e.byName ? '' : undefined;
+    const out = e2e.byName ? (s: string) => { all = `${all}${s}`.slice(-FULL_OUT); } : undefined;
     if (cmd === E2E_COMMAND) {
-      const r = await runLine(cmd, dir, limitMs(E2E_MS), { env: { CI: '1', OMA_E2E_BASE: e2e.base }, signal, atQuit: quitSignal });
+      const r = await runLine(cmd, dir, limitMs(E2E_MS), { out, env: { CI: '1', OMA_E2E_BASE: e2e.base }, signal, atQuit: quitSignal });
       const end = e2eEnd(r);
       if (end === 'pass') continue;
       const error = e2e.hold ? 'e2eError' : 'error';
       if (end === 'fail') {
-        const f = failed(repo, dir, cmd, r.out);
+        const f = failed(repo, dir, cmd, r.out, all);
         return f.state === 'fail' ? f : { ...f, state: error };
       }
       if (r.timedOut || outsideExit(r.code)) return { state: error, ...unfinished(cmd, r, limitMs(E2E_MS)) };
       const detail = `${cmd} could not run its files (exit ${r.code}): ${outputTail(r.out).split('\n').filter((l) => l.trim()).pop()?.slice(0, 160) ?? ''}`;
       return { state: error, detail };
     }
-    const r = await runLine(cmd, dir, limitMs(COMMAND_MS), { signal, atQuit: quitSignal });
+    const r = await runLine(cmd, dir, limitMs(COMMAND_MS), { out, signal, atQuit: quitSignal });
     if (r.timedOut || outsideExit(r.code)) return { state: 'error', ...unfinished(cmd, r, limitMs(COMMAND_MS)) };
-    if (r.code !== 0) return failed(repo, dir, cmd, r.out);
+    if (r.code !== 0) return failed(repo, dir, cmd, r.out, all);
   }
   return { state: 'pass' };
 }
 
-/** Run `body` in a new detached worktree at `at`; the worktree goes afterwards whatever happens. */
-function start(repo: Repo, key: string, mode: RunMode, name: string, at: () => Promise<string | null>, body: (dir: string, git: (args: string[], cwd?: string) => ReturnType<typeof run>, signal: AbortSignal) => Promise<Result>, done: () => void) {
+/** Run `body` in a new detached worktree at `at`; the worktree goes afterwards whatever happens. `keep`: endFullRun leaves it. */
+function start(repo: Repo, key: string, mode: RunMode, name: string, at: () => Promise<string | null>, body: (dir: string, git: CheckGit, signal: AbortSignal) => Promise<Result>, done: () => void, keep = false) {
   if (quitSignal.aborted || running || results.has(key)) return;
   running = key;
   const cut = new AbortController();
-  current = { repo: repo.name, mode, cut };
+  current = { repo: repo.name, mode, keep, cut };
   results.set(key, { state: 'running' });
   void (async (): Promise<Result> => {
     const dir = path.join(ROOT, `${repo.name}-${name.replace(/[^\w.-]+/g, '-')}-${Date.now()}`);
@@ -224,6 +244,7 @@ function start(repo: Repo, key: string, mode: RunMode, name: string, at: () => P
       running = null;
       log.info('merge tests', key, 'ended: the merge policy is build only');
       done();
+      idle?.();
       return;
     }
     results.set(key, r);
@@ -231,7 +252,25 @@ function start(repo: Repo, key: string, mode: RunMode, name: string, at: () => P
     running = null;
     log.info('merge tests', key, r.state, r.state === 'fail' ? r.cmd : r.state === 'error' || r.state === 'e2eError' ? r.detail : '');
     done();
+    idle?.();
   });
+}
+
+/**
+ * Every check of the default branch at `commit`, by itself (main/fullRun.ts, T-0675): the e2e files are those of what
+ * changed since `base`. `extra` is a last check in the same worktree, once the others passed; null when it finds nothing
+ * to say. False when no run can start now. An older result of the commit is not looked at: the caller knows it.
+ */
+export function startFullRun(repo: Repo, a: { commit: string; base: string; extra?: (dir: string, git: CheckGit, signal: AbortSignal) => Promise<FullRunResult | null> }, done: () => void): boolean {
+  if (quitSignal.aborted || running) return false;
+  const key = fullRunKey(repo.name, a.commit);
+  results.delete(key);
+  start(repo, key, 'full', 'full', async () => a.commit, async (dir, git, signal) => {
+    const r = await runChecks(repo, dir, 'full', { base: a.base, hold: false, byName: true }, signal);
+    if (r.state !== 'pass' && r.state !== 'skip') return r;
+    return (await a.extra?.(dir, git, signal)) ?? r;
+  }, done, true);
+  return true;
 }
 
 /** Test a PR at the head the queue read: GitHub says its base is in it, so the head is what would merge. */

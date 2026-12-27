@@ -26,7 +26,7 @@ import { t } from './i18n';
 import { clearForeignPrs } from '../shared/prOwner';
 import { trimAutoAnswers } from '../shared/memorySuggest';
 import { knownQueue } from '../shared/mergeQueue';
-import type { AwayRun, Memo, Automation, Bot, MergeQueueEntry, MergePolicy, Notice, ShellScript, AfterMerge } from '../shared/types';
+import type { AwayRun, Memo, Automation, Bot, MergeQueueEntry, MergePolicy, Notice, ShellScript, AfterMerge, FullRun } from '../shared/types';
 import type { DaySpend } from '../shared/budget';
 import type { ChatEv } from '../shared/chatEvents';
 import { replaceNote } from '../shared/directTurn';
@@ -86,6 +86,8 @@ export interface Data {
   mergeNewsFrom?: string;
   /** The merge policy in force (shared/mergePolicy.ts): CI waivers (T-0424), and where the merge queue is build only (T-0659). Unset before it existed. */
   mergePolicy?: MergePolicy[];
+  /** Build-only merges waiting for the full run after them, by repository, and what the last one found (shared/fullRun.ts, T-0675). */
+  fullRuns?: Record<string, FullRun>;
   /** Main's red spells already offered for repair, by repository (main/ciGate.ts): the cause commit and its card. */
   mainRed?: Record<string, { sha: string; known?: boolean; card: string; at: string }>;
   /** What tasks counted today, against the day's budget (shared/budget.ts, T-0495). */

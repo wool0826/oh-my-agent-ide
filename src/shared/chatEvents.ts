@@ -10,6 +10,8 @@ export type EvKind =
   | 'failed' | 'planMissing' | 'picked' | 'stalled' | 'direct' | 'uiOverlap' | 'overBudget'
   // its PR
   | 'merged' | 'closed' | 'review' | 'ci' | 'conflict' | 'queueLeft'
+  // the full run after build-only merges (T-0675)
+  | 'fullPass' | 'fullFail'
   // messages
   | 'asked' | 'answered' | 'withdrawn' | 'request' | 'blocked' | 'corrected' | 'correctFailed' | 'memory' | 'comment' | 'replied'
   // the Dispatcher
@@ -73,6 +75,8 @@ export const EV_KINDS: Record<EvKind, KindInfo> = {
   ci: { icon: 'ci', tone: 'warning' },
   conflict: { icon: 'alert', tone: 'warning' },
   queueLeft: { icon: 'queued', tone: '' },
+  fullPass: { icon: 'check', tone: 'success' },
+  fullFail: { icon: 'failed', tone: 'danger', attention: true },
   asked: { icon: 'question', tone: 'accent' },
   answered: { icon: 'bubble', tone: '' },
   withdrawn: { icon: 'cancel', tone: '' },

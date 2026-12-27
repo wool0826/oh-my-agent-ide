@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { checkLocalMerges } from './localMerges';
 import { flushNow, store } from './store';
 import { afterMerge } from './afterMerge';
+import { recordMerge } from './fullRun';
 import { mergeKey } from '../shared/afterMerge';
 import { workers } from './agents/workers';
 import { cleanupBranch, ghEnv } from './repos';
@@ -497,7 +498,12 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
     sendConflict(first, true, head, j.baseRefOid ?? '', base, !!cur.requested);
   };
   switch (step.do) {
-    case 'done': setQueue(merged(queue(), task.id)); void checkPrs(); return null;
+    case 'done':
+      // Merged by the queue, and the app stopped before it noted that.
+      if (cur.phase === 'merging' && build && repo && base === repo.defaultBranch) recordMerge(repo, task, { pr: url }, j.baseRefOid ?? '');
+      setQueue(merged(queue(), task.id));
+      void checkPrs();
+      return null;
     case 'gone': moveQueue(removeEntry(queue(), task.id)); void checkPrs(); return null;
     case 'wait': {
       const next = inPhase(cur, step.phase, nowIso());
@@ -538,10 +544,13 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
       const err = await mergeNow(url, env, p, head, () => queue().some((e) => e.taskId === task.id && !e.left) && (!build || buildOnly(task.repo)));
       if (err === false) return null;
       if (err) { leaveQueue(task, 'mergeFailed', err.slice(0, 200)); return null; }
+      // Merged for certain: where the branch has GitHub's own merge queue, gh says yes when the PR only joined it.
+      const landed = !!repo && base === repo.defaultBranch && await prIsMerged(url, env);
+      // Noted before the entry goes, which held the full run back (T-0675).
+      if (landed && build) recordMerge(repo, task, { pr: url }, j.baseRefOid ?? '');
       setQueue(merged(queue(), task.id));
       // The repository's after-merge script (T-0580): only for a merge the queue made itself, into the default branch.
-      // Merged for certain: where the branch has GitHub's own merge queue, gh says yes when the PR only joined it.
-      if (repo && base === repo.defaultBranch && await prIsMerged(url, env)) afterMerge.onMerge({ repo: repo.name, task: task.id, pr: url, key: mergeKey({ pr: url, task: task.id }) });
+      if (landed) afterMerge.onMerge({ repo: repo.name, task: task.id, pr: url, key: mergeKey({ pr: url, task: task.id }) });
       // Said only of a merge that succeeded (T-0569): it was not compared, or it has screens with no baseline yet.
       const note = mergedNote(task, { buildOnly: build, noVisual: !!cur.noVisual, noE2e: !!cur.noE2e, fresh: cur.noVisual ? [] : visualFresh(url, head) });
       if (note) store.pushUpdate(note);
@@ -611,7 +620,9 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
     if (done) {
       log.info('merge queue: merge found after a restart', repo.name, branch, done.commit);
       // One an app before this news made (T-0641) stays quiet.
-      localMerged(task, done.commit, madeSince(done.at, store.data.mergeNewsFrom), !!found.moving?.buildOnly);
+      const build = !!found.moving?.buildOnly;
+      if (build && base === repo.defaultBranch) recordMerge(repo, task, { commit: done.commit }, `${done.commit}~1`);
+      localMerged(task, done.commit, madeSince(done.at, store.data.mergeNewsFrom), build);
       return null;
     }
     if (r === 'recover' && found.moving) {
@@ -640,6 +651,8 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
   if (retryOrAsk(task, cur, step, key, base)) return null;
   switch (step.do) {
     case 'done':
+      // Its merge was recorded from the default branch (localMerges.ts) after the app stopped in the middle of it.
+      if (task.mergeCommit && cur.moving?.buildOnly && base === repo.defaultBranch) recordMerge(repo, task, { commit: task.mergeCommit }, `${task.mergeCommit}~1`);
       setQueue(merged(queue(), task.id));
       testForget(key);
       // Merged already was told then; a branch with nothing left to merge is told now, as what it is (T-0601).
@@ -678,6 +691,8 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
       }
       if (moved) { leaveQueue(task, 'mergeFailed', moved); return null; }
       log.info('merged from the queue', repo.name, branch, commit);
+      // Noted before the entry goes, which held the full run back (T-0675).
+      if (build && base === repo.defaultBranch) recordMerge(repo, task, { commit }, baseSha);
       localMerged(task, commit, true, build);
       // The after-merge script (T-0580): for the merge made here, not for one found after a restart (above).
       if (base === repo.defaultBranch) afterMerge.onMerge({ repo: repo.name, task: task.id, key: mergeKey({ task: task.id, commit }) });

@@ -40,14 +40,17 @@ export function checkKey(name: string): string {
   return name.replace(/,\s*\d+\s*\/\s*\d+\s*\)/, ')').trim();
 }
 
-/** The failing tests of each job in `gh run view --log-failed`: node:test's ✖ lines and TAP's `not ok`. */
+/**
+ * The failing tests of each job in `gh run view --log-failed`: node:test's ✖ lines, with the time or (a reporter that
+ * prints that) the file and line after the name, and TAP's `not ok`. Plain output, of no job, is under ''.
+ */
 export function failedTests(log: string): Map<string, string[]> {
   const out = new Map<string, Set<string>>();
   for (const raw of log.split(/\r?\n/)) {
     const parts = raw.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/\ufeff/g, '').split('\t');
     const job = parts.length >= 3 ? parts[0] : '';
     const text = (parts.length >= 3 ? parts.slice(2).join('\t') : parts.join('\t')).replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, '');
-    const m = /^\s*[✖✗]\s+(.+?)\s+\(\d+(?:\.\d+)?m?s\)\s*$/.exec(text) ?? /^\s*not ok \d+ - (.+?)(?:\s+#.*)?\s*$/.exec(text);
+    const m = /^\s*[✖✗]\s+(.+?)\s+\((?:\d+(?:\.\d+)?m?s|[^()]+\.[cm]?[jt]sx?(?::\d+)?)\)\s*$/.exec(text) ?? /^\s*not ok \d+ - (.+?)(?:\s+#.*)?\s*$/.exec(text);
     if (!m) continue;
     if (!out.has(job)) out.set(job, new Set());
     out.get(job)!.add(m[1].trim());

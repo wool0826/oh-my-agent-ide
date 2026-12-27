@@ -367,6 +367,46 @@ export interface MergeHold {
   stopped?: UnfinishedCheck;
 }
 
+/** A merge the queue made on its build alone, with no full run on the default branch since (shared/fullRun.ts, T-0675). */
+export interface UntestedMerge {
+  taskId: string;
+  title: string;
+  /** The PR, or for a local-only repository the commit on the default branch. */
+  pr?: string;
+  commit?: string;
+  at: string;
+}
+
+/** What a full run found: the command that failed, the tests it named, and the task that repairs it. */
+export interface FullRunFailure {
+  cmd: string;
+  tests: string[];
+  taskId: string;
+}
+
+/** A repository's full run after its build-only merges (shared/fullRun.ts, T-0675). It outlives the run, for its next one. */
+export interface FullRun {
+  /** The default branch before the first of `merges`: what the run compares with. */
+  from: string;
+  merges: UntestedMerge[];
+  /** waiting: for the open work to end, or for its turn; testing: running now; asked: it did not finish, and a card asks. */
+  phase: 'waiting' | 'testing' | 'asked';
+  since: string;
+  /** Tries that did not finish, one after another (shared/mergeRetry.ts). */
+  unfinished?: number;
+  /** The run going on, or the last one that did not finish: the commit it tests, and how many of `merges` that has. */
+  commit?: string;
+  taken?: number;
+  /** The last commit a run gave a result for: never tested again. */
+  tested?: string;
+  /** `merges` were made while the last run went on. The checks are full again, and these still get a run of their own. */
+  left?: true;
+  /** asked: what did not finish, for the card and the repair task it may make. */
+  stopped?: { detail: string; unfinished?: UnfinishedCheck };
+  /** The last run's failure, until a run passes. */
+  failure?: FullRunFailure;
+}
+
 /**
  * What the app has for a Worker about a finished task's work (shared/notices.ts, T-0674), kept in the state until it
  * reaches the Worker's session. review: PR comments; ci: failed checks; conflict: the PR conflicts with its base; queue:
@@ -474,12 +514,15 @@ export interface PrChecks {
  */
 export type MergeChecks = 'full' | 'build';
 
-/** The merge policy's checks of one repository, or of all (`repo` null). Without an end: it holds until it is set back. */
+/**
+ * The merge policy's checks of one repository, or of all (`repo` null). Build only holds until it is set back, or until
+ * the app has run the full checks once after the last merge (`by` app; shared/fullRun.ts, T-0675).
+ */
 export interface ChecksPolicy {
   scope: 'checks';
   repo: string | null;
   checks: MergeChecks;
-  by: 'user' | 'dispatcher';
+  by: 'user' | 'dispatcher' | 'app';
   at: string;
 }
 
@@ -562,6 +605,8 @@ export interface Decision {
   appUpdate?: UpdateAsk | null;
   /** dispatcher: the merge queue asks about a merge whose checks could not run or finish (T-0569, T-0674); the user's own answer only. */
   mergeHold?: MergeHold | null;
+  /** dispatcher: the full run of this repository did not finish on this commit (T-0675); the user's own answer only. */
+  fullRun?: { repo: string; commit: string } | null;
   /** dispatcher: the questions of a card that asks several, answered one at a time (T-0500); `options` is then empty. */
   parts?: DecisionPart[];
   /** parts: the step the card shows, 0…parts.length - 1 a question, parts.length the summary before sending. */
