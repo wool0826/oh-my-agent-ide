@@ -3,8 +3,8 @@
 //   --base <ref>   what the change is measured from (default: OMA_E2E_BASE, then origin/main); uncommitted and staged
 //                  changes count too
 //   --list         print the files only
-// The merge queue's run goes first on the PC's e2e slots, and a run cut off before its end (the queue's time limit) is
-// carried on by the next run of the same tree: the files that passed are not run again (rules in test/e2e/pool.mjs).
+// The merge queue's run goes first on the PC's e2e slots, and a run that was cut off (the queue's time limit) or failed
+// is carried on by the next run of the same tree: the files that passed are not run again (rules in test/e2e/pool.mjs).
 // Ends with 0 when they passed or there is nothing to run, 1 when a flow failed, and 3 when it could not run them
 // (git gave no list, the build failed): the queue hands a 1 to the PR's Worker and holds the PR on anything else.
 import { spawnSync } from 'node:child_process';
@@ -44,7 +44,7 @@ const jobs = i >= 0 ? argv.filter((_, n) => n !== i && n !== i + 1) : argv;
 // The merge queue's run (it sets CI and the base, main/mergeTests.ts) goes before the Workers' own runs on this PC: every
 // merge waits for it, and it has a time limit (T-0699).
 const first = process.env.CI === '1' && !!process.env.OMA_E2E_BASE;
-// A checkout with nothing uncommitted is one tree: what passed in a run of it that was cut off is not run again.
+// A checkout with nothing uncommitted is one tree: what passed in an earlier run of it is not run again.
 const tree = lists.slice(1).every((l) => !l.stdout.trim()) ? git('rev-parse', 'HEAD^{tree}').stdout.trim() : '';
 const more = [...(first ? ['--first'] : []), ...(/^[0-9a-f]{40,64}$/.test(tree) ? [`--carry=${tree}`] : [])];
 const run = spawnSync(process.execPath, [path.join(here, 'run.mjs'), ...more, ...jobs.filter((a) => a.startsWith('--') || /^\d+$/.test(a)), ...(pick.all ? [] : pick.files)], { cwd: root, stdio: 'inherit' });

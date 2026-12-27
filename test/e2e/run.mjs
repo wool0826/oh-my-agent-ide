@@ -6,6 +6,8 @@
 //                                 `npm run e2e -- --jobs 1` is the old one-at-a-time run
 //   chat mergeQueue               only these files (test/e2e/chat.e2e.mjs, …)
 //   --times                       how long each file took
+//   --first, --carry=<tree>       the merge queue's run, which test/e2e/affected.mjs starts so (T-0699): it goes before
+//                                 the other runs on this PC, and what passed is kept for the run that tries again
 // The machine has as many slots as the default number of jobs (a lock file each in the temp folder): runs of several
 // Workers on one PC share them, so together they start no more windows than one run does. Rules: test/e2e/pool.mjs.
 import { spawn } from 'node:child_process';
@@ -31,8 +33,9 @@ if (unknown.length) {
 const planned = startOrder(files.map((f) => ({ f, flows: flowCount(fs.readFileSync(path.join(here, f), 'utf8')) })));
 const age = (file) => { try { return Date.now() - fs.statSync(file).mtimeMs; } catch { return Infinity; } };
 
-// What passed in a run of the same tree that was cut off is not run again (`--carry=<tree>`, T-0699): the record is
-// written after each file that passed and removed by the run that reaches its end, whatever it found.
+// What passed in an earlier run of the same tree is not run again (`--carry=<tree>`, T-0699): the record is written
+// after each file that passed and removed by the run in which the last of them passed. A run that was cut off (the
+// queue's time limit, the app closing) or that failed leaves it, so the next one goes on with what is left.
 const carryKey = argv.find((a) => a.startsWith('--carry='))?.slice('--carry='.length);
 const CARRIES = path.join(os.tmpdir(), 'oma-e2e-carry');
 const CARRY = carryKey ? path.join(CARRIES, carryFile(carryKey)) : null;
@@ -118,7 +121,7 @@ function runFile(f) {
 }
 
 console.log(`e2e: ${order.length} files, ${jobs} at a time`);
-if (carried.length) console.log(`ℹ ${carried.length} files passed in the run of this tree that was cut off and are not run again: ${carried.map((f) => f.slice(0, -'.e2e.mjs'.length)).join(', ')}`);
+if (carried.length) console.log(`ℹ ${carried.length} files passed in an earlier run of this tree and are not run again: ${carried.map((f) => f.slice(0, -'.e2e.mjs'.length)).join(', ')}`);
 const began = Date.now();
 const results = [];
 let waited = 0;
@@ -158,9 +161,9 @@ async function worker() {
   }
 }
 await Promise.all(Array.from({ length: Math.min(jobs, order.length) }, worker));
-// The run reached its end: nothing is left to carry on with.
-if (CARRY) fs.rmSync(CARRY, { force: true });
 if (waited > 5000) console.log(`ℹ waited ${(waited / 1000).toFixed(0)}s in all for other e2e runs on this PC`);
 const sum = total(results, Date.now() - began, jobs);
+// Every file passed, here or in the earlier run: nothing is left to carry on with.
+if (CARRY && sum.ok) fs.rmSync(CARRY, { force: true });
 console.log(sum.line);
 process.exit(sum.ok ? 0 : 1);

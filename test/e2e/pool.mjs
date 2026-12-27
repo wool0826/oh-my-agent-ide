@@ -91,14 +91,14 @@ export const standsBack = (first, firstRuns) => !first && firstRuns > 0;
 /** A slot's lock file: the runs that go first have their own, which a run of a branch from before T-0699 never takes. */
 export const lockName = (first, n) => `${first ? 'first' : ''}${n}.lock`;
 
-/** A run cut off (its time limit, the app closing) keeps what passed for this long, for the run that tries again. */
+/** A run that was cut off (its time limit, the app closing) or failed keeps what passed for this long, for the run that tries again. */
 export const CARRY_MS = 6 * 3600_000;
 /** The record's file name for `--carry=<key>`: the key is the tree the run tests, as git names it. Null: no such key. */
 export const carryFile = (key) => (/^[0-9a-f]{7,64}$/.test(key) ? `${key}.json` : null);
 /**
- * The files that need no second run: those that passed in a run of the same tree that was cut off before its end
- * (`text`: its record, written after each file that passed and removed by a run that reaches its end). A record too
- * old, or one that cannot be read, carries nothing.
+ * The files that need no second run: those that passed in an earlier run of the same tree (`text`: its record, written
+ * after each file that passed and removed once all of them passed). A record too old, or one that cannot be read,
+ * carries nothing.
  */
 export function carriedOver(text, files, now) {
   let rec;

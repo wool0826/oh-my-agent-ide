@@ -472,7 +472,8 @@ flow('a test run that does not end is tried once more, then a card names it and 
   await app.ghPr(pr(1), { headOid: visualBranch(app, 'slow-1', { 'package.json': pkg, 't.js': script(1, `if (fs.readFileSync(${JSON.stringify(runs(1))}, 'utf8').length < 3) { console.log('test/slow.test.js still running'); setInterval(() => {}, 1000); }`) }) });
   await app.ghPr(pr(2), { headOid: visualBranch(app, 'slow-2', { 'package.json': pkg, 't.js': script(2, "console.log('boom'); process.exit(1);") }) });
   await queueAll(app, 2);
-  await app.until(`${RUN} return (await window.ide.call('state')).mergeQueue.filter((e) => e.left).length === 2;`, 'both out of the queue');
+  // Two runs that are stopped at their limit (5 s each), one after the other, and a third one: more than the usual wait on a busy PC.
+  await app.until(`${RUN} return (await window.ide.call('state')).mergeQueue.filter((e) => e.left).length === 2;`, 'both out of the queue', 60_000);
   assert.deepEqual([count(1), count(2)], [2, 1], 'the one that hung ran twice, the one that failed once');
   let s = await app.state();
   const cards = () => s.decisions.filter((d) => d.status === 'pending' && d.mergeHold);
