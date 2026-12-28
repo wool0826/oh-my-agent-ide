@@ -572,9 +572,9 @@ class BotWatches {
    * One run of a draft package for its builder (bot_dry_run): the same runner, limits and environment, in a folder of
    * its own that goes afterwards. The output is compared with the last one of `botId`, read from a copy. Its stored
    * secrets go in only with `secrets` (a run the user starts from the card): code nobody approved yet never gets them
-   * from its builder.
+   * from its builder. `repo` is the repository of a bot that is not made yet.
    */
-  async trial(botId: string | null, dir: string, secrets: boolean): Promise<TrialRun | { error: string }> {
+  async trial(botId: string | null, dir: string, secrets: boolean, repo: string | null = null):Promise<TrialRun | { error: string }> {
     const pkg = readPackage(dir);
     if ('error' in pkg) return { error: pkg.error };
     const m = pkg.manifest;
@@ -599,7 +599,7 @@ class BotWatches {
       if (m.mcp) r = await this.mcpRun(b?.watch, m, values, stateDir, false);
       else {
         const cmd = runtimeCommand(m.runtime, path.join(pkgDir, m.script), { execPath: process.execPath, platform: process.platform, pwsh: process.platform === 'win32' ? findPwsh() : null });
-        const env = scriptEnv(process.env, { ...cmd.env, ...(m.github ? ghVars(b) : {}), ...m.env, ...values, OMA_STATE: stateDir, OMA_PREV: prevFile, OMA_BOT: b?.name ?? 'trial' });
+        const env = scriptEnv(process.env, { ...cmd.env, ...(m.github ? ghVars(b ?? (repo ? { repo } : undefined)) : {}), ...m.env, ...values, OMA_STATE: stateDir, OMA_PREV: prevFile, OMA_BOT: b?.name ?? 'trial' });
         r = await runScript({ cmd: cmd.cmd, args: cmd.args, cwd: stateDir, env, timeoutMs: m.timeoutSec * 1000, maxBytes: m.maxOutputKb * 1024, secrets: Object.values(values) });
       }
       const hide = (s: string) => scrubSecrets(s, Object.values(values));

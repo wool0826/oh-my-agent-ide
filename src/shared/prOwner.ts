@@ -9,8 +9,8 @@ import type { Repo, Task } from './types';
 export interface RepoRef { host: string; owner: string; repo: string }
 
 const norm = (s: string) => s.toLowerCase().replace(/\.git$/, '');
-/** Without a port, as gh names a host. GitHub's ssh over port 443 is still github.com. */
-const hostOf = (h: string) => h.toLowerCase().replace(/:\d+$/, '').replace(/^ssh\.github\.com$/, 'github.com');
+/** Without a port or a leading www., as gh names a host. GitHub's ssh over port 443 is still github.com. */
+const hostOf = (h: string) => h.toLowerCase().replace(/:\d+$/, '').replace(/^www\./, '').replace(/^ssh\.github\.com$/, 'github.com');
 
 /** Host, owner and name in a remote URL, the names as they are written: https://host/o/r(.git), git@host:o/r(.git), ssh://git@host[:port]/o/r(.git). */
 export function remoteParts(url: string | null | undefined): RepoRef | null {

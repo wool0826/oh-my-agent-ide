@@ -32,6 +32,7 @@ test('ghHost: https and ssh remotes with a user, a port or an odd case name the 
     `git@${COMPANY}:o/r.git`, `${COMPANY}:o/r.git`, `ssh://git@${COMPANY}/o/r.git`, `ssh://git@${COMPANY}:2222/o/r`,
   ]) assert.equal(host(on(url), 'github.com'), COMPANY, url);
   assert.equal(host(on('ssh://git@ssh.github.com:443/o/r.git'), COMPANY), 'github.com');
+  assert.equal(host(on('https://www.github.com/o/r.git'), COMPANY), 'github.com', 'gh drops www. from a remote');
   assert.equal(host(on('https://ghe/o/r.git'), 'github.com'), 'ghe', 'an intranet name in https is a host');
 });
 
