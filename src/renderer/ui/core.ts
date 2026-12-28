@@ -209,16 +209,15 @@ export const ui = {
   /** How many items each "Show more" list shows, by list key (moreBtn). */
   pages: new Map<string, number>(),
   undo: [] as { kind: 'result' | 'auto'; ids: string[] }[],
-  /** Hand-out blocks the user opened or folded against their default (by their first line). */
+  /** Request cards the user opened or folded against their default (by their request; ui/handouts.ts). */
   handToggled: new Set<string>(),
-  /** Task scopes the user opened in a hand-out block, as "block/task" (ui/handouts.ts). */
+  /** Task scopes the user opened in a request card, as "request/task" (ui/handouts.ts). */
   scopeOpen: new Set<string>(),
   /** Folded event bursts the user opened (by their first line; shared/chatEvents.ts). */
   evOpen: new Set<string>(),
   /** Inbox results whose summary is shown in full. */
   resOpen: new Set<string>(),
   lastChatKey: '',
-  lastHandKey: '',
   lastLogKey: '',
   settingsShown: false,
   pane: 'accounts' as Pane,

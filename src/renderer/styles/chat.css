@@ -179,15 +179,33 @@ button.ctx .pill { margin-left: var(--space-2); }
 .res .rsec-links { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-8); font-size: var(--fs-caption); }
 .res .rsec-links .lrow { display: contents; }
 .res .rsec-links .lrow > small { display: none; }
-/* A run of hand-outs (C1): one card listing the tasks and where each stands now; it folds to its heading once all are done. */
+/* A request (T-0695): one card listing its tasks and where each stands now; it folds to its heading once all are done. */
 .hand { align-self: flex-start; width: min(560px, 92%); background: var(--surface-card); box-shadow: var(--rim); border-radius: var(--radius-xl); padding: var(--space-6); display: flex; flex-direction: column; }
 .hand-h { display: flex; align-items: center; gap: var(--space-8); width: 100%; padding: var(--space-4) var(--space-8); border: 0; border-radius: var(--radius-md); background: none; font: inherit; font-size: var(--fs-caption); color: var(--text-secondary); text-align: left; cursor: pointer; min-width: 0; }
 .hand.open .hand-h { padding-bottom: var(--space-6); }
 .hand-h:hover { background: var(--surface-hover); }
 .hand-h:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
-.hand-h b { flex: none; color: var(--text-primary); font-weight: 600; }
 .hand-h .sym { flex: none; font-size: var(--fs-body); }
-.hand-h > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hand-h .pill { flex: none; }
+.hand :is(.hand-h, .hrow) > time, .rq-mark time { flex: none; font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.rq-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rq-t > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rq-t b { color: var(--text-primary); font-weight: 600; }
+.rq-t small { font-size: var(--fs-caption2); }
+.rq-n { flex: none; color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rq-bar { flex: none; display: flex; gap: var(--space-2); width: calc(2 * var(--space-32)); height: var(--space-4); }
+.rq-bar i { flex: 1; border-radius: var(--radius-full); background: var(--neutral-soft); }
+.rq-bar [data-s="done"] { background: var(--success); }
+.rq-bar [data-s="run"] { background: var(--accent); }
+.rq-bar [data-s="ask"] { background: var(--warning); }
+.rq-bar [data-s="bad"] { background: var(--danger); }
+.rq-no { margin: 0; padding: var(--space-4) var(--space-8); font-size: var(--fs-caption2); color: var(--text-tertiary); overflow-wrap: anywhere; }
+/* Where a request's card went down from. */
+.rq-mark { align-self: flex-start; display: flex; align-items: center; gap: var(--space-6); max-width: min(560px, 92%); padding: var(--space-2) var(--space-8); border: 0; border-radius: var(--radius-md); background: none; font: inherit; font-size: var(--fs-caption2); color: var(--text-tertiary); cursor: pointer; }
+.rq-mark > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rq-mark:hover { color: var(--text-secondary); background: var(--surface-hover); }
+.rq-mark:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
+.rq-mark .chev { flex: none; width: var(--icon-chev); height: var(--icon-chev); rotate: 90deg; }
 .hand-h .chev { flex: none; width: var(--icon-chev); height: var(--icon-chev); color: var(--text-tertiary); transition: rotate var(--dur-fast) var(--ease-standard); }
 .hand.open .hand-h .chev { rotate: 90deg; }
 .hand-rows { display: flex; flex-direction: column; }
@@ -198,7 +216,7 @@ button.hrow:focus-visible { outline: var(--focus-outline); outline-offset: -2px;
 .hrow .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .hrow .t b { font-size: var(--fs-caption); font-weight: 500; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hrow .t small { font-size: var(--fs-caption2); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hrow .pill { flex: none; }
+.hrow .pill { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
 /* A task's scope (T-0688), folded in its row: the button beside the row opens it under the title. */
 .hrow-l { display: flex; align-items: center; gap: var(--space-2); }
 .hrow-l > .hrow { flex: 1; }

@@ -13,6 +13,7 @@ import { awayNote } from '../../../shared/awayMode';
 import { limitResetText, t } from '../../i18n';
 import { type BotWait } from '../../../shared/types';
 import { turnReplyTo } from '../../../shared/thread';
+import { oneRequest, runRequest, sameAs } from '../../../shared/requests';
 import { FakeSession } from '../fakeSession';
 import { afterTurn, botRunStarts, botWaitOf, nextBotRun, otherWaits, type AutoRun, type TurnState } from '../../../shared/autoRuns';
 import { log } from '../../log';
@@ -124,6 +125,7 @@ export function limitHeldLine(disp: Dispatcher) {
 export function hold(disp: Dispatcher, msg: string, to: string | null, remote = false, words = '') {
   disp.held.push(msg);
   if (words) disp.heldWords = words;
+  disp.request.hold();
   disp.heldReply = disp.heldReply === undefined || disp.heldReply === to ? to : null;
   disp.heldRemote ||= remote;
 }
@@ -169,12 +171,16 @@ export function push(disp: Dispatcher, s: AgentSession | CodexSession | FakeSess
   parts.push(...msgs);
   const news = bot ? '' : disp.memoryNews();
   if (news) parts.push(news);
+  const goesOn = disp.cutOff;
   disp.cutOff = false;
   // Every update goes with this message, so none is left to start a turn for.
   if (!bot) disp.wakeDue = false;
   const updates = bot ? [] : store.takeUpdates();
   // A turn the user started answers what they replied to; one Worker news started answers the report that woke it.
   const reports = bot ? [] : store.takeReports();
+  // The request it answers (T-0695): a turn Worker news started, the one request all of that news is of.
+  const about = bot ? [] : [...store.takeRequests(), ...reports.flatMap((id) => { const x = store.task(id); return x ? [sameAs(x)] : []; })];
+  disp.request.deliver({ own: bot && run ? runRequest(run) : null, busy: s.busy, goesOn, news: disp.auto ? oneRequest(about) : null });
   const heldTo = bot ? undefined : disp.heldReply;
   if (!bot) disp.heldReply = undefined;
   let to: string | null;

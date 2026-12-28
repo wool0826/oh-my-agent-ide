@@ -315,7 +315,12 @@ export interface Task {
   loop?: { id: string; round: number; step: number; pick?: boolean } | null;
   /** A bot builder task (T-0315, shared/botBuild.ts): its Worker may try a bot package and propose it for approval. */
   role?: 'bot-builder' | null;
+  /** The request it belongs to: the chat's card it is a row of. Unset on tasks made before T-0695. */
+  request?: TaskRequest;
 }
+
+/** A request with everything it led to (T-0695, shared/requests.ts): the message, run or loop round it is, and its name. */
+export interface TaskRequest { key: string; name?: string }
 
 /** A task in progress whose branch already changes files a new task's prompt names. */
 export interface TaskOverlap {
@@ -640,6 +645,8 @@ export interface Decision {
   deadline?: DecisionDeadline | null;
   /** dispatcher: the mock-up task whose options it shows (T-0520, shared/mockupPick.ts): its answer goes to the code task built from it. */
   mockupTask?: string | null;
+  /** dispatcher: the request it was asked in (T-0695): the tasks made from its answer join it. */
+  request?: TaskRequest;
 }
 
 /** When a card settles by itself and with what: `option` a label, null the recommended one; `hit` once it did. */

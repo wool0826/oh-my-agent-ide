@@ -23,7 +23,8 @@ import { claudeTaskModel, loadSettings } from '../../settings';
 import { t } from '../../i18n';
 import { nowIso, oneLine } from '../../util';
 import { ACTIVE } from '../../../shared/taskStatus';
-import { type Effort, type Task, type Worker } from '../../../shared/types';
+import { requestFor } from '../../../shared/requests';
+import { type Effort, type Task, type TaskRequest, type Worker } from '../../../shared/types';
 import { taskEffort } from '../../../shared/taskEffort';
 import { clampBudget } from '../../../shared/budget';
 import { isQueued } from '../../../shared/queue';
@@ -58,7 +59,7 @@ export function assignedEvent(task: Task, w: Worker | null, continuing: boolean)
 }
 
 /** Create a task and hand it to a Worker. Used by the Dispatcher tool and by UI buttons. */
-export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; by_kind?: boolean; plan_first?: boolean; rerun_of?: string; loop_turn?: string | null; loop_id?: string; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null; hold?: boolean; start_at?: string; permission?: string; scope?: Partial<TaskScope>; topic?: string; area?: string; budget_usd?: number; mockup_of?: string }, created?: (task: Task) => void) {
+export async function createTask(a: { title: string; prompt: string; kind: 'code' | 'other'; repo?: string; worker_id?: string; new_worker?: boolean; model?: 'opus' | 'fable'; model_id?: string; account?: string; compare?: Task['compare']; after_task_id?: string; effort?: Effort; by_kind?: boolean; plan_first?: boolean; rerun_of?: string; loop_turn?: string | null; loop_id?: string; turn_request?: TaskRequest | null; skills?: string[]; picked_skills?: string[]; bot_id?: string | null; role?: 'bot-builder' | null; hold?: boolean; start_at?: string; permission?: string; scope?: Partial<TaskScope>; topic?: string; area?: string; budget_usd?: number; mockup_of?: string }, created?: (task: Task) => void) {
   if (a.kind === 'code' && !a.repo) throw new Error('Code tasks need a repo. Check list_repos.');
   // A held task takes no Worker until the user starts it (T-0400): one is picked then, as for any task that waited.
   if (a.hold && (a.worker_id || a.new_worker)) throw new Error('hold cannot be combined with worker_id or new_worker: a held task gets its Worker when the user starts it. Leave them out (use after_task_id to follow a Worker\'s task).');
@@ -169,6 +170,11 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     ...(sk.skills.length ? { skills: sk.skills } : {}),
     ...(sk.suggested.length ? { skillsSuggested: sk.suggested } : {}),
   };
+  const known = (id: string | undefined) => (id ? store.task(id) : null);
+  task.request = requestFor({
+    id: task.id, loop: task.loop, loopTitle: automations.loops().find((l) => l.id === task.loop?.id)?.title,
+    turn: a.turn_request, from: [known(a.mockup_of), known(a.rerun_of)], after: known(a.after_task_id),
+  });
   // Work in progress already changing files the prompt names: a warning in the result, the task is still created.
   const overlaps = task.kind === 'code' ? findOverlaps({ id: task.id, repo: task.repo, paths: promptPaths(task.prompt), after: a.after_task_id, compareGroup: a.compare?.group }, store.data.tasks) : [];
   if (overlaps.length) task.overlaps = overlaps;
@@ -208,7 +214,7 @@ export function linkRevert(revert: Task, orig: Task) {
  * Revert a merged task (T-0493, shared/revert.ts): a tracked task that reverts its commit on a branch and merges like any
  * task, linked to it both ways. `from` names who asked, for the Dispatcher's update (the button's route).
  */
-export async function revertTask(id: string, reason: string, from: 'dispatcher' | 'user', loopTurn: string | null = null) {
+export async function revertTask(id: string, reason: string, from: 'dispatcher' | 'user', loopTurn: string | null = null, request: TaskRequest | null = null) {
   const orig = store.task(String(id));
   const repo = orig?.repo ? store.repo(orig.repo) ?? null : null;
   const no = revertRefusal(orig, repo, store.data.tasks);
@@ -221,7 +227,7 @@ export async function revertTask(id: string, reason: string, from: 'dispatcher' 
   const { task, worker } = await createTask({
     title: revertTitle(orig!), kind: 'code', repo: repo!.name, by_kind: true,
     prompt: revertPrompt({ task: orig!, repo: repo!, commit, conflicts, reason }),
-    topic: orig!.topic ?? undefined, loop_turn: loopTurn,
+    topic: orig!.topic ?? undefined, loop_turn: loopTurn, turn_request: request,
     scope: { target: `the merged work of ${orig!.id}`, change: `revert ${commit ? commit.slice(0, 8) : 'its commit'}`, keep: 'work merged after it' },
   }, (x) => { made = x.id; linkRevert(x, orig!); }).catch((e: Error) => {
     // Made but could not start: it failed, so the task can be reverted again.
