@@ -9,8 +9,8 @@ import { startTask } from '../src/main/agents/workers/queue';
 import { dispatcher } from '../src/main/agents/dispatcher';
 import { accounts } from '../src/main/accounts';
 import { store } from '../src/main/store';
-import { loadSettings } from '../src/main/settings';
-import { CLAUDE_COMPACT_RESERVE, COMPACT_AT, COMPACT_MIN_GROWTH, CONTEXT_WINDOW, WORKER_COMPACT_AT, WORKER_CONTEXT_WINDOW, WORKER_TASK_COMPACT, shouldCompact } from '../src/shared/context';
+import { loadSettings, updateSettings } from '../src/main/settings';
+import { CLAUDE_COMPACT_RESERVE, COMPACT_AT, COMPACT_MIN_GROWTH, CONTEXT_WINDOW, WORKER_COMPACT_DEFAULT, WORKER_TASK_COMPACT, shouldCompact } from '../src/shared/context';
 import { carryFile, readCarry } from '../src/main/agents/workers/carry';
 import type { Task, Worker } from '../src/shared/types';
 import { DISPATCHER_COMPACT, WORKER_COMPACT, compactCommand } from '../src/shared/compactInstructions';
@@ -26,7 +26,7 @@ fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({
 /** Every start of a session, with what it was sent. No Claude Code process is started. */
 let starts: { account: string | null; sent: string[] }[] = [];
 AgentSession.prototype.start = function (keepTools = false) {
-  (this as unknown as { pickArtifacts(keep: boolean): void }).pickArtifacts(keepTools);
+  (this as unknown as { pickSetup(keep: boolean): void }).pickSetup(keepTools);
   const run = { account: this.cfg.accountId, sent: [] as string[] };
   starts.push(run);
   Object.assign(this, { input: { push: (m: any) => run.sent.push(m.message.content), close() {} }, q: { close() {} } });
@@ -251,15 +251,15 @@ async function hook(s: AgentSession, event: 'PreCompact' | 'SessionStart', input
   return m.hooks[0]({ hook_event_name: event, session_id: 'sid', transcript_path: '', cwd: tmp, ...input } as never, undefined, { signal: new AbortController().signal }) as Promise<Record<string, any>>;
 }
 
+/** The window a session's Claude Code is started with. */
+const windowOf = (s: AgentSession) => (s.options().settings as { autoCompactWindow?: number }).autoCompactWindow;
+
 test('T-0392: a Worker is never compacted between turns of its task; Claude Code compacts it in one past 175K', () => {
   workers.closeAll();
   const { w, x } = worker();
   const s = workers.ensureSession(w) as AgentSession;
-  assert.equal(WORKER_COMPACT_AT, 175_000);
-  assert.equal(WORKER_CONTEXT_WINDOW - CLAUDE_COMPACT_RESERVE, WORKER_COMPACT_AT);
   assert.equal(WORKER_TASK_COMPACT, 100_000);
-  assert.equal(s.cfg.contextWindow, WORKER_CONTEXT_WINDOW);
-  assert.deepEqual(sessionSettings(undefined, undefined, s.cfg.contextWindow), { autoCompactWindow: WORKER_CONTEXT_WINDOW });
+  assert.equal(windowOf(s), 175_000 + CLAUDE_COMPACT_RESERVE);
   s.send('Task');
   // The turn ends to wait for a background run, far past 80% of the old window: the task is still open.
   feed(s, assistant(COMPACT_AT + 40_000, 'Waiting for the e2e run in the background.'));
@@ -269,6 +269,104 @@ test('T-0392: a Worker is never compacted between turns of its task; Claude Code
   assert.deepEqual(sent(), ['Task']);
   workers.closeAll();
 });
+
+/** Runs `fn` with a Worker's session, and puts the picked size back. */
+async function withPicked(fn: (s: AgentSession, w: Worker, pick: (n: number) => void, turn: (tokens?: number) => Promise<void>) => Promise<void> | void) {
+  workers.closeAll();
+  const { w } = worker();
+  const s = workers.ensureSession(w) as AgentSession;
+  // Each turn ends with a report, or the app itself would send the Worker a reminder.
+  const turn = async (tokens = 30_000) => { feed(s, assistant(tokens, 'RESULT: done')); feed(s, result({ result: 'RESULT: done' })); await tick(); };
+  try { await fn(s, w, (n) => updateSettings({ workerCompactAt: n }), turn); } finally {
+    updateSettings({ workerCompactAt: WORKER_COMPACT_DEFAULT });
+    workers.closeAll();
+  }
+}
+
+test('T-0727: a new session is given the picked size plus the reserve, whatever the size', () => withPicked((s, _w, pick) => {
+  for (const [size, window] of [[150_000, 183_000], [256_000, 289_000], [967_000, 1_000_000]]) {
+    pick(size);
+    assert.equal(windowOf(s), window);
+  }
+}));
+
+test('T-0727: an open Worker takes a new size with the next message between turns, never in one', () => withPicked(async (s, _w, pick, turn) => {
+  s.send('[Task T-1] Code');
+  pick(256_000);
+  s.send('[Dispatcher] A word in the middle of the turn');
+  assert.equal(starts.length, 1, 'the turn goes on in its process');
+  await turn();
+  assert.equal(starts.length, 1, 'nothing restarts before there is a message');
+  s.send('[Dispatcher] Go on');
+  assert.equal(starts.length, 2);
+  assert.deepEqual(sent(), ['[Dispatcher] Go on']);
+  await turn();
+  s.send('[Dispatcher] And on');
+  assert.equal(starts.length, 2, 'once per change');
+}));
+
+test('T-0727: a new size waits for background work, which belongs to the process', () => withPicked(async (s, _w, pick, turn) => {
+  s.send('[Task T-1] Code');
+  await turn();
+  (s as unknown as { shells: number }).shells = 1;
+  pick(256_000);
+  s.send('[Dispatcher] Go on');
+  assert.equal(starts.length, 1);
+  await turn();
+  (s as unknown as { shells: number }).shells = 0;
+  s.send('[Dispatcher] Now');
+  assert.equal(starts.length, 2);
+}));
+
+test('T-0727: a size picked before the compaction for a new task is there when the task goes out', () => withPicked(async (s, _w, pick, turn) => {
+  s.send('[Task T-1] Code');
+  feed(s, { type: 'system', subtype: 'init', session_id: 'sid' });
+  await turn(150_000);
+  pick(256_000);
+  assert.equal(s.compactFirst(WORKER_TASK_COMPACT), true);
+  s.send('[Task T-2] Next');
+  feed(s, boundary(150_000, 20_000));
+  feed(s, result());
+  await tick();
+  assert.equal(starts.length, 2);
+  assert.deepEqual(sent(), ['[Task T-2] Next']);
+}));
+
+test('T-0727: a restart for a new size keeps the Artifact tools of a large context', async () => {
+  let want = true, window = 208_000;
+  const s = new AgentSession({ label: 'S', model: 'claude-opus-5-5', cwd: tmp, systemAppend: '', accountId: 'a1', resume: 'sid', connectors: true, artifacts: () => want, contextWindow: () => window }, {});
+  s.send('[Task T-1] Publish');
+  feed(s, assistant(90_000));
+  feed(s, result());
+  await tick();
+  want = false;
+  window = 289_000;
+  s.send('[Task T-2] Code');
+  assert.equal(starts.length, 2);
+  assert.equal(windowOf(s), 289_000);
+  assert.equal(!!s.options().env?.CLAUDE_CODE_ARTIFACT, true);
+  s.close();
+});
+
+test("T-0727: a Claude model's own smaller window is kept on the Worker, asked once per process", () => withPicked(async (s, w, pick, turn) => {
+  let asked = 0;
+  const init = () => {
+    (s as unknown as { q: Record<string, unknown> }).q.getContextUsage = async () => { asked += 1; return { rawMaxTokens: Math.min(200_000, windowOf(s)!) }; };
+    feed(s, { type: 'system', subtype: 'init', session_id: 'sid' });
+  };
+  s.send('[Task T-1] Code');
+  init();
+  await turn();
+  init();
+  await tick();
+  assert.deepEqual([w.modelWindow, asked], [200_000, 1]);
+  // In a window the model has room for, there is nothing smaller to keep.
+  pick(150_000);
+  s.send('[Dispatcher] Go on');
+  init();
+  await tick();
+  assert.deepEqual([w.modelWindow, asked], [null, 2]);
+}));
 
 test("T-0337: before any compaction in a task the task's record is written, and after it the record goes back into the conversation", async () => {
   workers.closeAll();

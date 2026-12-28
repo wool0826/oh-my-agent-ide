@@ -28,7 +28,7 @@ import { isPaused } from '../../shared/pause';
 import { FakeSession } from './fakeSession';
 import { fakeMode } from '../fake';
 import { hasSpend } from '../../shared/spend';
-import { WORKER_CONTEXT_WINDOW, kTokens } from '../../shared/context';
+import { kTokens, workerWindow } from '../../shared/context';
 import { WORKER_COMPACT } from '../../shared/compactInstructions';
 import type { QueueMove } from '../../shared/queue';
 import type { AmendInput } from '../../shared/amend';
@@ -296,9 +296,9 @@ export class WorkerManager {
       artifacts: () => { const task = currentTask(w, (id) => store.task(id)); return task ? needsArtifacts(task) : null; },
       allowedTools: connectorAllowedTools(loadSettings().claudeConnectors, loadSettings().artifactAutoReply),
       // Never between turns: a Worker is compacted before its next task (startTask, WORKER_TASK_COMPACT). In the middle
-      // of one only Claude Code compacts it, by itself past WORKER_COMPACT_AT (the Worker window less its reserve).
+      // of one only Claude Code compacts it, by itself past the size picked in Settings (the window less its reserve).
       compactAt: () => Infinity,
-      contextWindow: WORKER_CONTEXT_WINDOW,
+      contextWindow: () => workerWindow(loadSettings().workerCompactAt, provider),
       compactInstructions: WORKER_COMPACT,
       accountId: acc.id,
       pin,
@@ -370,6 +370,7 @@ export class WorkerManager {
       onPrComments: (use, output, at) => messages.notePrComments(this, w, use, output, at),
       onPublished: (p) => messages.notePublished(this, w, p),
       onContext: (n) => { w.contextTokens = n; },
+      onModelWindow: (n) => { if (n !== (w.modelWindow ?? null)) { w.modelWindow = n; store.changed(); } },
       onSpend: (turn, session) => {
         w.sessionSpend = session;
         // A turn outside any open task (a message to an idle Worker) counts toward its latest started task.

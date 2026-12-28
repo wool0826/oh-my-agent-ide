@@ -108,6 +108,8 @@ export interface Worker {
   status: WorkerStatus;
   statusText: string;
   contextTokens: number;
+  /** Its Claude model's own window as Claude Code reports it, when smaller than the one the session asked for (T-0727). */
+  modelWindow?: number | null;
   taskIds: string[];
   createdAt: string;
   lastActiveAt: string;

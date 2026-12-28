@@ -5,6 +5,7 @@
 import { EFFORTS, type Effort, type Lang, type SoundName } from './types';
 import { AWAY_HOURS_DEFAULT, cleanAwayHours, cleanAwayRules } from './awayMode';
 import { BUDGET_MAX, clampBudget } from './budget';
+import { WORKER_COMPACT_DEFAULT, WORKER_COMPACT_SIZES, cleanWorkerCompact, kTokens } from './context';
 import { cleanCustomThemes, type CustomTheme } from './customThemes';
 import { FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize, normalizeFontFamily } from './font';
 import { cleanAskOff } from './grants';
@@ -160,6 +161,11 @@ export const SETTINGS = {
   pauseFreesSlot: setting<boolean>({
     default: true, clean: unlessFalse,
     row: { control: 'switch', id: 'set-pslot', section: 'workers.run', label: 'set.pauseSlot' },
+  }),
+  /** Context size at which a Worker is compacted in the middle of its task (T-0727, shared/context.ts). */
+  workerCompactAt: setting<number>({
+    default: WORKER_COMPACT_DEFAULT, clean: cleanWorkerCompact,
+    row: { control: 'seg', id: 'set-wctx', section: 'workers.run', label: 'set.workerContext', options: choices(WORKER_COMPACT_SIZES, (n) => ({ text: kTokens(n) })), cls: 'wrap' },
   }),
   /** Minutes between rounds of reading usage (shared/usage USAGE_INTERVALS); 0 = only by hand. */
   usageRefreshMins: setting<number>({ default: USAGE_INTERVAL_DEFAULT, clean: clampUsageMins }),
