@@ -2,7 +2,7 @@
 // answered decision. The words are the rules' (shared/taskLine.ts, shared/decisionLine.ts); chat.ts only places the lines.
 import { TONE_COLOR, type EvIcon, type EvRow, type EvTone } from '../../shared/chatEvents';
 import { hourMinute } from '../../shared/clockText';
-import { saidGroups } from '../../shared/decisionLine';
+import { cut, saidGroups } from '../../shared/decisionLine';
 import { madeFrom } from '../../shared/handouts';
 import type { Key } from '../../shared/i18n';
 import { batchDone, batches, nextOf, otherTitle, taskBetter, taskName, undeployed } from '../../shared/taskLine';
@@ -126,7 +126,7 @@ function picksHtml(s: DecisionSaid): string {
 /** An answer in plain words, for a tooltip: the question, and the picks under it. */
 export function picksText(s: DecisionSaid): string {
   const groups = saidGroups(s.a);
-  return [s.q, ...(alone(groups) ? [groups[0].pick] : groups.map(groupText))].filter(Boolean).join('\n');
+  return [cut(s.q, 160), ...(alone(groups) ? [groups[0].pick] : groups.map(groupText))].filter(Boolean).join('\n');
 }
 
 /** An answered decision: the question, the picks in words and the tasks made from it. Saved before T-0694: its sentence. */

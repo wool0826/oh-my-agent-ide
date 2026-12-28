@@ -10,7 +10,7 @@ import { askLine, decisionName } from './workerState';
 
 type Say = (key: Key, vars?: Record<string, string | number>) => string;
 
-const cut = (s: string, n: number) => { const l = s.replace(/\s+/g, ' ').trim(); return l.length > n ? `${l.slice(0, n - 1).trimEnd()}…` : l; };
+export const cut = (s: string, n: number) => { const l = s.replace(/\s+/g, ' ').trim(); return l.length > n ? `${l.slice(0, n - 1).trimEnd()}…` : l; };
 
 /** What is kept of the question: more than two lines of a wide chat hold, so only the window cuts it, where it ends (T-0722). */
 const Q_MAX = 500;

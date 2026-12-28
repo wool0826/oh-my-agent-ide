@@ -131,7 +131,7 @@ button.ctx .pill { margin-left: var(--space-2); }
 .dots { flex: none; display: inline-flex; gap: var(--space-4); background: var(--surface-raised); box-shadow: var(--rim); padding: var(--space-10) var(--space-12); border-radius: var(--radius-xl); }
 .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-tertiary); animation: pulse var(--dur-attention) var(--ease-in-out) infinite; }
 .dots i:nth-child(2) { animation-delay: calc(var(--dur-attention) / 6); } .dots i:nth-child(3) { animation-delay: calc(var(--dur-attention) / 3); }
-.event { align-self: center; display: flex; align-items: flex-start; gap: var(--space-6); font-size: var(--fs-caption); color: var(--text-secondary); max-width: 100%; text-align: center; overflow-wrap: anywhere; }
+.event { align-self: center; display: flex; align-items: flex-start; gap: var(--space-6); font-size: var(--fs-caption); color: var(--text-secondary); max-width: 86%; text-align: center; overflow-wrap: anywhere; }
 .event .sym { font-size: var(--fs-body); flex: none; margin-top: 1px; }
 .event .times { color: inherit; font-weight: 600; font-variant-numeric: tabular-nums; opacity: .8; }
 .event b { color: var(--text-primary); font-weight: 600; }
@@ -141,8 +141,9 @@ button.ctx .pill { margin-left: var(--space-2); }
 .event.self > span { flex: 1; min-width: 0; }
 .event.self .chev { width: var(--icon-chev); height: var(--icon-chev); flex: none; align-self: center; color: var(--text-tertiary); }
 .event.err { color: var(--danger-text); }
-/* An answer saved before T-0694, in line with the event rows. */
-.event.mine { align-self: flex-start; padding-inline: var(--space-8); text-align: left; }
+/* The chat's own lines, an automatic answer and an answer saved before T-0694: as wide as the event rows (T-0722). */
+.event.mine, button.event.self { align-self: stretch; max-width: 100%; text-align: left; }
+.event.mine { padding-inline: var(--space-8); }
 .event.mine b { color: var(--text-primary); }
 .attach { align-self: flex-start; width: min(560px, 78%); background: var(--surface-card); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel); box-shadow: var(--rim); border-radius: var(--radius-xl); display: flex; flex-direction: column; }
 .attach .tile { font-size: var(--fs-glyph); }
