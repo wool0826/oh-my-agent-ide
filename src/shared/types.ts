@@ -108,6 +108,10 @@ export interface Worker {
   status: WorkerStatus;
   statusText: string;
   contextTokens: number;
+  /** The window its last Claude Code process was started with (T-0727): it holds until the turn and its background work end. */
+  window?: number;
+  /** Its Claude model's own window, once Claude Code has shown it to be smaller than one asked for (T-0727). */
+  modelWindow?: number | null;
   taskIds: string[];
   createdAt: string;
   lastActiveAt: string;
