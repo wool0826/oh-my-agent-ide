@@ -6,6 +6,7 @@ import { ACTIVE } from './taskStatus';
 import type { MergeQueueEntry, MergeQueueLeft, MergeQueuePhase, PrChecks, Repo, Task } from './types';
 import { baseRef } from './localRepo';
 import { busyPrs, conflictBody, gateCi, mayQueue, mergeWait, ownChecks, readyToMerge } from './prMerge';
+import { prId } from './prOwner';
 import { protectedBranchWhy } from './taskBranch';
 import { stripAnsi } from './runOutput';
 
@@ -615,13 +616,16 @@ export function selfMergeRefusal(task: Pick<Task, 'kind' | 'branch'> | null, rep
 
 /**
  * Whether a merge's target (awayMode.ts prMergeTargets) is the task's own PR: the branch checked out ('') or its
- * branch by name, or its PR's number or URL. Without the PR's URL a number or URL is not known to be its own.
+ * branch by name, or its PR's number or URL. Without the PR's URL a number or URL is not known to be its own. The same
+ * PR on another host is another one, but with the session's host not known (`anyHost`, T-0728) it may be its own.
  */
-export function ownMergeTarget(target: string, branch: string, prUrl: string | null): boolean {
+export function ownMergeTarget(target: string, branch: string, prUrl: string | null, anyHost = false): boolean {
   if (target === '' || target === branch) return true;
-  if (!prUrl) return false;
-  const n = /\/pull\/(\d+)/.exec(prUrl)?.[1];
-  return /^\d+$/.test(target) ? target === n : key(target.replace(/\/+$/, '')) === key(prUrl.replace(/\/+$/, ''));
+  const own = prId(prUrl);
+  if (!own) return false;
+  if (/^\d+$/.test(target)) return Number(target) === own.n;
+  const x = prId(target);
+  return !!x && x.repo === own.repo && x.n === own.n && (anyHost || x.host === own.host);
 }
 
 /** request_merge's answer once the merge is in line. */

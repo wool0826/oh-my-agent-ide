@@ -12,7 +12,7 @@ import { paths } from './paths';
 import { readTail } from './log';
 import { fakeMode } from './fake';
 import { lastPreflight, runPreflight } from './preflight';
-import { diagnosticsText, tailLines } from '../shared/diagnostics';
+import { diagnosticsText, hiddenHosts, tailLines } from '../shared/diagnostics';
 
 const LOG_LINES = 400;
 const CRASH_LINES = 200;
@@ -29,6 +29,7 @@ function hidden() {
   const gh = s.githubHost.trim();
   return [
     { text: gh && gh.toLowerCase() !== 'github.com' ? gh : '', as: '<company-github>' },
+    ...hiddenHosts([...store.data.repos.map((r) => r.url), ...store.data.tasks.map((x) => x.prUrl)]),
     { text: s.jiraUrl.trim() ? host(s.jiraUrl.trim()) : '', as: '<jira>' },
     { text: s.jiraEmail, as: '<email>' },
     { text: s.memoryRemote, as: '<memory-remote>' },

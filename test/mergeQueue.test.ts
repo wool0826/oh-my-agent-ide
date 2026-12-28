@@ -517,6 +517,16 @@ test('mergeQueue: a merge names the task\'s own PR by its branch, number or URL 
   assert.equal(ownMergeTarget('https://github.com/o/r/pull/99', 'agent/t-1', url), false);
 });
 
+test('mergeQueue: the same PR on another host is not the task\'s own, unless the host is not known (T-0728)', () => {
+  const at = (host: string, n = 12) => `https://${host}/o/r/pull/${n}`;
+  for (const [own, other] of [['github.com', 'git.example.com'], ['git.example.com', 'github.com']]) {
+    assert.equal(ownMergeTarget(at(own), 'agent/t-1', at(own)), true);
+    assert.equal(ownMergeTarget(at(other), 'agent/t-1', at(own)), false);
+    assert.equal(ownMergeTarget(at(other), 'agent/t-1', at(own), true), true);
+    assert.equal(ownMergeTarget(at(other, 99), 'agent/t-1', at(own), true), false);
+  }
+});
+
 test('mergeQueue: the test phase and the new reasons have their words', () => {
   assert.equal(tr('en', phaseKey('testing')), 'Running tests');
   assert.equal(tr('en', leftKey('tests')), 'tests failed, sent to its Worker');

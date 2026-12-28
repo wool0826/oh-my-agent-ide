@@ -69,6 +69,11 @@ flow('every PR of a task is a chip with where it stands, open first, the open on
   await app.until("!!document.querySelector('#chat-thread .attach .rsec-prs .pru .prchip[data-href$=\"/1\"] + .prst .prmerge')", 'Merge beside the open one');
   assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .attach .rsec-prs .prmerge').length"), 1, 'none on the PRs no task opened');
   assert.equal(await app.evaluate("document.querySelector('#chat-thread .attach .rsec-links .zl').textContent"), 'Links 1');
+  // The room at each end of a chip: as much after the number as before the icon, less after a state pill (T-0729).
+  assert.deepEqual(await app.evaluate(`const chips = [...document.querySelectorAll('#chat-thread .attach .rsec-prs .prchip')];
+    const room = (a) => { const box = a.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(a); const all = [...r.getClientRects()]; return [Math.min(...all.map((x) => x.left)) - box.left, box.right - Math.max(...all.map((x) => x.right))].map(Math.round).join(' '); };
+    const look = () => chips.map((a) => room(a) + (a.scrollWidth > a.clientWidth ? ' clipped' : ''));
+    const read = look(); chips[0].querySelector('.pill').remove(); return [read, look()[0]];`), [['8 4', '8 4', '8 4'], '8 8']);
   // The Worker's Tasks list names them on the task's line, in the same order (T-0287).
   const wid = (await app.state()).tasks[0].workerId;
   await app.click(`#side [data-action="open-worker"][data-id="${wid}"]`);

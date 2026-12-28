@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { diagnosticsText, redact, tailLines, redactCommand } from '../src/shared/diagnostics';
+import { diagnosticsText, hiddenHosts, redact, tailLines, redactCommand } from '../src/shared/diagnostics';
 
 test('credentials are taken out, whatever shape they have', () => {
   const cases: [string, RegExp][] = [
@@ -79,6 +79,33 @@ test('the report leaves out what identifies the company and keeps what explains 
   assert.match(text, /boot C:\/Users\/<user>\/oh-my-agent-ide/);
   assert.match(text, /https:\/\/<company-github>\/pay\/api\/pull\/3/);
   assert.doesNotMatch(text, /jdoe|<short>/);
+});
+
+/** The log as the report shows it, with the hosts of these repositories hidden. */
+const logOf = (log: string, urls: (string | null)[], more: { text: string; as: string }[] = []) => diagnosticsText({
+  app: { version: '0', platform: 'win32', arch: 'x64', electron: '', node: '', fake: false }, settings: {}, accounts: [], checks: [],
+  counts: { workers: {}, tasks: {}, decisionsPending: 0, repos: 0, automations: 0 }, log, now: '', hide: [...more, ...hiddenHosts(urls)],
+});
+
+test('the report hides the hosts of registered repositories, except github.com (T-0728)', () => {
+  const text = logOf('clone https://Git.Example.com/o/a and git@ssh.example.org:o/b and https://github.com/o/c', ['https://git.example.com/o/a.git', 'git@ssh.example.org:o/b.git', 'https://github.com/o/c', 'C:/work/local', '', null]);
+  assert.match(text, /clone https:\/\/<repo-host>\/o\/a and git@<repo-host>:o\/b and https:\/\/github\.com\/o\/c/);
+  assert.doesNotMatch(text, /example/i);
+});
+
+test('the report hides an ssh alias where it is a host, and not the same word elsewhere (T-0728)', () => {
+  const text = logOf('git@work:o/r.git: Could not resolve hostname work: no such host; the work goes on', ['git@work:o/r.git']);
+  assert.match(text, /git@<repo-host>:o\/r\.git: Could not resolve hostname <repo-host>: no such host; the work goes on/);
+});
+
+test('the report hides a server name without a dot in what git, ssh and the app\'s log say (T-0728)', () => {
+  const lines = ['ssh: connect to host gitsrv port 22: refused', 'fatal: Could not resolve host: gitsrv', 'WARN pr states failed gitsrv HTTP 502', 'error connecting to gitsrv', 'https://gitsrv/o/r'];
+  assert.doesNotMatch(logOf(lines.join('\n'), ['https://gitsrv/o/r.git']), /gitsrv/);
+});
+
+test('the report leaves no part of a longer host when a shorter one is inside it (T-0728)', () => {
+  const text = logOf('https://git.example.com/o/a https://example.com/o/b', ['https://example.com/o/b', 'https://git.example.com/o/a']);
+  assert.match(text, /https:\/\/<repo-host>\/o\/a https:\/\/<repo-host>\/o\/b/);
 });
 
 test('only the end of the log goes in', () => {
