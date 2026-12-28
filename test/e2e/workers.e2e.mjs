@@ -1015,6 +1015,7 @@ const goneState = () => {
   const s = JSON.parse(pausedState());
   // Its folder went with the merge; the other Worker is there to go on to.
   s.workers = [{ ...s.workers[0], cwd: path.join(os.tmpdir(), 'oma-no-such-folder') }, { ...s.workers[0], id: 'W-02', title: 'Next one', status: 'idle', taskIds: [] }];
+  // 'merged' is no status of the app, on purpose: a record it does not know must not stop the window from drawing (T-0730).
   s.tasks[0] = { ...s.tasks[0], status: 'merged', finishedAt: s.tasks[0].createdAt };
   s.counters.worker = 2;
   return JSON.stringify(s);
