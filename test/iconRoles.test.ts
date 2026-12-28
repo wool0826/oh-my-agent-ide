@@ -35,5 +35,5 @@ test('icon roles: one meaning an icon: Board, Memory and sleep no longer borrow 
   const html = fs.readFileSync('src/renderer/index.html', 'utf8');
   assert.notEqual(VIEW_ICON.board, 's-side-q');
   assert.notEqual(VIEW_ICON.memory, 's-mark');
-  assert.match(html, /id="sleep-btn"[^>]*><svg aria-hidden="true"><use href="#s-power"\/>/);
+  assert.match(html, /id="sleep-btn"[^>]*><svg aria-hidden="true"><use href="#s-sleep"\/>/);
 });
