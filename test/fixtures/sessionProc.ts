@@ -26,8 +26,8 @@ export const lastProc = () => procs[procs.length - 1];
 /** From now on every AgentSession starts one of these. */
 export function fakeProcesses() {
   AgentSession.prototype.start = function (this: AgentSession, keepTools = false) {
-    const s = this as unknown as { pickArtifacts(keep: boolean): void; consume(q: unknown): Promise<void> };
-    s.pickArtifacts(keepTools);
+    const s = this as unknown as { pickSetup(keep: boolean): void; consume(q: unknown): Promise<void> };
+    s.pickSetup(keepTools);
     const said: Record<string, unknown>[] = [];
     let over = false;
     let error: Error | null = null;
