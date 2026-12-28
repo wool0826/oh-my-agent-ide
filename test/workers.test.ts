@@ -2234,6 +2234,30 @@ test('worker prompt: a UI change is reported with before and after screenshots o
   }
 });
 
+test('worker: its session and its instructions name the GitHub host of its repository, not the one in Settings (T-0723)', async () => {
+  const { workerPrompt } = await import('../src/main/agents/workerPrompt');
+  const repo = (name: string, url: string) => ({ name, url, path: tmp, description: '', defaultBranch: 'main', addedAt: now });
+  const added = [repo('hub', 'https://github.com/o/hub.git'), repo('ent', 'git@ghe.example.com:o/ent.git'), repo('alias', 'git@github-work:o/alias.git')];
+  const was = { settings: loadSettings().githubHost, env: process.env.GH_HOST };
+  store.data.repos.push(...added);
+  loadSettings().githubHost = 'other.example.com';
+  process.env.GH_HOST = 'ambient.example.com';
+  try {
+    for (const [name, host] of [['hub', 'github.com'], ['ent', 'ghe.example.com'], ['alias', undefined]] as const) {
+      const w = addWorker({ repo: name });
+      const said = workerPrompt(w).match(/GH_HOST is set to (\S+)\./)?.[1];
+      assert.equal(said, host, name);
+      const s = workers.ensureSession(w) as AgentSession;
+      assert.ok('GH_HOST' in s.cfg.env!, `${name}: the app's own GH_HOST does not reach the session`);
+      assert.equal(s.cfg.env!.GH_HOST, host, name);
+    }
+  } finally {
+    loadSettings().githubHost = was.settings;
+    if (was.env === undefined) delete process.env.GH_HOST; else process.env.GH_HOST = was.env;
+    store.data.repos = store.data.repos.filter((r) => !added.includes(r));
+  }
+});
+
 test('local-only repository: the task message has no fetch, push or PR, and a finished task is done on its branch, not a PR (T-0027)', async () => {
   const { workerPrompt } = await import('../src/main/agents/workerPrompt');
   store.data.repos.push({ name: 'loc', url: tmp, path: tmp, description: '', defaultBranch: 'trunk', addedAt: now, local: true });

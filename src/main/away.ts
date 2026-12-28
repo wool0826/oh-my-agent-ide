@@ -251,7 +251,7 @@ function ownOf(task: Task | null, act: AwayAct | null): AwayOwn | null {
 
 /** The open PR `ref` names when it is the task's own (its repository, its branch, not a fork's), with its checks now. */
 async function ownOpenPr(task: Task, cwd: string, ref: string): Promise<{ url: string; checks: PrChecks } | null> {
-  const r = await run('gh', ['pr', 'view', ref, '--json', 'url,state,headRefName,isCrossRepository,mergeable,reviewDecision,statusCheckRollup'], { cwd, env: ghEnv(), timeoutMs: 60_000 });
+  const r = await run('gh', ['pr', 'view', ref, '--json', 'url,state,headRefName,isCrossRepository,mergeable,reviewDecision,statusCheckRollup'], { cwd, env: ghEnv(task.repo ? store.repo(task.repo) : null), timeoutMs: 60_000 });
   if (r.code !== 0) return null;
   let j: ListedPr & { mergeable?: string; reviewDecision?: string; statusCheckRollup?: RollupItem[] };
   try { j = JSON.parse(r.stdout); } catch { return null; }

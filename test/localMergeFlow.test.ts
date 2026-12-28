@@ -41,6 +41,23 @@ test('localMergeFlow: instructions after the merge open a follow-up on a new bra
   assert.equal(g.show('c.txt'), 'second');
 });
 
+test('localMergeFlow: the commit on main is named after the first commit of the branch, not the task, with main merged in between (T-0714)', async () => {
+  const g = fixture();
+  const w = addWorker(g.wt);
+  const x = addTask(w, { title: '파일 추가' });
+  g.branch(x.branch!);
+  g.commit('a.txt', 'one\nTWO\nthree\n');
+  g.onMain('a.txt', 'one\n2\nthree\n');
+  g.take('main', 'a.txt', 'one\nTWO 2\nthree\n');
+  g.commit('b.txt', 'fix\n');
+  assert.match(await requestMerge(w, x), /^Queued for merge: 1 of 1/);
+  report(w);
+  await drain();
+  assert.equal(g.inRepo('rev-parse', 'main'), x.mergeCommit);
+  assert.equal(g.inRepo('log', '-1', '--format=%s', 'main'), 'work on a.txt');
+  assert.match(g.inRepo('log', '-1', '--format=%b', 'main'), new RegExp(`Task: ${x.id}$`));
+});
+
 test('localMergeFlow: request_merge on a task that was merged already is refused with why', async () => {
   const g = fixture();
   const w = addWorker(g.wt);

@@ -75,7 +75,7 @@ export function startLine(run: ShellRun, cwd: string, output: () => void, ended:
   const profile = loadSettings().shellProfile !== false;
   const how = shellArgs({ platform: process.platform, shell: process.env.SHELL || '/bin/sh', cmd: run.cmd, profile, pwsh: win && profile ? findPwsh() : null });
   const proc: ChildProcess = spawn(how.file, how.args, {
-    cwd, env: ghEnv(), windowsHide: true,
+    cwd, env: ghEnv(run.repo ? store.repo(run.repo) : null), windowsHide: true,
     // Its own process group, so Stop also stops what it started.
     detached: !win,
     stdio: ['ignore', 'pipe', 'pipe'],

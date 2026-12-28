@@ -57,8 +57,9 @@ export async function mergeTarget(w: Worker, task: Task | null): Promise<string 
     if (ahead === '0') return `Refused: ${branch} has no commits that ${repo!.defaultBranch} does not have; there is nothing to merge.`;
     return { req: { taskId: x.id, branch, repo: repo!.name }, base: repo!.defaultBranch };
   }
-  const r = await run('gh', ['pr', 'view', x.branch!, '--json', 'url,state,headRefName,headRefOid,isCrossRepository'], { cwd: w.cwd, env: ghEnv(), timeoutMs: 60_000 });
-  if (r.code !== 0) return `Refused: no PR was found for this task's branch ${x.branch} (${firstLine(r)}). Push the branch and open the PR from it first.`;
+  const env = ghEnv(repo);
+  const r = await run('gh', ['pr', 'view', x.branch!, '--json', 'url,state,headRefName,headRefOid,isCrossRepository'], { cwd: w.cwd, env, timeoutMs: 60_000 });
+  if (r.code !== 0) return `Refused: no PR was found for this task's branch ${x.branch}${env.GH_HOST ? ` on ${env.GH_HOST}` : ''} (${firstLine(r)}). Push the branch and open the PR from it first.`;
   let pr: ListedPr & { headRefOid?: string };
   try { pr = JSON.parse(r.stdout); } catch { return 'Refused: gh pr view gave no readable answer.'; }
   if (pr.state !== 'OPEN') return `Refused: ${pr.url} is ${pr.state.toLowerCase()}, not open.`;

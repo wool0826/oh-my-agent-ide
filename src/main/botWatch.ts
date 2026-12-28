@@ -98,9 +98,9 @@ function folderDigest(dir: string): string {
   return h.digest('hex');
 }
 
-/** Only the gh host setting passes to a script that asks for GitHub; gh finds its own login. */
-function ghVars(): Record<string, string> {
-  const host = ghEnv().GH_HOST;
+/** Only the GitHub host of the bot's repository passes to a script that asks for GitHub; gh finds its own login. */
+export function ghVars(b?: Pick<Bot, 'repo'>): Record<string, string> {
+  const host = ghEnv(b ? store.repo(b.repo) : null).GH_HOST;
   return host ? { GH_HOST: host } : {};
 }
 
@@ -572,9 +572,9 @@ class BotWatches {
    * One run of a draft package for its builder (bot_dry_run): the same runner, limits and environment, in a folder of
    * its own that goes afterwards. The output is compared with the last one of `botId`, read from a copy. Its stored
    * secrets go in only with `secrets` (a run the user starts from the card): code nobody approved yet never gets them
-   * from its builder.
+   * from its builder. `repo` is the repository of a bot that is not made yet.
    */
-  async trial(botId: string | null, dir: string, secrets: boolean): Promise<TrialRun | { error: string }> {
+  async trial(botId: string | null, dir: string, secrets: boolean, repo: string | null = null):Promise<TrialRun | { error: string }> {
     const pkg = readPackage(dir);
     if ('error' in pkg) return { error: pkg.error };
     const m = pkg.manifest;
@@ -599,7 +599,7 @@ class BotWatches {
       if (m.mcp) r = await this.mcpRun(b?.watch, m, values, stateDir, false);
       else {
         const cmd = runtimeCommand(m.runtime, path.join(pkgDir, m.script), { execPath: process.execPath, platform: process.platform, pwsh: process.platform === 'win32' ? findPwsh() : null });
-        const env = scriptEnv(process.env, { ...cmd.env, ...(m.github ? ghVars() : {}), ...m.env, ...values, OMA_STATE: stateDir, OMA_PREV: prevFile, OMA_BOT: b?.name ?? 'trial' });
+        const env = scriptEnv(process.env, { ...cmd.env, ...(m.github ? ghVars(b ?? (repo ? { repo } : undefined)) : {}), ...m.env, ...values, OMA_STATE: stateDir, OMA_PREV: prevFile, OMA_BOT: b?.name ?? 'trial' });
         r = await runScript({ cmd: cmd.cmd, args: cmd.args, cwd: stateDir, env, timeoutMs: m.timeoutSec * 1000, maxBytes: m.maxOutputKb * 1024, secrets: Object.values(values) });
       }
       const hide = (s: string) => scrubSecrets(s, Object.values(values));
@@ -726,7 +726,7 @@ class BotWatches {
     if (m.mcp) r = await this.mcpRun(w, m, values, stateDir, true);
     else {
       const cmd = runtimeCommand(m.runtime, path.join(this.verDir(b.name, w.version), m.script), { execPath: process.execPath, platform: process.platform, pwsh: process.platform === 'win32' ? findPwsh() : null });
-      const env = scriptEnv(process.env, { ...cmd.env, ...(m.github ? ghVars() : {}), ...m.env, ...values, OMA_STATE: stateDir, OMA_PREV: lastFile, OMA_BOT: b.name });
+      const env = scriptEnv(process.env, { ...cmd.env, ...(m.github ? ghVars(b) : {}), ...m.env, ...values, OMA_STATE: stateDir, OMA_PREV: lastFile, OMA_BOT: b.name });
       r = await runScript({ cmd: cmd.cmd, args: cmd.args, cwd: stateDir, env, timeoutMs: m.timeoutSec * 1000, maxBytes: m.maxOutputKb * 1024, secrets });
     }
     const got = { exit: r.exit, timedOut: r.timedOut, bytes: r.bytes, truncated: r.truncated, stderr: r.stderr };

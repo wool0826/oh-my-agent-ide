@@ -1,6 +1,6 @@
 import { store } from './store';
 import { automations } from './automations';
-import { botWatch } from './botWatch';
+import { botWatch, ghVars } from './botWatch';
 import { archiveBotMemory, botMemory, ensureBotMemory } from './memory';
 import { nowIso, uid } from './util';
 import { t } from './i18n';
@@ -10,7 +10,6 @@ import { nextRun, normalizeTrigger, clampPerDay } from '../shared/automations';
 import { PRECHECK_MS, TEMPLATE_IDS, botAutoTitle, botRunFor, botAutos, botHolds, botNameError, botNote, cleanBotModel, cleanBotName, cleanPrecheck, precheckShell, precheckSkip, runNowPlan, triggerRunPlan, withRepo, withRun, type BotTrigger } from '../shared/bots';
 import { scriptEnv } from '../shared/botWatch';
 import { runScript } from './botRunner';
-import { loadSettings } from './settings';
 import type { RunDone } from '../shared/autoRuns';
 import type { Automation, Bot, BotPermission, BotRun, BotTemplateId } from '../shared/types';
 
@@ -84,12 +83,11 @@ class Bots {
   precheck(a: Automation): Promise<boolean> | null {
     const b = a.botId ? this.get(a.botId) : undefined;
     if (!b?.precheck) return null;
-    const host = loadSettings().githubHost.trim();
     const sh = precheckShell(b.precheck, process.platform, process.env.SHELL);
     const cwd = store.repo(b.repo)?.path;
     // No repository to run it in: the run is skipped rather than run somewhere else.
     if (!cwd) return Promise.resolve(this.skip(b, a, { exit: null, tail: '' }));
-    return runScript({ ...sh, cwd, env: scriptEnv(process.env, host ? { GH_HOST: host } : {}), timeoutMs: PRECHECK_MS, maxBytes: 16_384, secrets: [] }).then((r) => {
+    return runScript({ ...sh, cwd, env: scriptEnv(process.env, ghVars(b)), timeoutMs: PRECHECK_MS, maxBytes: 16_384, secrets: [] }).then((r) => {
       const skipped = precheckSkip(r);
       return skipped ? this.skip(b, a, skipped) : true;
     });

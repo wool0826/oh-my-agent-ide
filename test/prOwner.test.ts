@@ -43,6 +43,12 @@ test('prOwner: an ssh alias remote (a host without a dot) matches by owner and n
   assert.equal(prInRepo(FOREIGN, 'git@github-work:wool0826/oh-my-agent-ide.git'), false);
 });
 
+test('prOwner: an ssh alias with an ending no host has matches by owner and name too, and a port does not count (T-0723)', () => {
+  assert.equal(prInRepo(OWN, 'git@github.com-work:wool0826/oh-my-agent-ide.git'), true);
+  assert.equal(prInRepo('https://ghe.example.com:8443/o/r/pull/1', 'ssh://git@ghe.example.com:2222/o/r.git'), true);
+  assert.equal(prInRepo('https://github.com/o/r/pull/1', 'https://ghe/o/r.git'), false);
+});
+
 test('prOwner: with an unlisted repository or a remote it cannot read, a PR is unknown and kept', () => {
   const odd = { ...REPO, url: 'file:///srv/git/oh-my-agent-ide' };
   const t = task('T-1', { status: 'pr_open', prUrl: FOREIGN, prState: 'OPEN' });

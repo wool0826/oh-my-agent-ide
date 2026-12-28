@@ -603,7 +603,7 @@ test('a task message that waited for a compaction a limit stopped goes on anothe
 test('T-0392: a Worker runs with a 1-hour prompt cache and without the bundled skills; the Dispatcher keeps its own', () => {
   workers.closeAll();
   const { w } = worker();
-  assert.deepEqual((workers.ensureSession(w) as AgentSession).cfg.env, { CLAUDE_CODE_PROMPT_CACHE_TTL: '1h', CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: '1' });
+  assert.deepEqual((workers.ensureSession(w) as AgentSession).cfg.env, { CLAUDE_CODE_PROMPT_CACHE_TTL: '1h', CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: '1', GH_HOST: process.env.GH_HOST });
   assert.equal((dispatcher as unknown as { open(): AgentSession }).open().cfg.env, undefined);
   workers.closeAll();
 });
