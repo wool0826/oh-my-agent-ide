@@ -10,7 +10,17 @@ const pending = (s) => s.decisions.filter((d) => d.status === 'pending');
 /** Ctrl+Shift+A, as the keyboard sends it (2 Ctrl, 8 Shift). */
 const awayKey = (app) => app.key('KeyA', 'A', 65, 2 | 8);
 
-flow('Away settles a plan, a worktree permission and a question; a force push waits; the digest lists both', {}, async (app) => {
+flow('Turning Away on settles the permission cards that are open: judged, or refused when only the user can allow it (T-0717)', {}, async (app) => {
+  await app.say(['@fake task - Fetch the notes', '@@fake permission curl https://example.com/notes', '@@fake permission git push --force origin feature', '@@fake result Fetched the notes.'].join('\n'));
+  await app.until("window.ide.call('state').then((s) => s.decisions.some((d) => d.status === 'pending' && d.source === 'permission'))", 'the permission card');
+  await awayKey(app);
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done with nobody answering');
+  const s = await app.state();
+  assert.equal(pending(s).length, 0);
+  assert.deepEqual(s.away.on.handled.map((e) => [e.by, e.answer, !!e.userOnly]), [['dispatcher', 'allow', false], ['rule', 'deny', true]]);
+});
+
+flow('Away settles a plan, a worktree permission and a question, and refuses a force push; the digest lists them', {}, async (app) => {
   // Off: the cup and its word, no count.
   assert.equal(await app.evaluate("document.querySelector('#away-btn .al').textContent"), 'Away');
   assert.equal(await app.evaluate("document.querySelector('#away-btn').classList.contains('on')"), false);
@@ -38,19 +48,24 @@ flow('Away settles a plan, a worktree permission and a question; a force push wa
   await app.say(['@fake task - Tidy the notes', '@@fake plan WHAT: tidy the notes\\nHOW: one pass\\nOUTPUT: a notes folder\\n\\n## Steps\\n### 1. Tidy\\n- Files: notes.md\\n- Change: one pass',
     '@@fake permission mkdir -p out/notes', '@@fake ask Which file name? | notes.md | todo.md',
     '@@fake permission git push --force origin feature', '@@fake result Tidied the notes.'].join('\n'));
-  // The force push is locked: its card is in the tray as usual.
-  await app.until(`!!document.querySelector('${DEC}')`, 'the force push card');
-  assert.match(await app.evaluate(`document.querySelector('${DEC}').innerText`), /force/i);
+  // The force push is locked: it is refused at once, with no card, and the Worker goes on to its end (T-0717).
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
+  // A card only the user may decide still waits.
+  await app.say('@fake ask !Rename the product? | Yes | *No');
+  await app.until(`!!document.querySelector('${DEC}')`, 'the card for the user');
   let s = await app.state();
   const held = pending(s);
-  assert.equal(held.length, 1);
+  assert.deepEqual(held.map((d) => d.source), ['dispatcher']);
   assert.deepEqual(s.away.on.held, [held[0].id]);
-  // Three were settled: the plan and the mkdir by the rules, the question by the Dispatcher with its reason.
-  assert.deepEqual(s.away.on.handled.map((e) => [e.source, e.by, e.answer]), [['plan', 'rule', 'allow'], ['permission', 'rule', 'allow'], ['question', 'dispatcher', 'notes.md']]);
+  // Four were settled: the plan, the mkdir and the force push by the rules, the question by the Dispatcher with its reason.
+  assert.deepEqual(s.away.on.handled.map((e) => [e.source, e.by, e.answer]), [['plan', 'rule', 'allow'], ['permission', 'rule', 'allow'], ['question', 'dispatcher', 'notes.md'], ['permission', 'rule', 'deny']]);
   assert.match(s.away.on.handled[2].reason, /Fake judgment/);
+  assert.deepEqual([s.away.on.handled[3].reason, s.away.on.handled[3].userOnly], ['Force push · only the user can allow', true]);
   const answered = s.decisions.filter((d) => d.status === 'answered');
-  assert.deepEqual(answered.map((d) => d.away?.by), ['rule', 'rule', 'dispatcher']);
-  await app.until("document.querySelector('#away-btn .n').textContent === '3'", 'the count badge');
+  assert.deepEqual(answered.map((d) => d.away?.by), ['rule', 'rule', 'dispatcher', 'rule']);
+  // Both permissions are on the task's record, as settled while away.
+  assert.deepEqual(s.tasks[0].permissions.map((p) => [p.answer, p.away]), [['allow', true], ['deny', true]]);
+  await app.until("document.querySelector('#away-btn .n').textContent === '4'", 'the count badge');
   const wid = s.workers[0].id;
   const log = await app.workerLog(wid);
   assert.match(log, /Away · settled by rule: \$ mkdir -p out\/notes → Allow/);
@@ -68,19 +83,18 @@ flow('Away settles a plan, a worktree permission and a question; a force push wa
     rows: d.querySelectorAll('.awm-row').length, why: [...d.querySelectorAll('.awm-why')].map((x) => x.textContent),
     open: d.querySelectorAll('.awm-row [data-action="open-worker"]').length,
   };`);
-  assert.deepEqual(digest, { head: 'While you were away', groups: ['Waiting · 1', 'Handled · 3'], rows: 3, why: ['Fake judgment: the first option fits the task.'], open: 3 });
+  // What only the user could have allowed leads what was handled.
+  assert.deepEqual(digest, { head: 'While you were away', groups: ['Waiting · 1', 'Handled · 4', 'Tasks · 1'], rows: 4, why: ['Force push · only the user can allow', 'Fake judgment: the first option fits the task.'], open: 4 });
   // Each group's head has room above and below, one height with its button or without, and starts at the rows' edge (T-0314).
   const heads = await app.evaluate(`const d = document.querySelector('#sec-awm'); const x = (s) => d.querySelector(s).getBoundingClientRect().left;
     return { h: [...d.querySelectorAll('.awm-gh')].map((g) => Math.round(g.getBoundingClientRect().height)), edge: Math.round(x('.awm-gh > svg') - x('.awm-row .pill')) };`);
-  assert.deepEqual(heads, { h: [40, 40], edge: 0 });
+  assert.deepEqual(heads, { h: [40, 40, 40], edge: 0 });
   // The waiting one opens in the decision tray, where it is answered as always.
   await app.click('#sec-awm [data-action="goto-decision"]');
   await app.until(`!!document.querySelector('${DEC}.sel')`, 'the held card selected');
-  await app.click(`${DEC} [data-action="answer"][data-val="deny"]`);
-  await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
+  await app.click(`${DEC} [data-action="answer"]`);
   await app.until("document.querySelector('#sec-awm .awm-gh b')?.textContent === 'Waiting · 0'", 'nothing waits');
   // The tasks of the run are in the digest too, so a choice made without a card shows in what came of it (T-0387 F1).
-  await app.until("[...document.querySelectorAll('#sec-awm .awm-gh b')].some((b) => b.textContent === 'Tasks · 1')", 'the finished task in the digest');
   assert.equal(await app.evaluate("document.querySelector('#sec-awm .away-row b').textContent"), 'Tidy the notes');
   await app.click('#sec-awm [data-action="away-seen"]');
   await app.until("!document.querySelector('#sec-awm')", 'the digest gone');
@@ -119,7 +133,7 @@ flow('Away lets the Dispatcher settle its own cards with the option it recommend
   await app.until("!document.querySelector('#away-pop').hidden", 'the Away popover');
   const rows = await app.evaluate("return [...document.querySelectorAll('#away-pop .ap-r')].map((r) => [...r.children].map((c) => c.textContent).join('='));");
   assert.ok(rows.includes('Dispatcher decisions=Recommended option'), rows.join(' | '));
-  assert.ok(rows.includes('Tests · builds · installs=Dispatcher judges'), rows.join(' | '));
+  assert.ok(rows.includes('Other permissions=Dispatcher judges'), rows.join(' | '));
   await app.key('Escape', 'Escape', 27);
   await app.until("document.querySelector('#away-pop').hidden", 'the popover closed');
 

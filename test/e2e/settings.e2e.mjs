@@ -880,7 +880,7 @@ flow('Settings lists thirteen panes under four headings, every setting sits in o
     ollama: ['acc-ollama-label', 'acc-ollama-url', 'acc-ollama-key'],
     models: ['set-mlist', 'set-dm', 'set-de', 'set-wm', 'set-fm', 'set-we', 'set-ept'],
     workers: ['set-maxw', 'set-wslot', 'set-awake', 'set-srev'],
-    permissions: ['ask-ask.forcePush', 'ask-ask.unread'],
+    permissions: ['ask-ask.forcePush', 'ask-ask.unread', 'ask-unsure'],
     workspace: ['set-home', 'set-arch', 'set-editor', 'set-term', 'set-shprof', 'set-shrelay'],
     general: ['set-lang', 'set-bg', 'set-login', 'set-qkey'],
     display: ['set-theme', 'set-font', 'set-fsize'],
@@ -906,6 +906,11 @@ flow('Settings lists thirteen panes under four headings, every setting sits in o
   const before = (await app.state()).settings.selfReview;
   await app.click('#set-srev');
   await app.until(`return (await window.ide.call('state')).settings.selfReview !== ${before};`, 'the self-review switch saved');
+  // The switch for calls auto mode was unsure about (T-0717) is saved the same way, and leaves the rules as they are.
+  await app.click('[data-action="pane"][data-id="permissions"]');
+  await app.click('#ask-unsure');
+  await app.until("return (await window.ide.call('state')).settings.askUnsure === false;", 'the unsure switch saved');
+  assert.deepEqual((await app.state()).settings.askOff, []);
   // A search lists the panes with a match, opens the first, and keeps only their headings.
   const search = (v) => app.evaluate(`const i = document.getElementById('set-q'); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
   await search('jira');

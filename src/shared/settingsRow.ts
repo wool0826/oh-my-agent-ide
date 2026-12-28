@@ -11,6 +11,7 @@ export const SECTIONS = [
   'accounts.warn', 'accounts.budget',
   'models.dispatcher', 'models.workers',
   'workers.run', 'workers.review',
+  'permissions.ask',
   'workspace.folders', 'workspace.open', 'workspace.shell',
   'general.app',
   'display.look', 'display.mascot',

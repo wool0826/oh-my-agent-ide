@@ -251,9 +251,11 @@ export const en = {
   'log.stepDone': 'Step {n} done: {title} ({done}/{total} done)',
   'log.slotReleased': 'No answer for {n} min: the slot went to the queue. The Worker goes on when answered.',
   'log.grantUsed': 'Allowed for this task: {what}',
+  'log.unsureAllowed': 'Auto mode unsure, allowed by settings: {what}',
   'log.selfMergeRefused': 'Own PR merge refused: request_merge',
   'log.grantRevoked': 'An allowance for this task was taken back.',
   'log.awayRule': 'Away · settled by rule: {what} → {a}',
+  'log.awayRefused': 'Away · settled by rule: {what} → {a} ({why})',
   'log.awayJudged': 'Away · the Dispatcher decided: {what} → {a} ({why})',
   'log.awayPlan': 'Plan approved',
 };
@@ -504,9 +506,11 @@ export const ko: Record<keyof typeof en, string> = {
   'log.stepDone': '{n}단계 완료: {title} ({done}/{total} 완료)',
   'log.slotReleased': '{n}분 동안 답이 없어 자리를 대기 작업에 내줬어요. 답하면 이어서 진행해요.',
   'log.grantUsed': '이 작업 동안 허용됨: {what}',
+  'log.unsureAllowed': '자동 모드 판단 불가, 설정에 따라 허용됨: {what}',
   'log.selfMergeRefused': '직접 PR 머지 거부: request_merge 사용',
   'log.grantRevoked': '이 작업의 허용 하나를 취소했어요.',
   'log.awayRule': '자리비움 · 규칙으로 처리: {what} → {a}',
+  'log.awayRefused': '자리비움 · 규칙으로 처리: {what} → {a} ({why})',
   'log.awayJudged': '자리비움 · Dispatcher 판단: {what} → {a} ({why})',
   'log.awayPlan': '계획 승인',
 };

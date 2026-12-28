@@ -58,6 +58,8 @@ test('lessons: a denied permission is a signal, an allowed one is not', () => {
   assert.deepEqual(stuckSignals(task({ permissions: perm('Never force push') }), [], NOW), ['denied']);
   assert.deepEqual(stuckSignals(task({ permissions: perm(ALLOW) }), [], NOW), []);
   assert.deepEqual(stuckSignals(task({ permissions: perm(ALLOW_TASK) }), [], NOW), []);
+  // A no given while the user was away is not theirs (T-0717).
+  assert.deepEqual(stuckSignals(task({ permissions: perm(DENY).map((p) => ({ ...p, away: true as const })) }), [], NOW), []);
 });
 
 test('lessons: a correction counts only for the task\'s Worker while the task was worked on', () => {

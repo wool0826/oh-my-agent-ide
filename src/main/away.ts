@@ -1,33 +1,39 @@
 // Away mode (T-0316): while it is on, new decisions go through the policy in shared/awayMode.ts. What it allows is
-// answered at once, what the Dispatcher judges is answered once it has, and the rest waits for the user as usual.
+// answered at once, what the Dispatcher judges is answered once it has, and the rest waits for the user as usual. A
+// permission never waits (T-0717): what is not allowed or judged is refused, and the Worker goes on without it.
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { store } from './store';
 import { loadSettings, updateSettings } from './settings';
 import { accounts } from './accounts';
-import { answer, gateDecisions, releaseDecision, sayDecision } from './decisions';
+import { answer, gateDecisions, onDecisionSettled, releaseDecision, sayDecision } from './decisions';
 import { applyStep, partsShown } from '../shared/decisionParts';
 import { judgeDecision } from './agents/awayJudge';
 import { t } from './i18n';
 import { log } from './log';
+import { outputRoot } from './paths';
 import { ghEnv } from './repos';
 import { parseChecks, readiness, type RollupItem } from './prchecks';
 import { nowIso, oneLine, run } from './util';
 import {
-  type AwayAct, type AwayChoice, type AwayInput, type AwayOwn, AwayFlights, awayCardAnswered, awayExpired, awayMergeRef, awayOwnBranch, awayPathWords, awayUntil,
-  awayVerdict, cleanAwayHours, endRun, insideDir, lateJudgment, withEntry, withHeld,
+  type AwayAct, type AwayChoice, type AwayFolders, type AwayInput, type AwayOwn, type AwayVerdict, AwayFlights, awayCardAnswered, awayExpired, awayMergeRef, awayOwnBranch, awayPathWords, awayUntil,
+  awayVerdict, cleanAwayHours, endRun, insideDir, insideWork, lateJudgment, refusalText, refusedForUser, withEntry, withHeld,
 } from '../shared/awayMode';
 import { answerLabel } from '../shared/grants';
 import { mockupNote } from '../shared/mockupPick';
 import { branchPrOwned, type ListedPr } from '../shared/prOwner';
+import { shellOf } from '../shared/shellWords';
 import { askLine, decisionName } from '../shared/workerState';
-import type { AwayRun, AwayView, Decision, PrChecks, Task } from '../shared/types';
+import { DENY, type AwayMark, type AwayRun, type AwayView, type Decision, type PrChecks, type Task } from '../shared/types';
 
 const kept = () => (store.data.away ??= { on: null, last: null });
 let timer: NodeJS.Timeout | null = null;
 /** One judge at a time for a decision (decision 367): Away turned off and on again does not start a second one. */
 const flights = new AwayFlights();
+/** The call each open permission card is about, so turning Away on settles it by the same rules (T-0717). */
+const acts = new Map<string, AwayAct>();
 
 function arm() {
   if (timer) clearTimeout(timer);
@@ -115,19 +121,21 @@ const shown = (d: Decision, ans: string) => (d.source === 'permission' ? answerL
  * Dispatcher's own cards goes in the chat as a user's answer does; settled after its turn ended (`late`), the
  * Dispatcher hears it in a turn of its own.
  */
-function settle(d: Decision, ans: string, by: 'rule' | 'dispatcher', reason: string | null, late: boolean) {
-  d.away = { by, reason };
+function settle(d: Decision, ans: string, mark: AwayMark, late: boolean) {
+  const { by, userOnly } = mark;
+  const reason = mark.reason ?? null;
+  d.away = mark;
   // A card with several questions keeps the recommendations it was settled with (T-0500).
   if (d.parts?.length) d.parts = applyStep(d, { act: 'rec' })?.parts ?? d.parts;
   // Every plan card is titled "Plan review": its own first line says which one it was.
   const title = d.source === 'plan' ? askLine(d) : d.title;
   const run = kept().on;
-  if (run) setRun(withEntry(run, { id: d.id, source: d.source, workerId: d.workerId, taskId: d.taskId, title, code: d.code, at: nowIso(), by, answer: ans, reason }));
+  if (run) setRun(withEntry(run, { id: d.id, source: d.source, workerId: d.workerId, taskId: d.taskId, title, code: d.code, at: nowIso(), by, answer: ans, reason, ...(userOnly ? { userOnly } : {}) }));
   if (d.workerId) {
     const what = oneLine(d.source === 'permission' ? d.code ?? title : title, 140);
-    store.log(d.workerId, 'auto', by === 'rule'
-      ? t('log.awayRule', { what, a: shown(d, ans) })
-      : t('log.awayJudged', { what, a: shown(d, ans), why: reason || '—' }));
+    store.log(d.workerId, 'auto', by === 'dispatcher'
+      ? t('log.awayJudged', { what, a: shown(d, ans), why: reason || '—' })
+      : reason ? t('log.awayRefused', { what, a: shown(d, ans), why: reason }) : t('log.awayRule', { what, a: shown(d, ans) }));
   }
   answer(d.id, ans, late);
   if (d.source === 'dispatcher') {
@@ -142,9 +150,14 @@ function hold(d: Decision) {
   if (run) setRun(withHeld(run, d.id));
 }
 
+/** A permission is refused, with why in a few words: no card waits for the user (T-0717). */
+function refuse(d: Decision, v: Parameters<typeof refusalText>[1], late: boolean) {
+  settle(d, DENY, { by: 'rule', reason: refusalText(t, v), ...(refusedForUser(v.why) ? { userOnly: true } : {}), ...(v.lock ? { lock: v.lock } : {}) }, late);
+}
+
 /**
- * The Dispatcher judges the decision; when it cannot, the decision goes to the user. A result that comes back after
- * the decision was settled, or after Away ended or started over, is dropped.
+ * The Dispatcher judges the decision; when it cannot, a permission is refused and any other decision goes to the
+ * user. A result that comes back after the decision was settled, or after Away ended or started over, is dropped.
  */
 async function judge(d: Decision, act: AwayAct | null, token: number) {
   const since = kept().on?.since;
@@ -156,7 +169,8 @@ async function judge(d: Decision, act: AwayAct | null, token: number) {
   const next = lateJudgment({ mine, pending: cur?.status === 'pending', since, runSince: kept().on?.since, ok: !!r });
   if (!cur || next === 'drop') return;
   if (next === 'release' || !r) {
-    if (cur.away?.judging) {
+    if (cur.source === 'permission') refuse(cur, { why: paused() ? 'limit' : 'failed' }, true);
+    else if (cur.away?.judging) {
       cur.away = null;
       hold(cur);
       releaseDecision(cur);
@@ -164,22 +178,46 @@ async function judge(d: Decision, act: AwayAct | null, token: number) {
     }
     return;
   }
-  settle(cur, r.answer, 'dispatcher', r.reason || null, true);
+  settle(cur, r.answer, { by: 'dispatcher', reason: r.reason || null, ...(r.userOnly ? { userOnly: true } : {}) }, true);
+}
+
+/** The folder with its links followed, or null when it is not there. */
+const realDir = (p: string) => { try { return realpathSync.native(p); } catch { return null; } };
+
+/**
+ * The Worker's folders besides its worktree: its workspace, and the temp folder, where its scratchpad is. On Windows
+ * only Git Bash takes `/tmp` for it: a file tool or PowerShell would write to `C:\tmp`.
+ */
+function otherFolders(workerId: string | null, tool: string): string[] {
+  const temp = [tmpdir(), realDir(tmpdir()), ...(process.platform !== 'win32' ? ['/tmp', '/private/tmp'] : shellOf(tool) === 'bash' ? ['/tmp'] : [])];
+  return [...new Set([workerId ? outputRoot(workerId) : null, ...temp].filter((p): p is string => !!p))];
+}
+
+/** A path as Node opens it: Git Bash writes the temp folder as `/tmp` and a drive as `/c/`. */
+function onDisk(p: string): string {
+  if (process.platform !== 'win32') return p;
+  return p.replace(/^\/tmp(?=\/|$)/, () => tmpdir()).replace(/^\/([A-Za-z])(?=\/|$)/, '$1:');
 }
 
 /**
- * A path of the call that is inside the worktree as written but leads out of it through a link: each word that
- * names something on disk (or the nearest folder above it that exists) is looked up with realpath.
+ * A path of the call that is inside the Worker's folders as written but leads out of them through a link: each word
+ * that names something on disk (or the nearest folder above it that exists) is looked up with realpath. A relative
+ * word is looked up from the worktree and from each other folder of the Worker's the line names (`cd` there).
  */
 function escapes(act: AwayAct): boolean {
   if (!act.cwd) return false;
-  let root: string;
-  try { root = realpathSync.native(act.cwd); } catch { return false; }
-  for (const w of awayPathWords(act.tool, act.input)) {
-    if (!insideDir(act.cwd, w)) continue;
-    let p = resolve(act.cwd, w);
-    while (!existsSync(p) && dirname(p) !== p) p = dirname(p);
-    try { if (!insideDir(root, realpathSync.native(p))) return true; } catch { /* gone meanwhile: read as written */ }
+  const root = realDir(act.cwd);
+  if (!root) return false;
+  const real: AwayFolders = { cwd: root, also: (act.also ?? []).map((p) => realDir(onDisk(p))).filter((p): p is string => !!p), session: act.session };
+  const words = awayPathWords(act.tool, act.input).filter((w) => insideWork(act, w));
+  const bases = [act.cwd, ...words.filter((w) => !insideDir(act.cwd, w)).map(onDisk)];
+  for (const w of words) {
+    for (const base of bases) {
+      let p = resolve(base, onDisk(w));
+      while (!existsSync(p) && dirname(p) !== p) p = dirname(p);
+      const at = realDir(p);
+      if (at && !insideWork(real, at)) return true;
+    }
   }
   return false;
 }
@@ -222,10 +260,10 @@ async function ownOpenPr(task: Task, cwd: string, ref: string): Promise<{ url: s
 }
 
 /**
- * A merge that waits because its PR is not on record yet, or its checks are not (T-0518): the PR is looked up by what
- * the line names, and when it is the task's own open PR the merge goes by its checks now. Anything else goes to the user.
+ * A merge whose PR is not on record yet, or whose checks are not (T-0518): the PR is looked up by what the line names,
+ * and when it is the task's own open PR the merge goes by its checks now. Anything else is refused (`v` says why).
  */
-async function lookUpMerge(d: Decision, x: AwayInput, task: Task, ref: string, token: number) {
+async function lookUpMerge(d: Decision, x: AwayInput, refused: Refusal, task: Task, ref: string, token: number) {
   const since = kept().on?.since;
   d.away = { by: 'rule', judging: true };
   store.changed();
@@ -233,20 +271,27 @@ async function lookUpMerge(d: Decision, x: AwayInput, task: Task, ref: string, t
   const mine = flights.finish(d.id, token);
   const cur = store.data.decisions.find((y) => y.id === d.id);
   // Read again: an account may have hit its limit, or the branch changed, while gh answered.
-  const v = pr ? awayVerdict(d, { ...x, limited: paused(), own: ownOf(task, x.act ?? null), prUrl: pr.url, pr: pr.checks }) : null;
-  const next = lateJudgment({ mine, pending: cur?.status === 'pending', since, runSince: kept().on?.since, ok: v?.kind === 'auto' });
+  const v = pr ? awayVerdict(d, { ...x, limited: paused(), own: ownOf(task, x.act ?? null), prUrl: pr.url, pr: pr.checks }) : refused;
+  const next = lateJudgment({ mine, pending: cur?.status === 'pending', since, runSince: kept().on?.since, ok: true });
   if (!cur || next === 'drop') return;
-  if (next === 'release' || v?.kind !== 'auto') {
-    if (cur.away?.judging) {
-      cur.away = null;
-      hold(cur);
-      releaseDecision(cur);
-      store.changed();
-    }
-    return;
+  if (v.kind === 'auto') log.info(`away: ${task.id} merges its own PR ${pr!.url} on ${x.own?.branch}`);
+  carryOut(cur, x.act ?? null, v, true);
+}
+
+type Refusal = Extract<AwayVerdict, { kind: 'refuse' }>;
+
+/** Does what the verdict says. False when the decision is left to the user. */
+function carryOut(d: Decision, act: AwayAct | null, v: AwayVerdict, late: boolean): boolean {
+  if (v.kind === 'auto') { settle(d, v.answer, { by: v.by ?? 'rule', reason: v.reason === 'recommended' ? cardWhy(d) : null }, late); return true; }
+  if (v.kind === 'refuse') { refuse(d, v, late); return true; }
+  if (v.kind === 'judge') {
+    // A judge from before Away was turned off and on is still out for it: no second one, it waits for the user. A
+    // permission does not wait: the new judge takes the place of the one that is out.
+    const token = flights.start(d.id, d.source === 'permission');
+    if (token !== null) { void judge(d, act, token); return true; }
   }
-  log.info(`away: ${task.id} merges its own PR ${pr!.url} on ${x.own?.branch}`);
-  settle(cur, v.answer, 'rule', null, true);
+  hold(d);
+  return false;
 }
 
 /** A decision as it comes in: true when Away takes it (answered now, or judged and answered later). */
@@ -254,33 +299,27 @@ function take(d: Decision, act: AwayAct | null, late: boolean): boolean {
   if (!kept().on) return false;
   if (awayExpired(kept().on, Date.now())) { end(); return false; }
   const task = d.taskId ? store.task(d.taskId) ?? null : null;
-  const real = act ? { ...act, escapes: escapes(act) } : null;
+  const all = act ? { ...act, also: otherFolders(d.workerId, act.tool), session: d.workerId ? store.worker(d.workerId)?.sessionId : null } : null;
+  const real = all ? { ...all, escapes: escapes(all) } : null;
   const limited = paused();
   if (limited) { wasPaused = true; armLift(); }
   const own = d.source === 'permission' ? ownOf(task, real) : null;
   const x: AwayInput = { limited, rules: loadSettings().awayRules, act: real, pr: task?.prChecks ?? null, prUrl: task?.prUrl ?? null, own,
     botPlan: !!task?.botId && store.data.bots?.find((b) => b.id === task.botId)?.permission === 'plan' };
   const v = awayVerdict(d, x);
-  if (v.kind === 'auto') { settle(d, v.answer, v.by ?? 'rule', v.reason === 'recommended' ? cardWhy(d) : null, late); return true; }
-  if (v.kind === 'judge') {
-    // A judge from before Away was turned off and on is still out for it: no second one; it waits for the user.
-    const token = flights.start(d.id);
-    if (token !== null) { void judge(d, real, token); return true; }
+  // A merge of a PR not on record yet, or whose checks are not: looked up before it is refused (T-0518).
+  if (v.kind === 'refuse' && (v.why === 'pr' || v.why === 'ci') && task && real) {
+    const ref = awayMergeRef(real, own);
+    if (ref) { void lookUpMerge(d, x, v, task, ref, flights.start(d.id, true)!); return true; }
   }
-  // A merge of a PR not on record yet, or whose checks are not: looked up before it goes to the user (T-0518).
-  const ref = v.kind === 'wait' && (v.why === 'pr' || v.why === 'ci') && task && real ? awayMergeRef(real, own) : null;
-  if (ref) {
-    const token = flights.start(d.id);
-    if (token !== null) { void lookUpMerge(d, x, task!, ref, token); return true; }
-  }
-  hold(d);
-  return false;
+  return carryOut(d, real, v, late);
 }
 
 export const away = {
   /** Watches new decisions and the end time. Called once at start, after the state is loaded. */
   init() {
-    gateDecisions((d, act) => take(d, act, false));
+    onDecisionSettled((d) => { acts.delete(d.id); });
+    gateDecisions((d, act) => { if (act) acts.set(d.id, act); return take(d, act, false); });
     check();
     // A judge that was out when the app closed never answers: the decision is judged again, or waits for the user (T-0387 F8).
     for (const d of [...store.data.decisions]) {
@@ -298,10 +337,7 @@ export const away = {
     return { on: a?.on ?? null, last: a?.last ?? null, paused: !!a?.on && paused() };
   },
 
-  /**
-   * Turns Away on or off. On, the plans, Worker questions and the Dispatcher's cards already waiting are taken as if
-   * they came in now (a permission waiting from before has no call to read, so it stays with the user).
-   */
+  /** Turns Away on or off. On, the permissions, plans, Worker questions and Dispatcher's cards already waiting are taken as if they came in now. */
   set(on: boolean) {
     if (!on) return end();
     if (kept().on) return;
@@ -315,7 +351,8 @@ export const away = {
     if (wasPaused) armLift();
     for (const d of [...store.data.decisions]) {
       if (d.status !== 'pending') continue;
-      if (retakable(d)) take(d, null, true);
+      if (d.source === 'permission') take(d, acts.get(d.id) ?? null, true);
+      else if (retakable(d)) take(d, null, true);
       else hold(d);
     }
   },

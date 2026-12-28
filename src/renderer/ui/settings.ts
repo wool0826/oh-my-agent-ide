@@ -314,7 +314,7 @@ export function settingsHtml() {
   const workers = `${grp(sectionRows('workers.run', st), t('set.capRun'))}${grp(sectionRows('workers.review', st), t('set.capReview'))}`;
 
   const permissions = grp(
-    ASK_RULES.map((r) => row(cap1(t(r)), `ask-${r}`, `<input class="switch ask-rule" id="ask-${r}" data-rule="${r}" type="checkbox" ${st.askOff.includes(r) ? '' : 'checked'}>`)).join(''), t('set.alwaysAsk'));
+    ASK_RULES.map((r) => row(cap1(t(r)), `ask-${r}`, `<input class="switch ask-rule" id="ask-${r}" data-rule="${r}" type="checkbox" ${st.askOff.includes(r) ? '' : 'checked'}>`)).join('') + sectionRows('permissions.ask', st), t('set.alwaysAsk'));
 
   const homeRow = () => row(t('set.home'), 'set-home-v', `<input type="hidden" id="set-home" value="${esc(st.home)}">${pathVal('set-home-v', t('set.home'), st.home)}${iconBtn('pick-home', 's-pencil', t('choose'))}`);
   const workspace = grp(sectionRows('workspace.folders', st, { home: { row: homeRow } }), t('set.capFolders'))
