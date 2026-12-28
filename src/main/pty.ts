@@ -4,6 +4,7 @@ import path from 'node:path';
 import { findPwsh, shellCwd } from './shell';
 import { ghEnv } from './repos';
 import { loadSettings } from './settings';
+import { store } from './store';
 import { t } from './i18n';
 import { log } from './log';
 import { nowIso, uid } from './util';
@@ -141,7 +142,7 @@ class Ptys {
   private spawn(tab: Tab, sh: PtyShell, cwd: string, o: { cols?: unknown; rows?: unknown }) {
     const size = ptySize(o.cols, o.rows);
     const profile = loadSettings().shellProfile !== false;
-    const env = ptyEnv(ghEnv(), { platform: process.platform, version: app.getVersion() });
+    const env = ptyEnv(ghEnv(tab.repo ? store.repo(tab.repo) : null), { platform: process.platform, version: app.getVersion() });
     this.send({ t: 'spawn', id: tab.id, file: sh.file, args: ptyArgs(sh, profile), cwd, env, ...size });
     log.info(`pty ${tab.id}: ${sh.file} in ${cwd}, ${size.cols}x${size.rows}${profile ? ', profile' : ''}`);
     this.emit();

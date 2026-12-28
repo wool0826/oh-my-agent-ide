@@ -228,7 +228,7 @@ async function adoptBranchPr(m: WorkerManager, dep: Task) {
   lookingUp.add(dep.id);
   let r: Awaited<ReturnType<typeof run>>;
   try {
-    r = await run('gh', ['pr', 'list', '--head', dep.branch!, '--state', 'all', '--json', 'url,state,headRefName,isCrossRepository', '--limit', '10'], { cwd, env: ghEnv(), timeoutMs: 60_000 });
+    r = await run('gh', ['pr', 'list', '--head', dep.branch!, '--state', 'all', '--json', 'url,state,headRefName,isCrossRepository', '--limit', '10'], { cwd, env: ghEnv(store.repo(dep.repo!)), timeoutMs: 60_000 });
   } finally {
     lookingUp.delete(dep.id);
   }

@@ -5,7 +5,7 @@ import { afterMerge } from './afterMerge';
 import { recordUntested } from './fullRun';
 import { mergeKey } from '../shared/afterMerge';
 import { workers } from './agents/workers';
-import { cleanupBranch, ghEnv } from './repos';
+import { cleanupBranch, ghEnv, ghTarget } from './repos';
 import { notifyInfo } from './notify';
 import { onTaskMerged, startMergeNews, tellSettled } from './taskMerged';
 import { t } from './i18n';
@@ -37,6 +37,7 @@ import { holdAnswer, holdHeard, mergeAnyway, mergedNote, staleHolds, tryAgain } 
 import { triedAgain, triesOver, unfinishedBody, unfinishedIn, unfinishedNote, unfinishedText, unfinishedWhy } from '../shared/mergeRetry';
 import { askHold, askStuck } from './mergeHoldCard';
 import { checksOn, endFullRun, localTestKey, moveDefault, prTestKey, runFacts, startLocalTests, startPrTests, startedMs, testFacts, testForget, testResult, undoMove } from './mergeTests';
+import { SUBJECT_FORMAT, mergedBefore, squashMessage, squashTitle } from '../shared/localMergeMessage';
 import { RECOVER_FORMAT, RECOVER_LOG, movingEntry, queueCommitOf, recoverStep, recovered } from '../shared/queueRecovery';
 import { markLocalMerge } from '../shared/localMerge';
 import { isLocalRepo } from '../shared/localRepo';
@@ -691,7 +692,8 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
     case 'test': {
       putEntry(inPhase(cur, testPhase(build), nowIso()));
       const subjects = (await git(['log', '--reverse', '--format=* %s', `${baseSha}..${sha}`, '--'])).stdout.trim();
-      const message = `${task.title}\n\n${subjects ? `${subjects}\n\n` : ''}Task: ${task.id}\n`;
+      const own = (await git(['log', '--first-parent', '--no-merges', '--reverse', `--format=${SUBJECT_FORMAT}`, `${baseSha}..${sha}`, '--'])).stdout;
+      const message = squashMessage({ title: squashTitle(own, task.title, mergedBefore(task, store.data.tasks)), subjects, taskId: task.id });
       startLocalTests(repo, { branch, sha, base, baseSha, message, mode }, () => void runMergeQueue());
       return MERGE_QUEUE.tick;
     }
@@ -1007,7 +1009,8 @@ export function pollAutomationEvents(): Promise<void> {
     for (const kept of [seen, floors]) for (const k of Object.keys(kept)) if (!keys.has(k)) delete kept[k];
     for (const w of watches) {
       const repo = store.repo(w.repo)!;
-      const ref = ghRepoRef(repo.url)!;
+      const ref = await ghTarget(repo).catch((e) => { log.warn('automation events', watchKey(w), (e as Error).message); return null; });
+      if (!ref) continue;
       const r = await run('gh', watchArgs(w, ref.host, ref.slug), { env: { ...ghEnv(), GH_HOST: ref.host }, timeoutMs: 60_000 });
       if (r.code !== 0) { log.warn('automation events', watchKey(w), r.stderr.trim().slice(0, 200)); continue; }
       const key = watchKey(w);

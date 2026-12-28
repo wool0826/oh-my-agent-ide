@@ -55,7 +55,7 @@ export async function dryRun(w: Worker, task: Task | null, a: { dir?: unknown; b
   let now: string | null = null;
   try { now = botWatch.digest(dir); } catch { /* gone */ }
   if (now !== before) return 'Not run: the draft changed while the card was open. Ask again.';
-  const r = await botWatch.trial(bot?.id ?? null, dir, false);
+  const r = await botWatch.trial(bot?.id ?? null, dir, false, task.repo);
   return JSON.stringify(r, null, 2);
 }
 
@@ -207,7 +207,7 @@ function proposal(id: string): BotProposal {
 export async function trialProposal(id: string) {
   const p = proposal(id);
   if (!unchanged(p)) return { error: t('bot.err.proposalChanged') };
-  return botWatch.trial(p.botId, p.dir, true);
+  return botWatch.trial(p.botId, p.dir, true, p.repo);
 }
 
 /** The proposed files' folder. */

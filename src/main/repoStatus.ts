@@ -68,10 +68,11 @@ export async function repoStatus(repo: Repo, tasks: readonly Task[]): Promise<st
   let prs: OpenPr[] | null = null;
   let prError: string | null = null;
   if (!local && /github/i.test(repo.url)) {
-    const r = await run('gh', ['pr', 'list', '--state', 'open', '--json', 'number,title,headRefName,url', '--limit', '20'], { cwd, env: ghEnv(), timeoutMs: 30_000 });
+    const env = ghEnv(repo);
+    const r = await run('gh', ['pr', 'list', '--state', 'open', '--json', 'number,title,headRefName,url', '--limit', '20'], { cwd, env, timeoutMs: 30_000 });
     if (r.code === 0) {
       try { prs = JSON.parse(r.stdout) as OpenPr[]; } catch { prError = 'gh gave no JSON'; }
-    } else prError = firstLine(r.stderr || r.stdout) || `gh exited with ${r.code}`;
+    } else prError = `${firstLine(r.stderr || r.stdout) || `gh exited with ${r.code}`}${env.GH_HOST ? ` (looked on ${env.GH_HOST})` : ''}`;
   }
   const view: RepoStatusView = { repo: repo.name, path: cwd, local, defaultBranch: def, base, fetchError, commits, commitsError, localDefault, localDefaultError, branches, branchesError, unread, mergedBranches, uncounted, tree, prs, prError };
   return repoStatusText(view);

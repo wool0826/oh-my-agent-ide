@@ -43,7 +43,7 @@ class Runs {
     const win = process.platform === 'win32';
     const line = win ? psPrelude(vars.map(([k]) => k)) + cmd : cmd;
     const proc = spawn(win ? 'powershell.exe' : (process.env.SHELL || '/bin/sh'), win ? ['-NoProfile', '-NonInteractive', '-Command', line] : ['-lc', line], {
-      cwd: w.cwd, env: { ...ghEnv(), ...Object.fromEntries(vars), OMA_ROOT_PATH: repo.path }, windowsHide: true,
+      cwd: w.cwd, env: { ...ghEnv(repo), ...Object.fromEntries(vars), OMA_ROOT_PATH: repo.path }, windowsHide: true,
       // Its own process group, so stopping it also stops what it started (a dev server behind npm).
       detached: !win,
     });
