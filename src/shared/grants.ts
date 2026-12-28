@@ -18,6 +18,15 @@ export function cleanAskOff(v: unknown): AskRule[] {
   return Array.isArray(v) ? ASK_RULES.filter((r) => v.includes(r)) : [];
 }
 
+/**
+ * Whether a call that auto mode was only unsure about raises a card (T-0717). Settings saved before it had a switch:
+ * off for someone who had switched off every always-ask rule, on for everyone else.
+ */
+export function askUnsureFrom(raw: { askUnsure?: unknown; askOff?: unknown }): boolean {
+  if (typeof raw.askUnsure === 'boolean') return raw.askUnsure;
+  return cleanAskOff(raw.askOff).length < ASK_RULES.length;
+}
+
 export interface GrantScope {
   /** Two actions with the same key are the same kind. */
   key: string;

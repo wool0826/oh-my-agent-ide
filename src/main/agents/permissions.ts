@@ -7,7 +7,7 @@ import type { AskRule } from '../../shared/grants';
 import { readShell, shellOf, type ShellCmd, type ShellLine } from '../../shared/shellWords';
 import { ghApi, methodIn, type ApiCall } from '../../shared/ghApi';
 import { hidesOption } from '../../shared/shellPaths';
-import { type AwayAct, type AwayMatch, awayLock, prMergeTargets } from '../../shared/awayMode';
+import { type AwayAct, type AwayMatch, awayLock, lockedRule, prMergeTargets } from '../../shared/awayMode';
 import { ownMergeTarget } from '../../shared/mergeQueue';
 import { botToolGate, type AllowedTools } from '../../shared/botMcp';
 import { readOnlyGate } from '../../shared/readOnly';
@@ -226,15 +226,16 @@ export function alwaysAskMatches(tool: string, input: any, off: readonly string[
 
 /** The call as Away mode reads it: the first always-ask rule it matches, and every rule with the commands it is about. */
 export function awayAct(tool: string, input: any, cwd: string | null): AwayAct {
-  // While away a PR merge always goes by the merge rule (the task's own PR, CI green or no checks), even with its switch off (T-0387 F3).
-  const off = loadSettings().askOff.filter((r) => r !== 'ask.merge');
+  // While away a PR merge always goes by the merge rule (the task's own PR, CI green or no checks), even with its switch off (T-0387 F3),
+  // and a locked action stays one, so the judge never gets it (T-0717).
+  const off = loadSettings().askOff.filter((r) => r !== 'ask.merge' && !lockedRule(r));
   return { tool, input, cwd, rule: alwaysAskRule(tool, input, off), matches: alwaysAskMatches(tool, input, off) };
 }
 
 /**
  * The always-ask hook. `away` gives the Worker's folder while the user is away: then a locked kind of action
  * (awayMode.ts awayLock: a publish, a message out, a secret read) is asked about too, even where auto mode would let
- * it run, so it becomes a decision that waits for the user. So is a PR merge with its rule switched off: auto mode
+ * it run, so Away's rules see it and refuse it (T-0717). So is a PR merge with its rule switched off: auto mode
  * may refuse it, and the Worker would stop with BLOCKED (T-0387 F3); asked, it goes by the merge rule.
  */
 /**

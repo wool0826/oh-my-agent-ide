@@ -9,10 +9,10 @@ import { nowIso, oneLine } from '../../util';
 import type { CodexApproval, CodexDecision } from '../codexSession';
 import { connectorToolLabel } from '../connectors';
 import { ALWAYS_ASK_PREFIX, alwaysAskRule, awayAct, selfMergeGate } from '../permissions';
-import { effectivePermit, permitPasses } from '../../../shared/ollamaPermit';
+import { effectivePermit, permitPasses, unsurePermit } from '../../../shared/ollamaPermit';
 import { summarizeTool } from '../session';
 import type { WorkerManager } from '../workers';
-import { permissionPurpose, permissionReason } from '../../../shared/askWhy';
+import { askCause, permissionPurpose, permissionReason } from '../../../shared/askWhy';
 import { needsGuess, permissionBrief, shellBrief } from '../../../shared/brief';
 import { guessWhy } from '../permissionGuess';
 import { type GrantScope, answerLabel, grantScope, hasGrant, permissionOptions, withGrant, withoutGrant } from '../../../shared/grants';
@@ -21,7 +21,7 @@ import { withPermission } from '../../../shared/retro';
 import { runsCommand, shellOf } from '../../../shared/shellWords';
 import { setStatus } from '../../../shared/taskStatus';
 import { ALLOW, ALLOW_TASK, DENY, GRANT_USED, type Decision, type Task, type Worker, type WorkerStatus } from '../../../shared/types';
-import { type AwayAct, awayLock } from '../../../shared/awayMode';
+import { type AwayAct, awayDenied, awayLocked } from '../../../shared/awayMode';
 import { BOT_DRY_RUN_TOOL } from '../../../shared/botBuild';
 import { botToolGate, serverBot } from '../../../shared/botMcp';
 import { readOnlyGate } from '../../../shared/readOnly';
@@ -49,7 +49,7 @@ export function revokeGrant(m: WorkerManager, taskId: string, key: string) {
 
 /** The user is away and the call is a locked kind of action: an "Allow for this task" does not let it through. */
 function lockedAway(w: Worker, tool: string, input: unknown): boolean {
-  return !!store.data.away?.on && (!!awayLock(tool, input, w.cwd) || tool === BOT_DRY_RUN_TOOL);
+  return !!store.data.away?.on && (tool === BOT_DRY_RUN_TOOL || awayLocked(awayAct(tool, input, w.cwd)));
 }
 
 /**
@@ -69,6 +69,8 @@ export function codexApproval(m: WorkerManager, w: Worker) {
     // Codex names the shell it starts; a PowerShell line is read as PowerShell reads it.
     const tool = req.kind === 'command' ? (req.shell === 'powershell' ? 'PowerShell' : 'Bash') : 'Edit';
     const input = req.kind === 'command' ? { command: req.command } : { file_path: req.files.join(', ') };
+    // Away checks each file of a change on its own.
+    const awayInput = req.kind === 'command' ? input : { files: req.files };
     // Its own PR merged by hand (T-0537): declined without a card; request_merge is the way.
     const self = await selfMergeGate(tool, input, () => m.selfMergeOf(w));
     if (self) { store.log(w.id, 'event', t('log.selfMergeRefused')); return 'decline'; }
@@ -77,7 +79,7 @@ export function codexApproval(m: WorkerManager, w: Worker) {
     const code = req.kind === 'command' ? `$ ${req.command}` : req.files.join('\n');
     // One file names a folder; several files are asked about each time.
     const scope = taskScope(m, task, tool, req.kind === 'command' ? input : req.files.length === 1 ? { file_path: req.files[0] } : {});
-    if (task && scope && hasGrant(task, scope.key) && !lockedAway(w, tool, input)) {
+    if (task && scope && hasGrant(task, scope.key) && !lockedAway(w, tool, awayInput)) {
       grantUsed(task, code);
       decided(m, w, task, prev);
       store.log(w.id, 'event', t('log.grantUsed', { what: scope.label }));
@@ -87,8 +89,7 @@ export function codexApproval(m: WorkerManager, w: Worker) {
       const rule = alwaysAskRule(tool, input, loadSettings().askOff);
       // Codex's own reason for the call is the why; it asks because its approval policy says so.
       const reason = permissionReason(t, { who: w.id, task, tool, input, rule });
-      // Several files are not one path to check: while away they wait for the user.
-      const act: AwayAct = awayAct(tool, req.kind === 'command' ? input : { file_path: req.files.length === 1 ? req.files[0] : '' }, w.cwd);
+      const act: AwayAct = awayAct(tool, awayInput, w.cwd);
       const { ans, dec } = await askPermission(m, w, {
         source: 'permission', workerId: w.id, taskId: task?.id ?? null,
         title: req.kind === 'command' ? t('perm.bash') : t('perm.files'),
@@ -102,7 +103,10 @@ export function codexApproval(m: WorkerManager, w: Worker) {
       }, act, signal);
       if (!dec.away) store.log(w.id, 'user', `${oneLine(code, 140)} → ${answerLabel(t, ans)}`);
       if (ans === ALLOW_TASK && task && scope) task.grants = withGrant(task.grants, scope);
-      return ans === ALLOW || ans === ALLOW_TASK ? 'accept' : 'decline';
+      if (ans === ALLOW || ans === ALLOW_TASK) return 'accept';
+      // A decline carries no words: why Away refused it goes to the turn as a note.
+      if (dec.away) void (m.sessions.get(w.id) as { steer?: (text: string) => Promise<boolean> } | undefined)?.steer?.(`About "${oneLine(code, 140)}": ${awayDenied(dec.away)}`);
+      return 'decline';
     } catch {
       return 'decline';
     } finally {
@@ -126,9 +130,9 @@ async function askPermission(m: WorkerManager, w: Worker, d: Parameters<typeof c
   return { ans: await waitFor(dec.id, signal), dec };
 }
 
-/** What a Worker hears when a permission is refused: the user's no or words, or the Dispatcher's no while the user is away. */
+/** What a Worker hears when a permission is refused: the user's no or words, or the no given while the user is away. */
 function denied(ans: string, dec: Decision): string {
-  if (dec.away) return `The Dispatcher denied this while the user is away${dec.away.reason ? `: ${dec.away.reason}` : ''}. Find another way, or skip it if it is not needed.`;
+  if (dec.away) return awayDenied(dec.away);
   return ans === DENY ? 'The user denied this action. Find another way, or skip it if it is not needed.' : `The user denied this and said: ${ans}`;
 }
 
@@ -171,9 +175,35 @@ export function permissionHandler(m: WorkerManager, w: Worker): CanUseTool {
     // Files the user attached may be read without asking.
     const rp = readPath(toolName, input);
     if (rp && isAttached(rp)) return { behavior: 'allow', updatedInput: input };
-    if (ollamaPasses(m, w, toolName, input)) return { behavior: 'allow', updatedInput: input };
+    if (ollamaPasses(m, w, toolName, input) || unsurePasses(m, w, toolName, input, opts)) return { behavior: 'allow', updatedInput: input };
     return askTool(m, w, toolName, input, opts);
   };
+}
+
+/** The Worker's session is in its normal mode, not planning. It is read from cfg (unset is auto); with no session, no. */
+function autoMode(m: WorkerManager, w: Worker): boolean {
+  const s = m.sessions.get(w.id) as { cfg?: { permissionMode?: string } } | undefined;
+  return !!s?.cfg && (s.cfg.permissionMode ?? 'auto') === 'auto';
+}
+
+/** Claude Code's own reason for asking; the always-ask hook's is ours, and the rule says it better. */
+const ccReason = (reason?: string) => (reason?.startsWith(ALWAYS_ASK_PREFIX) ? null : reason);
+
+/**
+ * On a Claude account: auto mode handed the call over only because it was unsure, and the user switched that card off
+ * (T-0717, askUnsure): it goes ahead, kept in the task's permission record. While Away is on, Away's rules decide it.
+ */
+function unsurePasses(m: WorkerManager, w: Worker, toolName: string, input: Record<string, unknown>, opts: { decisionReason?: string; blockedPath?: string }): boolean {
+  if (store.data.away?.on || accounts.get(w.accountId)?.provider === 'ollama' || !autoMode(m, w)) return false;
+  const { askOff, askUnsure } = loadSettings();
+  const rule = alwaysAskRule(toolName, input, askOff);
+  const cause = askCause({ rule, blockedPath: opts.blockedPath, decisionReason: ccReason(opts.decisionReason) });
+  if (!permitPasses(unsurePermit(cause, askUnsure), toolName, input, !!rule)) return false;
+  const task = m.currentTask(w);
+  if (task) grantUsed(task, summarizeTool(toolName, input, Infinity));
+  store.log(w.id, 'event', t('log.unsureAllowed', { what: summarizeTool(toolName, input) }));
+  store.changed();
+  return true;
 }
 
 /**
@@ -182,10 +212,7 @@ export function permissionHandler(m: WorkerManager, w: Worker): CanUseTool {
  */
 export function ollamaPasses(m: WorkerManager, w: Worker, toolName: string, input: Record<string, unknown>): boolean {
   const acc = accounts.get(w.accountId);
-  if (acc?.provider !== 'ollama' || lockedAway(w, toolName, input)) return false;
-  // AgentSession and FakeSession keep their mode in cfg (unset is auto); with no session to read it from, it asks.
-  const s = m.sessions.get(w.id) as { cfg?: { permissionMode?: string } } | undefined;
-  if (!s?.cfg || (s.cfg.permissionMode ?? 'auto') !== 'auto') return false;
+  if (acc?.provider !== 'ollama' || lockedAway(w, toolName, input) || !autoMode(m, w)) return false;
   const permit = effectivePermit(m.currentTask(w)?.ollamaPermit, acc.ollamaPermit);
   return permitPasses(permit, toolName, input, !!alwaysAskRule(toolName, input, loadSettings().askOff));
 }
@@ -207,8 +234,7 @@ export async function askTool(m: WorkerManager, w: Worker, toolName: string, inp
   }
   const prev = awaitDecision(m, w, task);
   try {
-    // The always-ask hook's reason is ours (the rule says it better); any other is Claude Code's own.
-    const cc = opts.decisionReason?.startsWith(ALWAYS_ASK_PREFIX) ? null : opts.decisionReason;
+    const cc = ccReason(opts.decisionReason);
     const rule = alwaysAskRule(toolName, input, loadSettings().askOff);
     // On an Ollama server auto mode is off (shared/ollama.ts sessionMode): the card says so, not that it was unsure.
     const noAuto = accounts.get(w.accountId)?.provider === 'ollama';

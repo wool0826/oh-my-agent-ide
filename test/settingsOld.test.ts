@@ -36,7 +36,7 @@ const FIRST = {
   dispatcherEffort: 'medium', workerEffort: 'high', effortPerTask: true, selfReview: true,
   maxWorkers: 3, waitSlotMinutes: 10, pauseFreesSlot: true, usageRefreshMins: 5, usageWarnAt: 90, usageForecast: true,
   usageNotify: true, usageSwitch: false, usageHold: false, usageHoldAt: 60, taskBudgetUsd: 0, dayBudgetUsd: 0,
-  askOff: [], awayRules: {}, awayHours: 0, updateCheck: true, updateSource: 'release',
+  askOff: [], askUnsure: true, awayRules: {}, awayHours: 0, updateCheck: true, updateSource: 'release',
   voiceOn: false, voiceBy: 'whisper', voiceMode: 'both', voiceLang: 'ko',
   voiceTerms: [], voiceCorrect: true, jiraUrl: '', jiraEmail: '', jiraTokenSet: false,
   theme: 'dark', themeLight: 'light', themeDark: 'dark', fontFamily: '', fontSize: 13, customThemes: [],

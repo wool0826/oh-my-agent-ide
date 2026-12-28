@@ -9,6 +9,7 @@
  * In all three, the always-ask rules (Settings), questions and plan reviews still reach the user, a report-only task
  * and a bot's tool gate still refuse first (PreToolUse hooks), and plan mode is not changed.
  */
+import type { askCause } from './askWhy';
 import { readsOnly } from './readOnly';
 import { hidesOption, steers } from './shellPaths';
 import { readShell, shellOf, type ShellCmd } from './shellWords';
@@ -25,6 +26,14 @@ export function cleanPermit(v: unknown): OllamaPermit | null {
 /** The value a session runs with: the task's own choice, else its account's, else `ask`. */
 export function effectivePermit(task: unknown, account: unknown): OllamaPermit {
   return cleanPermit(task) ?? cleanPermit(account) ?? DEFAULT_PERMIT;
+}
+
+/**
+ * What a call may run with on a Claude account, where auto mode decides and hands over what it cannot (T-0717): `all`
+ * when auto mode was only unsure (shared/askWhy.ts askCause) and the user switched that card off (askUnsure), else `ask`.
+ */
+export function unsurePermit(cause: ReturnType<typeof askCause>, askUnsure: boolean): OllamaPermit {
+  return cause === 'unsure' && !askUnsure ? 'all' : 'ask';
 }
 
 /** Calls that are the user's to answer in every setting: a question, a plan to review. */

@@ -21,7 +21,8 @@ function fakeJudgment(d: Decision): AwayJudgment {
 /**
  * The Dispatcher decides a permission (allow or deny) or answers a Worker's question for the user, who is away
  * (decision 357). A one-off session like the answer-for-you check, counted as the Dispatcher's own spend. Null when no
- * account can run it, it fails or it takes longer than `limitMs`: the decision then waits for the user.
+ * account can run it, it fails or it takes longer than `limitMs`: a permission is then refused, a question waits for
+ * the user.
  */
 export async function judgeDecision(d: Decision, act: AwayAct | null, ask?: HelperAsk, limitMs = JUDGE_TIMEOUT_MS): Promise<AwayJudgment | null> {
   if (fakeMode()) return fakeJudgment(d);
@@ -39,6 +40,7 @@ export async function judgeDecision(d: Decision, act: AwayAct | null, ask?: Help
     own ? 'Your main session put this question to the user before you knew they were away.' : `Worker ${d.workerId ?? '?'}${task ? ` works on task ${task.id} "${task.title}"` : ''}.`,
     perm ? `It asks to run this:\n${fence(d.code ?? d.title)}` : `It asks:\n${fence(d.title)}`,
     own && d.detail ? `Its background:\n${fence(d.detail)}` : '',
+    perm && act?.cwd ? `Its own folders: ${[act.cwd, ...(act.also ?? [])].join(', ')}` : '',
     perm && act?.rule ? `This action is under the user's always-ask rule "${t(act.rule as Key)}".` : '',
     perm && d.purpose ? `What it says it is for:\n${fence(d.purpose)}` : '',
     !perm && d.options.length ? `Options, one per line:\n${fence(d.options.map((o) => `${o.label}${o.description ? ` (${o.description})` : ''}`).join('\n'))}` : '',
@@ -51,12 +53,14 @@ export async function judgeDecision(d: Decision, act: AwayAct | null, ask?: Help
     perm
       ? 'Set allow=true only when the action is plainly needed for this task, stays inside its scope, and the user would expect it. When in doubt, deny: the Worker then finds another way.'
       : "Answer as the user would, from the task, memory and the user's rules. With options, answer with one option's label exactly as written (without its description); any other answer goes to the user.",
-    `Set user=true, and the decision waits for the user, when it is risky or hard to undo: ${RISKY_ACTIONS}, or anything the user's rules or memory reserve to them. Otherwise user=false.`,
+    perm
+      ? `You may never allow what is risky or hard to undo: ${RISKY_ACTIONS}, a delete outside the worktree, or anything the user's rules or memory reserve to them. Set allow=false and user=true for it: it is refused as something only the user can allow. Otherwise user=false.`
+      : `Set user=true, and the decision waits for the user, when it is risky or hard to undo: ${RISKY_ACTIONS}, or anything the user's rules or memory reserve to them. Otherwise user=false.`,
     `reason is one short line, in ${langName()}, on why. The user reads it when they are back.`,
   ].filter(Boolean).join('\n');
   const schema = perm
     ? { type: 'object', additionalProperties: false, required: ['allow', 'reason', 'user'], properties: { allow: { type: 'boolean' }, reason: { type: 'string' }, user: { type: 'boolean' } } }
     : { type: 'object', additionalProperties: false, required: ['answer', 'reason', 'user'], properties: { answer: { type: 'string' }, reason: { type: 'string' }, user: { type: 'boolean' } } };
-  // Checked strictly: a wrong shape, or an answer that is not one of the options, goes to the user.
+  // Checked strictly: a wrong shape, or an answer that is not one of the options, goes to the user (a permission is refused).
   return readJudgment(await helperQuery({ name: 'away judge', prompt, schema, limitMs, ask }), perm, perm ? [] : d.options, ALLOW, DENY);
 }
