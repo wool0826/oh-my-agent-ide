@@ -500,6 +500,8 @@ export interface PermissionMark {
   answeredAt: string | null;
   code: string;
   answer: string;
+  /** Settled while the user was away: not the user's own answer. */
+  away?: true;
 }
 
 /** Is the open PR ready to merge: CI, conflicts and review. */
@@ -679,6 +681,8 @@ export interface AwayMark {
   by: 'rule' | 'dispatcher';
   reason?: string | null;
   judging?: boolean;
+  /** A permission refused because only the user may allow it (T-0717). */
+  userOnly?: true;
 }
 
 /** One decision settled while the user was away, kept for the return digest (shared/awayMode.ts). */
@@ -693,8 +697,10 @@ export interface AwayEntry {
   at: string;
   by: 'rule' | 'dispatcher';
   answer: string;
-  /** The Dispatcher's one-line reason, for a judged decision. */
+  /** The Dispatcher's one-line reason, or why the rules refused it. */
   reason: string | null;
+  /** Refused because only the user may allow it: first in the digest. */
+  userOnly?: true;
 }
 
 /** One stretch of Away: when it began and ends, what was settled and what was held for the user. */

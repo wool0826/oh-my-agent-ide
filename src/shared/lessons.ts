@@ -31,13 +31,16 @@ export function taskCorrections(x: TaskPart, answers: readonly AutoAnswer[], now
   return answers.filter((a) => !!a.corrected && a.workerId === x.workerId && duringTask(x, a.createdAt, now));
 }
 
+/** What the user denied, plainly or with words; a no given while they were away is not theirs. */
+const userDenials = (x: Pick<Task, 'permissions'>) => (x.permissions ?? []).filter((p) => !p.away && ['deny', 'note'].includes(permKind(p.answer)));
+
 /** The signs that the task got stuck, in a fixed order. */
 export function stuckSignals(x: TaskPart, answers: readonly AutoAnswer[], now = Date.now()): StuckSignal[] {
   const out: StuckSignal[] = [];
   if (ciRetries(x) >= 1) out.push('ci');
   if (taskRounds(x) >= 2) out.push('rounds');
   if ((x.history ?? []).some((m) => m.on === 'dispatcher')) out.push('dispatcher');
-  if ((x.permissions ?? []).some((p) => { const k = permKind(p.answer); return k === 'deny' || k === 'note'; })) out.push('denied');
+  if (userDenials(x).length) out.push('denied');
   if (taskCorrections(x, answers, now).length) out.push('corrected');
   return out;
 }
@@ -89,7 +92,7 @@ export function lessonLines(
     } else if (s === 'rounds') out.push(`- It went back to work ${taskRounds(x) - 1} time(s) after it had ended (review comments, CI, follow-ups).`);
     else if (s === 'dispatcher') out.push(`- It stopped and waited for the Dispatcher ${(x.history ?? []).filter((m) => m.on === 'dispatcher').length} time(s) (BLOCKED or a request).`);
     else if (s === 'denied') {
-      for (const p of (x.permissions ?? []).filter((p) => { const k = permKind(p.answer); return k === 'deny' || k === 'note'; }).slice(-3)) {
+      for (const p of userDenials(x).slice(-3)) {
         out.push(`- The user denied: ${cut(p.code, 200)}${permKind(p.answer) === 'note' ? `, saying: ${cut(p.answer, 200)}` : ''}`);
       }
     } else {

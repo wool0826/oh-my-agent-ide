@@ -205,6 +205,11 @@ export const SETTINGS = {
   }),
   /** Always-ask rules the user switched off (keys of shared/grants.ts ASK_RULES). */
   askOff: setting<string[]>({ default: [], clean: cleanAskOff }),
+  /** A card for a call that auto mode was only unsure about (T-0717; one stored without it: shared/grants.ts askUnsureFrom). */
+  askUnsure: setting<boolean>({
+    default: true, clean: unlessFalse,
+    row: { control: 'switch', id: 'ask-unsure', section: 'permissions.ask', label: 'set.askUnsure' },
+  }),
   /** What each always-ask rule does while Away is on (shared/awayMode.ts); a rule left out waits. */
   awayRules: setting<Partial<Record<string, 'wait' | 'judge' | 'allow'>>>({ default: {}, clean: cleanAwayRules }),
   /** How long Away lasts once turned on, in hours; 0 until it is turned off. */

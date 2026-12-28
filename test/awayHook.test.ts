@@ -36,8 +36,8 @@ test('awayHook: the merge it asks about goes by the merge rule: the task\'s own 
   assert.ok(act.matches?.some((m) => m.rule === 'ask.merge'));
   const x = { limited: false, rules: {}, act, prUrl: PR };
   assert.deepEqual(awayVerdict({ source: 'permission' }, { ...x, pr: green }), { kind: 'auto', answer: 'allow' });
-  assert.equal(awayVerdict({ source: 'permission' }, { ...x, pr: { ...green, ci: 'pending' } }).kind, 'wait');
-  assert.equal(awayVerdict({ source: 'permission' }, { ...x, act: awayAct('Bash', { command: 'gh pr merge 13 --squash' }, WT), pr: green }).kind, 'wait');
+  assert.equal(awayVerdict({ source: 'permission' }, { ...x, pr: { ...green, ci: 'pending' } }).kind, 'refuse');
+  assert.equal(awayVerdict({ source: 'permission' }, { ...x, act: awayAct('Bash', { command: 'gh pr merge 13 --squash' }, WT), pr: green }).kind, 'refuse');
 });
 
 test('awayHook: a Worker\'s own PR merge is refused for request_merge, whatever the merge rule\'s switch (T-0537)', async () => {
@@ -107,8 +107,8 @@ test('awayHook: another PR written out, and a line that merges nothing, are not 
   ]) assert.equal(await refusal(line), null, line);
 });
 
-test('awayHook: while away a merge whose PR the line does not say waits, though the PR of the task is green (T-0603)', () => {
+test('awayHook: while away a merge whose PR the line does not say is refused, though the PR of the task is green (T-0603)', () => {
   const x = { limited: false, rules: {}, prUrl: PR, pr: green };
   for (const line of ['gh pr merge "$PR" --squash', 'gh pr merge $(cat pr.txt) --squash', 'gh api -X PUT "repos/o/r/pulls/$PR/merge"', 'gh pr merge 12 --squash; gh pr merge $N', 'gh pr merge 12 --ad$X', 'X=min; gh pr merge 12 --ad$X', 'gh pr merge 12 --{admin,squash}'])
-    assert.equal(awayVerdict({ source: 'permission' }, { ...x, act: awayAct('Bash', { command: line }, WT) }).kind, 'wait', line);
+    assert.equal(awayVerdict({ source: 'permission' }, { ...x, act: awayAct('Bash', { command: line }, WT) }).kind, 'refuse', line);
 });

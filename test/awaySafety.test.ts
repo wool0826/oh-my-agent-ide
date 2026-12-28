@@ -69,11 +69,12 @@ test('awaySafety: no risky line is allowed as it stands while away, even with ev
   }
 });
 
-test('awaySafety: code runners that name a release wait, a shell wrapper is read through', () => {
+test('awaySafety: code runners that name a release are refused, a shell wrapper is read through', () => {
   const cmd = (s: string) => readShell(s, 'bash').cmds[0];
   for (const s of ['npx x', 'npm run build', 'npm test', 'yarn', 'pnpm lint', 'node x.js', 'python -c 1', 'bash x.sh', 'make', 'cargo test']) assert.equal(runsCode(cmd(s)), true, s);
   for (const s of ['npm ls', 'npm view react', 'node --version', 'bash -c "ls"', 'git status', 'ls']) assert.equal(runsCode(cmd(s)), false, s);
-  assert.deepEqual(verdict(act(...B('npm run release'))), { kind: 'wait', why: 'code' });
+  assert.deepEqual(verdict(act(...B('npm run release'))), { kind: 'refuse', why: 'locked', lock: 'release' });
+  assert.deepEqual(verdict(act(...B('npm run build'))), { kind: 'judge' });
   assert.equal(verdict(act(...B('bash -c "ls src"'))).kind, 'auto');
 });
 
@@ -100,6 +101,11 @@ test('awaySafety: env alone, with options or with only assignments prints the en
   assert.equal(awayLock('Bash', { command: 'env NODE_ENV=test npm ls' }, WT), null);
 });
 
+test('awaySafety: set prints the environment alone only, not with an option of the shell (T-0717)', () => {
+  for (const c of ['set', 'set | grep X', 'ls; set', 'export -p', 'declare -x']) assert.equal(awayLock('Bash', { command: c }, WT), 'secret', c);
+  for (const c of ['set -e', 'set -x; ls', 'set -euo pipefail\nls']) assert.equal(awayLock('Bash', { command: c }, WT), null, c);
+});
+
 test('awaySafety: a search pattern or a here-document body is not a secret the line reads (T-0387 F2)', () => {
   // Decision 494db45e: `(set|` inside a quoted grep pattern read as `set` printing the environment.
   const grep = String.raw`grep -rnE "Settings|설정" src/shared/i18n/*.ts | grep -vE "^src/shared/i18n/settings.ts:[0-9]+:  '(set|acc)\.(title)'" | grep -E "Settings (>|›|,|under)|in Settings|설정 (>|›)|설정에서|설정의" | cut -c1-230`;
@@ -118,18 +124,18 @@ test('awaySafety: a search pattern or a here-document body is not a secret the l
   }
 });
 
-test('awaySafety: writes to files that run something later wait, and reading them does not', () => {
+test('awaySafety: writes to files that run something later are judged, and reading them is not', () => {
   assert.equal(guardedPath(WT, `${WT}/.git/hooks/pre-push`), true);
   assert.equal(guardedPath(WT, '.vscode/tasks.json'), true);
   assert.equal(guardedPath(WT, '.vscode/extensions.json'), false);
   assert.equal(guardedPath(WT, 'src/github/workflows.ts'), false);
-  assert.deepEqual(verdict(act(...F('Write', `${WT}/.claude/settings.json`))), { kind: 'wait', why: 'guarded' });
+  assert.deepEqual(verdict(act(...F('Write', `${WT}/.claude/settings.json`))), { kind: 'judge' });
   assert.equal(verdict(act(...F('Read', `${WT}/.git/config`))).kind, 'auto');
   assert.equal(verdict(act(...F('Write', `${WT}/src/a.ts`))).kind, 'auto');
 });
 
-test('awaySafety: a path that leads out through a link waits', () => {
-  assert.deepEqual(verdict({ ...act(...F('Write', `${WT}/out/a.txt`)), escapes: true }), { kind: 'wait', why: 'outside' });
+test('awaySafety: a path that leads out through a link is judged', () => {
+  assert.deepEqual(verdict({ ...act(...F('Write', `${WT}/out/a.txt`)), escapes: true }), { kind: 'judge' });
   assert.deepEqual(awayPathWords('Bash', { command: 'cp a.txt out/ > log.txt' }), ['a.txt', 'out/', 'log.txt']);
 });
 
@@ -137,18 +143,18 @@ test('awaySafety: an allowed rule covers only the commands it matched', () => {
   assert.deepEqual(alwaysAskMatches('Bash', { command: 'ls && psql -c "delete from logs"' }), [{ rule: 'ask.delete', cmds: [1] }]);
   assert.deepEqual(verdict(act(...B('psql -c "delete from logs"'))), { kind: 'auto', answer: ALLOW });
   assert.deepEqual(verdict(act(...B('ls src && psql -c "delete from logs"'))), { kind: 'auto', answer: ALLOW });
-  assert.deepEqual(verdict(act(...B('psql -c "delete from logs" && npx vercel --prod'))), { kind: 'wait', why: 'locked', lock: 'release' });
-  assert.deepEqual(verdict(act(...B('cd .. && rm -rf other && psql -c "delete from logs"'))), { kind: 'wait', why: 'outside' });
-  assert.deepEqual(verdict(act(...B('psql -c "delete from logs"; npm run release'))), { kind: 'wait', why: 'code' });
+  assert.deepEqual(verdict(act(...B('psql -c "delete from logs" && npx vercel --prod'))), { kind: 'refuse', why: 'locked', lock: 'release' });
+  assert.deepEqual(verdict(act(...B('cd .. && rm -rf other && psql -c "delete from logs"'))), { kind: 'refuse', why: 'locked', lock: 'outsideDelete' });
+  assert.deepEqual(verdict(act(...B('psql -c "delete from logs"; npm run release'))), { kind: 'refuse', why: 'locked', lock: 'release' });
   // Without the commands it matched, the rule covers nothing and the line must pass on its own.
-  assert.deepEqual(verdict({ ...act(...B('psql -c "delete from logs"')), matches: undefined }), { kind: 'wait', why: 'outside' });
+  assert.deepEqual(verdict({ ...act(...B('psql -c "delete from logs"')), matches: undefined }), { kind: 'judge' });
 });
 
 test('awaySafety: the strictest of several rules wins', () => {
   const a = act(...B('psql prod -c "delete from logs"'));
   assert.deepEqual(a.matches?.map((m) => m.rule), ['ask.delete', 'ask.prodDb']);
   assert.deepEqual(verdict(a, { rules: { 'ask.delete': 'allow', 'ask.prodDb': 'judge' } }), { kind: 'judge' });
-  assert.deepEqual(verdict(a, { rules: { 'ask.delete': 'allow' } }), { kind: 'wait', why: 'rule' });
+  assert.deepEqual(verdict(a, { rules: { 'ask.delete': 'allow' } }), { kind: 'refuse', why: 'rule', rule: 'ask.prodDb' });
   assert.deepEqual(verdict(a), { kind: 'auto', answer: ALLOW });
 });
 
@@ -161,9 +167,9 @@ test('awaySafety: a merge goes ahead only for the task PR, without --admin, with
   assert.equal(mergesTaskPr(cmd('gh pr merge 12 --admin'), PR), false);
   assert.equal(mergesTaskPr(cmd('gh pr merge 12'), null), false);
   assert.deepEqual(verdict(act(...B('gh pr merge 12 --squash'))), { kind: 'auto', answer: ALLOW });
-  assert.deepEqual(verdict(act(...B('gh pr merge 12 --squash')), { pr: { ...green, ci: 'pending' } }), { kind: 'wait', why: 'ci' });
-  assert.deepEqual(verdict(act(...B('gh pr merge 13 --squash'))), { kind: 'wait', why: 'pr' });
-  assert.deepEqual(verdict(act(...B('gh pr merge 12 --admin'))), { kind: 'wait', why: 'pr' });
+  assert.deepEqual(verdict(act(...B('gh pr merge 12 --squash')), { pr: { ...green, ci: 'pending' } }), { kind: 'refuse', why: 'ci' });
+  assert.deepEqual(verdict(act(...B('gh pr merge 13 --squash'))), { kind: 'refuse', why: 'pr' });
+  assert.deepEqual(verdict(act(...B('gh pr merge 12 --admin'))), { kind: 'refuse', why: 'pr' });
 });
 
 test('awaySafety: the existing readings still hold', () => {
@@ -172,9 +178,9 @@ test('awaySafety: the existing readings still hold', () => {
   assert.equal(awayLock('Bash', { command: 'ls && gh api -X DELETE repos/o/r/git/refs/heads/x' }, WT), 'remoteDelete');
   assert.equal(awayLock('PowerShell', { command: `powershell -EncodedCommand ${Buffer.from('npm publish', 'utf16le').toString('base64')}` }, WT), 'release');
   assert.equal(awayLock('Bash', { command: 'gh api repos/o/r/pulls' }, WT), null);
-  assert.deepEqual(verdict(act('mcp__linear__get_issue', {})), { kind: 'wait', why: 'outside' });
+  assert.deepEqual(verdict(act('mcp__linear__get_issue', {})), { kind: 'judge' });
   assert.equal(verdict(act(...B('git add -A && git commit -m "x"'))).kind, 'auto');
-  assert.deepEqual(verdict(act(...B('git push origin HEAD:main')), { rules: {} }), { kind: 'wait', why: 'rule' });
+  assert.deepEqual(verdict(act(...B('git push origin HEAD:main')), { rules: {} }), { kind: 'refuse', why: 'rule', rule: 'ask.pushMain' });
 });
 
 test('awaySafety: Worker text is fenced so it cannot close the fence', () => {
@@ -191,8 +197,9 @@ test('awaySafety: the judgement is read strictly', () => {
   assert.equal(readJudgment({ allow: true, reason: 'x', answer: 'y' }, true, [], ALLOW, DENY), null);
   assert.equal(readJudgment({ allow: true }, true, [], ALLOW, DENY), null);
   assert.equal(readJudgment([true], true, [], ALLOW, DENY), null);
-  // The judge may leave it for the user (T-0335); user=false is the same as leaving it out.
-  assert.equal(readJudgment({ allow: true, reason: 'x', user: true }, true, [], ALLOW, DENY), null);
+  // The judge may leave a question for the user (T-0335); a permission it calls the user's is denied (T-0717).
+  assert.equal(readJudgment({ answer: 'Drop it', reason: 'x', user: true }, false, opts, ALLOW, DENY), null);
+  assert.deepEqual(readJudgment({ allow: true, reason: 'x', user: true }, true, [], ALLOW, DENY), { answer: DENY, reason: 'x', userOnly: true });
   assert.deepEqual(readJudgment({ allow: true, reason: 'x', user: false }, true, [], ALLOW, DENY), { answer: ALLOW, reason: 'x' });
   assert.equal(readJudgment({ allow: true, reason: 'x', user: 'no' }, true, [], ALLOW, DENY), null);
   assert.deepEqual(readJudgment({ answer: 'Drop it', reason: 'r' }, false, opts, ALLOW, DENY), { answer: 'Drop it', reason: 'r' });
@@ -228,6 +235,11 @@ test('awaySafety: one judge at a time for a decision, and a late one is dropped'
   assert.equal(f.finish('d1', first), true);
   assert.equal(f.busy('d1'), false);
   assert.equal(f.finish('d1', first), false);
+  // A new judge asked for on purpose takes the place of the one still running (T-0717).
+  const old = f.start('d2')!;
+  const anew = f.start('d2', true)!;
+  assert.equal(f.finish('d2', old), false);
+  assert.equal(f.finish('d2', anew), true);
   const run = '2026-12-09T10:00:00Z';
   assert.equal(lateJudgment({ mine: true, pending: true, since: run, runSince: run, ok: true }), 'settle');
   assert.equal(lateJudgment({ mine: true, pending: true, since: run, runSince: run, ok: false }), 'release');

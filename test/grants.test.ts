@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { answerLabel, cleanAskOff, grantScope, hasGrant, permissionOptions, withGrant, withoutGrant } from '../src/shared/grants';
+import { answerLabel, ASK_RULES, askUnsureFrom, cleanAskOff, grantScope, hasGrant, permissionOptions, withGrant, withoutGrant } from '../src/shared/grants';
 import { BOT_DRY_RUN_TOOL } from '../src/shared/botBuild';
 import type { Say } from '../src/shared/askWhy';
 import { tr } from '../src/shared/i18n';
@@ -72,6 +72,15 @@ test('a bot builder\'s dry run is asked about every time', () => {
 test('switched-off rules keep only known keys', () => {
   assert.deepEqual(cleanAskOff(['ask.merge', 'nope', 'ask.forcePush']), ['ask.forcePush', 'ask.merge']);
   assert.deepEqual(cleanAskOff('ask.merge'), []);
+});
+
+test('the unsure card is off for whoever has every rule off, until they choose it themselves (T-0717)', () => {
+  assert.equal(askUnsureFrom({}), true);
+  assert.equal(askUnsureFrom({ askOff: ['ask.merge'] }), true);
+  assert.equal(askUnsureFrom({ askOff: ASK_RULES.slice(1) }), true);
+  assert.equal(askUnsureFrom({ askOff: [...ASK_RULES] }), false);
+  assert.equal(askUnsureFrom({ askOff: [...ASK_RULES], askUnsure: true }), true);
+  assert.equal(askUnsureFrom({ askOff: [], askUnsure: false }), false);
 });
 
 test('a grant is kept once on its task and can be taken back', () => {

@@ -115,12 +115,12 @@ export async function awaySeen() {
   await call('away:seen');
 }
 
-/** One settled decision: who settled it, what, the Worker and time, the Dispatcher's reason, and the open button. */
+/** One settled decision: who settled it, what, the Worker and time, the reason, and the open button. */
 function rowHtml(e: AwayEntry): string {
   const by = e.by === 'dispatcher' ? `<span class="pill" data-tone="accent">${t('awm.by.dispatcher')}</span>` : `<span class="pill">${t('awm.by.rule')}</span>`;
   const what = e.source === 'permission' ? e.code ?? e.title : e.title;
   const open = e.workerId ? `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-action="open-worker" data-id="${esc(e.workerId)}" aria-label="${esc(t('awm.open'))}" data-tip="${esc(t('awm.open'))}">${sym('s-arrow')}</button>` : '';
-  return `<div class="mini awm-row" data-nav="awm:${esc(e.id)}"><span class="awm-t">${by}<b class="clamp${e.source === 'permission' && e.code ? ' cmd' : ''}">${esc(what)}</b>${open}</span><span class="awm-m"><span>${esc([e.workerId, hhmm(e.at)].filter(Boolean).join(' · '))}</span><span>→ ${esc(e.source === 'permission' ? answerLabel(t, e.answer) : e.source === 'plan' ? t('awm.v.approve') : e.answer)}</span></span>${e.by === 'dispatcher' && e.reason ? `<span class="awm-why">${esc(e.reason)}</span>` : ''}</div>`;
+  return `<div class="mini awm-row" data-nav="awm:${esc(e.id)}"><span class="awm-t">${by}<b class="clamp${e.source === 'permission' && e.code ? ' cmd' : ''}">${esc(what)}</b>${open}</span><span class="awm-m"><span>${esc([e.workerId, hhmm(e.at)].filter(Boolean).join(' · '))}</span><span>→ ${esc(e.source === 'permission' ? answerLabel(t, e.answer) : e.source === 'plan' ? t('awm.v.approve') : e.answer)}</span></span>${e.reason ? `<span class="awm-why">${esc(e.reason)}</span>` : ''}</div>`;
 }
 
 /** The tasks that ended or were merged since the run began, Dispatcher choices made without a card among them (T-0387 F1). */

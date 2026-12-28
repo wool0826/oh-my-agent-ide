@@ -234,7 +234,7 @@ export function awayAct(tool: string, input: any, cwd: string | null): AwayAct {
 /**
  * The always-ask hook. `away` gives the Worker's folder while the user is away: then a locked kind of action
  * (awayMode.ts awayLock: a publish, a message out, a secret read) is asked about too, even where auto mode would let
- * it run, so it becomes a decision that waits for the user. So is a PR merge with its rule switched off: auto mode
+ * it run, so Away's rules see it and refuse it (T-0717). So is a PR merge with its rule switched off: auto mode
  * may refuse it, and the Worker would stop with BLOCKED (T-0387 F3); asked, it goes by the merge rule.
  */
 /**
