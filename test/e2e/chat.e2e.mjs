@@ -633,13 +633,14 @@ flow('a short request hears its likely targets, and the scope the Dispatcher pin
   await app.until(said('(none)'), 'no targets for a clear request');
 });
 
-flow('in a wide window a bubble and a decision card are at most 720px wide (T-0644)', {}, async (app) => {
+flow('in a wide window a bubble is at most 720px wide (T-0644) and a decision card fills its tray (T-0722)', {}, async (app) => {
   await app.size(2200, 1000);
   await app.say(`@fake say ${'a long answer that would fill the line. '.repeat(20)}\n@fake task - Pick\n@@fake permission npm run build`);
   await app.until("!!document.querySelector('#chat-tray.open .dec') && !!document.querySelector('#chat-thread .bub.ai')", 'the answer and the card');
-  const w = await app.evaluate("const of = (q) => Math.max(...[...document.querySelectorAll(q)].map((x) => x.getBoundingClientRect().width)); return { bub: of('#chat-thread .bub'), dec: of('#chat-tray .dec'), thread: of('#chat-thread') };");
+  const w = await app.evaluate("const of = (q) => Math.max(...[...document.querySelectorAll(q)].map((x) => x.getBoundingClientRect().width)); return { bub: of('#chat-thread .bub'), dec: of('#chat-tray .dec'), list: of('#chat-tray .ins-list'), tray: of('#chat-tray'), thread: of('#chat-thread') };");
   assert.ok(w.thread > 1200, JSON.stringify(w));
-  assert.ok(w.bub <= 720.5 && w.bub > 600 && w.dec <= 720.5, JSON.stringify(w));
+  assert.ok(w.bub <= 720.5 && w.bub > 600, JSON.stringify(w));
+  assert.ok(Math.abs(w.dec - w.list) < 1 && w.tray - w.dec < 48, JSON.stringify(w));
 });
 
 flow('a message from an automation is a line of its own with its name, not a bubble of the user, whose own message stays one', {}, async (app) => {

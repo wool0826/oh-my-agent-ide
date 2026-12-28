@@ -12,7 +12,10 @@ type Say = (key: Key, vars?: Record<string, string | number>) => string;
 
 const cut = (s: string, n: number) => { const l = s.replace(/\s+/g, ' ').trim(); return l.length > n ? `${l.slice(0, n - 1).trimEnd()}…` : l; };
 
-const BARE = /^[([]?(?:[a-z]|\d{1,3})[)\].:]?$/i;
+/** What is kept of the question: more than two lines of a wide chat hold, so only the window cuts it, where it ends (T-0722). */
+const Q_MAX = 500;
+
+const BARE =/^[([]?(?:[a-z]|\d{1,3})[)\].:]?$/i;
 
 /** An option in words: its label, with what it stands for when the label is only a letter or a number. */
 export function optionWords(options: readonly DecisionOption[], refs: readonly DecisionRef[] | null | undefined, label: string): string {
@@ -30,7 +33,7 @@ export function decisionSaid(say: Say, d: Decision, ans: string, by?: DecisionSa
     : [{ q: '', pick: cut(pick ? withWords(optionWords(d.options, d.refs, pick), d.say) : shownAnswer(say, { source: d.source, say: d.say }, ans), 240) }];
   return {
     // Every plan card has the same title: its own first line says which one it was.
-    q: cut(d.source === 'plan' ? askLine(d) : decisionName(d), 160),
+    q: cut(d.source === 'plan' ? askLine(d) : decisionName(d), Q_MAX),
     a,
     ...(note?.trim() ? { note: cut(note, 160) } : {}),
     ...(by ? { by } : {}),
