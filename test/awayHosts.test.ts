@@ -82,6 +82,12 @@ test('awayHosts: an address that only contains the host\'s name is on another ho
   }
 });
 
+test('awayHosts: another port of the host may be another server', () => {
+  for (const host of HOSTS) {
+    for (const line of [`gh pr merge 12 -R ${host}:8443/o/r`, `gh api -X PUT https://${host}:8443/api/v3/repos/o/r/pulls/12/merge`, `gh api --hostname ${host}:8443 -X PUT repos/o/r/pulls/12/merge`]) stays(line, host);
+  }
+});
+
 test('awayHosts: with no host known nothing is the task\'s own', () => {
   for (const host of HOSTS) for (const hosts of [null, sessionHosts(null)]) for (const line of ['gh pr merge 12 --squash', ...merges(host), ...bare()]) stays(line, host, hosts);
 });
@@ -102,6 +108,13 @@ test('awayHosts: a Worker\'s own PR goes through request_merge on either host', 
   for (const host of HOSTS) {
     const node = `gh api ${graphql(host)} -f query='mutation { mergePullRequest(input: {pullRequestId: "X"}) { clientMutationId } }'`;
     for (const line of ['gh pr merge 12', ...merges(host), ...bare(), node]) assert.equal(await gated(line, host), true, `${host}: ${line}`);
+  }
+});
+
+test('awayHosts: an address of the Worker\'s PR with a sign-in or a port, or one that cannot be read, goes through request_merge too', async () => {
+  for (const host of HOSTS) {
+    for (const at of [`@${host}`, `a@b@${host}`, `a:b@${host}`, `${host}:8443`, `x?@${host}`]) assert.equal(await gated(`gh pr merge "https://${at}/o/r/pull/12"`, host), true, at);
+    for (const line of [`gh pr merge 12 -R ${host}:8443/o/r`, `gh api -X PUT https://${host}:8443/api/v3/repos/o/r/pulls/12/merge`]) assert.equal(await gated(line, host), true, line);
   }
 });
 

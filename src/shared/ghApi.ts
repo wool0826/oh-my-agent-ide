@@ -32,10 +32,11 @@ const ALL_LIVE = /^[$`%@][^/]*$/;
 
 /**
  * The GitHub host of an API address: `api.github.com` is github.com's and `api.NAME.ghe.com` NAME.ghe.com's; another
- * server has its API under its own name. `?` for one that is not written out.
+ * server has its API under its own name. `?` for one that is not written out, and for one with a port, which may be
+ * another server of that name.
  */
 function apiHost(authority: string): string {
-  const m = /^(?:[\w.:-]*@)?([\w.-]+(?::\d+)?)$/.exec(authority);
+  const m = /^(?:[\w.:-]*@)?([\w.-]+)$/.exec(authority);
   return m ? hostOf(m[1]).replace(/^api\.(github\.com|[\w-]+\.ghe\.com)$/, '$1') : '?';
 }
 

@@ -14,7 +14,8 @@ test('prOwner: a PR is told by its host, repository and number (T-0728)', () => 
   assert.deepEqual(prId('https://git.example.com:8443/O/R/pull/7'), { host: 'git.example.com', repo: 'o/r', n: 7 });
   assert.deepEqual(prId('https://github.com@git.example.com/o/r/pull/7'), { host: 'git.example.com', repo: 'o/r', n: 7 });
   assert.deepEqual(prId('github.com/o/r/pull/7'), { host: 'github.com', repo: 'o/r', n: 7 });
-  for (const no of ['git.example.com/o/r/pull/7', 'https://git.example.com/github.com/o/r/pull/7', 'see https://github.com/o/r/pull/7', 'https://github.com/o/r/issues/7', '7', '', null]) assert.equal(prId(no), null, String(no));
+  for (const signIn of ['@', 'a@b@', 'a:b@']) assert.equal(prId(`https://${signIn}git.example.com/o/r/pull/7`)?.host, 'git.example.com', signIn);
+  for (const no of ['https://github.com?@git.example.com/o/r/pull/7', 'https://github.com#@git.example.com/o/r/pull/7', 'git.example.com/o/r/pull/7', 'https://git.example.com/github.com/o/r/pull/7', 'see https://github.com/o/r/pull/7', 'https://github.com/o/r/issues/7', '7', '', null]) assert.equal(prId(no), null, String(no));
 });
 
 function task(id: string, patch: Partial<Task> = {}): Task {

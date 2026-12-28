@@ -121,13 +121,13 @@ export interface DiagnosticsInput {
 /**
  * What to hide of the hosts in these URLs, the remotes of the registered repositories and their PRs (T-0728): every host
  * but github.com. A name without a dot (an ssh alias, an intranet host) may be a plain word such as `work`, so it is
- * hidden only where an address, ssh or gh names it as a host.
+ * hidden only where an address, ssh, git, gh or a line of the app's own log (prmonitor.ts) names it as a host.
  */
 export function hiddenHosts(urls: readonly (string | null | undefined)[]): NonNullable<DiagnosticsInput['hide']> {
   const as = '<repo-host>';
   const hosts = new Set(urls.map(writtenHost).filter((h) => h !== null && h !== 'github.com'));
   return [...hosts].flatMap((h) => (h!.includes('.') ? [{ text: h!, as }]
-    : ['@#:', '@#/', '//#/', '//#:', 'hostname #:', 'connecting to #'].map((form) => ({ text: form.replace('#', () => h!), as: form.replace('#', as) }))));
+    : ['@#:', '@#/', '//#/', '//#:', 'hostname #:', 'resolve host: #', 'connect to host #', 'connecting to #', 'pr states failed #'].map((form) => ({ text: form.replace('#', () => h!), as: form.replace('#', as) }))));
 }
 
 /** Settings worth reading in a report. The email and addresses that identify the user's company are left out. */

@@ -98,6 +98,11 @@ test('the report hides an ssh alias where it is a host, and not the same word el
   assert.match(text, /git@<repo-host>:o\/r\.git: Could not resolve hostname <repo-host>: no such host; the work goes on/);
 });
 
+test('the report hides a server name without a dot in what git, ssh and the app\'s log say (T-0728)', () => {
+  const lines = ['ssh: connect to host gitsrv port 22: refused', 'fatal: Could not resolve host: gitsrv', 'WARN pr states failed gitsrv HTTP 502', 'error connecting to gitsrv', 'https://gitsrv/o/r'];
+  assert.doesNotMatch(logOf(lines.join('\n'), ['https://gitsrv/o/r.git']), /gitsrv/);
+});
+
 test('the report leaves no part of a longer host when a shorter one is inside it (T-0728)', () => {
   const text = logOf('https://git.example.com/o/a https://example.com/o/b', ['https://example.com/o/b', 'https://git.example.com/o/a']);
   assert.match(text, /https:\/\/<repo-host>\/o\/a https:\/\/<repo-host>\/o\/b/);

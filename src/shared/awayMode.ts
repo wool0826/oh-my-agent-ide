@@ -369,12 +369,13 @@ function shortTakesNext(a: string): string | null {
 }
 
 /**
- * The repository an option names, `[https://][HOST/]OWNER/REPO[.git]`, owner/repo in lower case; null for another form.
- * Without a host it is on `named`, the one gh takes such a name to (T-0728): null when that cannot be told.
+ * The repository an option names, `[https://][HOST/]OWNER/REPO[.git]`, owner/repo in lower case; null for another form,
+ * a host with a port among them: gh goes to that port, which may be another server. Without a host it is on `named`, the
+ * one gh takes such a name to (T-0728): null when that cannot be told.
  */
 function repoOf(v: string, named: string | null): { host: string | null; repo: string } | null {
   const p = v.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '').replace(/\.git$/i, '').split('/');
-  const host = p.length === 3 ? /^[\w.-]+(?::\d+)?$/.exec(p.shift()!)?.[0] : named;
+  const host = p.length === 3 ? /^[\w.-]+$/.exec(p.shift()!)?.[0] : named;
   if (host === undefined || p.length !== 2 || !p.every((x) => /^[\w.-]+$/.test(x))) return null;
   return { host: host && hostOf(host), repo: p.join('/').toLowerCase() };
 }
@@ -404,10 +405,11 @@ function prMergeOf(c: ShellCmd): { repos: string[]; target: string; unread: bool
 /** A word the shell or xargs puts something else in the place of: a variable, a substitution, `{7,8}`, `{}`, a wildcard. */
 const UNREAD_NAME = /[$`%{}*?[\]\s]/;
 
-/** A PR as `gh pr merge` reads its name: `#7`, `007` and `+7` are 7, a URL may go on (`…/pull/7/files`), `owner:branch` is that branch. */
-function prName(target: string): string {
+/** A PR as `gh pr merge` reads its name: `#7`, `007` and `+7` are 7, a URL may go on (`…/pull/7/files`), `owner:branch` is that branch. Null for an address that names no PR we can read. */
+function prName(target: string): string | null {
   const url = prId(target);
   if (url) return `https://${url.host}/${url.repo}/pull/${url.n}`;
+  if (/^https?:/i.test(target)) return null;
   const n = /^#?\+?(\d+)$/.exec(target)?.[1];
   return n ? String(Number(n)) : target.replace(/^[^/:]+:/, '');
 }

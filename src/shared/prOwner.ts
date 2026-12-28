@@ -60,10 +60,11 @@ export interface PrId { host: string; repo: string; n: number }
 
 /**
  * The PR an address names, owner/name in lower case; null for anything else. The address may go on (`…/pull/7/files`).
- * Without its scheme only github.com's is read as one: gh takes such a word for a branch.
+ * Without its scheme only github.com's is read as one: gh takes such a word for a branch. What stands before the last `@`
+ * of the server is a sign-in, and gh leaves the port out.
  */
 export function prId(url: string | null | undefined): PrId | null {
-  const m = /^(?:https?:\/\/(?:[^@/\s]+@)?([\w.-]+)(?::\d+)?|(github\.com))\/([^/\s]+\/[^/\s]+)\/pull\/(\d+)/i.exec(url ?? '');
+  const m = /^(?:https?:\/\/(?:[^/?#\\\s]*@)?([\w.-]+)(?::\d+)?|(github\.com))\/([^/\s]+\/[^/\s]+)\/pull\/(\d+)/i.exec(url ?? '');
   return m ? { host: hostOf(m[1] ?? m[2]), repo: m[3].toLowerCase(), n: Number(m[4]) } : null;
 }
 

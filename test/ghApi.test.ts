@@ -45,7 +45,9 @@ test('gh api: the host it names, and the endpoint without a company server\'s pr
     ['gh api https://api.github.com/repos/o/r', 'github.com', 'repos/o/r'],
     ['gh api https://api.github.com/graphql', 'github.com', 'graphql'],
     ['gh api https://git.example.com/api/v3/repos/o/r?a=b', 'git.example.com', 'repos/o/r'],
-    ['gh api https://GIT.example.com:8443/api/graphql', 'git.example.com', 'graphql'],
+    ['gh api https://GIT.example.com/api/graphql', 'git.example.com', 'graphql'],
+    // Another port may be another server.
+    ['gh api https://git.example.com:8443/api/graphql', '?', 'graphql'],
     ['gh api https://api.acme.ghe.com/repos/o/r', 'acme.ghe.com', 'repos/o/r'],
     ['gh api https://api.example.com/api/v3/repos/o/r', 'api.example.com', 'repos/o/r'],
     ['gh api --hostname git.example.com repos/o/r', 'git.example.com', 'repos/o/r'],
