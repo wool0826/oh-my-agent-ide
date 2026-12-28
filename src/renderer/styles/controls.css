@@ -106,7 +106,7 @@
 .toast > .ic.k-err { --c: var(--state-wait); }
 .toast.err { color: var(--danger-text); }
 .toast .toast-act { flex: none; color: var(--accent-text); font-weight: var(--fw-semibold); }
-/* The "sleep when done" countdown: stays while it runs, with its moon and the cancel ✕. */
+/* The "sleep when done" countdown: stays while it runs, with the toggle's icon and the cancel ✕. */
 #sleep-toast { font-variant-numeric: tabular-nums; }
 kbd { font: inherit; font-size: var(--fs-caption2); font-weight: 600; padding: 0 var(--space-4); border-radius: var(--radius-xs); background: var(--surface-code-inline); }
 

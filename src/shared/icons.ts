@@ -110,7 +110,8 @@ export const ICONS: Record<string, Icon> = {
   // app, a schedule and a drag grip got shapes of their own.
   's-board': { body: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 7v7"/><path d="M12 7v4"/><path d="M16 7v9"/>' },  // Lucide square-kanban
   's-brain': { body: '<path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/><path d="M17.599 6.5a3 3 0 0 0 .399-1.375"/><path d="M6.003 5.125A3 3 0 0 0 6.401 6.5"/><path d="M3.477 10.896a4 4 0 0 1 .585-.396"/><path d="M19.938 10.5a4 4 0 0 1 .585.396"/><path d="M6 18a4 4 0 0 1-1.967-.516"/><path d="M19.967 17.484A4 4 0 0 1 18 18"/>' },  // Lucide brain
-  's-power': { body: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>' },  // Lucide power
+  // Sleep when done: a screen with its work ticked off, a Z at its corner (T-0725). Points on x.75/x.25: whole pixels at 16px.
+  's-sleep': { body: '<path d="M12.75 5.25h-8.5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h15.5a2 2 0 0 0 2-2V12"/><path d="M12 17.25v4.5M7.5 21.75h9"/><path d="m5.25 11.25 3 3 4.5-4.5"/><path d="M16.5 2.25h5.25l-5.25 6h5.25"/>' },
   's-external': { body: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>' },  // Lucide external-link
   's-grip': { body: '<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>' },  // Lucide grip-vertical
   'e-closed': { body: '<circle cx="6" cy="6" r="3"/><path d="M6 9v12"/><path d="m21 3-6 6"/><path d="m21 9-6-6"/><path d="M18 11.5V15"/><circle cx="18" cy="18" r="3"/>' },  // Lucide git-pull-request-closed
