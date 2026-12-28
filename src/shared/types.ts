@@ -683,6 +683,8 @@ export interface AwayMark {
   judging?: boolean;
   /** A permission refused because only the user may allow it (T-0717). */
   userOnly?: true;
+  /** The locked kind of action it was refused as (AwayLock, shared/awayMode.ts). */
+  lock?: string;
 }
 
 /** One decision settled while the user was away, kept for the return digest (shared/awayMode.ts). */

@@ -706,10 +706,14 @@ const SCRIPT_FILE = /\.(?:[cm]?[jt]sx?|py|rb|pl|php|sh|bash|zsh|ps1|psm1|cmd|bat
 /** Builders whose words are targets (`make deploy`), not files to test. */
 const TARGETS = new Set(['make', 'gmake', 'nmake', 'just', 'rake', 'gradle', 'gradlew', 'mvn', 'mvnw', 'ant', 'task', 'invoke']);
 /** What only checks or installs: the words after it name files, tests or packages, not something it starts. */
-const CHECK_WORD = /^(?:(?:test|check|lint|typecheck)(?:[:_-].*)?|install|i|ci|add|remove|uninstall|update|vitest|jest|mocha|ava|playwright|cypress|eslint|prettier|stylelint|biome|tsc|pytest|ruff|mypy)$/i;
+const CHECK_WORD = /^(?:(?:test|check|lint|typecheck|e2e)(?:[:_-].*)?|install|i|ci|add|remove|uninstall|update|vitest|jest|mocha|ava|playwright|cypress|eslint|prettier|stylelint|biome|tsc|pytest|ruff|mypy|py_compile|compileall|esbuild|rollup|webpack|vite|tsup|parcel)$/i;
 const TEST_DIR = /(?:^|[\\/])(?:tests?|e2e|__tests__)[\\/]/i;
-/** Options of package managers whose next word is a package or a folder: `pnpm --filter deploy-tools build`. */
-const PKG_VALUE = /^(?:-F|--filter|--workspace|-C|--prefix|--dir|--cwd)$/;
+/** Options whose next word is a package, a folder or a config, not something it starts: `pnpm --filter deploy-tools build`. */
+const NAMES_VALUE = /^(?:-F|--filter|--workspace|-C|--prefix|--dir|--cwd|--tsconfig|--env-file)$/;
+/** Options whose next word is code loaded before the script: `node --import ./test/setup.mjs scripts/release.ts`. */
+const LOADS_VALUE = /^(?:--import|--require|--loader|--experimental-loader|--preload)$/;
+/** The option by which a program only checks the script it is given: `bash -n deploy.sh`, `node --check release.mjs`. */
+const SYNTAX_ONLY: Record<string, RegExp> = { node: /^(?:--check|-c)$/, bash: /^-n$/, sh: /^-n$/, zsh: /^-n$/, dash: /^-n$/, ksh: /^-n$/, ruby: /^-c$/, perl: /^-c$/, php: /^-l$/ };
 
 /** A word that names a script or program of a release: by its own name, or by the folder a script is in. A data file (`release-notes.md`) is none. */
 function releaseWord(w: string): boolean {
@@ -723,11 +727,18 @@ function releaseWord(w: string): boolean {
  */
 function runsRelease(c: ShellCmd): boolean {
   if (releaseName(c.name)) return true;
-  const words = c.args.filter((a, i) => !isFlag(a) && !PKG_VALUE.test(c.args[i - 1] ?? ''));
+  const pkg = PKG.has(c.prog);
+  // `-r` loads code for node and its kin, and is "in every package" for a package manager.
+  const loaded = (i: number) => LOADS_VALUE.test(c.args[i - 1] ?? '') || (!pkg && c.args[i - 1] === '-r');
+  const words = c.args.filter((a, i) => !isFlag(a) && !NAMES_VALUE.test(c.args[i - 1] ?? '') && !loaded(i));
   if (TARGETS.has(c.prog)) return words.some(releaseName);
+  if (pkg && PKG_READS.test(words[0] ?? '')) return false;
+  const script = c.args.findIndex((a) => !isFlag(a));
+  if (c.args.slice(0, Math.max(script, 0)).some((a) => SYNTAX_ONLY[c.prog]?.test(a))) return false;
   const starts = SCRIPT_HOSTS.has(c.prog) || SHELLS.has(c.prog) || PKG.has(c.prog) || PKG_RUNNERS.has(c.prog) || c.prog === 'source' || c.prog === '.'
     || (!!BUILD_SUBS[c.prog] && /^(?:run|r|tool)$/.test(words[0] ?? ''));
   if (!starts) return false;
+  if (c.args.some((a, i) => loaded(i) && releaseWord(a))) return true;
   for (const w of words) {
     if (CHECK_WORD.test(w) || TEST_DIR.test(w)) return false;
     if (releaseWord(w)) return true;
@@ -770,7 +781,7 @@ function fedInside(cmds: ShellCmd[], at: number, out: (p: string) => boolean): b
   for (let i = at - 1; i >= 0; i--) {
     const c = cmds[i];
     if (FILTERS.test(c.prog) && c.args.filter((a) => !isFlag(a)).length < 2) continue;
-    if (c.prog === 'git') return c.args[0] === 'ls-files';
+    if (c.prog === 'git') return c.args[0] === 'ls-files' || (c.args[0] === 'diff' && c.args.includes('--name-only') && !c.args.includes('--no-index'));
     if ((c.prog === 'grep' || c.prog === 'rg') && !c.args.some((a) => /^-[a-z]*l[a-z]*$|^--files/i.test(a))) return false;
     return SEARCHES.test(c.prog) && !c.fed && !c.live?.length && !c.args.some((a) => pathWord(a) && out(a));
   }
@@ -808,9 +819,18 @@ function deletesElsewhere(act: AwayAct, line: ShellLine, shell: Shell): boolean 
   return false;
 }
 
-/** A push whose variable may be `--force`, `+branch` or `:branch`, by what the line sets. */
+/**
+ * A push whose variable may be `--force`, `+branch` or `:branch`: by what the line sets, or because it stands where the
+ * remote belongs and the line does not say what it holds (`git push $F origin main`).
+ */
 function hidesForce(line: ShellLine): boolean {
-  return line.cmds.some((c) => c.prog === 'git' && c.args[0] === 'push' && !!c.live?.length) && (hidesOption(line) || line.vars.some((v) => /^\w+\+?=[+:]/.test(v)));
+  const pushes = line.cmds.filter((c) => c.prog === 'git' && c.args[0] === 'push' && !!c.live?.length);
+  if (!pushes.length) return false;
+  if (hidesOption(line) || line.vars.some((v) => /^\w+\+?=[+:]/.test(v))) return true;
+  return pushes.some((c) => {
+    const first = c.args.findIndex((a, i) => i > 0 && !isFlag(a));
+    return !!c.live?.includes(first) && !heldBy(c.args[first], line);
+  });
 }
 
 /** The words of a connector tool's own name: `mcp__github__create_release` → create, release. */
@@ -851,9 +871,13 @@ function impliedLock(act: AwayAct): AwayLock | null {
 /** Rules whose every match is a locked action the line names: they hold while away even when switched off. */
 export const lockedRule = (rule: string) => rule !== 'ask.unread' && (AWAY_LOCKED_RULES as readonly string[]).includes(rule);
 
-/** A call that is asked about is a locked kind of action, read every way: neither "Allow for this task" nor an account's choice lets it through while away. */
+/**
+ * A call that is asked about is a locked kind of action, read every way, or a merge: neither "Allow for this task" nor
+ * an account's choice lets it through while away. The verdict decides, which still allows the task's own green PR.
+ */
 export function awayLocked(act: AwayAct): boolean {
-  return !!(awayLock(act.tool, act.input, act.cwd) ?? impliedLock(act)) || !!act.matches?.some((m) => lockedRule(m.rule));
+  return !!(awayLock(act.tool, act.input, act.cwd) ?? impliedLock(act)) || connectorMerges(act.tool)
+    || !!act.matches?.some((m) => m.rule === 'ask.merge' || lockedRule(m.rule));
 }
 
 // ---- the verdict ----
@@ -1042,7 +1066,7 @@ export const refusedForUser = (why: AwayWhy) => why !== 'ci' && why !== 'limit' 
 /** What a Worker hears when a permission was denied while the user is away. */
 export function awayDenied(away: AwayMark): string {
   const why = away.reason ? `: ${away.reason}` : '';
-  if (away.userOnly) return `Denied while the user is away${why}. Only the user can allow this: do not try it another way. Go on with what you can without it, and name it in your report.`;
+  if (away.userOnly) return `Denied while the user is away${why}. Only the user can allow this: do not try it another way. ${away.lock === 'outsideDelete' ? 'If it deletes only inside your worktree, write those paths out in the line, without a variable or a pipe. ' : ''}Go on with what you can without it, and name it in your report.`;
   if (away.by === 'rule') return `Denied while the user is away${why}. Go on with what you can without it, and name it in your report if it is still needed.`;
   return `The Dispatcher denied this while the user is away${why}. Find another way, or skip it if it is not needed.`;
 }

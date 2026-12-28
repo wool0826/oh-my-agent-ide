@@ -148,7 +148,10 @@ test('awayMode: a locked action that a line hides is refused, not left to the ju
     ['cat list.txt | xargs rm -rf', 'outsideDelete'], ['ls; cat list.txt | xargs rm -rf', 'outsideDelete'], ['grep x list.txt | xargs rm', 'outsideDelete'], ['cd "$D" && rm -rf x', 'outsideDelete'],
     ['for f in src/a.ts ../o/b.ts; do rm "$f"; done', 'outsideDelete'], ['rm -rf {build,../o}', 'outsideDelete'], ['find "$D" -delete', 'outsideDelete'], ['find "$D" -name x | xargs rm', 'outsideDelete'],
     // An option or a branch name that a variable turns into a force push.
-    ['F=--force; git push $F origin main', 'forcePush'], ['R=+main; git push origin $R', 'forcePush'],
+    ['F=--force; git push $F origin main', 'forcePush'], ['R=+main; git push origin $R', 'forcePush'], ['git push $F origin main', 'forcePush'], ['F=$(cat f); git push $F origin main', 'forcePush'],
+    // A test file as an option's value does not make a release a test.
+    ['node --import ./test/setup.mjs scripts/release.ts', 'release'], ['node -r ./test/setup.cjs scripts/deploy.js', 'release'], ['npx tsx --tsconfig test/tsconfig.json scripts/release.ts', 'release'],
+    ['node --import ./scripts/release.mjs a.mjs', 'release'], ['pnpm -r deploy', 'release'], ['bash scripts/deploy.sh -n', 'release'],
   ];
   for (const [c, lock] of rows) assert.deepEqual(work(c), { kind: 'refuse', why: 'locked', lock }, c);
   const link = awayVerdict({ source: 'permission' }, { ...base, act: { tool: 'Bash', input: { command: 'rm -rf out/x' }, cwd: POSIX, rule: null, escapes: true } });
@@ -159,7 +162,9 @@ test('awayMode: a test, a file or a script that only sounds like a release goes 
   for (const c of ['npm test -- release.test.ts', 'node --test test/deploy.test.mjs', 'npm run build', 'npm run test:release-notes-parser', 'rm -rf build', 'git reset --hard HEAD~1',
     'npx vitest run src/deploy/a.ts', 'npx eslint src/release.ts', 'pnpm --filter deploy-tools build', 'node scripts/changelog.mjs docs/release-notes.md', 'node test/e2e/run.mjs release', 'npm install release-it',
     'D=build; rm -rf "$D"', 'D=build; rm -rf "${D}/x"', 'for f in src/a.ts src/b.ts; do rm "$f"; done', 'find src -name "*.bak" | xargs rm', 'find src -name "*.bak" | grep old | xargs rm', 'git ls-files -o | xargs rm', 'find src -name "*.bak" -delete',
-    'git push origin "$B"']) {
+    'git push origin "$B"', 'R=origin; git push $R x', 'git diff --name-only | xargs rm',
+    'npx esbuild src/shared/release.ts --bundle --outfile=dist/r.mjs', 'npx esbuild src/deploy/a.ts --bundle', 'node --check scripts/release.mjs', 'bash -n scripts/deploy.sh', 'python -m py_compile scripts/deploy.py',
+    'npm view release-it', 'npm run e2e -- release']) {
     assert.equal(work(c).kind, 'judge', c);
   }
 });
@@ -186,6 +191,9 @@ test('awayMode: what "Allow for this task" or an account\'s choice does not let 
   assert.equal(locked('gh api x', [{ rule: 'ask.forcePush', cmds: [0] }]), true);
   assert.equal(locked('gh api x', [{ rule: 'ask.unread', cmds: [] }]), false);
   assert.equal(locked('gh api x', [{ rule: 'ask.pushMain', cmds: [0] }]), false);
+  // A merge goes to the verdict, which allows the task's own green PR only.
+  assert.equal(locked('gh pr merge 5', [{ rule: 'ask.merge', cmds: [0] }]), true);
+  assert.equal(awayLocked({ tool: 'mcp__github__merge_pull_request', input: {}, cwd: POSIX, rule: null }), true);
 });
 
 test('awayMode: why a permission was refused, for the digest and the Worker (T-0717)', () => {
@@ -196,6 +204,7 @@ test('awayMode: why a permission was refused, for the digest and the Worker (T-0
   assert.equal(refusalText(say, { why: 'failed' }), 'Could not judge');
   assert.deepEqual((['locked', 'rule', 'pr', 'kind', 'ci', 'limit', 'failed'] as const).map(refusedForUser), [true, true, true, true, false, false, false]);
   assert.match(awayDenied({ by: 'rule', reason: 'Force push', userOnly: true }), /: Force push\. Only the user can allow this: do not try it another way\..*name it in your report/);
+  assert.match(awayDenied({ by: 'rule', reason: 'Delete outside', userOnly: true, lock: 'outsideDelete' }), /inside your worktree, write those paths out in the line/);
   assert.match(awayDenied({ by: 'rule', reason: 'Could not judge' }), /Go on with what you can/);
   assert.match(awayDenied({ by: 'dispatcher', reason: 'not needed' }), /The Dispatcher denied this.*: not needed\. Find another way/);
 });

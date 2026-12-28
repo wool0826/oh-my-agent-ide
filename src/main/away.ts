@@ -152,7 +152,7 @@ function hold(d: Decision) {
 
 /** A permission is refused, with why in a few words: no card waits for the user (T-0717). */
 function refuse(d: Decision, v: Parameters<typeof refusalText>[1], late: boolean) {
-  settle(d, DENY, { by: 'rule', reason: refusalText(t, v), ...(refusedForUser(v.why) ? { userOnly: true } : {}) }, late);
+  settle(d, DENY, { by: 'rule', reason: refusalText(t, v), ...(refusedForUser(v.why) ? { userOnly: true } : {}), ...(v.lock ? { lock: v.lock } : {}) }, late);
 }
 
 /**

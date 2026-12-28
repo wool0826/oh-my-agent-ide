@@ -40,6 +40,8 @@ permission by itself while Away is on. The choices below are how that was done.
 8. **A refused Worker is told whether to look for another way.**
    - Only the user can allow it: do not try it another way, go on, name it in the report. Denied by the Dispatcher: find
      another way.
+   - A refused delete also says to write paths inside the worktree out in the line, since a place in a variable or a
+     pipe is refused without being known to be outside.
    - The return summary lists the first kind before the rest.
 9. **A no given while Away is on is not a no of the user.**
    - The permission record marks it, and the lessons (memory suggestions) leave it out.
