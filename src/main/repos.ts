@@ -12,7 +12,7 @@ import { t } from './i18n';
 import { log } from './log';
 import { kill, whenEnded } from './procs';
 import type { Repo } from '../shared/types';
-import { ghHostEnv } from '../shared/ghHost';
+import { ghHostEnv, onGitHub, signedInHosts } from '../shared/ghHost';
 import { remoteHost } from '../shared/prOwner';
 import { ghRepoRef, parseIssues, type Issue } from '../shared/issues';
 import { baseRef, pickLocalDefault } from '../shared/localRepo';
@@ -22,6 +22,27 @@ import { forgetRepo } from '../shared/mergePolicy';
 /** The environment for gh (GH_HOST) and for what may run it: with `repo`, on that repository's own host; else on the one in Settings (shared/ghHost.ts). */
 export function ghEnv(repo?: Pick<Repo, 'url' | 'local'> | null): NodeJS.ProcessEnv {
   return ghHostEnv(process.env, repo, loadSettings().githubHost);
+}
+
+/** The hosts gh is signed in to, and when that was read. */
+let signedIn: { hosts: string[]; at: number } | null = null;
+const SIGNED_IN_TTL = 5 * 60_000;
+
+/** Read again after SIGNED_IN_TTL. Only host names are kept; what gh says of the accounts is neither kept nor logged. */
+async function ghHosts(): Promise<string[]> {
+  if (signedIn && Date.now() - signedIn.at < SIGNED_IN_TTL) return signedIn.hosts;
+  // One account that fails its check makes gh exit 1 and may move the list to stderr.
+  const r = await run('gh', ['auth', 'status'], { env: ghEnv(), timeoutMs: 15_000 });
+  const hosts = signedInHosts(`${r.stdout}\n${r.stderr}`);
+  if (hosts.length) signedIn = { hosts, at: Date.now() };
+  return hosts;
+}
+
+/** Whether a repository is on a GitHub (shared/ghHost.ts onGitHub); gh's sign-ins are read only when nothing else says so. */
+export async function isOnGitHub(repo: Pick<Repo, 'url' | 'local'>): Promise<boolean | null> {
+  const { githubHost } = loadSettings();
+  const known = onGitHub(repo, githubHost);
+  return known === false && !repo.local && remoteHost(repo.url) ? onGitHub(repo, githubHost, await ghHosts()) : known;
 }
 
 /** The host behind each remote that does not say its own (an ssh alias), as gh found it. */

@@ -3,6 +3,7 @@
 // "[Mentioned]" block after the text (as attached files do), so the Dispatcher or the Worker reads what was meant and
 // the thread draws them again as chips over the sent message.
 
+import { remoteParts } from './prOwner';
 import { FINISHED } from './taskStatus';
 import type { Mention, MentionKind, Repo, Task, Worker } from './types';
 
@@ -35,10 +36,13 @@ export function prNumber(url: string | null | undefined): number | null {
   return m ? Number(m[1]) : null;
 }
 
-/** Where a repository is, as the list says it: its parent folder, or "GitHub" for a clone the app keeps itself. */
+/** Where a repository is, as the list says it: its parent folder, or "GitHub" (another host by its name) for a clone the app keeps itself. */
 export function repoWhere(r: Pick<Repo, 'path' | 'url'>, ownDir: string): string {
   const own = ownDir && r.path.toLowerCase().startsWith(ownDir.toLowerCase());
-  if (own) return /github\.com/i.test(r.url) ? 'GitHub' : (/^(?:https?:\/\/|git@)([^/:]+)/.exec(r.url)?.[1] ?? '');
+  if (own) {
+    const host = remoteParts(r.url)?.host ?? '';
+    return /^github\.com(?:-|$)/.test(host) ? 'GitHub' : host;
+  }
   const i = Math.max(r.path.lastIndexOf('/'), r.path.lastIndexOf('\\'));
   return i > 0 ? r.path.slice(0, i) : r.path;
 }

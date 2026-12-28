@@ -1,5 +1,7 @@
 // Turns the URLs in escaped text into links, leaving the sentence around them out of the link.
 
+import { parsePrUrl } from './prPoll';
+
 /** A run of URL characters in HTML-escaped text: up to whitespace or a tag. */
 const CANDIDATE = /https?:\/\/[^\s<>]+/g;
 /**
@@ -86,9 +88,10 @@ export function reportLinks(text: string | null | undefined, skip: (string | nul
     const key = norm(url);
     if (seen.has(key)) continue;
     seen.add(key);
-    const pr = url.match(/^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/(\d+)/);
+    // On any host: a company's GitHub has a name of its own, and only GitHub writes a PR's address this way (T-0726).
+    const pr = parsePrUrl(url);
     const title = named.get(key);
-    if (pr) out.push({ url, kind: 'pr', name: pr[1] });
+    if (pr) out.push({ url, kind: 'pr', name: pr.num });
     else if (ARTIFACT.test(url)) out.push({ url, kind: 'artifact', name: title ?? '' });
     else out.push({ url, kind: 'link', name: title ?? hostOf(url) });
   }
