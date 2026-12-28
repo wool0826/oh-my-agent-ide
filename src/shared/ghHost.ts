@@ -20,6 +20,19 @@ export function onGitHub(repo: Pick<Repo, 'url' | 'local'>, settingsHost: string
   return host ? [settingsHost.trim(), ...signedIn].some((h) => !!h && hostOf(h) === host) : null;
 }
 
+/**
+ * Where a session's gh goes when a command names no host (T-0728): `named` for a repository written out (`-R o/r`,
+ * `gh api repos/o/r/…`), `folder` for a PR by its number or branch, which gh looks up in the folder's remotes. Null: it
+ * cannot be told, so nothing may be taken for the task's own by it.
+ */
+export interface GhHosts { named: string | null; folder: string | null }
+
+/** Both are the session's GH_HOST. Without one (an ssh alias) gh finds the folder's host itself and `named` is its own default. */
+export function sessionHosts(ghHost: string | null | undefined): GhHosts {
+  const host = ghHost?.trim() ? hostOf(ghHost.trim()) : null;
+  return { named: host, folder: host };
+}
+
 /** The hosts `gh auth status` lists: each on a line of its own, what it says of the accounts indented below. */
 export function signedInHosts(out: string): string[] {
   return out.split(/\r?\n/).filter((l) => /^[a-z0-9][a-z0-9.-]*(?::\d+)?$/i.test(l)).map(hostOf);
