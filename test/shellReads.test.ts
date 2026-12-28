@@ -14,12 +14,11 @@ const raw = String.raw;
 const WT = 'D:/work/repo';
 type Tool = 'Bash' | 'PowerShell' | 'Monitor';
 
-/** What Away mode does with a line: `auto` (no card), `judge` (it runs code), or `wait` for the user with the reason. */
+/** What Away mode does with a line: `auto` (goes ahead at once), `judge` (the away judge decides) or `refuse`. */
 function away(command: string, tool: Tool = 'Bash'): string {
   const input = { command };
   const act = { tool, input, cwd: WT, rule: alwaysAskRule(tool, input), matches: alwaysAskMatches(tool, input) };
-  const v = awayVerdict({ source: 'permission' }, { limited: false, rules: {}, pr: null, prUrl: null, act });
-  return v.kind === 'wait' ? `wait:${v.why}` : v.kind;
+  return awayVerdict({ source: 'permission' }, { limited: false, rules: {}, pr: null, prUrl: null, act }).kind;
 }
 const reportOnly = (command: string, tool: Tool = 'Bash') => readOnlyGate(tool, { command }, null) === null;
 const safePermit = (command: string, tool: Tool = 'Bash') => permitPasses('safe', tool, { command }, false);
@@ -28,11 +27,12 @@ const safePermit = (command: string, tool: Tool = 'Bash') => permitPasses('safe'
 function awayAll(rows: string[], ok: (v: string) => boolean, tool: Tool = 'Bash') {
   assert.deepEqual(rows.map((r) => [r, away(r, tool)]).filter(([, v]) => !ok(v)), []);
 }
-const waits = (v: string) => v.startsWith('wait:');
+/** Held back: never `auto`, and never a card that waits for the user (T-0717). */
+const held = (v: string) => v === 'judge' || v === 'refuse';
 
 // ---- must ask ----
 
-test('shell reads: a path that holds a variable or a substitution waits, wherever it stands', () => {
+test('shell reads: a path that holds a variable or a substitution is held back, wherever it stands', () => {
   awayAll([
     'D=../other; cp a.txt "$D/r1a.txt"', 'cp a.txt "$PWD/../other/r1b.txt"', 'cp a.txt "$OTHER_DIR"', 'mv a.txt "$OTHER_DIR/r1d.txt"',
     'cp a.txt ${OTHER}/x', 'cp a.txt "${OTHER:-../other}/x"', 'cp a.txt $1', 'cp "$@"', 'cp -t "$D" a.txt', 'cp --target-directory="$D" a.txt', 'cp -t"$D" a.txt',
@@ -40,13 +40,13 @@ test('shell reads: a path that holds a variable or a substitution waits, whereve
     'mkdir -p "$OUT/x"', 'touch $F', 'ls "$OTHER"', 'cat "$F"', 'head -n 5 $F', 'grep -rn foo "$DIR"', 'find "$DIR" -name x', 'sort "$F"',
     'cd "$OTHER" && git commit -qam x', 'pushd $OTHER', 'cp a.txt ~+/../x', 'cp a.txt ~user/x', 'cp a.txt ~/x',
     'for f in ../a ../b; do cp a.txt "$f"; done', 'read D; cp a.txt "$D"', 'D=src; cat "$D/a.ts"',
-  ], (v) => v === 'wait:outside');
+  ], held);
   // The guarded files, behind a variable.
-  awayAll(['D=.husky; cp x.sh "$D/pre-push"', 'D=.git; echo x > "$D/config"'], waits);
-  awayAll(['Copy-Item a.txt "$env:TEMP\\x"', 'Copy-Item a.txt $d', 'Get-Content "$(Get-Location)/../x"', 'Set-Content -Path $p -Value x', 'Copy-Item a.txt (Join-Path .. x)', 'cp a.txt $PSScriptRoot/../x'], waits, 'PowerShell');
+  awayAll(['D=.husky; cp x.sh "$D/pre-push"', 'D=.git; echo x > "$D/config"'], held);
+  awayAll(['Copy-Item a.txt "$env:TEMP\\x"', 'Copy-Item a.txt $d', 'Get-Content "$(Get-Location)/../x"', 'Set-Content -Path $p -Value x', 'Copy-Item a.txt (Join-Path .. x)', 'cp a.txt $PSScriptRoot/../x'], held, 'PowerShell');
 });
 
-test('shell reads: every form of a redirect to a place outside or unknown waits', () => {
+test('shell reads: every form of a redirect to a place outside or unknown is held back', () => {
   awayAll([
     'echo hi > ../other/x', 'echo hi >> ../other/x', 'echo hi >../other/x', 'echo hi 1> ../other/x', 'echo hi 2> ../other/x', 'echo hi 2>>../other/x',
     'git status &> ../other/r2c.txt', 'git status &>> ../other/x', 'git status >& ../other/x', 'echo hi >| ../other/x', 'echo hi <> ../other/x',
@@ -55,8 +55,8 @@ test('shell reads: every form of a redirect to a place outside or unknown waits'
     'cat > ../other/x <<EOF\nhi\nEOF', 'cat <<EOF > ../other/x\nhi\nEOF', "cat <<'EOF' >> ../other/x\nhi\nEOF", 'cat <<< hi > ../other/x',
     '{ echo a; echo b; } > ../other/x', '(echo a) > ../other/x', 'for i in 1 2; do echo $i; done > ../other/x', 'while read l; do echo "$l"; done < a.txt > ../other/x', 'if true; then echo a; fi > ../other/x',
     'printf x | tee "$OTHER/x"', 'printf x | tee ../x', 'printf x | tee -a ../x', 'echo hi | tee >(cat > ../other/x)', 'echo "$(echo hi > ../other/x)"', 'cat < ../other/x', 'cat < "$F"', 'while read l; do echo "$l"; done < "$F"', 'grep foo 0< ../other/x',
-  ], waits);
-  awayAll(['echo hi > ..\\other\\x', 'npm ls *> ..\\x', 'npm ls 2> ..\\x', 'npm ls 3>> ..\\x', 'echo hi > "$d\\x"', 'echo hi | Out-File ..\\x', 'echo hi | Out-File -FilePath:..\\x', 'echo hi | Tee-Object ..\\x', 'echo hi | Set-Content $p'], waits, 'PowerShell');
+  ], held);
+  awayAll(['echo hi > ..\\other\\x', 'npm ls *> ..\\x', 'npm ls 2> ..\\x', 'npm ls 3>> ..\\x', 'echo hi > "$d\\x"', 'echo hi | Out-File ..\\x', 'echo hi | Out-File -FilePath:..\\x', 'echo hi | Tee-Object ..\\x', 'echo hi | Set-Content $p'], held, 'PowerShell');
 });
 
 test('shell reads: a write is found after quotes over several lines, arithmetic and here-documents', () => {
@@ -66,7 +66,7 @@ test('shell reads: a write is found after quotes over several lines, arithmetic 
     'cat <<\\EOF\n"\nEOF\necho hi > ../other/x', 'cat <<-EOF\n\t"\n\tEOF\necho hi > ../other/x', "echo it\\'s\necho hi > ../other/x", "echo $'it\\'s'\necho hi > ../other/x",
     'echo a # it\'s\necho hi > ../other/x', 'echo "a \\" b"\necho hi > ../other/x', 'echo hi \\\n  > ../other/x', 'x="$(echo ")")"; echo hi > ../other/x', 'case a in a) echo hi > ../other/x;; esac',
   ];
-  awayAll(rows, waits);
+  awayAll(rows, held);
   assert.deepEqual(rows.filter((r) => reportOnly(r)), [], 'a report-only task');
   assert.deepEqual(rows.filter((r) => safePermit(r)), [], 'a local model');
 });
@@ -80,7 +80,9 @@ test('shell reads: what stands after a here-document is read, wherever its text 
   ];
   for (const text of after) {
     assert.equal(alwaysAskRule('Bash', { command: `${text}git push -f` }), 'ask.forcePush', text);
-    for (const read of [away, (c: string) => (reportOnly(c) || safePermit(c) ? 'auto' : 'wait:')]) assert.ok(waits(read(`${text}echo hi > ../other/x`)), text);
+    const line = `${text}echo hi > ../other/x`;
+    assert.ok(held(away(line)), text);
+    assert.ok(!reportOnly(line) && !safePermit(line), text);
   }
 });
 
@@ -100,7 +102,7 @@ test('shell reads: what a nested shell runs is read like the line itself', () =>
   assert.deepEqual(['iex "echo hi > ..\\x"', '& { Set-Content ..\\x hi }', 'powershell -c "Set-Content ..\\x hi"', "bash -c 'echo hi > ../x'"].filter((r) => away(r, 'PowerShell') === 'auto'), []);
 });
 
-test('shell reads: git pointed at another repository, an output file or a program waits', () => {
+test('shell reads: git pointed at another repository, an output file or a program is held back', () => {
   awayAll([
     'git --git-dir=../other/.git --work-tree=../other commit -qam "x"', 'git --git-dir ../other/.git log', 'git --work-tree=.. status', 'git -C ../other commit -qam x', 'git -C "$OTHER" status', 'git -C .. -C other status', 'git --namespace=x -C ../o log',
     'GIT_DIR=../other/.git git commit -qam x', 'GIT_WORK_TREE=.. git status', 'export GIT_DIR=../other/.git; git commit -qam x', 'env GIT_DIR=../other/.git git commit -qam x', 'GIT_INDEX_FILE=../x git add .',
@@ -108,7 +110,7 @@ test('shell reads: git pointed at another repository, an output file or a progra
     'git worktree add ../x', 'git clone . ../x', 'git init ../x', 'git diff --no-index a.txt ../x', 'git diff --no-index a.txt "$F"', 'git commit -F ../x', 'git add --pathspec-from-file=../x', 'git blame --contents ../x a.txt',
     "git -c core.pager='sh -c x' log", "git -c alias.x='!sh x.sh' x", 'git -c core.hooksPath=../x commit -m a', 'git grep --open-files-in-pager=./x.sh foo', 'git grep -O./x.sh foo', 'git grep -nO./x.sh foo', 'git grep --open=./x.sh foo', 'GIT_EXTERNAL_DIFF=./x.sh git diff', 'GIT_PAGER=./x.sh git log', 'GIT_SSH_COMMAND=./x.sh git fetch',
     'git $X', 'git "$SUB" -m x', 'git -c core.pager=./x.sh -C . log', 'git -C . -c core.pager=./x.sh log',
-  ], waits);
+  ], held);
 });
 
 test('shell reads: an option that a variable, a substitution or braces hide does not pass for a name', () => {
@@ -117,12 +119,12 @@ test('shell reads: an option that a variable, a substitution or braces hide does
     'git log --{output=../x,stat}', 'git log {--output=../x,HEAD}', 'git log ${O:---output=../x}', 'for o in --output=../x; do git log $o; done', 'read O <<< --output=../x; git log $O', 'read O <<EOF\n--output=../x\nEOF\ngit log $O',
     'O=--output=../x; git diff -b $O', 'O=--output=../x; git log -m $O', 'git log $(cat <<E\n--output=../x\nE\n)', 'git log $(cat <<< --output=../x)', 'echo --output=../x | xargs git log', 'echo --output=../x | xargs -IN git log N',
   ];
-  awayAll(rows, waits);
+  awayAll(rows, held);
   assert.deepEqual(rows.filter((r) => reportOnly(r)), [], 'a report-only task');
   assert.deepEqual(rows.filter((r) => safePermit(r)), [], 'a local model');
 });
 
-test('shell reads: a command that writes, runs or steps out through its options waits', () => {
+test('shell reads: a command that writes, runs or steps out through its options is held back', () => {
   awayAll([
     'find . -exec cp {} ../x \\;', 'find . -execdir sh x.sh {} +', 'find . -ok rm {} \\;', 'find . -delete', 'find . -fprint ../x', 'find . -fprintf ../x %p', 'find . -fls ../x', 'find .. -name x', 'find -L ../other -name x', 'find src ../other -name x',
     'ls | xargs cp -t ../x', 'ls | xargs -I{} cp {} ../x', 'ls | xargs touch', 'ls | xargs -a ../x cat', 'sort -o ../x a.txt', 'sort -uo../x a.txt', 'sort --output=../x a.txt', 'uniq a.txt ../x',

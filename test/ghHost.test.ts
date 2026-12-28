@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ghHostEnv } from '../src/shared/ghHost';
+import { ghHostEnv, noGitHubRemote, onGitHub, signedInHosts } from '../src/shared/ghHost';
 
 const COMPANY = 'github.company.com';
 const on = (url: string, local = false) => ({ url, local });
@@ -48,6 +48,45 @@ test('ghHost: with no repository, or a local-only one, the host in Settings is u
     assert.equal(host(repo, '', 'github.com'), 'github.com');
     assert.equal(host(repo), undefined);
   }
+});
+
+test('onGitHub: a company host without "github" in its name counts by Settings or by a gh sign-in, in every remote form', () => {
+  for (const url of ['https://git.example.com/o/r.git', 'https://user@git.example.com:8443/o/r', 'git@git.example.com:o/r.git', 'ssh://git@git.example.com:2222/o/r.git']) {
+    assert.equal(onGitHub(on(url), ' Git.Example.com '), true, url);
+    assert.equal(onGitHub(on(url), '', ['github.com', 'git.example.com']), true, url);
+    assert.equal(onGitHub(on(url), '', ['github.com']), false, url);
+  }
+});
+
+test('onGitHub: github.com and a host with "github" in its name count with Settings empty or on another host', () => {
+  for (const settings of ['', 'git.example.com']) {
+    assert.equal(onGitHub(on('https://github.com/o/r'), settings), true);
+    assert.equal(onGitHub(on('git@github.example.com:o/r.git'), settings), true);
+  }
+});
+
+test('onGitHub: GitLab does not count, also with "github" in the repository\'s name, nor does a folder', () => {
+  for (const url of ['https://gitlab.com/o/r.git', 'git@gitlab.com:o/github-tools.git', 'https://gitlab.com/group/sub/github-tools.git', 'git@gitlab.com:group/sub/github-tools.git',
+    'C:/GitHub/r', 'C:\\GitHub\\r.git', '/srv/github/r.git', 'file:///srv/github/r', '']) {
+    assert.equal(onGitHub(on(url), 'git.example.com', ['github.com']), false, url);
+  }
+  assert.equal(onGitHub(on('https://github.com/o/r', true), ''), false, 'local only');
+});
+
+test('onGitHub: an ssh alias is left to gh, one that names GitHub counts', () => {
+  assert.equal(onGitHub(on('git@work:o/r.git'), 'git.example.com', ['github.com']), null);
+  assert.equal(onGitHub(on('git@github-work:o/r.git'), ''), true);
+});
+
+test('signedInHosts: the hosts of gh auth status alone, nothing of the accounts', () => {
+  const out = 'github.com\n  ✓ Logged in to github.com account someone (keyring)\n  - Active account: true\n  - Token: gho_****\n\ngit.example.com\r\n  X Failed to log in to git.example.com\n';
+  assert.deepEqual(signedInHosts(out), ['github.com', 'git.example.com']);
+  assert.deepEqual(signedInHosts('You are not logged into any GitHub hosts. To log in, run: gh auth login'), []);
+});
+
+test('noGitHubRemote: gh knows no GitHub among the remotes, unlike a call that failed', () => {
+  assert.equal(noGitHubRemote('none of the git remotes configured for this repository point to a known GitHub host. To tell gh about a new GitHub host, please use `gh auth login`'), true);
+  assert.equal(noGitHubRemote('error connecting to git.example.com'), false);
 });
 
 test('ghHost: the rest of the environment is kept and the given one is not changed', () => {

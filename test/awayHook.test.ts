@@ -10,7 +10,7 @@ import type { PrChecks } from '../src/shared/types';
 // The user has switched the merge rule off, as on the machine where T-0387 found a merge refused by auto mode.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-awayhook-'));
 process.env.OMA_DATA_DIR = tmp;
-fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({ home: path.join(tmp, 'home'), language: 'en', accounts: [], askOff: ['ask.merge', 'ask.pushMain'] }));
+fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({ home: path.join(tmp, 'home'), language: 'en', accounts: [], askOff: ['ask.merge', 'ask.pushMain', 'ask.forcePush'] }));
 
 const WT = 'D:/work/repo';
 const PR = 'https://github.com/o/r/pull/12';
@@ -31,13 +31,19 @@ test('awayHook: while away a PR merge is asked about even with its rule switched
   assert.equal(await decide(true, { command: 'git push origin main' }), null);
 });
 
+test('awayHook: a locked rule the user switched off still refuses while away (T-0717)', () => {
+  const act = awayAct('Bash', { command: 'gh api -X PATCH repos/o/r/git/refs/heads/main -F force=true' }, WT);
+  assert.ok(act.matches?.some((m) => m.rule === 'ask.forcePush'));
+  assert.deepEqual(awayVerdict({ source: 'permission' }, { limited: false, rules: {}, act }), { kind: 'refuse', why: 'locked', rule: 'ask.forcePush' });
+});
+
 test('awayHook: the merge it asks about goes by the merge rule: the task\'s own PR with CI green', () => {
   const act = awayAct('Bash', merge, WT);
   assert.ok(act.matches?.some((m) => m.rule === 'ask.merge'));
   const x = { limited: false, rules: {}, act, prUrl: PR };
   assert.deepEqual(awayVerdict({ source: 'permission' }, { ...x, pr: green }), { kind: 'auto', answer: 'allow' });
-  assert.equal(awayVerdict({ source: 'permission' }, { ...x, pr: { ...green, ci: 'pending' } }).kind, 'wait');
-  assert.equal(awayVerdict({ source: 'permission' }, { ...x, act: awayAct('Bash', { command: 'gh pr merge 13 --squash' }, WT), pr: green }).kind, 'wait');
+  assert.equal(awayVerdict({ source: 'permission' }, { ...x, pr: { ...green, ci: 'pending' } }).kind, 'refuse');
+  assert.equal(awayVerdict({ source: 'permission' }, { ...x, act: awayAct('Bash', { command: 'gh pr merge 13 --squash' }, WT), pr: green }).kind, 'refuse');
 });
 
 test('awayHook: a Worker\'s own PR merge is refused for request_merge, whatever the merge rule\'s switch (T-0537)', async () => {
@@ -107,8 +113,8 @@ test('awayHook: another PR written out, and a line that merges nothing, are not 
   ]) assert.equal(await refusal(line), null, line);
 });
 
-test('awayHook: while away a merge whose PR the line does not say waits, though the PR of the task is green (T-0603)', () => {
+test('awayHook: while away a merge whose PR the line does not say is refused, though the PR of the task is green (T-0603)', () => {
   const x = { limited: false, rules: {}, prUrl: PR, pr: green };
   for (const line of ['gh pr merge "$PR" --squash', 'gh pr merge $(cat pr.txt) --squash', 'gh api -X PUT "repos/o/r/pulls/$PR/merge"', 'gh pr merge 12 --squash; gh pr merge $N', 'gh pr merge 12 --ad$X', 'X=min; gh pr merge 12 --ad$X', 'gh pr merge 12 --{admin,squash}'])
-    assert.equal(awayVerdict({ source: 'permission' }, { ...x, act: awayAct('Bash', { command: line }, WT) }).kind, 'wait', line);
+    assert.equal(awayVerdict({ source: 'permission' }, { ...x, act: awayAct('Bash', { command: line }, WT) }).kind, 'refuse', line);
 });

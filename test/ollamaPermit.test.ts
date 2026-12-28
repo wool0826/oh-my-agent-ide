@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanPermit, effectivePermit, permitPasses, runsChecks, safeShell } from '../src/shared/ollamaPermit';
+import { cleanPermit, effectivePermit, permitPasses, runsChecks, safeShell, unsurePermit } from '../src/shared/ollamaPermit';
 
 const bash = (command: string) => ({ command });
 
@@ -55,6 +55,13 @@ test('ollamaPermit: all lets every call through but questions, plan reviews and 
   assert.equal(permitPasses('all', 'ExitPlanMode', {}), false);
   assert.equal(permitPasses('all', 'Bash', bash('git push --force'), true), false);
   assert.equal(permitPasses('safe', 'Bash', bash('git status'), true), false);
+});
+
+test('ollamaPermit: on a Claude account only a call auto mode was unsure about passes, with that card off (T-0717)', () => {
+  assert.equal(unsurePermit('unsure', false), 'all');
+  assert.equal(unsurePermit('unsure', true), 'ask');
+  for (const c of ['rule', 'blocked', 'cc', 'noAuto'] as const) assert.equal(unsurePermit(c, false), 'ask', c);
+  assert.equal(permitPasses(unsurePermit('unsure', false), 'AskUserQuestion', {}), false);
 });
 
 test('ollamaPermit: a check command is named by its program and subcommand only', () => {

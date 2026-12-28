@@ -11,6 +11,7 @@ import type { ModelLimits } from '../shared/modelLimit';
 import { cleanOllama, type OllamaServer } from '../shared/ollama';
 import { cleanPermit, type OllamaPermit } from '../shared/ollamaPermit';
 import { HOME_DIR } from '../shared/testHome';
+import { askUnsureFrom } from '../shared/grants';
 import { notifyDoneFrom } from '../shared/notifyRules';
 import { cleanPause } from '../shared/accountPause';
 import { cleanPace, type PaceSamples } from '../shared/usagePace';
@@ -133,6 +134,8 @@ export function loadSettings(): Settings {
   cache = { ...DEFAULTS, ...raw, accounts: (Array.isArray(raw.accounts) ? raw.accounts : []).map(fixAccount) };
   // Task-end notifications got a switch of their own; the old one they shared with decisions is dropped.
   cache.notifyDone = notifyDoneFrom(raw);
+  // T-0717: saved before "auto mode unsure" had a switch, it goes by the always-ask rules.
+  cache.askUnsure = askUnsureFrom(raw);
   delete (cache as { notifyResults?: boolean }).notifyResults;
   // T-0481: Roam over chat became Roam the window (mascotWander, on by default); the old switch is dropped.
   delete (cache as { mascotRoam?: boolean }).mascotRoam;

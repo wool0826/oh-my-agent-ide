@@ -10,7 +10,7 @@ export interface RepoRef { host: string; owner: string; repo: string }
 
 const norm = (s: string) => s.toLowerCase().replace(/\.git$/, '');
 /** Without a port or a leading www., as gh names a host. GitHub's ssh over port 443 is still github.com. */
-const hostOf = (h: string) => h.toLowerCase().replace(/:\d+$/, '').replace(/^www\./, '').replace(/^ssh\.github\.com$/, 'github.com');
+export const hostOf = (h: string) => h.toLowerCase().replace(/:\d+$/, '').replace(/^www\./, '').replace(/^ssh\.github\.com$/, 'github.com');
 
 /** Host, owner and name in a remote URL, the names as they are written: https://host/o/r(.git), git@host:o/r(.git), ssh://git@host[:port]/o/r(.git). */
 export function remoteParts(url: string | null | undefined): RepoRef | null {
@@ -19,7 +19,14 @@ export function remoteParts(url: string | null | undefined): RepoRef | null {
   return m ? { host: hostOf(m[1]), owner: m[2], repo: m[3].replace(/\.git$/i, '') } : null;
 }
 
-/** The same with owner and name in lower case, to compare two of them. */
+/** The host as a remote URL writes it, however deep its path (a GitLab subgroup): an ssh alias too, nothing for a folder (`C:/…`). */
+export function writtenHost(url: string | null | undefined): string | null {
+  const u = (url ?? '').trim();
+  const m = u.match(/^(?:https?|ssh|git):\/\/(?:[^@/]+@)?([^/:]+)/i) ?? u.match(/^(?:[^@/]+@)?([^/\\:]{2,}):(?!\/\/)/);
+  return m ? hostOf(m[1]) : null;
+}
+
+/** remoteParts with owner and name in lower case, to compare two of them. */
 export function remoteRepo(url: string | null | undefined): RepoRef | null {
   const r = remoteParts(url);
   return r && { host: r.host, owner: norm(r.owner), repo: norm(r.repo) };

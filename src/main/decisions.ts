@@ -120,7 +120,7 @@ export function answer(id: string, ans: string, late = true, say = '') {
   d.answeredAt = nowIso();
   // Answered decisions go after a day; the task keeps its permission decisions for the look back.
   const task = d.source === 'permission' && d.taskId ? store.task(d.taskId) : null;
-  if (task) task.permissions = withPermission(task.permissions, { at: d.createdAt, answeredAt: d.answeredAt, code: d.code ?? d.title, answer: ans });
+  if (task) task.permissions = withPermission(task.permissions, { at: d.createdAt, answeredAt: d.answeredAt, code: d.code ?? d.title, answer: ans, ...(d.away ? { away: true } : {}) });
   store.changed();
   tellSettled(d, true);
   const w = waiters.get(id);

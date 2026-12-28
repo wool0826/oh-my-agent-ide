@@ -78,23 +78,32 @@ export function ruleRisk(say: Say, rule: Key): string {
   return risk ? say(risk) : '';
 }
 
+/** What is known of why a call came to the app. */
+export interface AskedFor { rule?: Key | null; blockedPath?: string | null; decisionReason?: string | null; noAuto?: boolean }
 /**
- * A Worker's tool call that needs approval. In order of what explains it best: an always-ask rule (its risk is on the
- * rule's badge, ruleRisk), a path outside the Worker's folders, Claude Code's own reason, or auto mode being unsure, or
- * off on an Ollama server (`noAuto`, T-0399), where every call that is not a read or an edit is asked.
+ * Why a Worker's call needs approval, in order of what explains it best: an always-ask rule, a path outside the Worker's
+ * folders, Claude Code's own reason, or auto mode being unsure, or off on an Ollama server (`noAuto`, T-0399), where
+ * every call that is not a read or an edit is asked. The card names it; the switch for `unsure` (T-0717,
+ * shared/ollamaPermit.ts) goes by it too.
+ */
+export function askCause(a: AskedFor): 'rule' | 'blocked' | 'cc' | 'noAuto' | 'unsure' {
+  return a.rule ? 'rule' : a.blockedPath ? 'blocked' : a.decisionReason?.trim() ? 'cc' : a.noAuto ? 'noAuto' : 'unsure';
+}
+
+/**
+ * A Worker's tool call that needs approval, with its cause (askCause; a rule's risk is on the rule's badge, ruleRisk).
  * Claude Code's subtitle on what approving grants (`impact`) follows, except after a rule.
  */
-export function permissionReason(say: Say, a: {
-  who: string; task: TaskRef | null; tool: string; input: unknown;
-  rule?: Key | null; blockedPath?: string | null; decisionReason?: string | null; impact?: string | null; noAuto?: boolean;
+export function permissionReason(say: Say, a: AskedFor & {
+  who: string; task: TaskRef | null; tool: string; input: unknown; impact?: string | null;
 }): DecisionReason {
   const action = toolAction(say, a.tool, a.input);
   const what = a.task ? say('why.permWhat', { who: a.who, action, task: taskRef(a.task) }) : say('why.permWhatNoTask', { who: a.who, action });
-  if (a.rule) return { what, why: say('why.rule', { rule: say(a.rule) }) };
-  let why: string;
-  if (a.blockedPath) why = say('why.blocked', { path: shortPath(a.blockedPath) });
-  else if (a.decisionReason?.trim()) why = say('why.cc', { reason: clip(a.decisionReason, 160) });
-  else why = say(a.noAuto ? 'why.noAuto' : 'why.unsure');
+  const cause = askCause(a);
+  if (cause === 'rule') return { what, why: say('why.rule', { rule: say(a.rule!) }) };
+  const why = cause === 'blocked' ? say('why.blocked', { path: shortPath(a.blockedPath!) })
+    : cause === 'cc' ? say('why.cc', { reason: clip(a.decisionReason!, 160) })
+    : say(cause === 'noAuto' ? 'why.noAuto' : 'why.unsure');
   const impact = a.impact?.trim() ? clip(a.impact, 160) : '';
   return { what, why: impact ? `${why} · ${impact}` : why };
 }

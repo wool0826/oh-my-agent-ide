@@ -6,6 +6,7 @@ import path from 'node:path';
 import { workers } from '../src/main/agents/workers';
 import { codexApproval, permissionHandler } from '../src/main/agents/workers/permissions';
 import { summarizeTool } from '../src/main/agents/session';
+import { updateSettings } from '../src/main/settings';
 import { store } from '../src/main/store';
 import { grantScope } from '../src/shared/grants';
 import { GRANT_USED, type Decision, type Task, type Worker } from '../src/shared/types';
@@ -83,6 +84,35 @@ test('permission card: a command cut in the record of a used grant says so', asy
   assert.equal(mark.answer, GRANT_USED);
   assert.ok(mark.code.length <= 1201 && mark.code.endsWith('…'), mark.code.slice(-20));
   task.grants = [];
+});
+
+// A line of the shape auto mode is often unsure about: a script fed to node that edits files of the worktree (T-0717).
+const EDITS = "set -e; node - <<'E'\nconst fs = require('fs');\nfs.writeFileSync('a.ts', fs.readFileSync('a.ts', 'utf8').replace('one', 'two'));\nE";
+const ask = (input: Record<string, unknown>, opts: Record<string, unknown> = {}) =>
+  permissionHandler(workers, w)('Bash', input, { signal: new AbortController().signal, ...opts } as never);
+
+test('permission card: with the unsure card switched off, a call auto mode was only unsure about goes ahead and is on record (T-0717)', async () => {
+  workers.sessions.set('W-1', { cfg: {} } as never);
+  updateSettings({ askUnsure: true });
+  assert.equal((await claude('Bash', { command: EDITS })).reason?.why, 'Auto mode unsure');
+  updateSettings({ askUnsure: false });
+  const cards = store.data.decisions.length;
+  assert.deepEqual(await ask({ command: EDITS }), { behavior: 'allow', updatedInput: { command: EDITS } });
+  assert.equal(store.data.decisions.length, cards);
+  assert.deepEqual([task.permissions!.at(-1)!.answer, task.permissions!.at(-1)!.code], [GRANT_USED, `$ ${EDITS}`]);
+});
+
+test('permission card: with it off, a rule that is on, a path outside and Claude Code\'s own reason still ask (T-0717)', async () => {
+  updateSettings({ askUnsure: false });
+  assert.match((await claude('Bash', { command: 'git push --force origin x' })).reason?.why ?? '', /^Always asks/);
+  const card = (opts: Record<string, unknown>) => cardOf((signal) => permissionHandler(workers, w)('Bash', { command: EDITS }, { signal, ...opts } as never) as Promise<unknown>);
+  assert.match((await card({ blockedPath: '/etc/hosts' })).reason?.why ?? '', /^Outside/);
+  assert.match((await card({ decisionReason: 'Writes to a shared place' })).reason?.why ?? '', /^Claude Code: /);
+  // Not in auto mode (a plan first), auto mode was not what asked.
+  workers.sessions.set('W-1', { cfg: { permissionMode: 'plan' } } as never);
+  await claude('Bash', { command: EDITS });
+  workers.sessions.delete('W-1');
+  updateSettings({ askUnsure: true });
 });
 
 test('permission card: the one-line form of a command in the log stays short', () => {
