@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { branchPrOwned, canHavePr, prMismatch, clearForeignPr, clearForeignPrs, ownsPr, pickTaskPr, prCandidates, prInRepo, prVerdict, remoteRepo } from '../src/shared/prOwner';
+import { branchPrOwned, canHavePr, prMismatch, clearForeignPr, clearForeignPrs, ownsPr, pickTaskPr, prCandidates, prId, prInRepo, prVerdict, remoteRepo } from '../src/shared/prOwner';
 import { pickBranchPr } from '../src/shared/queue';
 import { prsToWatch } from '../src/shared/prs';
 import type { Repo, Task } from '../src/shared/types';
@@ -8,6 +8,14 @@ import type { Repo, Task } from '../src/shared/types';
 const REPO: Repo = { name: 'oh-my-agent-ide', url: 'https://github.com/wool0826/oh-my-agent-ide.git', path: 'C:/r', description: '', defaultBranch: 'main', addedAt: '' };
 const OWN = 'https://github.com/wool0826/oh-my-agent-ide/pull/205';
 const FOREIGN = 'https://github.com/electron/electron/pull/51989';
+
+test('prOwner: a PR is told by its host, repository and number (T-0728)', () => {
+  assert.deepEqual(prId('https://GitHub.com/O/R/pull/7/files'), { host: 'github.com', repo: 'o/r', n: 7 });
+  assert.deepEqual(prId('https://git.example.com:8443/O/R/pull/7'), { host: 'git.example.com', repo: 'o/r', n: 7 });
+  assert.deepEqual(prId('https://github.com@git.example.com/o/r/pull/7'), { host: 'git.example.com', repo: 'o/r', n: 7 });
+  assert.deepEqual(prId('github.com/o/r/pull/7'), { host: 'github.com', repo: 'o/r', n: 7 });
+  for (const no of ['git.example.com/o/r/pull/7', 'https://git.example.com/github.com/o/r/pull/7', 'see https://github.com/o/r/pull/7', 'https://github.com/o/r/issues/7', '7', '', null]) assert.equal(prId(no), null, String(no));
+});
 
 function task(id: string, patch: Partial<Task> = {}): Task {
   return {

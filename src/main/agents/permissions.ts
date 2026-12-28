@@ -276,6 +276,8 @@ export interface SelfMerge {
   branch: string;
   /** The task's PR: recorded, or looked up by its branch (a turn records it only at its end). */
   prUrl: () => Promise<string | null>;
+  /** The GitHub host the Worker's session runs with; null when only gh can tell it (an ssh alias). */
+  host: string | null;
 }
 
 /**
@@ -283,20 +285,21 @@ export interface SelfMerge {
  * selfMergeRefusal): refused with the reason, so the merge goes through request_merge and the queue's tests and screen
  * check, whatever the merge rule's switch, grants or Away say. Another PR, named by a number or URL that is not the
  * task's, goes by the merge rule as before. One the gate cannot place may be its own, so it is refused too: a PR in a
- * variable or a substitution (T-0603), a GraphQL node id, a merge of branches.
+ * variable or a substitution (T-0603), a GraphQL node id, a merge of branches, the task's owner/repo and number on
+ * another host while the session's is not known (T-0728).
  */
 export async function selfMergeGate(tool: string, input: any, self: () => SelfMerge | null): Promise<{ deny: string } | null> {
   const asked = alwaysAskMatches(tool, input).find((m) => m.rule === 'ask.merge');
   if (!asked) return null;
   const s = self();
   if (!s) return null;
-  const targets = prMergeTargets(tool, input);
+  const targets = prMergeTargets(tool, input, s.host);
   const named = targets.filter((x) => x !== null);
   if (named.some((x) => ownMergeTarget(x, s.branch, null))) return { deny: s.why };
   if (named.length < targets.length) return { deny: `${s.why} To merge another PR, write its number and the options in the command itself, not as variables or substitutions.` };
   if (!named.length || asked.cmds.length > named.length) return { deny: s.why };
   const url = await s.prUrl();
-  return named.some((x) => ownMergeTarget(x, s.branch, url)) ? { deny: s.why } : null;
+  return named.some((x) => ownMergeTarget(x, s.branch, url, !s.host)) ? { deny: s.why } : null;
 }
 
 /** selfMergeGate before the permission mode is applied, so no mode lets the merge through. */

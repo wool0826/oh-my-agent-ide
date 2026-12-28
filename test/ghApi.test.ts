@@ -39,6 +39,27 @@ test('gh api: a method the line does not say is not taken for a read', () => {
   for (const line of ['gh api "$URL"', 'gh api "repos/$R/pulls" --jq "$Q"', 'gh api x -H "$H"', 'T="a --b"; gh api "repos/$R/pulls"', 'ls | xargs -I{} gh api repos/o/r/{}']) assert.match(call(line) ?? '', /^GET /, line);
 });
 
+test('gh api: the host it names, and the endpoint without a company server\'s prefix (T-0728)', () => {
+  for (const [line, host, path] of [
+    ['gh api repos/o/r', null, 'repos/o/r'],
+    ['gh api https://api.github.com/repos/o/r', 'github.com', 'repos/o/r'],
+    ['gh api https://api.github.com/graphql', 'github.com', 'graphql'],
+    ['gh api https://git.example.com/api/v3/repos/o/r?a=b', 'git.example.com', 'repos/o/r'],
+    ['gh api https://GIT.example.com:8443/api/graphql', 'git.example.com', 'graphql'],
+    ['gh api https://api.acme.ghe.com/repos/o/r', 'acme.ghe.com', 'repos/o/r'],
+    ['gh api https://api.example.com/api/v3/repos/o/r', 'api.example.com', 'repos/o/r'],
+    ['gh api --hostname git.example.com repos/o/r', 'git.example.com', 'repos/o/r'],
+    ['gh api --hostname=git.example.com repos/o/r', 'git.example.com', 'repos/o/r'],
+    // A name in front of `@` is a user, not the host; a host in a variable is none that can be read.
+    ['gh api https://github.com@git.example.com/api/v3/repos/o/r', 'git.example.com', 'repos/o/r'],
+    ['gh api "https://$H/api/v3/repos/o/r"', '?', 'repos/o/r'],
+    ['gh api --hostname "$H" repos/o/r', '?', 'repos/o/r'],
+  ] as const) {
+    const a = api(line);
+    assert.deepEqual([a?.host, a?.path], [host, path], line);
+  }
+});
+
 test('gh api: what it sends is open when the line keeps part of it elsewhere', () => {
   const open = (line: string) => api(line)?.open;
   assert.equal(open('gh api graphql -f query="{ viewer { login } }"'), false);

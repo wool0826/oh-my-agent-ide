@@ -5,6 +5,7 @@ import { CodexSession } from './codexSession';
 import { codexClient } from '../codex/client';
 import { providerOf } from '../../shared/models';
 import { alwaysAskHook, botToolHook, readOnlyHook, selfMergeHook, type SelfMerge } from './permissions';
+import { sessionHosts } from '../../shared/ghHost';
 import { selfMergeRefusal } from '../../shared/mergeQueue';
 import { REMIND_AFTER, stepsReminder, stepsReminderHook } from './stepsReminder';
 import { REVIEWER, reviewerAgent } from './selfReview';
@@ -179,7 +180,7 @@ export class WorkerManager {
       const r = await run('gh', ['pr', 'view', branch, '--json', 'url', '-q', '.url'], { cwd: w.cwd, env: ghEnv(repo), timeoutMs: 30_000 }).catch(() => null);
       return r?.code === 0 ? r.stdout.trim() || null : null;
     };
-    return { why, branch, prUrl };
+    return { why, branch, prUrl, host: sessionHosts(workerGhHost(w)).named };
   }
 
   /** The bot builder's tools (main/botBuild.ts), working only while the Worker's task is a builder's. */

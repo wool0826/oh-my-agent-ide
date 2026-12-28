@@ -1,6 +1,8 @@
 // One text file that says what the app is and what state it is in, for finding out why something went wrong (decision 132).
 // It is written for sharing, so secrets are taken out here, in one place, and the test pins what counts as one.
 
+import { writtenHost } from './prOwner';
+
 /** Tokens known by their prefixes alone. */
 const TOKENS: [RegExp, string][] = [
   // Anthropic, OpenAI and GitHub tokens, by their prefixes.
@@ -116,6 +118,18 @@ export interface DiagnosticsInput {
   now: string;
 }
 
+/**
+ * What to hide of the hosts in these URLs, the remotes of the registered repositories and their PRs (T-0728): every host
+ * but github.com. A name without a dot (an ssh alias, an intranet host) may be a plain word such as `work`, so it is
+ * hidden only where an address, ssh or gh names it as a host.
+ */
+export function hiddenHosts(urls: readonly (string | null | undefined)[]): NonNullable<DiagnosticsInput['hide']> {
+  const as = '<repo-host>';
+  const hosts = new Set(urls.map(writtenHost).filter((h) => h !== null && h !== 'github.com'));
+  return [...hosts].flatMap((h) => (h!.includes('.') ? [{ text: h!, as }]
+    : ['@#:', '@#/', '//#/', '//#:', 'hostname #:', 'connecting to #'].map((form) => ({ text: form.replace('#', () => h!), as: form.replace('#', as) }))));
+}
+
 /** Settings worth reading in a report. The email and addresses that identify the user's company are left out. */
 const LEFT_OUT = new Set(['jiraEmail', 'jiraUrl', 'githubHost', 'memoryRemote', 'customSound', 'accounts', 'jiraTokenEnc']);
 
@@ -134,7 +148,8 @@ export function diagnosticsText(d: DiagnosticsInput): string {
     `\n[log]\n${d.log.trim() || '(empty)'}`,
   ];
   let out = redact(parts.join('\n'));
-  for (const h of d.hide ?? []) {
+  // The longest first: a name inside another one would leave the rest of it.
+  for (const h of [...d.hide ?? []].sort((a, b) => b.text.length - a.text.length)) {
     const word = h.text.trim();
     if (word.length < 3) continue;
     out = out.replace(new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), h.as);
