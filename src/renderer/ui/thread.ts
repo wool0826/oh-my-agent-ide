@@ -120,10 +120,12 @@ export function keepThreadFocus(th: HTMLElement): ((older: boolean) => void) | n
   if (at < 0) return null;
   const stop = a === rs[at] ? -1 : stops(rs[at]).indexOf(a);
   const n = rs.length;
+  const id = rs[at].closest<HTMLElement>('[data-msg]')?.dataset.msg;
   return (older) => {
     if (document.activeElement !== document.body && document.activeElement !== null) return;
     const now = rows(th);
-    const row = now[sameMessage(at, n, now.length, older)];
+    // By which message it is, as a request card may have moved (T-0695); a row that is none, by its place.
+    const row = (id && now.find((r) => r.closest<HTMLElement>('[data-msg]')?.dataset.msg === id)) || now[sameMessage(at, n, now.length, older)];
     if (!row) return;
     const s = stop >= 0 ? stops(row)[stop] : null;
     if (s) { last.set(th, row); s.focus({ preventScroll: true }); } else focusRow(th, row, false);

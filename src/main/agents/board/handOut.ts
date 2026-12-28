@@ -63,7 +63,7 @@ export const handOut = async (d: Dispatcher, a: z.infer<z.ZodObject<typeof taskF
   const mock = mockId ? store.task(mockId) ?? null : null;
   const args = mock ? buildFrom(given, mock, store.data.decisions) : given;
   if ('error' in args) throw new Error(args.error);
-  const { task, worker: w, reused } = await createTask({ ...args, by_kind: true, picked_skills: userPicks(args.picked_skills, a.skills, d.userSkills), bot_id: owner.bot, loop_turn: d.turnLoop(), ...(mock ? { mockup_of: mock.id } : {}) }, (x) => d.sayScope(x.scope ?? null));
+  const { task, worker: w, reused } = await createTask({ ...args, by_kind: true, picked_skills: userPicks(args.picked_skills, a.skills, d.userSkills), bot_id: owner.bot, loop_turn: d.turnLoop(), turn_request: d.request.now, ...(mock ? { mockup_of: mock.id } : {}) }, (x) => d.sayScope(x.scope ?? null));
   d.acted();
   store.handout(assignedEvent(task, w, !!a.worker_id || !!reused), task.id);
   const wait = task.held && task.startAt ? ` ${scheduledText(task)}`

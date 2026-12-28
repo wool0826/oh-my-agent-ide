@@ -14,6 +14,7 @@ import { shownAnswer } from '../../shared/remoteDecision';
 import { decisionName } from '../../shared/workerState';
 import { mockupNote } from '../../shared/mockupPick';
 import { pickNote } from '../../shared/loops';
+import { cardRequest } from '../../shared/requests';
 import { automations } from '../automations';
 import { away } from '../away';
 import { answerScriptCard } from '../scripts';
@@ -52,7 +53,7 @@ export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = f
   const full = d.fullRun ? answerFullRunCard(d, ans, back) : null;
   const heard = hold ? hold.heard : full ? full.heard : d.loopStart ? `${ans} (the loop "${d.loopStart.title}" on ${d.loopStart.repo} did not start; to ask with what they want changed, call start_loop again)` : back ? `${ans} ${HELD_BACK}` : update ? update.heard : run === 'changed' ? `${ans} (it did not run: the saved script was changed or removed after the card was posted; call run_script again to ask with the command as it is now)` : ans;
   // A mock-up's card (T-0520) tells the Dispatcher the mock-up task and the chosen option's link too.
-  if (d.source === 'dispatcher' && !inChat && run !== 'run') dispatcher.decisionAnswered(d.title, toldAnswer(d.options, ans, heard, say), via === 'telegram', partsNote(d.parts, ans) !== null, [mockupNote(d, ans, store.data.tasks), pickNote(d.id, automations.loops())].filter(Boolean).join('\n'));
+  if (d.source === 'dispatcher' && !inChat && run !== 'run') dispatcher.decisionAnswered(d.title, toldAnswer(d.options, ans, heard, say), via === 'telegram', partsNote(d.parts, ans) !== null, [mockupNote(d, ans, store.data.tasks), pickNote(d.id, automations.loops())].filter(Boolean).join('\n'), cardRequest(d));
   update?.start();
   // Permissions, plans approved as they were and other bare yes-or-no answers stay out of memory (decisionMemory.ts).
   if (worthRemembering(d)) remember('decision', `${d.workerId ?? 'Dispatcher'}: ${oneLine(d.title, 160)} → ${shown}`);

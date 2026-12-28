@@ -108,8 +108,10 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   `default: pass();` stays, before any `await` (`npm test` checks both). A new file there gets its handler in
   `setHandlers` of `app.ts` and its line in `ACTIONS` of `test/e2e/areas.mjs`. What draws a screen is in
   `src/renderer/ui/`; the window's own listeners are there too (`events`, `keys`, `ctxmenu`), registered in `init()`.
-- **Chat parts.** The hand-out card with its scopes is `src/renderer/ui/handouts.ts`, a Worker named in an answer
-  `ui/workerRef.ts`, a list with titles `src/shared/titledList.ts` (T-0688), a result card's file previews
+- **Chat parts.** The card of a request with its tasks and their scopes is `src/renderer/ui/handouts.ts` (T-0695). Which
+  request a task is of is in `src/shared/requests.ts` (what a turn is about: `requestTurn.ts`), where its card stands and what
+  is news in `requestCards.ts`, the words and fold of its rows in `requestRow.ts`; `ui/cardHold.ts` keeps it in place while the
+  user is at it. A Worker named in an answer is `ui/workerRef.ts`, a list with titles `src/shared/titledList.ts` (T-0688), a result card's file previews
   `ui/resultPreview.ts` (T-0689; which files, in `src/shared/resultPreview.ts`), the line of a merge, a start or an answered
   decision `ui/taskLine.ts` (T-0694); `ui/chat.ts` only calls them. What the window calls a task, what got better, its state
   and 배포 전 come from `src/shared/taskLine.ts`, never from `task.title` in a list or a card; which events the chat leaves out

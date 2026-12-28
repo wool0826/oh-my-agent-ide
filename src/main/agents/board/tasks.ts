@@ -137,7 +137,7 @@ export function tasksTools(d: Dispatcher) {
       reason: z.string().describe('Why, in the words of the user; it goes into the revert task and its PR'),
     }, async (a) => {
       try {
-        const { task, worker, commit, conflicts } = await revertTask(a.task_id, a.reason, 'dispatcher', d.turnLoop());
+        const { task, worker, commit, conflicts } = await revertTask(a.task_id, a.reason, 'dispatcher', d.turnLoop(), d.request.now);
         d.acted();
         store.handout(assignedEvent(task, worker, false), task.id);
         const trial = conflicts === null ? '' : conflicts.length ? ` A trial revert conflicts in ${conflicts.join(', ')}: its Worker resolves them or reports that it cannot.` : ' A trial revert is clean.';
@@ -165,7 +165,7 @@ export function tasksTools(d: Dispatcher) {
         const made: Awaited<ReturnType<typeof createTask>>[] = [];
         for (const model_id of pair) {
           try {
-            made.push(await createTask({ title: `${a.title} (${modelLabel(model_id)})`, prompt: `${a.prompt}\n\n${COMPARE_NOTE}`, kind: 'code', repo: a.repo, new_worker: true, model_id, compare, skills: a.skills, picked_skills, bot_id: owner.bot, loop_turn: d.turnLoop() }));
+            made.push(await createTask({ title: `${a.title} (${modelLabel(model_id)})`, prompt: `${a.prompt}\n\n${COMPARE_NOTE}`, kind: 'code', repo: a.repo, new_worker: true, model_id, compare, skills: a.skills, picked_skills, bot_id: owner.bot, loop_turn: d.turnLoop(), turn_request: d.request.now }));
           } catch (e) {
             // One attempt alone compares nothing: the one that started is called off too.
             const undone = await Promise.all(made.map((m) => undoAttempt(m.task)));

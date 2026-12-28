@@ -30,7 +30,7 @@ import type { AwayRun, Memo, Automation, LoopAuto, Bot, MergeQueueEntry, MergePo
 import type { DaySpend } from '../shared/budget';
 import type { ChatEv } from '../shared/chatEvents';
 import { replaceNote } from '../shared/directTurn';
-import type { AutoAnswer, ChatItem, ChatKind, Decision, LogPage, MemorySuggestion, Provider, Repo, ShellRelayLog, Task, TaskStatus, Worker, WorkerLogItem } from '../shared/types';
+import type { AutoAnswer, ChatItem, ChatKind, Decision, LogPage, MemorySuggestion, Provider, Repo, ShellRelayLog, Task, TaskRequest, TaskStatus, Worker, WorkerLogItem } from '../shared/types';
 
 export interface DispatcherState {
   sessionId: string | null; date: string | null; contextTokens: number; accountId: string | null;
@@ -624,9 +624,10 @@ class Store extends EventEmitter {
    * Worker news for the Dispatcher. It goes with the Dispatcher's next message; with `wake` it is worth a turn
    * of its own, so the Dispatcher starts one by itself (see Dispatcher.wake).
    */
-  pushUpdate(text: string, wake = false, report?: string) {
+  pushUpdate(text: string, wake = false, report?: string, request?: TaskRequest) {
     this.data.pendingUpdates.push(text);
     if (wake && report) this.reports.push(report);
+    if (wake && request) this.requests.push(request);
     if (this.data.pendingUpdates.length > 50) this.data.pendingUpdates.splice(0, this.data.pendingUpdates.length - 50);
     // The wake first: what listens for changes (an update waiting to install) then sees the Dispatcher's turn coming.
     if (wake) this.emit('wake');
@@ -647,6 +648,13 @@ class Store extends EventEmitter {
 
   takeReports(): string[] {
     return this.reports.splice(0);
+  }
+
+  /** The requests of the decisions the app answered itself among the pending updates (T-0695, shared/requestTurn.ts). */
+  private requests: TaskRequest[] = [];
+
+  takeRequests(): TaskRequest[] {
+    return this.requests.splice(0);
   }
 
   takeUpdates(): string[] {

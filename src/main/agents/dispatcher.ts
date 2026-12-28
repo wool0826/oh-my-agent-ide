@@ -21,12 +21,14 @@ import { tellRemote } from '../remote/bridge';
 import { type SentNote } from '../../shared/boardAsks';
 import { limitResetText, t } from '../i18n';
 import { today } from '../util';
-import { type MessagePreset } from '../../shared/types';
+import type { MessagePreset, TaskRequest } from '../../shared/types';
 import { threadTarget } from '../../shared/thread';
 import { FakeSession } from './fakeSession';
 import { withoutFakeScript } from '../../shared/fakeScript';
 import { fakeMode } from '../fake';
 import { AutoRuns, otherWaits, ownTurn, type AutoRun } from '../../shared/autoRuns';
+import { cardRequest, replyRequest, runRequest } from '../../shared/requests';
+import { RequestTurn } from '../../shared/requestTurn';
 import { runSender, turnSender } from '../../shared/sender';
 import { rememberPicks } from '../../shared/skills';
 import { mockupNote } from '../../shared/mockupPick';
@@ -113,6 +115,8 @@ export class Dispatcher {
   queuedRemote: boolean | undefined = undefined;
   /** The automations the turns answer: each one's result goes to the phone as a card when its turn ends (3A). */
   runs = new AutoRuns();
+  /** The request the turn answers (T-0695): its tasks and cards join it. */
+  request = new RequestTurn();
   heldRemote = false;
   /** Where the user last wrote from: a turn that starts by itself answers there too. */
   lastVia: 'desktop' | 'telegram' = 'desktop';
@@ -230,6 +234,7 @@ export class Dispatcher {
       this.queueBotRun(said, remote, { ...auto, run: item.id });
       return item.id;
     }
+    this.request.comes(asked ? cardRequest(asked) : auto ? runRequest({ ...auto, run: item.id }) : replyRequest(item, to, (id) => store.task(id), store.data.chat));
     if (!s) {
       if (!accounts.list().length) { store.event(t('err.noAccount'), { k: 'noAccount' }, { kind: 'error' }); return item.id; }
       this.hold(said, to, remote, words);
@@ -274,14 +279,15 @@ export class Dispatcher {
   /** Notes sent with notify_user, for its limit (shared/boardAsks.ts). */
   notes: SentNote[] = [];
 
-  /** The user answered a question the Dispatcher posted. */
-  decisionAnswered(question: string, answer: string, fromPhone = false, several = false, note = '') {
+  /** The user answered a question the Dispatcher posted, in the request `request`. */
+  decisionAnswered(question: string, answer: string, fromPhone = false, several = false, note = '', request: TaskRequest | null = null) {
     // A card with several questions answers with one line per question (shared/decisionParts.ts); a mock-up's card
     // adds the mock-up task and the pick (T-0520).
     const msg = (several ?`[Decision answer] Question: ${question}\nAnswers:\n${answer}` : `[Decision answer] Question: ${question}\nAnswer: ${answer}`) + (note ? `\n${note}` : '');
     this.userSpoke();
     this.userHere = !fromPhone;
     if (fromPhone) this.lastVia = 'telegram';
+    if (request) this.request.comes(request);
     const s = this.open();
     if (!s) { this.hold(msg, null, fromPhone); return; }
     this.deliver(s, [msg], undefined, fromPhone || undefined);
@@ -356,6 +362,7 @@ export class Dispatcher {
     this.queuedRemote = undefined;
     this.heldRemote = false;
     this.runs.clear();
+    this.request.close();
     this.botRuns = [];
     this.heldBehindBot = false;
     this.heldPreset = undefined;
