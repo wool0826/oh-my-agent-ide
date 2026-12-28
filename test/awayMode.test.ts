@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  AWAY_LOCKED_RULES, AWAY_RULES, autoLimits, awayCardAnswered, awayCardNote, awayChoice, awayExpired, awayLock, awayMergeRef, awayNote, awayOwnBranch, awayReturn,
+  AWAY_LOCKED_RULES, AWAY_RULES, autoLimits, awayCardAnswered, awayCardNote, awayChoice, awayExpired, awayLock, awayLocked, awayMergeRef, awayNote, awayOwnBranch, awayReturn,
   awayDenied, awayRiskText, awayUntil, awayVerdict, cleanAwayHours, cleanAwayRules, endRun, ghRepoOptions, insideDir, insideWork, otherRepoVar, refusalText, refusedForUser, withEntry, withHeld, type AwayInput,
 } from '../src/shared/awayMode';
 import type { Say } from '../src/shared/askWhy';
@@ -140,6 +140,15 @@ test('awayMode: a locked action that a line hides is refused, not left to the ju
     [`node - <<'E'\nrequire('child_process').execSync('npm publish')\nE`, 'release'],
     ['cd ../other && rm -rf build', 'outsideDelete'], ['cd /tmp && rm -rf x', 'outsideDelete'], [`rm -rf ${WS}/old`, 'outsideDelete'], ['git -C ../other clean -fdx', 'outsideDelete'],
     ['find /srv/data -name "*.log" | xargs rm', 'outsideDelete'],
+    // Scripts of a release behind a runner, a loader, an option of the package manager or in a folder of their own.
+    ['npx tsx scripts/release.ts', 'release'], ['node --import tsx scripts/release.ts', 'release'], ['bun scripts/release.ts', 'release'], ['pnpm --filter web deploy', 'release'],
+    ['uv run scripts/deploy.py', 'release'], ['poetry run deploy', 'release'], ['npx gulp deploy', 'release'], ['bash deploy/run.sh', 'release'], ['node scripts/release/start.mjs', 'release'],
+    // A delete whose place the line does not say, or says apart from it.
+    ['D=/c/Users/x/Documents; rm -rf "$D"', 'outsideDelete'], ['rm -rf "$D"', 'outsideDelete'], ['rm -rf "${D}/x"', 'outsideDelete'], ['rm -rf $(cat list.txt)', 'outsideDelete'], ['D=build; read D; rm -rf "$D"', 'outsideDelete'],
+    ['cat list.txt | xargs rm -rf', 'outsideDelete'], ['ls; cat list.txt | xargs rm -rf', 'outsideDelete'], ['grep x list.txt | xargs rm', 'outsideDelete'], ['cd "$D" && rm -rf x', 'outsideDelete'],
+    ['for f in src/a.ts ../o/b.ts; do rm "$f"; done', 'outsideDelete'], ['rm -rf {build,../o}', 'outsideDelete'], ['find "$D" -delete', 'outsideDelete'], ['find "$D" -name x | xargs rm', 'outsideDelete'],
+    // An option or a branch name that a variable turns into a force push.
+    ['F=--force; git push $F origin main', 'forcePush'], ['R=+main; git push origin $R', 'forcePush'],
   ];
   for (const [c, lock] of rows) assert.deepEqual(work(c), { kind: 'refuse', why: 'locked', lock }, c);
   const link = awayVerdict({ source: 'permission' }, { ...base, act: { tool: 'Bash', input: { command: 'rm -rf out/x' }, cwd: POSIX, rule: null, escapes: true } });
@@ -147,9 +156,36 @@ test('awayMode: a locked action that a line hides is refused, not left to the ju
 });
 
 test('awayMode: a test, a file or a script that only sounds like a release goes to the judge (T-0717)', () => {
-  for (const c of ['npm test -- release.test.ts', 'node --test test/deploy.test.mjs', 'npm run build', 'npm run test:release-notes-parser', 'rm -rf build', 'git reset --hard HEAD~1']) {
+  for (const c of ['npm test -- release.test.ts', 'node --test test/deploy.test.mjs', 'npm run build', 'npm run test:release-notes-parser', 'rm -rf build', 'git reset --hard HEAD~1',
+    'npx vitest run src/deploy/a.ts', 'npx eslint src/release.ts', 'pnpm --filter deploy-tools build', 'node scripts/changelog.mjs docs/release-notes.md', 'node test/e2e/run.mjs release', 'npm install release-it',
+    'D=build; rm -rf "$D"', 'D=build; rm -rf "${D}/x"', 'for f in src/a.ts src/b.ts; do rm "$f"; done', 'find src -name "*.bak" | xargs rm', 'find src -name "*.bak" | grep old | xargs rm', 'git ls-files -o | xargs rm', 'find src -name "*.bak" -delete',
+    'git push origin "$B"']) {
     assert.equal(work(c).kind, 'judge', c);
   }
+});
+
+test('awayMode: a connector\'s tool that releases, deletes or merges is refused by its name (T-0717)', () => {
+  const tool = (name: string) => awayVerdict({ source: 'permission' }, { ...base, act: { tool: name, input: {}, cwd: WT, rule: null } });
+  for (const n of ['mcp__github__create_release', 'mcp__vercel__deploy_to_vercel', 'mcp__x__promoteDeployment']) assert.deepEqual(tool(n), { kind: 'refuse', why: 'locked', lock: 'release' }, n);
+  for (const n of ['mcp__github__delete_branch', 'mcp__github__delete_file', 'mcp__x__removeItem']) assert.deepEqual(tool(n), { kind: 'refuse', why: 'locked', lock: 'remoteDelete' }, n);
+  assert.deepEqual(tool('mcp__github__merge_pull_request'), { kind: 'refuse', why: 'pr' });
+  for (const n of ['mcp__github__get_release', 'mcp__vercel__list_deployments', 'mcp__github__get_merge_status']) assert.deepEqual(tool(n), { kind: 'judge' }, n);
+});
+
+test('awayMode: in the temp folder, the app\'s own checkouts and other sessions\' scratchpads are not the Worker\'s (T-0717)', () => {
+  const f = { cwd: WT, also: ['D:\\ws\\W-01', 'C:\\Temp', '/tmp'], session: 's-1' };
+  for (const p of ['C:\\Temp\\a.mjs', '/c/Temp/a.mjs', '/tmp/a.mjs', 'C:\\Temp\\claude\\abc\\s-1\\scratchpad\\a.mjs', '/tmp/claude-1000/abc/s-1/scratchpad/a']) assert.equal(insideWork(f, p), true, p);
+  for (const p of ['C:\\Temp\\oma-mergetest\\12\\T-1\\package.json', '/tmp/oma-visual/x', '/tmp/x/../oma-visual/x', 'c:\\temp\\OMA-mergetest', 'C:\\Temp\\claude\\abc\\s-2\\scratchpad\\a.mjs', '/tmp/claude-1000/abc/s-2/a']) assert.equal(insideWork(f, p), false, p);
+  assert.equal(insideWork({ ...f, session: null }, 'C:\\Temp\\claude\\abc\\s-1\\a'), false);
+});
+
+test('awayMode: what "Allow for this task" or an account\'s choice does not let through while away (T-0717)', () => {
+  const locked = (command: string, matches: { rule: string; cmds: number[] }[] = []) => awayLocked({ tool: 'Bash', input: { command }, cwd: POSIX, rule: null, matches });
+  for (const c of ['npm run release', `node -e "require('child_process').execSync('git push --force')"`, 'git push --force origin x', 'cat list.txt | xargs rm -rf']) assert.equal(locked(c), true, c);
+  for (const c of ['npm run typecheck', 'node scripts/a.mjs', 'rm -rf build']) assert.equal(locked(c), false, c);
+  assert.equal(locked('gh api x', [{ rule: 'ask.forcePush', cmds: [0] }]), true);
+  assert.equal(locked('gh api x', [{ rule: 'ask.unread', cmds: [] }]), false);
+  assert.equal(locked('gh api x', [{ rule: 'ask.pushMain', cmds: [0] }]), false);
 });
 
 test('awayMode: why a permission was refused, for the digest and the Worker (T-0717)', () => {

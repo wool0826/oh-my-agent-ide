@@ -18,12 +18,13 @@ import { ghEnv } from './repos';
 import { parseChecks, readiness, type RollupItem } from './prchecks';
 import { nowIso, oneLine, run } from './util';
 import {
-  type AwayAct, type AwayChoice, type AwayInput, type AwayOwn, type AwayVerdict, AwayFlights, awayCardAnswered, awayExpired, awayMergeRef, awayOwnBranch, awayPathWords, awayUntil,
+  type AwayAct, type AwayChoice, type AwayFolders, type AwayInput, type AwayOwn, type AwayVerdict, AwayFlights, awayCardAnswered, awayExpired, awayMergeRef, awayOwnBranch, awayPathWords, awayUntil,
   awayVerdict, cleanAwayHours, endRun, insideDir, insideWork, lateJudgment, refusalText, refusedForUser, withEntry, withHeld,
 } from '../shared/awayMode';
 import { answerLabel } from '../shared/grants';
 import { mockupNote } from '../shared/mockupPick';
 import { branchPrOwned, type ListedPr } from '../shared/prOwner';
+import { shellOf } from '../shared/shellWords';
 import { askLine, decisionName } from '../shared/workerState';
 import { DENY, type AwayMark, type AwayRun, type AwayView, type Decision, type PrChecks, type Task } from '../shared/types';
 
@@ -183,9 +184,12 @@ async function judge(d: Decision, act: AwayAct | null, token: number) {
 /** The folder with its links followed, or null when it is not there. */
 const realDir = (p: string) => { try { return realpathSync.native(p); } catch { return null; } };
 
-/** The Worker's folders besides its worktree: its workspace, and the temp folder, where its scratchpad is. */
-function otherFolders(workerId: string | null): string[] {
-  const temp = [tmpdir(), realDir(tmpdir()), '/tmp', ...(process.platform === 'win32' ? [] : ['/private/tmp'])];
+/**
+ * The Worker's folders besides its worktree: its workspace, and the temp folder, where its scratchpad is. On Windows
+ * only Git Bash takes `/tmp` for it: a file tool or PowerShell would write to `C:\tmp`.
+ */
+function otherFolders(workerId: string | null, tool: string): string[] {
+  const temp = [tmpdir(), realDir(tmpdir()), ...(process.platform !== 'win32' ? ['/tmp', '/private/tmp'] : shellOf(tool) === 'bash' ? ['/tmp'] : [])];
   return [...new Set([workerId ? outputRoot(workerId) : null, ...temp].filter((p): p is string => !!p))];
 }
 
@@ -204,15 +208,15 @@ function escapes(act: AwayAct): boolean {
   if (!act.cwd) return false;
   const root = realDir(act.cwd);
   if (!root) return false;
-  const roots = [root, ...(act.also ?? []).map((p) => realDir(onDisk(p))).filter((p): p is string => !!p)];
+  const real: AwayFolders = { cwd: root, also: (act.also ?? []).map((p) => realDir(onDisk(p))).filter((p): p is string => !!p), session: act.session };
   const words = awayPathWords(act.tool, act.input).filter((w) => insideWork(act, w));
   const bases = [act.cwd, ...words.filter((w) => !insideDir(act.cwd, w)).map(onDisk)];
   for (const w of words) {
     for (const base of bases) {
       let p = resolve(base, onDisk(w));
       while (!existsSync(p) && dirname(p) !== p) p = dirname(p);
-      const real = realDir(p);
-      if (real && !roots.some((r) => insideDir(r, real))) return true;
+      const at = realDir(p);
+      if (at && !insideWork(real, at)) return true;
     }
   }
   return false;
@@ -295,7 +299,7 @@ function take(d: Decision, act: AwayAct | null, late: boolean): boolean {
   if (!kept().on) return false;
   if (awayExpired(kept().on, Date.now())) { end(); return false; }
   const task = d.taskId ? store.task(d.taskId) ?? null : null;
-  const all = act ? { ...act, also: otherFolders(d.workerId) } : null;
+  const all = act ? { ...act, also: otherFolders(d.workerId, act.tool), session: d.workerId ? store.worker(d.workerId)?.sessionId : null } : null;
   const real = all ? { ...all, escapes: escapes(all) } : null;
   const limited = paused();
   if (limited) { wasPaused = true; armLift(); }

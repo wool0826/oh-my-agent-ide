@@ -21,7 +21,7 @@ import { withPermission } from '../../../shared/retro';
 import { runsCommand, shellOf } from '../../../shared/shellWords';
 import { setStatus } from '../../../shared/taskStatus';
 import { ALLOW, ALLOW_TASK, DENY, GRANT_USED, type Decision, type Task, type Worker, type WorkerStatus } from '../../../shared/types';
-import { type AwayAct, awayDenied, awayLock } from '../../../shared/awayMode';
+import { type AwayAct, awayDenied, awayLocked } from '../../../shared/awayMode';
 import { BOT_DRY_RUN_TOOL } from '../../../shared/botBuild';
 import { botToolGate, serverBot } from '../../../shared/botMcp';
 import { readOnlyGate } from '../../../shared/readOnly';
@@ -49,7 +49,7 @@ export function revokeGrant(m: WorkerManager, taskId: string, key: string) {
 
 /** The user is away and the call is a locked kind of action: an "Allow for this task" does not let it through. */
 function lockedAway(w: Worker, tool: string, input: unknown): boolean {
-  return !!store.data.away?.on && (!!awayLock(tool, input, w.cwd) || tool === BOT_DRY_RUN_TOOL);
+  return !!store.data.away?.on && (tool === BOT_DRY_RUN_TOOL || awayLocked(awayAct(tool, input, w.cwd)));
 }
 
 /**

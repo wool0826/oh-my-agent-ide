@@ -10,7 +10,7 @@ import type { PrChecks } from '../src/shared/types';
 // The user has switched the merge rule off, as on the machine where T-0387 found a merge refused by auto mode.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-awayhook-'));
 process.env.OMA_DATA_DIR = tmp;
-fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({ home: path.join(tmp, 'home'), language: 'en', accounts: [], askOff: ['ask.merge', 'ask.pushMain'] }));
+fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({ home: path.join(tmp, 'home'), language: 'en', accounts: [], askOff: ['ask.merge', 'ask.pushMain', 'ask.forcePush'] }));
 
 const WT = 'D:/work/repo';
 const PR = 'https://github.com/o/r/pull/12';
@@ -29,6 +29,12 @@ test('awayHook: while away a PR merge is asked about even with its rule switched
   assert.equal(await decide(true, { command: 'git status' }), null);
   // Another rule the user switched off stays off.
   assert.equal(await decide(true, { command: 'git push origin main' }), null);
+});
+
+test('awayHook: a locked rule the user switched off still refuses while away (T-0717)', () => {
+  const act = awayAct('Bash', { command: 'gh api -X PATCH repos/o/r/git/refs/heads/main -F force=true' }, WT);
+  assert.ok(act.matches?.some((m) => m.rule === 'ask.forcePush'));
+  assert.deepEqual(awayVerdict({ source: 'permission' }, { limited: false, rules: {}, act }), { kind: 'refuse', why: 'locked', rule: 'ask.forcePush' });
 });
 
 test('awayHook: the merge it asks about goes by the merge rule: the task\'s own PR with CI green', () => {

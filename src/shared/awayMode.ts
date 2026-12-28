@@ -14,7 +14,7 @@ import { recommendedOf } from './recommend';
 import { recommendedAnswer } from './decisionParts';
 import { answerWithWords } from './opinion';
 import { commandPaths, hidesOption, pathsOf, searchPatterns, searchRuns, sedReaches, steers, unsaidOption } from './shellPaths';
-import { GIT_RUNS, readShell, shellOf, type Shell, type ShellCmd, type ShellPath } from './shellWords';
+import { GIT_RUNS, readShell, shellOf, type Shell, type ShellCmd, type ShellLine, type ShellPath } from './shellWords';
 import { protectedBranchWhy } from './taskBranch';
 import { ALLOW, type AwayEntry, type AwayMark, type AwayRun, type Decision, type PrChecks } from './types';
 
@@ -85,6 +85,8 @@ export interface AwayFolders {
   cwd: string | null;
   /** Its other folders, named in full: its workspace and the temp folder, where its scratchpad is (T-0717). A delete there stays locked. */
   also?: readonly string[];
+  /** Its Claude Code session, which names its own scratchpad in the temp folder. */
+  session?: string | null;
 }
 
 /** A tool call the decision is about: the tool, what it was given, and the Worker's folders. */
@@ -195,9 +197,18 @@ export function insideDir(dir: string | null, p: string): boolean {
   return !a.split('/').includes('..') && (a === b || a.startsWith(`${b}/`));
 }
 
+/** What others keep in the shared temp folder: the app's checkouts (`oma-mergetest`, where the merge queue runs its tests) and Claude Code's scratchpads. */
+const APART = /^(?:oma-.*|claude(?:-\d+)?)$/i;
+
+/** The path is in a part of the folder that is not the Worker's: only the scratchpad of its own session is. */
+function othersPart(dir: string, p: string, session?: string | null): boolean {
+  const parts = norm(withDrive(dir, p)).slice(norm(dir).length).split('/').filter(Boolean);
+  return APART.test(parts[0] ?? '') && !(session && /^claude/i.test(parts[0]) && parts.includes(session));
+}
+
 /** The path is inside the Worker's worktree, or named in full inside one of its other folders: a relative one is taken from the worktree. */
 export function insideWork(f: AwayFolders, p: string): boolean {
-  return insideDir(f.cwd, p) || (isAbsolute(p) && !!f.also?.some((d) => insideDir(d, p)));
+  return insideDir(f.cwd, p) || (isAbsolute(p) && !!f.also?.some((d) => insideDir(d, p) && !othersPart(d, p, f.session)));
 }
 
 /** The files a file tool names: one, or each of a Codex change of several (`files`). */
@@ -689,21 +700,39 @@ function reversible(act: AwayAct, skip: ReadonlySet<number>, own?: AwayOwn | nul
 const RELEASE_NAME = /(?:^|[:_.@-])(?:deploy|deployment|release|publish)(?=$|[:_.-])/i;
 const releaseName = (w: string | undefined) => !!w && !/\s/.test(w) && RELEASE_NAME.test(w) && !/^(?:test|check|lint)[:_-]|\.(?:test|spec)\./i.test(w);
 const fileName = (p: string) => p.split(/[\\/]/).pop() ?? '';
+/** A folder that holds the scripts of a deploy or a release: `deploy/run.sh`, `scripts/release/start.ts`. */
+const RELEASE_DIR = /(?:^|[\\/])(?:deploy|deployment|publish|(?:scripts?|tools|bin|ci)[\\/]release)[\\/]/i;
+const SCRIPT_FILE = /\.(?:[cm]?[jt]sx?|py|rb|pl|php|sh|bash|zsh|ps1|psm1|cmd|bat|lua|jl|groovy|r)$/i;
 /** Builders whose words are targets (`make deploy`), not files to test. */
 const TARGETS = new Set(['make', 'gmake', 'nmake', 'just', 'rake', 'gradle', 'gradlew', 'mvn', 'mvnw', 'ant', 'task', 'invoke']);
+/** What only checks or installs: the words after it name files, tests or packages, not something it starts. */
+const CHECK_WORD = /^(?:(?:test|check|lint|typecheck)(?:[:_-].*)?|install|i|ci|add|remove|uninstall|update|vitest|jest|mocha|ava|playwright|cypress|eslint|prettier|stylelint|biome|tsc|pytest|ruff|mypy)$/i;
+const TEST_DIR = /(?:^|[\\/])(?:tests?|e2e|__tests__)[\\/]/i;
+/** Options of package managers whose next word is a package or a folder: `pnpm --filter deploy-tools build`. */
+const PKG_VALUE = /^(?:-F|--filter|--workspace|-C|--prefix|--dir|--cwd)$/;
 
-/** The command runs a script, a target or a program named for a release: `npm run release`, `make deploy`, `bash scripts/publish.sh`. */
+/** A word that names a script or program of a release: by its own name, or by the folder a script is in. A data file (`release-notes.md`) is none. */
+function releaseWord(w: string): boolean {
+  if (/\s/.test(w) || (/\.[a-z]\w*$/i.test(w) && !SCRIPT_FILE.test(w))) return false;
+  return releaseName(fileName(w)) || (RELEASE_DIR.test(w) && !/\.(?:test|spec)\./i.test(w));
+}
+
+/**
+ * The command runs a script, a target or a program named for a release: `npm run release`, `make deploy`,
+ * `bash scripts/publish.sh`, `npx tsx scripts/release.ts`, `pnpm --filter web deploy`, `uv run scripts/deploy.py`.
+ */
 function runsRelease(c: ShellCmd): boolean {
-  const words = c.args.filter((a) => !isFlag(a));
-  const tool = runnerTool(c);
-  if (tool) return releaseName(tool.tool);
-  if (PKG.has(c.prog)) {
-    const run = words.findIndex((w) => /^run(?:-script)?$/i.test(w));
-    return releaseName(run >= 0 ? words[run + 1] : words[words[0] === 'workspace' ? 2 : 0]);
-  }
+  if (releaseName(c.name)) return true;
+  const words = c.args.filter((a, i) => !isFlag(a) && !PKG_VALUE.test(c.args[i - 1] ?? ''));
   if (TARGETS.has(c.prog)) return words.some(releaseName);
-  if (SCRIPT_HOSTS.has(c.prog) || SHELLS.has(c.prog) || c.prog === 'source' || c.prog === '.') return releaseName(fileName(words[0] ?? ''));
-  return releaseName(c.name);
+  const starts = SCRIPT_HOSTS.has(c.prog) || SHELLS.has(c.prog) || PKG.has(c.prog) || PKG_RUNNERS.has(c.prog) || c.prog === 'source' || c.prog === '.'
+    || (!!BUILD_SUBS[c.prog] && /^(?:run|r|tool)$/.test(words[0] ?? ''));
+  if (!starts) return false;
+  for (const w of words) {
+    if (CHECK_WORD.test(w) || TEST_DIR.test(w)) return false;
+    if (releaseWord(w)) return true;
+  }
+  return false;
 }
 
 /** Programs a script may start whose locked uses can be read from its text. */
@@ -713,29 +742,91 @@ const IN_CODE = /(?<![\w./-])(?:git|gh|npm|pnpm|yarn|bun|npx|cargo|twine|docker|
 function codeLock(code: string, cwd: string | null): AwayLock | null {
   for (const m of code.replace(/["'`,[\](){}\\]+/g, ' ').matchAll(IN_CODE)) {
     for (const c of readShell(m[0], 'bash').cmds) {
-      const lock = cmdLock(c, cwd) ?? (runsRelease(c) ? 'release' : null);
+      // Text in code runs on after the command, so only its first words are read for a name.
+      const lock = cmdLock(c, cwd) ?? (runsRelease({ ...c, args: c.args.slice(0, 3) }) ? 'release' : null);
       if (lock) return lock;
     }
   }
   return null;
 }
 
-/** The line deletes somewhere outside the worktree without naming the place in the delete: after a `cd`, in a `-C` folder, through a link, or for what a search outside finds. */
-function deletesElsewhere(act: AwayAct, cmds: ShellCmd[], shell: Shell): boolean {
-  const out = (p: string) => !insideDir(act.cwd, p);
-  let gone = !!act.escapes;
-  const searched = cmds.some((c) => /^(?:find|fd|fdfind|ls|get-childitem|gci)$/.test(c.prog) && c.args.some((a) => pathWord(a) && out(a)));
-  for (const c of cmds) {
-    if (CD.has(c.prog)) {
-      const to = c.args.filter((a) => a && !isFlag(a));
-      if (!to.length || to.some((a) => /^[-+]$/.test(a) || out(a))) gone = true;
-      continue;
-    }
-    if (!REMOVERS.has(c.prog) && !cmdTags(c)?.includes('delete')) continue;
-    if (gone || (c.fed && searched) || c.dirs?.some((d) => pathsOf(d, shell).some((x) => !x.live && out(x.path)))) return true;
+/** What a word that is one variable may hold, from the line's own `NAME=value` and `for NAME in …`; null when the line does not say. */
+function heldBy(word: string, line: ShellLine): string[] | null {
+  const name = /^\$(?:(\w+)|\{(\w+)\})(?=[\\/]|$)/.exec(word);
+  if (!name || line.cmds.some((c) => /^(?:read|printf|mapfile|readarray|eval|source|\.)$/.test(c.prog))) return null;
+  const n = name[1] ?? name[2];
+  const loops = line.cmds.filter((c) => c.prog === 'for' && c.args[0] === n);
+  const held = [...line.vars.filter((v) => v.startsWith(`${n}=`)).map((v) => v.slice(n.length + 1)), ...loops.flatMap((c) => c.args.slice(2))];
+  if (!held.length || line.vars.some((v) => v.startsWith(`${n}+=`)) || held.some((v) => !v || /[$`%{]/.test(v))) return null;
+  return held.map((v) => v + word.slice(name[0].length));
+}
+
+const SEARCHES = /^(?:find|fd|fdfind|ls|get-childitem|gci|grep|rg)$/;
+/** Commands of a pipe that pass on some of the names they get. */
+const FILTERS = /^(?:grep|head|tail|sort|uniq|tr|where-object|select-object|xargs)$/;
+
+/** The names a delete gets from a pipe come from a search inside the worktree: what stands before it, over the filters between. */
+function fedInside(cmds: ShellCmd[], at: number, out: (p: string) => boolean): boolean {
+  for (let i = at - 1; i >= 0; i--) {
+    const c = cmds[i];
+    if (FILTERS.test(c.prog) && c.args.filter((a) => !isFlag(a)).length < 2) continue;
+    if (c.prog === 'git') return c.args[0] === 'ls-files';
+    if ((c.prog === 'grep' || c.prog === 'rg') && !c.args.some((a) => /^-[a-z]*l[a-z]*$|^--files/i.test(a))) return false;
+    return SEARCHES.test(c.prog) && !c.fed && !c.live?.length && !c.args.some((a) => pathWord(a) && out(a));
   }
   return false;
 }
+
+/**
+ * The line deletes outside the worktree, or where it does not say, without naming the place in the delete: after a
+ * `cd`, in a `-C` folder, through a link, by a variable, or for names that come from a pipe.
+ */
+function deletesElsewhere(act: AwayAct, line: ShellLine, shell: Shell): boolean {
+  const out = (p: string) => !insideDir(act.cwd, p);
+  /** The word, as the shell reads it, may name something outside. */
+  const mayLeave = (a: string, live: boolean) => {
+    const words = live ? heldBy(a, line) : [a];
+    return !words || words.some((w) => pathsOf({ path: w, live: false }, shell).some((x) => x.live || out(x.path)));
+  };
+  let gone = !!act.escapes;
+  for (const [at, c] of line.cmds.entries()) {
+    const live = (i: number) => !!c.live?.includes(i);
+    if (CD.has(c.prog)) {
+      const to = c.args.flatMap((a, i) => (a && !isFlag(a) ? [i] : []));
+      if (!to.length || to.some((i) => /^[-+]$/.test(c.args[i]) || mayLeave(c.args[i], live(i)))) gone = true;
+      continue;
+    }
+    const remover = REMOVERS.has(c.prog);
+    if (!remover && !cmdTags(c)?.includes('delete')) continue;
+    if (gone || c.dirs?.some((d) => mayLeave(d.path, d.live))) return true;
+    // `find DIR… -delete`: its folders stand before its first option.
+    const upTo = c.prog === 'find' ? c.args.findIndex((a) => a.startsWith('-')) : remover ? c.args.length : 0;
+    const targets = c.args.flatMap((a, i) => (i < upTo && a && !isFlag(a) && !(/^\/[A-Za-z]$/.test(a) && c.prog !== 'rm') && !(c.slot && a.includes(c.slot)) ? [i] : []));
+    if (targets.some((i) => mayLeave(c.args[i], live(i)))) return true;
+    if ((c.fed || (remover && !targets.length)) && !fedInside(line.cmds, at, out)) return true;
+  }
+  return false;
+}
+
+/** A push whose variable may be `--force`, `+branch` or `:branch`, by what the line sets. */
+function hidesForce(line: ShellLine): boolean {
+  return line.cmds.some((c) => c.prog === 'git' && c.args[0] === 'push' && !!c.live?.length) && (hidesOption(line) || line.vars.some((v) => /^\w+\+?=[+:]/.test(v)));
+}
+
+/** The words of a connector tool's own name: `mcp__github__create_release` → create, release. */
+const toolWords = (tool: string) => (tool.split('__').pop() ?? '').replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase().split(/[^a-z0-9]+/);
+const readsOnly = (words: string[]) => /^(?:get|list|read|search|fetch|find|view|describe|show|query|count)$/.test(words[0] ?? '');
+
+/** A connector's tool that releases or deletes, by its name; a message out is awayLock's. */
+function connectorLock(tool: string): AwayLock | null {
+  const words = tool.startsWith('mcp__') ? toolWords(tool) : [];
+  if (readsOnly(words)) return null;
+  if (words.some((w) => /^(?:deploy|deployment|release|publish|rollback|promote)$/.test(w))) return 'release';
+  return words.some((w) => /^(?:delete|remove|destroy|purge)$/.test(w)) ? 'remoteDelete' : null;
+}
+
+/** A connector's tool that merges a PR: which one is not read, so it is not known to be the task's own. */
+const connectorMerges = (tool: string) => tool.startsWith('mcp__') && !readsOnly(toolWords(tool)) && toolWords(tool).includes('merge');
 
 /**
  * A locked kind of action the call does without a command that names it, or null. Only for a call that is asked about:
@@ -743,17 +834,26 @@ function deletesElsewhere(act: AwayAct, cmds: ShellCmd[], shell: Shell): boolean
  */
 function impliedLock(act: AwayAct): AwayLock | null {
   const shell = shellOf(act.tool);
-  if (!shell) return null;
+  if (!shell) return connectorLock(act.tool);
   const text = String(((act.input ?? {}) as Record<string, unknown>).command ?? '');
   const line = readShell(text, shell);
+  if (hidesForce(line)) return 'forcePush';
   if (line.cmds.some(runsRelease)) return 'release';
-  if (deletesElsewhere(act, line.cmds, shell)) return 'outsideDelete';
+  if (deletesElsewhere(act, line, shell)) return 'outsideDelete';
   const code = [
     ...line.cmds.filter(runsCode).map((c) => c.args.join(' ')),
     ...readDocs(text).docs.filter((d) => readShell(d.head, shell).cmds.some((c) => SCRIPT_HOSTS.has(c.prog))).map((d) => d.body),
     ...(line.unread ? [withoutDocs(text)] : []),
   ];
   return codeLock(code.join('\n'), act.cwd);
+}
+
+/** Rules whose every match is a locked action the line names: they hold while away even when switched off. */
+export const lockedRule = (rule: string) => rule !== 'ask.unread' && (AWAY_LOCKED_RULES as readonly string[]).includes(rule);
+
+/** A call that is asked about is a locked kind of action, read every way: neither "Allow for this task" nor an account's choice lets it through while away. */
+export function awayLocked(act: AwayAct): boolean {
+  return !!(awayLock(act.tool, act.input, act.cwd) ?? impliedLock(act)) || !!act.matches?.some((m) => lockedRule(m.rule));
 }
 
 // ---- the verdict ----
@@ -865,7 +965,7 @@ function ruleVerdict(rule: string, cmds: ShellCmd[], x: AwayInput): AwayVerdict 
   if (rule === 'ask.forcePush' && cmds.length && cmds.every((c) => pushesOwnBranch(c, x.own))) return { kind: 'auto', answer: ALLOW };
   // A line that could not be read to its end names no action of its own: what it may do is for the judge (T-0717).
   if (rule === 'ask.unread') return { kind: 'judge' };
-  if ((AWAY_LOCKED_RULES as readonly string[]).includes(rule)) return { kind: 'refuse', why: 'locked', rule };
+  if (lockedRule(rule)) return { kind: 'refuse', why: 'locked', rule };
   if (rule === 'ask.merge') {
     if (!cmds.length || !cmds.every((c) => mergesTaskPr(c, x.prUrl, x.own))) return { kind: 'refuse', why: 'pr' };
     return canMerge(x.pr) && (x.pr?.ci === 'passing' || x.pr?.ci === 'none') ? { kind: 'auto', answer: ALLOW } : { kind: 'refuse', why: 'ci' };
@@ -917,6 +1017,7 @@ function permissionVerdict(x: AwayInput): AwayVerdict {
   const own = shell ? ownForLine(x.own, text, cmds.length) : null;
   const lock = awayLock(act.tool, act.input, act.cwd, own) ?? impliedLock(act);
   if (lock) return { kind: 'refuse', why: 'locked', lock };
+  if (connectorMerges(act.tool)) return { kind: 'refuse', why: 'pr' };
   const matches: AwayMatch[] = act.matches?.length ? act.matches : act.rule ? [{ rule: act.rule, cmds: [] }] : [];
   // A line that points gh at another repository or host by a variable merges no PR of the task's (T-0539).
   const prUrl = shell && otherRepoVar(text) ? null : x.prUrl;
