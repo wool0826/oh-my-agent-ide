@@ -197,9 +197,9 @@ export async function jumpToChat(id: string, query = ''): Promise<boolean | null
     ui.chatOlder = [...r.items, ...ui.chatOlder];
   }
   if (!chatHeld().some((c) => c.id === id)) return false;
-  // A line drawn inside a hand-out card: the card, opened.
-  const at = lineAnchor(chatHeld(), id);
-  ui.chatFrom = at;
+  // A line drawn in a request's card: the card, opened.
+  const { from, msg: at } = lineAnchor(chatHeld(), id, $('#chat-thread'));
+  ui.chatFrom = from;
   ui.lastChatKey = '';
   // The top is within reach right after the jump: the page before the message waits until the user scrolls up.
   holdTop($('#chat-thread'));

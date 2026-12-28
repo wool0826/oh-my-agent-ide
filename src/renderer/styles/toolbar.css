@@ -188,7 +188,7 @@ circle.lv-g { stroke: var(--meter-ok); } circle.lv-y { stroke: var(--meter-cauti
 .tbtn:hover { color: var(--text-primary); }
 .tbtn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
 .tbtn svg { width: var(--icon-md); height: var(--icon-md); }
-/* "Sleep when done" armed: the moon in accent with the 2px ring, no fill. */
+/* "Sleep when done" armed: its icon in accent with the 2px ring, no fill. */
 .tbtn[aria-pressed="true"] { color: var(--accent-text); box-shadow: 0 0 0 2px var(--accent), var(--shadow-2); }
 /* Next waiting item (T-0180): the ask glyph and its count in one pill; the only count on the strip. */
 .tbtn.wide { width: auto; display: inline-flex; align-items: center; gap: var(--space-6); padding: 0 var(--space-12); font-size: var(--fs-caption); font-weight: 500; color: var(--text-primary); }

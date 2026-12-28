@@ -3,6 +3,7 @@ import { hasSpend } from '../../shared/spend';
 import { POP_GAP } from '../../shared/menu';
 import { Box, chatAll, olderChat, renderChat, rootEl, renderChips, spendHtml } from '../ui/chat';
 import { lineAnchor, quotedScope } from '../ui/handouts';
+import { cardEl } from '../ui/cardHold';
 import { leaveRerun } from '../ui/rerun';
 import { MENU_SEP, menuHead, mrow } from '../ui/popup';
 import { pickShellFolder, pickShellTo, toggleShellAsk } from '../ui/shell';
@@ -119,12 +120,12 @@ export async function chatAct(a: string, el: HTMLElement, e: Event, pass: () => 
       if (msg) { flashCard(msg); break; }
       // A task's scope is in the task's row, not a message of its own.
       const line = th?.id === 'chat-thread' ? quotedScope(chatAll(), el.dataset.quote ?? '') : null;
-      const at = line && lineAnchor(chatAll(), line);
-      if (!at) { toast(t('reply.gone')); break; }
+      if (!line) { toast(t('reply.gone')); break; }
+      const at = lineAnchor(chatAll(), line, $('#chat-thread')).msg;
       renderChat();
       const card = () => th!.querySelector<HTMLElement>(`[data-msg="${CSS.escape(at)}"]`);
       // The card starts above the page shown: the chat from there on.
-      if (!card() && (await jumpToChat(line!)) === null) break;
+      if (!card() && (await jumpToChat(line)) === null) break;
       const to = card();
       if (to) flashCard(to); else toast(t('reply.gone'));
       break;
@@ -141,7 +142,15 @@ export async function chatAct(a: string, el: HTMLElement, e: Event, pass: () => 
       document.querySelector<HTMLElement>(`.hand-h[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
       break;
     }
-    // The scope of a task in its row of the hand-out block.
+    // The mark where a request's card went down from: to the card.
+    case 'hand-go': {
+      const card = cardEl($('#chat-thread'), id);
+      if (!card) break;
+      flashCard(card);
+      card.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+      break;
+    }
+    // The scope of a task in its row of the request's card.
     case 'scope-fold': {
       if (!ui.scopeOpen.delete(id)) ui.scopeOpen.add(id);
       renderChat();

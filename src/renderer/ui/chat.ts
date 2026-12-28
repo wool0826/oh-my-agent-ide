@@ -11,11 +11,10 @@ import { entryShown } from '../../shared/memoryEdit';
 import { ALLOW, ALLOW_TASK, DENY } from '../../shared/types';
 import { stepView } from '../../shared/steps';
 import { taskMinutes } from '../../shared/taskList';
-import { lastFailed, plainStatus, stepText } from '../../shared/workerState';
+import { plainStatus, stepText } from '../../shared/workerState';
 import { dayWord, keepPick } from '../../shared/insPanes';
-import { isHandout } from '../../shared/handouts';
 import { titledLists } from '../../shared/titledList';
-import { handoutHtml, handoutKey, layHandouts, redrawHandouts } from './handouts';
+import { continueBtn, inCard, layCards, layoutKey, newsOf, paintCards, placesOf, requestHtml, withCards } from './handouts';
 import { layWorkerRefs, paintWorkerRefs, workerRefsHtml } from './workerRef';
 import { EV_KINDS, evBadge, eventBlocks, type EvBlock, type EvRow } from '../../shared/chatEvents';
 import { type Key } from '../../shared/i18n';
@@ -269,8 +268,7 @@ function failureHtml(c: ChatItem) {
   const v = still ? stepView(x) : null;
   const at = v && !v.allDone ? stepText(t, v, true) : '';
   const why = still ? plainStatus(x.summary) : c.text;
-  const last = workerTask(w)?.id === x.id;
-  const go = still && last && lastFailed(w, x) ? iconBtn('s-play', t('wk.continueWho', { id: w.id }), `data-action="worker-continue" data-id="${esc(w.id)}"`) : '';
+  const go = continueBtn(x, w);
   const conv = iconBtn('s-chat', t('chat.viewWorker', { id: w.id }), `data-action="open-worker" data-id="${esc(w.id)}"`);
   return `<div class="attach fail" data-task="${esc(x.id)}" data-src="card:${esc(x.id)}">${zonesHtml({
     head: `<span class="tile">${sym('s-alert', 'c-error')}</span><b${titleTip(x)}>${esc(taskName(x))}</b><span class="pill" data-tone="danger">${t('st.failed')}</span>`,
@@ -331,7 +329,7 @@ function evRowHtml(c: ChatItem, then = false) {
     // Still where it failed: the badge says how many steps were done, and it can go on from there.
     const v = stepView(x);
     if (x.status === 'failed' && !x.stopped && v && !v.allDone) Object.assign(b, { key: 'evb.failedAt', vars: { ...b.vars, n: v.done, max: v.total } });
-    if (x.status === 'failed' && !x.stopped && workerTask(w)?.id === x.id && lastFailed(w, x)) go = iconBtn('s-play', t('wk.continueWho', { id: w.id }), `data-action="worker-continue" data-id="${esc(w.id)}"`);
+    go = continueBtn(x, w);
   }
   const chip = e.task ? `<span class="evid">${esc(e.task)}</span>` : '';
   const name = w ? `<button type="button" class="evt" data-action="open-worker" data-id="${esc(w.id)}" data-tip="${esc(c.text)}">${esc(title)}</button>` : `<span class="evt" data-tip="${esc(c.text)}">${esc(title)}</span>`;
@@ -389,7 +387,7 @@ export function chatItemHtml(c: ChatItem) {
   switch (c.kind) {
     case 'user': return c.by ? senderLine(c, c.by) : userBub(c, c.text);
     case 'dispatcher': return replyable(`<div class="bub ai">${titledLists(workerRefsHtml(md(c.text), c))}${markBtnHtml({ box: 'chat', chatId: c.id, who: 'dispatcher', ts: c.ts, text: c.text }, 'corner')}</div>`, 'chat', 'Dispatcher', c.text, c.id, c.id);
-    case 'event': return isHandout(c) ? handoutHtml(c) : `<span class="event">${sym('s-cpu', 'c-run')}<span>${refsHtml(linkify(esc(c.text)))}</span></span>`;
+    case 'event': return requestHtml(c) ?? `<span class="event">${sym('s-cpu', 'c-run')}<span>${refsHtml(linkify(esc(c.text)))}</span></span>`;
     case 'decision': return answeredHtml(c);
     case 'error': return failureHtml(c) ?? `<span class="event err">${sym('s-alert', 'c-error')}<span>${esc(c.text)}</span></span>`;
     case 'auto': {
@@ -547,33 +545,28 @@ export function renderChat(force = false, older = false) {
   // Pages no longer shown are let go; scrolling up loads them again.
   if (from > 0 && ui.chatOlder.length && !ui.chatOlder.includes(all[from])) ui.chatOlder = [];
   const earlier = from > 0 || chatHasEarlier(held);
-  const hidden = layHandouts(all, from);
+  layCards(th, all, held, from, force, () => { if (S) renderChat(); });
   layTaskLines(all, !chatHasEarlier(held));
-  const key = `${lang()}:${s.setupNeeded}:${s.preflightFailed}:${s.repos.length > 0}:${ui.chatFrom}:${all.length - from}:${s.chat[s.chat.length - 1]?.id}:${earlier}:${ui.loadingOlder.has('chat')}:${s.dispatcher.busy}:${s.dispatcher.statusText}:${s.autoAnswers.filter((a) => a.corrected).length}:${ui.mergeAsk}:${[...ui.mergeSent.keys()].join()}:${s.mergeQueue.map((e) => `${e.prUrl}${e.phase}${e.left ? '-' : ''}`).join()}:${shellKey(all.slice(from))}:${s.tasks.map((x) => x.status + x.prUrl + x.prState + (x.prChecks ? JSON.stringify(x.prChecks) : '')).join()}:${diffKey(s.tasks, s.workers)}:${[...ui.evOpen].join()}:${[...hidden].join()}:${taskLineKey(all.slice(from))}`;
-  // The hand-out blocks follow their tasks: a step done or a decision answered draws those blocks again, and the Worker
+  const key = `${lang()}:${s.setupNeeded}:${s.preflightFailed}:${s.repos.length > 0}:${ui.chatFrom}:${all.length - from}:${s.chat[s.chat.length - 1]?.id}:${earlier}:${ui.loadingOlder.has('chat')}:${s.dispatcher.busy}:${s.dispatcher.statusText}:${s.autoAnswers.filter((a) => a.corrected).length}:${ui.mergeAsk}:${[...ui.mergeSent.keys()].join()}:${s.mergeQueue.map((e) => `${e.prUrl}${e.phase}${e.left ? '-' : ''}`).join()}:${shellKey(all.slice(from))}:${s.tasks.map((x) => x.status + x.prUrl + x.prState + (x.prChecks ? JSON.stringify(x.prChecks) : '')).join()}:${diffKey(s.tasks, s.workers)}:${[...ui.evOpen].join()}:${layoutKey(all)}:${taskLineKey(all.slice(from).filter((c) => !inCard(c)))}`;
+  // The request cards follow their tasks: a step done or a decision answered draws those cards again, and the Worker
   // buttons only change their state. No message is made again for it (T-0688).
-  const hands = handoutKey();
   if (!force && !older && key === ui.lastChatKey) {
-    const moved = hands !== ui.lastHandKey && redrawHandouts(th, all);
-    ui.lastHandKey = hands;
+    const moved = paintCards(th);
     if ((paintWorkerRefs(th) || moved) && nearBottom) toEnd(th);
     if (moved) refreshFind('chat-thread');
     return;
   }
   ui.lastChatKey = key;
-  ui.lastHandKey = hands;
   // Pieces of whole elements, so those that stay the same keep theirs (setThread).
   let pieces: string[] = earlier ? [olderBtn('chat', ui.loadingOlder.has('chat'))] : [];
   let last = 0;
   layWorkerRefs(all);
   // The same error said again right after itself (e.g. every account at its limit) shows once with a count.
-  const listed: { c: ChatItem; n: number }[] = [];
-  for (const c of all.slice(from)) {
+  const listed: { c: ChatItem; n: number; i: number }[] = [];
+  for (const { c, i } of withCards(all, from)) {
     const prev = listed[listed.length - 1];
-    // A later hand-out of the turn, and a task's scope, are drawn in the block the turn's first hand-out opens.
-    if (hidden.has(c.id)) continue;
     if (prev && c.kind === 'error' && prev.c.kind === 'error' && prev.c.text === c.text && !c.ref && !prev.c.ref) { prev.n++; continue; }
-    listed.push({ c, n: 1 });
+    listed.push({ c, n: 1, i });
   }
   // Events next to each other are one block, drawn where its first line is (shared/chatEvents.ts).
   evTimes = new Map(listed.filter((x) => x.n > 1).map((x) => [x.c.id, x.n]));
@@ -582,13 +575,12 @@ export function renderChat(force = false, older = false) {
   for (const b of evBlocks.values()) for (const c of [...b.rows.flatMap((r) => [r.c, ...r.then]), ...b.pinned]) headOf.set(c.id, b.id);
   const items = listed.filter(({ c }) => (headOf.get(c.id) ?? c.id) === c.id);
   // What arrived since the last render comes in with a short rise: everything after the marker (styles.css, .new-from).
-  const seenAt = older ? -1 : listed.findIndex(({ c }) => c.id === ui.chatSeen);
-  const tail = listed[listed.length - 1]?.c.id ?? null;
-  // Only what is new is read out (L14): the last line from the app or an agent since the previous draw.
-  if (seenAt >= 0 && !older) {
-    const fresh = listed.slice(seenAt + 1).map(({ c }) => c).filter((c) => c.kind !== 'user');
-    if (fresh.length) announce(fresh[fresh.length - 1].text);
-  }
+  const seen = older ? -1 : all.findIndex((c) => c.id === ui.chatSeen);
+  const fresh = seen >= from ? all.slice(seen + 1) : [];
+  const seenAt = seen >= from ? listed.reduce((at, x, i) => (x.i <= seen ? i : at), -1) : -1;
+  // Only what is new is read out (L14): the last line from the app or an agent since the previous draw, in a card or not.
+  const said = newsOf(fresh).filter((c) => c.kind !== 'user').pop();
+  if (said) announce(said.text);
   // The marker goes before the block the first new line is drawn in, unless that block was already there.
   const next = seenAt >= 0 ? listed[seenAt + 1]?.c.id : undefined;
   const nextHead = next ? headOf.get(next) ?? next : null;
@@ -606,8 +598,8 @@ export function renderChat(force = false, older = false) {
     const b = layout[i];
     if (br !== null && (!b || b.start)) { pieces.push(br + '</div>'); br = null; }
     // The "new" marker goes in before the message; a reply's goes inside its branch, which stays right under its root.
-    const fresh = i === mark ? NEW_FROM : '';
-    if ((!b || b.late && b.start) && fresh) pieces.push(fresh);
+    const newFrom = i === mark ? NEW_FROM : '';
+    if ((!b || b.late && b.start) && newFrom) pieces.push(newFrom);
     const ts = Date.parse(c.ts);
     // No time line inside a branch, or between a root and the branch right under it.
     if ((!b || b.late && b.start) && ts - last > 30 * 60_000) pieces.push(`<span class="stamp">${hhmm(c.ts)}</span>`);
@@ -615,8 +607,8 @@ export function renderChat(force = false, older = false) {
     if (b) {
       const r = items[b.root].c;
       // A late branch had its "new" marker before its time line; a near one keeps it inside, under its card.
-      if (b.start) br = `<div class="br${b.late ? ' late' : ''}" data-k="${esc(r.id)}" role="group" aria-label="${esc(t('chat.repliesTo', { title: rootWhat(r, 60) }))}">${b.late ? branchTag(r) : fresh}`;
-      else br = (br ?? '') + fresh;
+      if (b.start) br = `<div class="br${b.late ? ' late' : ''}" data-k="${esc(r.id)}" role="group" aria-label="${esc(t('chat.repliesTo', { title: rootWhat(r, 60) }))}">${b.late ? branchTag(r) : newFrom}`;
+      else br = (br ?? '') + newFrom;
       br += branchRow(c, r, threadOf(b.root));
       continue;
     }
@@ -632,12 +624,12 @@ export function renderChat(force = false, older = false) {
   // A first start: a few starts that fill the composer for the user to finish. Nothing is sent.
   // With no account nothing can be handed out yet: the steps that get there instead (A1).
   if (!all.length && !earlier) pieces = [gettingStarted(s.setupNeeded, all.length) ? setupHtml() : emptyView('s-chat', t('chat.emptyTitle'), `<div class="starts">${STARTS.map((key) => `<button type="button" class="btn" data-action="chat-start" data-text="${esc(t(key))}">${t(key)}</button>`).join('')}</div>`)];
-  ui.chatSeen = tail;
+  ui.chatSeen = all[all.length - 1]?.id ?? null;
   const jf = jumpHasFocus(th);
   setThread(th, pieces, nearBottom || force, older, () => void paintWorkerRefs(th));
   watchPreviews(th);
   // Scrolled up, what came in below shows as a count on the jump button.
-  jumpAfterDraw(th, 'chat', seenAt >= 0 ? listed.length - seenAt - 1 : 0, nearBottom || force, jf);
+  jumpAfterDraw(th, 'chat', placesOf(fresh), nearBottom || force, jf);
   refreshFind('chat-thread');
   relight(th);
   markReplyTarget('chat');

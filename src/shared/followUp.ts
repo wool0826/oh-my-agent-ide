@@ -7,6 +7,7 @@
 // while ago goes on, as before (its PR may be the next step).
 
 import { withoutFakeScript } from './fakeScript';
+import { sameAs } from './requests';
 import { firstMarks } from './retro';
 import { shellOf } from './shellWords';
 import { canReopen, DELIVERED, workSettled } from './taskStatus';
@@ -55,7 +56,7 @@ export function followUpTask(parent: Task, x: { id: string; title: string; promp
     id: x.id, title: x.title, prompt: x.prompt, kind: 'code', repo: parent.repo,
     workerId: parent.workerId, status: 'running', branch: null, prUrl: null, prState: null, summary: null, files: [],
     createdAt: x.now, updatedAt: x.now, startedAt: x.now, finishedAt: null, reviewSyncedAt: null, seenCommentIds: [],
-    afterTaskId: null, mergedAt: null, history: firstMarks('running', x.now), parentId: parent.id,
+    afterTaskId: null, mergedAt: null, history: firstMarks('running', x.now), parentId: parent.id, request: sameAs(parent),
     ...(parent.model ? { model: parent.model } : {}),
     ...(parent.account ? { account: parent.account } : {}),
   };

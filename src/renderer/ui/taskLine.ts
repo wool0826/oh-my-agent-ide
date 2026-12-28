@@ -26,7 +26,7 @@ export const titleTip = (x: Task | null | undefined) => { const other = x ? othe
 export const evName = (c: ChatItem, x: Task | null | undefined): string | undefined => (x && (!c.ev?.title || c.ev.title === x.title) ? taskName(x) : c.ev?.title);
 
 /** Merged, but not where it is used yet, as far as the app knows. */
-const notDeployed = (x: Task) => undeployed(x, { scripts: S!.scripts, afterMerge: S!.afterMerge, appBehind: S!.appBehind });
+export const notDeployed = (x: Task) => undeployed(x, { scripts: S!.scripts, afterMerge: S!.afterMerge, appBehind: S!.appBehind });
 
 /** Of the thread drawn last: the tasks handed out with each task, and those made from each answer. */
 let batch = new Map<string, string[]>();
@@ -109,14 +109,24 @@ function madeHtml(c: ChatItem): string {
   return `<span class="tl-made">${thenIcon()}${list.slice(0, MADE_MAX).map((x) => nameBtn('tl-n', taskName(x), x, fullName(x))).join('')}${rest.length ? `<span data-tip="${esc(rest.map(taskName).join('\n'))}">+${rest.length}</span>` : ''}</span>`;
 }
 
+type SaidGroup = ReturnType<typeof saidGroups>[number];
+const alone = (groups: SaidGroup[]) => groups.length === 1 && !groups[0].names.some(Boolean);
+const groupPick = (g: SaidGroup) => g.pick || t('tl.none');
+const groupText = (g: SaidGroup) => `${g.names.join(' · ')} → ${groupPick(g)}`;
+
 /** The picks of an answer: the one alone, or each with the questions it answers. */
 function picksHtml(s: DecisionSaid): string {
   const groups = saidGroups(s.a);
-  if (groups.length === 1 && !groups[0].names.some(Boolean)) return groups[0].pick ? `<small>${esc(groups[0].pick)}</small>` : '';
-  const pick = (g: (typeof groups)[number]) => g.pick || t('tl.none');
+  if (alone(groups)) return groups[0].pick ? `<small>${esc(groups[0].pick)}</small>` : '';
   const rest = groups.slice(GROUPS_MAX);
-  return groups.slice(0, GROUPS_MAX).map((g) => `<small>${esc(g.names.join(' · '))} → <b>${esc(pick(g))}</b></small>`).join('')
-    + (rest.length ? `<small data-tip="${esc(rest.map((g) => `${g.names.join(' · ')} → ${pick(g)}`).join('\n'))}">+${rest.length}</small>` : '');
+  return groups.slice(0, GROUPS_MAX).map((g) => `<small>${esc(g.names.join(' · '))} → <b>${esc(groupPick(g))}</b></small>`).join('')
+    + (rest.length ? `<small data-tip="${esc(rest.map(groupText).join('\n'))}">+${rest.length}</small>` : '');
+}
+
+/** An answer in plain words, for a tooltip: the question, and the picks under it. */
+export function picksText(s: DecisionSaid): string {
+  const groups = saidGroups(s.a);
+  return [s.q, ...(alone(groups) ? [groups[0].pick] : groups.map(groupText))].filter(Boolean).join('\n');
 }
 
 /** An answered decision: the question, the picks in words and the tasks made from it. Saved before T-0694: its sentence. */

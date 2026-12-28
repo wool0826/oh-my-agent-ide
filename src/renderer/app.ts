@@ -7,6 +7,7 @@ import { slideOlder } from '../shared/paging';
 import { type View } from '../shared/history';
 import { gettingStarted } from '../shared/firstStart';
 import { checkAway, markSeen, bindBranches, renderChatInspector, tickDispatcher, tickDecisions } from './ui/chat';
+import { watchTyping } from './ui/cardHold';
 import { bindQueueDrag, queueKeys } from './ui/queue';
 import { bindBoard, boardKeys, renderBoard } from './ui/board';
 import { markBrokenShot, wireShotZoom } from './ui/shotview';
@@ -248,6 +249,7 @@ function init() {
   bindTerm();
   bindDock();
   bindBranches();
+  watchTyping();
   bindMarks();
   void loadMarks().then(() => { if (ui.insTab === 'mark') renderChatInspector(); });
   // The Changes tab's keys, and its redraw when the pane crosses the width side by side needs (item 10A).

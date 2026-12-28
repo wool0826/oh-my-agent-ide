@@ -20,6 +20,7 @@ import { rankOptions } from '../../../shared/recommend';
 import { decisionRefs, toRef } from '../../../shared/decisionRefs';
 import { makeParts, type PartAsk } from '../../../shared/decisionParts';
 import { mockupTaskOf } from '../../../shared/mockupPick';
+import { cardRequest, sameAs } from '../../../shared/requests';
 import type { Dispatcher } from '../dispatcher';
 
 /** request_decision's and update_decision's deadline (T-0513, shared/decisionDeadline.ts). */
@@ -54,6 +55,8 @@ export function postDecision(disp: Dispatcher, a: { question: string; options?: 
   // The mock-up task its options come from (T-0520): named, or the one whose report named one of its refs.
   const mockup = mockupTaskOf(a.mockup_task_id, [...refs, ...(parts ?? []).flatMap((p) => ('refs' in p ? p.refs : []))], store.data.tasks);
   if (a.mockup_task_id?.trim() && !mockup) throw new CardError(`No such task: ${a.mockup_task_id}.`);
+  const from = mockup ? store.task(mockup) : null;
+  const request = from ? sameAs(from) : disp.request.now;
   const card = createDecision({
     source: 'dispatcher', workerId: null, taskId: null, title: a.question, detail: a.context ?? '', code: null,
     options, questionKey: null, reason: dispatcherReason(t, a.why),
@@ -62,6 +65,7 @@ export function postDecision(disp: Dispatcher, a: { question: string; options?: 
     ...(parts ? { parts, step: 0 } : {}),
     ...('deadline' in dl ? { deadline: dl.deadline } : {}),
     ...(mockup ? { mockupTask: mockup } : {}),
+    ...(request ? { request } : {}),
   });
   disp.linkTurn(null, card.id);
   return card;
@@ -165,5 +169,7 @@ export function closeDecision(disp: Dispatcher, id: string, answer?: string): st
   if (disp.auto || !disp.turnWords) return 'Only a message from the user in this turn answers a card.';
   const ans = answer?.trim() || disp.turnWords;
   answerInChat(d.id, ans);
+  // What the turn makes now comes from that answer.
+  disp.request.now = cardRequest(d);
   return null;
 }
