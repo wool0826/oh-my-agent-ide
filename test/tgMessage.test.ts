@@ -117,6 +117,7 @@ test('tgMessage: only plain http(s) links may go out', () => {
 test('tgMessage: a link is named after its own address', () => {
   assert.equal(linkLabel(say, 'https://github.com/o/r/pull/7'), 'noti.pr{"n":"7"}');
   assert.equal(linkLabel(say, 'https://github.com/o/r/issues/3'), 'tg.l.issue{"n":"3"}');
+  assert.equal(linkLabel(say, 'https://git.example.com/o/r/issues/3#issuecomment-1'), 'tg.l.issue{"n":"3"}');
   assert.equal(linkLabel(say, 'https://claude.ai/artifact/abc'), 'tg.l.artifact');
   assert.equal(linkLabel(say, 'https://www.example.com/x'), 'example.com');
 });

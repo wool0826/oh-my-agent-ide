@@ -239,7 +239,7 @@ export function prLabel(say: Say, u: string | null | undefined): string | null {
 export function linkLabel(say: Say, u: string): string {
   const pr = prLabel(say, u);
   if (pr) return pr;
-  const issue = u.match(/github\.com\/[^/]+\/[^/]+\/issues\/(\d+)/)?.[1];
+  const issue = u.match(/^https?:\/\/[^/]+\/[^/]+\/[^/]+\/issues\/(\d+)(?:[/?#]|$)/)?.[1];
   if (issue) return say('tg.l.issue', { n: issue });
   if (/^https:\/\/claude\.ai\/(code\/)?artifact\//.test(u)) return say('tg.l.artifact');
   try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; }

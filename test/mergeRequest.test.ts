@@ -78,7 +78,7 @@ async function withHosts(settings: string, ambient: string | undefined, fn: () =
 }
 
 test('request_merge: the PR is looked up on the repository\'s own host, whatever Settings and the app\'s environment say (T-0723)', async () => {
-  const COMPANY = 'github.company.com';
+  const COMPANY = 'git.example.com';
   const cases: [url: string, prHost: string, settings: string, ambient?: string][] = [
     ['https://github.com/o/r.git', 'github.com', COMPANY],
     [`git@${COMPANY}:o/r.git`, COMPANY, 'github.com'],
@@ -102,12 +102,12 @@ test('request_merge: the PR is looked up on the repository\'s own host, whatever
 });
 
 test('request_merge: when no PR is found, the refusal names the host it looked on (T-0723)', async () => {
-  const s = setup(false, 'git@github.company.com:o/r.git');
+  const s = setup(false, 'git@git.example.com:o/r.git');
   try {
     await withHosts('github.com', undefined, async () => {
       const t = s.task('T-0912');
       s.git('switch', '-qc', 'agent/t-0912'); s.commit('b.txt');
-      assert.match(await mergeTarget(s.w, t) as string, /^Refused: no PR was found for this task's branch agent\/t-0912 on github\.company\.com \(/);
+      assert.match(await mergeTarget(s.w, t) as string, /^Refused: no PR was found for this task's branch agent\/t-0912 on git.example.com \(/);
     });
   } finally { s.done(); }
 });
