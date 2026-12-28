@@ -6,11 +6,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { mergeTarget } from '../src/main/mergeRequest';
 import { store } from '../src/main/store';
+import { loadSettings } from '../src/main/settings';
 import type { Repo, Task, Worker } from '../src/shared/types';
 
 // request_merge on a branch a Worker named itself (T-0557): a real repository, and a gh stand-in that answers
-// `gh pr view` with the PR in pr.json (none when the file is missing).
-function setup(local: boolean) {
+// `gh pr view` with the PR in pr.json (none when the file is missing). As the real one does, it fails with a GH_HOST
+// none of the remotes is on (T-0723).
+function setup(local: boolean, url = 'https://github.com/o/r') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-mrq-'));
   const repoDir = path.join(dir, 'repo');
   fs.mkdirSync(repoDir);
@@ -26,10 +28,13 @@ function setup(local: boolean) {
     "import fs from 'node:fs';",
     `const f = ${JSON.stringify(prFile)};`,
     "if (!fs.existsSync(f)) { process.stderr.write('no pull requests found for branch'); process.exit(1); }",
-    'process.stdout.write(fs.readFileSync(f, "utf8"));',
+    'const pr = fs.readFileSync(f, "utf8");',
+    'const host = process.env.GH_HOST;',
+    'if (host && host !== new URL(JSON.parse(pr).url).host) { process.stderr.write("none of the git remotes configured for this repository correspond to the GH_HOST environment variable"); process.exit(1); }',
+    'process.stdout.write(pr);',
   ].join('\n'));
   const name = `mrq-${path.basename(dir)}`;
-  const repo = { name, url: local ? '' : 'https://github.com/o/r', path: repoDir, description: '', defaultBranch: 'main', addedAt: '', local } as Repo;
+  const repo = { name, url: local ? '' : url, path: repoDir, description: '', defaultBranch: 'main', addedAt: '', local } as Repo;
   store.data.repos.push(repo);
   const task = (id: string, o: Partial<Task> = {}) => {
     const t = { id, title: id, prompt: '', kind: 'code', repo: name, workerId: 'W-1', status: 'running', branch: `agent/${id.toLowerCase()}`, prUrl: null, prState: null,
@@ -60,6 +65,50 @@ test('request_merge: a PR from feature/… on GitHub is queued and the branch be
     assert.deepEqual(got, { req: { taskId: 'T-0901', prUrl: 'https://github.com/o/r/pull/5' }, base: 'main' });
     assert.equal(t.branch, 'feature/login');
     assert.equal(t.prUrl, 'https://github.com/o/r/pull/5');
+  } finally { s.done(); }
+});
+
+/** With this host in Settings and this GH_HOST in the app's own environment. */
+async function withHosts(settings: string, ambient: string | undefined, fn: () => Promise<void>) {
+  const was = { settings: loadSettings().githubHost, env: process.env.GH_HOST };
+  const env = (v: string | undefined) => { if (v === undefined) delete process.env.GH_HOST; else process.env.GH_HOST = v; };
+  loadSettings().githubHost = settings;
+  env(ambient);
+  try { await fn(); } finally { loadSettings().githubHost = was.settings; env(was.env); }
+}
+
+test('request_merge: the PR is looked up on the repository\'s own host, whatever Settings and the app\'s environment say (T-0723)', async () => {
+  const COMPANY = 'github.company.com';
+  const cases: [url: string, prHost: string, settings: string, ambient?: string][] = [
+    ['https://github.com/o/r.git', 'github.com', COMPANY],
+    [`git@${COMPANY}:o/r.git`, COMPANY, 'github.com'],
+    [`https://${COMPANY}/o/r.git`, COMPANY, '', 'github.com'],
+    ['ssh://git@github.com/o/r', 'github.com', '', COMPANY],
+    // An ssh alias: no GH_HOST at all, so gh finds the host itself.
+    ['git@github-work:o/r.git', 'github.com', COMPANY, COMPANY],
+  ];
+  for (const [url, prHost, settings, ambient] of cases) {
+    const s = setup(false, url);
+    try {
+      await withHosts(settings, ambient, async () => {
+        const t = s.task('T-0911');
+        s.git('switch', '-qc', 'agent/t-0911'); s.commit('b.txt');
+        const prUrl = `https://${prHost}/o/r/pull/5`;
+        s.pr({ headRefName: 'agent/t-0911', url: prUrl });
+        assert.deepEqual(await mergeTarget(s.w, t), { req: { taskId: 'T-0911', prUrl }, base: 'main' }, url);
+      });
+    } finally { s.done(); }
+  }
+});
+
+test('request_merge: when no PR is found, the refusal names the host it looked on (T-0723)', async () => {
+  const s = setup(false, 'git@github.company.com:o/r.git');
+  try {
+    await withHosts('github.com', undefined, async () => {
+      const t = s.task('T-0912');
+      s.git('switch', '-qc', 'agent/t-0912'); s.commit('b.txt');
+      assert.match(await mergeTarget(s.w, t) as string, /^Refused: no PR was found for this task's branch agent\/t-0912 on github\.company\.com \(/);
+    });
   } finally { s.done(); }
 });
 

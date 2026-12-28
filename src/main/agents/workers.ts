@@ -32,7 +32,7 @@ import { WORKER_CONTEXT_WINDOW, kTokens } from '../../shared/context';
 import { WORKER_COMPACT } from '../../shared/compactInstructions';
 import type { QueueMove } from '../../shared/queue';
 import type { AmendInput } from '../../shared/amend';
-import { needsPlan, taskStarted, workerPrompt } from './workerPrompt';
+import { needsPlan, taskStarted, workerGhHost, workerPrompt } from './workerPrompt';
 import { SHELL_OUTPUT_CHARS, type TellKind, WORKER_ENV } from './workerText';
 import { needsArtifacts, workerDisallowedTools } from '../../shared/workerTools';
 import { gitBashFound } from './gitBash';
@@ -170,12 +170,13 @@ export class WorkerManager {
   /** Why the Worker may not merge its own PR itself (T-0537): its task goes through request_merge and the merge queue. */
   selfMergeOf(w: Worker): SelfMerge | null {
     const task = this.currentTask(w);
-    const why = selfMergeRefusal(task, task?.repo ? store.repo(task.repo) ?? null : null);
+    const repo = task?.repo ? store.repo(task.repo) ?? null : null;
+    const why = selfMergeRefusal(task, repo);
     if (!why || !task?.branch) return null;
     const branch = task.branch;
     const prUrl = async () => {
       if (task.prUrl) return task.prUrl;
-      const r = await run('gh', ['pr', 'view', branch, '--json', 'url', '-q', '.url'], { cwd: w.cwd, env: ghEnv(), timeoutMs: 30_000 }).catch(() => null);
+      const r = await run('gh', ['pr', 'view', branch, '--json', 'url', '-q', '.url'], { cwd: w.cwd, env: ghEnv(repo), timeoutMs: 30_000 }).catch(() => null);
       return r?.code === 0 ? r.stdout.trim() || null : null;
     };
     return { why, branch, prUrl };
@@ -248,6 +249,7 @@ export class WorkerManager {
     const outside = path.resolve(out) === path.resolve(w.cwd) ? [] : [out];
     const readFiles = readFilesIn([w.cwd, ...outside]);
     const events = this.sessionEvents(w);
+    const ghHost = workerGhHost(w);
     // Codex has no tool hooks: the steps reminder is added to the turn in progress instead (Claude: stepsReminderHook).
     const codexEvents: SessionEvents = {
       ...events,
@@ -273,6 +275,8 @@ export class WorkerManager {
       // Files in the worktree are the Worker's to change; anything past it (the network for a push, other folders) is asked.
       sandbox: 'workspace-write',
       writableRoots: outside,
+      // Every Codex session runs in one process, so a host of its own goes to its commands. gh reads '' as not set.
+      shellEnv: { GH_HOST: ghHost ?? '' },
       approvalPolicy: 'on-request',
       approve: permissions.codexApproval(this, w),
     }, codexEvents, codexClient()) : new AgentSession({
@@ -286,7 +290,7 @@ export class WorkerManager {
       settings: { ...(loadSettings().claudeMemory ? { autoMemoryDirectory: memDir } : { autoMemoryEnabled: false }), bashOutputMaxChars: SHELL_OUTPUT_CHARS },
       mcpServers: { oma: workerTools(loadSettings().claudeMemory ? memDir : null, (kind, text) => this.fromWorker(w, kind, text), (op) => this.steps(w, op), () => this.currentTask(w), (text, reason) => this.suggest(w, text, reason), this.botTools(w), () => requestMerge(w, this.currentTask(w)), readFiles) },
       disallowedTools: workerDisallowedTools(process.platform, gitBashFound()),
-      env: WORKER_ENV,
+      env: { ...WORKER_ENV, GH_HOST: ghHost },
       connectors: loadSettings().claudeConnectors,
       // The Artifact tools only for a task that asks for them; a question between tasks goes by the latest one (T-0531).
       artifacts: () => { const task = currentTask(w, (id) => store.task(id)); return task ? needsArtifacts(task) : null; },
@@ -504,8 +508,6 @@ export class WorkerManager {
     for (const s of this.sessions.values()) s.close();
     this.sessions.clear();
   }
-
-  ghEnv() { return ghEnv(); }
 
   // The rest of the app calls these; the work is done in the area files.
   revokeGrant(taskId: string, key: string) { return permissions.revokeGrant(this, taskId, key); }

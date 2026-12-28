@@ -122,7 +122,7 @@ class Tries {
     const has = async (sha: string) => (await run('git', ['-C', repo.path, 'cat-file', '-e', `${sha}^{commit}`])).code === 0;
     const fetch = (what: string) => run('git', ['-C', repo.path, 'fetch', '--quiet', 'origin', what], { env: ghEnv(), signal, timeoutMs: 5 * 60_000 });
     if (ref.kind === 'merged') {
-      const r = await run('gh', ['pr', 'view', ref.prUrl, '--json', 'mergeCommit', '--jq', '.mergeCommit.oid'], { env: ghEnv(), signal });
+      const r = await run('gh', ['pr', 'view', ref.prUrl, '--json', 'mergeCommit', '--jq', '.mergeCommit.oid'], { env: ghEnv(repo), signal });
       const sha = r.code === 0 ? r.stdout.trim() : '';
       if (/^[0-9a-f]{40}$/.test(sha)) {
         if (!(await has(sha))) await fetch(sha);

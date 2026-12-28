@@ -12,15 +12,36 @@ import { t } from './i18n';
 import { log } from './log';
 import { kill, whenEnded } from './procs';
 import type { Repo } from '../shared/types';
+import { ghHostEnv } from '../shared/ghHost';
+import { remoteHost } from '../shared/prOwner';
 import { ghRepoRef, parseIssues, type Issue } from '../shared/issues';
 import { baseRef, pickLocalDefault } from '../shared/localRepo';
 import { protectedBranchWhy } from '../shared/taskBranch';
 import { forgetRepo } from '../shared/mergePolicy';
 
-/** Point gh at the company GitHub host via GH_HOST. */
-export function ghEnv(): NodeJS.ProcessEnv {
-  const host = loadSettings().githubHost.trim();
-  return host ? { ...process.env, GH_HOST: host } : { ...process.env };
+/** The environment for gh (GH_HOST) and for what may run it: with `repo`, on that repository's own host; else on the one in Settings (shared/ghHost.ts). */
+export function ghEnv(repo?: Pick<Repo, 'url' | 'local'> | null): NodeJS.ProcessEnv {
+  return ghHostEnv(process.env, repo, loadSettings().githubHost);
+}
+
+/** The host behind each remote that does not say its own (an ssh alias), as gh found it. */
+const aliasHosts = new Map<string, string>();
+
+/**
+ * Host and `owner/name` of a repository for a gh call that names it (`-R`, `api --hostname`). An ssh alias means nothing
+ * there, so gh is asked once, in the folder, which host it stands for; throws gh's words when it cannot say. Null when
+ * the repository is not on GitHub (a local folder).
+ */
+export async function ghTarget(repo: Pick<Repo, 'url' | 'local' | 'path'>): Promise<{ host: string; slug: string } | null> {
+  const ref = ghRepoRef(repo.url);
+  if (!ref || remoteHost(repo.url)) return ref;
+  let host = aliasHosts.get(ref.host);
+  if (!host) {
+    const r = await run('gh', ['repo', 'view', '--json', 'url'], { cwd: repo.path, env: ghEnv(repo), timeoutMs: 30_000 });
+    try { host = new URL(JSON.parse(r.stdout).url).host; } catch { throw new Error(r.stderr.trim().split('\n')[0] || t('issue.err')); }
+    aliasHosts.set(ref.host, host);
+  }
+  return { ...ref, host };
 }
 
 async function defaultBranch(dir: string) {
@@ -300,7 +321,7 @@ export function removeRepo(name: string) {
 /** A repository's open issues, the most recently updated first. Null when it is not on GitHub (a local folder). */
 export async function listIssues(name: string): Promise<Issue[] | null> {
   const repo = store.repo(name);
-  const ref = repo ? ghRepoRef(repo.url) : null;
+  const ref = repo ? await ghTarget(repo) : null;
   if (!ref) return null;
   const r = await run('gh', ['issue', 'list', '-R', `${ref.host}/${ref.slug}`, '--state', 'open', '--limit', '50', '--json', 'number,title,url,labels,updatedAt'], { env: { ...ghEnv(), GH_HOST: ref.host }, timeoutMs: 60_000 });
   if (r.code !== 0) throw new Error(r.stderr.trim().split('\n')[0] || t('issue.err'));
@@ -325,7 +346,7 @@ export async function ensureWorktree(repo: Repo, workerId: string): Promise<stri
   if (!repo.local) await run('git', ['fetch', '-q', 'origin'], { cwd: repo.path, env: gitEnv(), timeoutMs: 5 * 60_000 });
   await runOk('git', ['worktree', 'add', '--detach', dir, baseRef(repo)], { cwd: repo.path });
   if (repo.setup?.trim()) {
-    const r = await runSetup(repo.setup, dir, repo.path);
+    const r = await runSetup(repo.setup, dir, repo.path, SETUP_MS, ghEnv(repo));
     if (r.code !== 0) store.event(t('ev.setupFailed', { repo: repo.name, msg: r.tail || String(r.code) }), { k: 'setupFailed', title: repo.name }, { kind: 'error' });
   }
   return dir;
@@ -338,11 +359,11 @@ const SETUP_MS = 20 * 60_000;
  * Run a repository's setup command in a new worktree through the platform shell.
  * ROOT_PATH is the main checkout, so `cp "$ROOT_PATH/.env" .` works.
  */
-export function runSetup(cmd: string, cwd: string, root: string, limitMs = SETUP_MS): Promise<{ code: number; tail: string }> {
+export function runSetup(cmd: string, cwd: string, root: string, limitMs = SETUP_MS, env = ghEnv()): Promise<{ code: number; tail: string }> {
   return new Promise((resolve) => {
     const win = process.platform === 'win32';
     const p = spawn(win ? 'powershell.exe' : (process.env.SHELL || '/bin/sh'), win ? ['-NoProfile', '-NonInteractive', '-Command', cmd] : ['-lc', cmd], {
-      cwd, env: { ...ghEnv(), ROOT_PATH: root, OMA_ROOT_PATH: root }, windowsHide: true,
+      cwd, env: { ...env, ROOT_PATH: root, OMA_ROOT_PATH: root }, windowsHide: true,
       // Its own process group, so the time limit also ends what it started.
       detached: !win,
     });

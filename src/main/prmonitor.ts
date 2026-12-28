@@ -5,7 +5,7 @@ import { afterMerge } from './afterMerge';
 import { recordUntested } from './fullRun';
 import { mergeKey } from '../shared/afterMerge';
 import { workers } from './agents/workers';
-import { cleanupBranch, ghEnv } from './repos';
+import { cleanupBranch, ghEnv, ghTarget } from './repos';
 import { notifyInfo } from './notify';
 import { onTaskMerged, startMergeNews, tellSettled } from './taskMerged';
 import { t } from './i18n';
@@ -1009,7 +1009,8 @@ export function pollAutomationEvents(): Promise<void> {
     for (const kept of [seen, floors]) for (const k of Object.keys(kept)) if (!keys.has(k)) delete kept[k];
     for (const w of watches) {
       const repo = store.repo(w.repo)!;
-      const ref = ghRepoRef(repo.url)!;
+      const ref = await ghTarget(repo).catch((e) => { log.warn('automation events', watchKey(w), (e as Error).message); return null; });
+      if (!ref) continue;
       const r = await run('gh', watchArgs(w, ref.host, ref.slug), { env: { ...ghEnv(), GH_HOST: ref.host }, timeoutMs: 60_000 });
       if (r.code !== 0) { log.warn('automation events', watchKey(w), r.stderr.trim().slice(0, 200)); continue; }
       const key = watchKey(w);
