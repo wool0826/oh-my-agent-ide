@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ghHostEnv, noGitHubRemote, onGitHub, signedInHosts } from '../src/shared/ghHost';
+import { ghHostEnv, noGitHubRemote, onGitHub, sessionHosts, signedInHosts } from '../src/shared/ghHost';
 
 const COMPANY = 'github.company.com';
 const on = (url: string, local = false) => ({ url, local });
@@ -87,6 +87,12 @@ test('signedInHosts: the hosts of gh auth status alone, nothing of the accounts'
 test('noGitHubRemote: gh knows no GitHub among the remotes, unlike a call that failed', () => {
   assert.equal(noGitHubRemote('none of the git remotes configured for this repository point to a known GitHub host. To tell gh about a new GitHub host, please use `gh auth login`'), true);
   assert.equal(noGitHubRemote('error connecting to git.example.com'), false);
+});
+
+test('ghHost: the hosts of a session are its GH_HOST, and unknown without one (T-0728)', () => {
+  assert.deepEqual(sessionHosts('GitHub.com'), { named: 'github.com', folder: 'github.com' });
+  assert.deepEqual(sessionHosts(' git.example.com '), { named: 'git.example.com', folder: 'git.example.com' });
+  for (const none of [undefined, null, '', ' ']) assert.deepEqual(sessionHosts(none), { named: null, folder: null });
 });
 
 test('ghHost: the rest of the environment is kept and the given one is not changed', () => {

@@ -14,13 +14,14 @@ import { judgeDecision } from './agents/awayJudge';
 import { t } from './i18n';
 import { log } from './log';
 import { outputRoot } from './paths';
-import { ghEnv } from './repos';
+import { ghEnv, ghTarget } from './repos';
 import { parseChecks, readiness, type RollupItem } from './prchecks';
 import { nowIso, oneLine, run } from './util';
 import {
   type AwayAct, type AwayChoice, type AwayFolders, type AwayInput, type AwayOwn, type AwayVerdict, AwayFlights, awayCardAnswered, awayExpired, awayMergeRef, awayOwnBranch, awayPathWords, awayUntil,
   awayVerdict, cleanAwayHours, endRun, insideDir, insideWork, lateJudgment, refusalText, refusedForUser, withEntry, withHeld,
 } from '../shared/awayMode';
+import { sessionHosts } from '../shared/ghHost';
 import { answerLabel } from '../shared/grants';
 import { mockupNote } from '../shared/mockupPick';
 import { branchPrOwned, type ListedPr } from '../shared/prOwner';
@@ -250,14 +251,20 @@ function ownOf(task: Task | null, act: AwayAct | null): AwayOwn | null {
   return { branch, current: branchNow(act.cwd) };
 }
 
-/** The open PR `ref` names when it is the task's own (its repository, its branch, not a fork's), with its checks now. */
-async function ownOpenPr(task: Task, cwd: string, ref: string): Promise<{ url: string; checks: PrChecks } | null> {
-  const r = await run('gh', ['pr', 'view', ref, '--json', 'url,state,headRefName,isCrossRepository,mergeable,reviewDecision,statusCheckRollup'], { cwd, env: ghEnv(task.repo ? store.repo(task.repo) : null), timeoutMs: 60_000 });
+const repoOf = (task: Task | null) => (task?.repo ? store.repo(task.repo) ?? null : null);
+
+/**
+ * The open PR `ref` names when it is the task's own (its repository, its branch, not a fork's), with its checks now, and
+ * the host the repository is on: of an ssh alias gh has to say it (T-0728).
+ */
+async function ownOpenPr(task: Task, cwd: string, ref: string): Promise<{ url: string; checks: PrChecks; host: string | null } | null> {
+  const repo = repoOf(task);
+  const r = await run('gh', ['pr', 'view', ref, '--json', 'url,state,headRefName,isCrossRepository,mergeable,reviewDecision,statusCheckRollup'], { cwd, env: ghEnv(repo), timeoutMs: 60_000 });
   if (r.code !== 0) return null;
   let j: ListedPr & { mergeable?: string; reviewDecision?: string; statusCheckRollup?: RollupItem[] };
   try { j = JSON.parse(r.stdout); } catch { return null; }
-  if (j.state !== 'OPEN' || !branchPrOwned(j, task, task.repo ? store.repo(task.repo) : null)) return null;
-  return { url: j.url, checks: readiness(parseChecks(j.statusCheckRollup), j.mergeable, j.reviewDecision) };
+  if (j.state !== 'OPEN' || !repo || !branchPrOwned(j, task, repo)) return null;
+  return { url: j.url, checks: readiness(parseChecks(j.statusCheckRollup), j.mergeable, j.reviewDecision), host: sessionHosts((await ghTarget(repo))?.host).folder };
 }
 
 /**
@@ -272,7 +279,7 @@ async function lookUpMerge(d: Decision, x: AwayInput, refused: Refusal, task: Ta
   const mine = flights.finish(d.id, token);
   const cur = store.data.decisions.find((y) => y.id === d.id);
   // Read again: an account may have hit its limit, or the branch changed, while gh answered.
-  const v = pr ? awayVerdict(d, { ...x, limited: paused(), own: ownOf(task, x.act ?? null), prUrl: pr.url, pr: pr.checks }) : refused;
+  const v = pr ? awayVerdict(d, { ...x, limited: paused(), own: ownOf(task, x.act ?? null), prUrl: pr.url, pr: pr.checks, hosts: { named: x.hosts?.named ?? null, folder: pr.host } }) : refused;
   const next = lateJudgment({ mine, pending: cur?.status === 'pending', since, runSince: kept().on?.since, ok: true });
   if (!cur || next === 'drop') return;
   if (v.kind === 'auto') log.info(`away: ${task.id} merges its own PR ${pr!.url} on ${x.own?.branch}`);
@@ -305,12 +312,13 @@ function take(d: Decision, act: AwayAct | null, late: boolean): boolean {
   const limited = paused();
   if (limited) { wasPaused = true; armLift(); }
   const own = d.source === 'permission' ? ownOf(task, real) : null;
-  const x: AwayInput = { limited, rules: loadSettings().awayRules, act: real, pr: task?.prChecks ?? null, prUrl: task?.prUrl ?? null, own,
+  const hosts = sessionHosts(ghEnv(repoOf(task)).GH_HOST);
+  const x: AwayInput = { limited, rules: loadSettings().awayRules, act: real, pr: task?.prChecks ?? null, prUrl: task?.prUrl ?? null, own, hosts,
     botPlan: !!task?.botId && store.data.bots?.find((b) => b.id === task.botId)?.permission === 'plan' };
   const v = awayVerdict(d, x);
   // A merge of a PR not on record yet, or whose checks are not: looked up before it is refused (T-0518).
   if (v.kind === 'refuse' && (v.why === 'pr' || v.why === 'ci') && task && real) {
-    const ref = awayMergeRef(real, own);
+    const ref = awayMergeRef(real, own, hosts.named);
     if (ref) { void lookUpMerge(d, x, v, task, ref, flights.start(d.id, true)!); return true; }
   }
   return carryOut(d, real, v, late);

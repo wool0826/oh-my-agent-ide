@@ -55,6 +55,19 @@ export function prInRepo(prUrl: string, repoUrl: string | null | undefined): boo
   return (!host || hostOf(p[1]) === host) && norm(p[2]) === r.owner && norm(p[3]) === r.repo;
 }
 
+/** What a PR is told by: its host is part of it, as the same owner/name on another host is another repository. */
+export interface PrId { host: string; repo: string; n: number }
+
+/**
+ * The PR an address names, owner/name in lower case; null for anything else. The address may go on (`…/pull/7/files`).
+ * Without its scheme only github.com's is read as one: gh takes such a word for a branch. What stands before the last `@`
+ * of the server is a sign-in, and gh leaves the port out.
+ */
+export function prId(url: string | null | undefined): PrId | null {
+  const m = /^(?:https?:\/\/(?:[^/?#\\\s]*@)?([\w.-]+)(?::\d+)?|(github\.com))\/([^/\s]+\/[^/\s]+)\/pull\/(\d+)/i.exec(url ?? '');
+  return m ? { host: hostOf(m[1] ?? m[2]), repo: m[3].toLowerCase(), n: Number(m[4]) } : null;
+}
+
 type OwnerTask = Pick<Task, 'kind' | 'branch'>;
 type OwnerRepo = Pick<Repo, 'url' | 'local'> | null | undefined;
 

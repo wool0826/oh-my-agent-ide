@@ -1,14 +1,17 @@
 // A `gh api` command read as gh reads it (T-0603): the always-ask rules, the merge gate, Away mode and a report-only task
 // each read it their own way before, and a method in a group of one-letter options (`-iX PUT`) got past all of them.
 
+import { hostOf } from './prOwner';
 import { unsaidOption } from './shellPaths';
 import type { ShellCmd } from './shellWords';
 
 export interface ApiCall {
   /** The method as gh works it out, in capitals. One with `$` in it is not known: it may be any (see methodIn). */
   method: string;
-  /** The endpoint, without its host, query and outer slashes. */
+  /** The endpoint, without its host (and the `api/v3` a company server puts before it), query and outer slashes. */
   path: string;
+  /** The GitHub host the call names, by a full URL or `--hostname`: null for none (the session's), `?` for one that cannot be read. */
+  host: string | null;
   /** The fields it sends, `name=value`. */
   fields: string[];
   /** The body comes from a file or the input (`--input`). */
@@ -28,6 +31,16 @@ const OPTION_LIST = /^\{(?=[^{}\s]*\}$)(?=[^{}\s]*,)(?:[^{},\s]*,)*--?[A-Za-z][^
 const ALL_LIVE = /^[$`%@][^/]*$/;
 
 /**
+ * The GitHub host of an API address: `api.github.com` is github.com's and `api.NAME.ghe.com` NAME.ghe.com's; another
+ * server has its API under its own name. `?` for one that is not written out, and for one with a port, which may be
+ * another server of that name.
+ */
+function apiHost(authority: string): string {
+  const m = /^(?:[\w.:-]*@)?([\w.-]+)$/.exec(authority);
+  return m ? hostOf(m[1]).replace(/^api\.(github\.com|[\w-]+\.ghe\.com)$/, '$1') : '?';
+}
+
+/**
  * The call of a `gh api` command, or null when the command is not one. `hidden`: the line keeps an option in a variable
  * (hidesOption), so an endpoint that is all variable may hold the method too.
  */
@@ -45,7 +58,7 @@ export function ghApi(c: ShellCmd, hidden = false): ApiCall | null {
   const more = !!c.fed && !c.slot;
   const words: { w: string; live: boolean }[] = [];
   const fields: string[] = [];
-  let method = '', input = false, unsaid = false, open = more;
+  let method = '', host: string | null = null, input = false, unsaid = false, open = more;
   for (let k = 0; k < args.length; k++) {
     const { w, live } = args[k];
     if (unsaidOption(w, live, SHORT)) { unsaid = true; continue; }
@@ -64,6 +77,7 @@ export function ghApi(c: ShellCmd, hidden = false): ApiCall | null {
     }
     if (value === null) { k++; value = args[k]?.w ?? ''; from = !!args[k]?.live; }
     if (name === '-X' || name === '--method') method = from ? '$' : value;
+    else if (name === '--hostname') host = from ? '?' : apiHost(value);
     else if (name === '--input') { input = true; open = true; }
     else if (/^(-f|-F|--field|--raw-field)$/.test(name)) { fields.push(value); if (from || /^[^=]*=@/.test(value)) open = true; }
   }
@@ -71,9 +85,12 @@ export function ghApi(c: ShellCmd, hidden = false): ApiCall | null {
   const end = words.find((x) => !x.live) ?? words[0] ?? { w: '', live: false };
   // gh takes one endpoint: a second word, one of them a variable, is an option the line does not show.
   if (unsaid || words.some((x) => x.live && (words.length > 1 || (hidden && ALL_LIVE.test(x.w))))) method = '$';
+  const url = /^https?:\/\/([^/]+)\//i.exec(end.w);
+  const at = url ? end.w.slice(url[0].length).replace(/^\/*api\/(?:v3\/+|(?=graphql\b))/i, '') : end.w;
   return {
     method: (method || (fields.length || input ? 'POST' : 'GET')).toUpperCase(),
-    path: end.w.replace(/^https?:\/\/[^/]+\//i, '').replace(/^\/+/, '').replace(/[?#].*$/, '').replace(/\/+$/, ''),
+    path: at.replace(/^\/+/, '').replace(/[?#].*$/, '').replace(/\/+$/, ''),
+    host: url ? apiHost(url[1]) : host,
     fields, input, live: end.live, open,
   };
 }

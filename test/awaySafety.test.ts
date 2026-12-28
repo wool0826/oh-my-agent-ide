@@ -5,6 +5,7 @@ import {
   runsCode, type AwayAct, type AwayInput,
 } from '../src/shared/awayMode';
 import { alwaysAskMatches, alwaysAskRule } from '../src/main/agents/permissions';
+import { sessionHosts } from '../src/shared/ghHost';
 import { readShell } from '../src/shared/shellWords';
 import { ALLOW, DENY, type PrChecks } from '../src/shared/types';
 
@@ -14,13 +15,14 @@ import { ALLOW, DENY, type PrChecks } from '../src/shared/types';
 const WT = 'D:/work/repo';
 const ALL_ALLOW: AwayInput['rules'] = { 'ask.pushMain': 'allow', 'ask.drop': 'allow', 'ask.delete': 'allow', 'ask.prodDb': 'allow', 'ask.apiDelete': 'allow' };
 const PR = 'https://github.com/o/r/pull/12';
+const hosts = sessionHosts('github.com');
 const green: PrChecks = { ci: 'passing', failed: [], conflicts: false, review: null };
 
 /** The call as main reads it: its always-ask rules and the commands each is about. */
 function act(tool: string, input: Record<string, unknown>): AwayAct {
   return { tool, input, cwd: WT, rule: alwaysAskRule(tool, input), matches: alwaysAskMatches(tool, input) };
 }
-const verdict = (a: AwayAct, x: Partial<AwayInput> = {}) => awayVerdict({ source: 'permission' }, { limited: false, rules: ALL_ALLOW, pr: green, prUrl: PR, ...x, act: a });
+const verdict = (a: AwayAct, x: Partial<AwayInput> = {}) => awayVerdict({ source: 'permission' }, { limited: false, rules: ALL_ALLOW, pr: green, prUrl: PR, hosts, ...x, act: a });
 
 type Row = [tool: string, input: Record<string, unknown>];
 const B = (command: string): Row => ['Bash', { command }];
@@ -160,12 +162,13 @@ test('awaySafety: the strictest of several rules wins', () => {
 
 test('awaySafety: a merge goes ahead only for the task PR, without --admin, with CI green', () => {
   const cmd = (s: string) => readShell(s, 'bash').cmds[0];
-  assert.equal(mergesTaskPr(cmd('gh pr merge 12 --squash'), PR), true);
-  assert.equal(mergesTaskPr(cmd('gh pr merge 12 --squash -R O/R'), PR), true);
-  assert.equal(mergesTaskPr(cmd(`gh pr merge ${PR}`), PR), true);
-  assert.equal(mergesTaskPr(cmd('gh api -X PUT repos/o/r/pulls/12/merge'), PR), true);
-  assert.equal(mergesTaskPr(cmd('gh pr merge 12 --admin'), PR), false);
-  assert.equal(mergesTaskPr(cmd('gh pr merge 12'), null), false);
+  assert.equal(mergesTaskPr(cmd('gh pr merge 12 --squash'), PR, hosts), true);
+  assert.equal(mergesTaskPr(cmd('gh pr merge 12 --squash -R O/R'), PR, hosts), true);
+  assert.equal(mergesTaskPr(cmd(`gh pr merge ${PR}`), PR, hosts), true);
+  assert.equal(mergesTaskPr(cmd('gh api -X PUT repos/o/r/pulls/12/merge'), PR, hosts), true);
+  assert.equal(mergesTaskPr(cmd('gh pr merge 12 --admin'), PR, hosts), false);
+  assert.equal(mergesTaskPr(cmd('gh pr merge 12'), null, hosts), false);
+  assert.equal(mergesTaskPr(cmd('gh pr merge 12'), PR, null), false);
   assert.deepEqual(verdict(act(...B('gh pr merge 12 --squash'))), { kind: 'auto', answer: ALLOW });
   assert.deepEqual(verdict(act(...B('gh pr merge 12 --squash')), { pr: { ...green, ci: 'pending' } }), { kind: 'refuse', why: 'ci' });
   assert.deepEqual(verdict(act(...B('gh pr merge 13 --squash'))), { kind: 'refuse', why: 'pr' });

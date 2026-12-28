@@ -6,6 +6,7 @@ import {
 } from '../src/shared/awayMode';
 import type { Say } from '../src/shared/askWhy';
 import { tr } from '../src/shared/i18n';
+import { sessionHosts } from '../src/shared/ghHost';
 import { ASK_RULES } from '../src/shared/grants';
 import { readShell } from '../src/shared/shellWords';
 import { BOT_DRY_RUN_TOOL } from '../src/shared/botBuild';
@@ -13,7 +14,8 @@ import { ALLOW, type AwayEntry, type AwayRun, type PrChecks } from '../src/share
 
 const WT = 'D:\\work\\wt\\W-01';
 const POSIX = '/home/u/wt/W-01';
-const base: AwayInput = { limited: false, rules: {} };
+const base: AwayInput = { limited: false, rules: {}, hosts: sessionHosts('github.com') };
+const mergeRef = (act: Parameters<typeof awayMergeRef>[0], own: Parameters<typeof awayMergeRef>[1]) => awayMergeRef(act, own, 'github.com');
 /** A one-command line; a rule is taken to be about that command. */
 const perm = (command: string, rule: string | null = null, x: Partial<AwayInput> = {}, cwd = POSIX) =>
   awayVerdict({ source: 'permission' }, { ...base, ...x, act: { tool: 'Bash', input: { command }, cwd, rule, matches: rule ? [{ rule, cmds: [0] }] : [] } });
@@ -338,15 +340,15 @@ test('awayMode: a PR made in the same turn is looked up by what the merge names,
   // Not on record yet: it waits for the lookup, which names the PR the line merges.
   assert.deepEqual(perm('gh pr merge 12 --squash --delete-branch', 'ask.merge', { own: OWN }), { kind: 'refuse', why: 'pr' });
   const act = (command: string) => ({ tool: 'Bash', input: { command } });
-  assert.equal(awayMergeRef(act('gh pr merge 12 --squash --delete-branch'), OWN), '12');
-  assert.equal(awayMergeRef(act('gh pr merge "#12" --squash'), OWN), '12');
-  assert.equal(awayMergeRef(act(`gh pr merge ${PR} --squash`), OWN), PR);
-  assert.equal(awayMergeRef(act('gh pr merge --squash'), OWN), 'agent/t-0518');
-  assert.equal(awayMergeRef(act('gh pr merge agent/t-0518 --squash'), OWN), 'agent/t-0518');
-  assert.equal(awayMergeRef(act('gh api -X PUT repos/o/r/pulls/12/merge'), OWN), PR);
-  assert.equal(awayMergeRef(act('gh pr merge 12 && gh pr merge 13'), OWN), null);
-  assert.equal(awayMergeRef(act('gh pr merge 12'), null), null);
-  assert.equal(awayMergeRef(act('git status'), OWN), null);
+  assert.equal(mergeRef(act('gh pr merge 12 --squash --delete-branch'), OWN), '12');
+  assert.equal(mergeRef(act('gh pr merge "#12" --squash'), OWN), '12');
+  assert.equal(mergeRef(act(`gh pr merge ${PR} --squash`), OWN), PR);
+  assert.equal(mergeRef(act('gh pr merge --squash'), OWN), 'agent/t-0518');
+  assert.equal(mergeRef(act('gh pr merge agent/t-0518 --squash'), OWN), 'agent/t-0518');
+  assert.equal(mergeRef(act('gh api -X PUT repos/o/r/pulls/12/merge'), OWN), PR);
+  assert.equal(mergeRef(act('gh pr merge 12 && gh pr merge 13'), OWN), null);
+  assert.equal(mergeRef(act('gh pr merge 12'), null), null);
+  assert.equal(mergeRef(act('git status'), OWN), null);
   // Found to be its own open PR: by number, by its branch, or by the branch checked out.
   for (const c of ['gh pr merge 12 --squash --delete-branch', 'gh pr merge agent/t-0518 --squash', 'gh pr merge --squash']) {
     assert.deepEqual(perm(c, 'ask.merge', { own: OWN, prUrl: PR, pr: { ...green, ci: 'none' } }), { kind: 'auto', answer: ALLOW }, c);
@@ -366,8 +368,8 @@ test('awayMode: a merge of another PR or branch, or with no branch of its own ch
   // A line that may switch the branch first: the branch checked out does not count.
   const sw = 'git switch agent/t-0001 && gh pr merge --squash';
   assert.deepEqual(line(sw, [{ rule: 'ask.merge', cmds: [1] }], x), { kind: 'refuse', why: 'pr' });
-  assert.equal(awayMergeRef({ tool: 'Bash', input: { command: sw } }, OWN), null);
-  assert.equal(awayMergeRef({ tool: 'Bash', input: { command: 'gh pr merge --squash' } }, { ...OWN, current: 'main' }), null);
+  assert.equal(mergeRef({ tool: 'Bash', input: { command: sw } }, OWN), null);
+  assert.equal(mergeRef({ tool: 'Bash', input: { command: 'gh pr merge --squash' } }, { ...OWN, current: 'main' }), null);
 });
 
 test('awayMode: a merge that names or implies another repository asks, in every way gh reads it (T-0539)', () => {
@@ -403,13 +405,13 @@ test('awayMode: a merge that names or implies another repository asks, in every 
     const merges = cmds.map((m, i) => (m.prog === 'gh' ? i : -1)).filter((i) => i >= 0);
     assert.deepEqual(line(c, [{ rule: 'ask.merge', cmds: merges }], x), ask, c);
   }
-  assert.equal(awayMergeRef({ tool: 'Bash', input: { command: 'gh pr merge -tR 13 --squash' } }, OWN), '13');
+  assert.equal(mergeRef({ tool: 'Bash', input: { command: 'gh pr merge -tR 13 --squash' } }, OWN), '13');
   // `$env:` in Bash is also read as a variable that may hold a secret: refused either way.
   assert.equal(line('$env:GH_REPO = "other/r"; gh pr merge 12 --squash', [{ rule: 'ask.merge', cmds: [0] }], x).kind, 'refuse');
   // Chained: every merge of the line must be the task's own.
   assert.deepEqual(line('gh pr merge 12 --squash && gh pr merge 12 -Rother/r', [{ rule: 'ask.merge', cmds: [0, 1] }], x), ask);
   // A variable names another repository: the own branch is not known for the line, so neither its merge nor its push goes ahead.
-  assert.equal(awayMergeRef({ tool: 'Bash', input: { command: 'GH_REPO=other/r gh pr merge --squash' } }, OWN), null);
+  assert.equal(mergeRef({ tool: 'Bash', input: { command: 'GH_REPO=other/r gh pr merge --squash' } }, OWN), null);
   assert.deepEqual(perm('GIT_DIR=../o/.git git push --force-with-lease origin agent/t-0518', 'ask.forcePush', { own: OWN }), { kind: 'refuse', why: 'locked', lock: 'forcePush' });
   assert.notEqual(perm('GIT_DIR=../o/.git git push origin agent/t-0518', null, { own: OWN }).kind, 'auto');
   // git config through the environment can send the push elsewhere.

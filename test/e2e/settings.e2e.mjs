@@ -794,6 +794,25 @@ flow('the stay-awake switch is in Settings and holds the computer awake only whi
   await app.until("return await window.ide.call('e2e:awake');", 'the computer held awake again');
 });
 
+{
+  const now = new Date().toISOString();
+  const seeded = (id, model) => ({ id, title: id, model, accountId: null, sessionId: null, cwd: '', repo: 'demo', status: 'idle', statusText: '', contextTokens: 150_000, taskIds: [], createdAt: now, lastActiveAt: now, knowledge: '' });
+  const state = JSON.stringify({ version: 1, counters: { task: 1, worker: 3 }, workers: [seeded('W-01', 'claude-opus-5-5'), seeded('W-02', 'gpt-5.5-codex')], tasks: [] });
+  flow('the Worker context limit is picked in Settings and shown on the Workers, without one for a Codex Worker (T-0727)', { files: { 'data/state.json': state } }, async (app) => {
+    const tip = (id) => `document.querySelector('#wk-list .wrow[data-id="${id}"] .ctxm')?.dataset.tip`;
+    await app.click('#views button[data-v="worker"]');
+    await app.until(`${tip('W-01')} === 'Context 150K / 175K' && ${tip('W-02')} === 'Context 150K'`, 'the contexts, one with its limit');
+    assert.deepEqual(await app.evaluate("[...document.querySelectorAll('#wk-list .ctxm')].map((e) => [e.classList.contains('warn'), !!e.querySelector('.ring')])"), [[true, true], [false, false]]);
+    await app.click('[data-action="open-settings"]');
+    await app.click('[data-action="pane"][data-id="workers"]');
+    assert.deepEqual(await app.evaluate("[...document.querySelectorAll('[data-segc=\"set-wctx\"]')].map((b) => b.textContent.trim() + (b.getAttribute('aria-checked') === 'true' ? '*' : ''))"),
+      ['150K', '175K*', '256K', '400K', '600K', '967K']);
+    await app.click('[data-segc="set-wctx"][data-v="256000"]');
+    await app.until("return (await window.ide.call('state')).settings.workerCompactAt === 256000;", 'the size saved');
+    await app.until(`${tip('W-01')} === 'Context 150K / 256K'`, 'the new limit on the Worker');
+  });
+}
+
 flow('sleep when done is armed from the toolbar, counts down once no work is left, cancels, and sleeps once', {}, async (app) => {
   const slept = () => app.evaluate("return await window.ide.call('e2e:slept');");
   const pressed = () => app.evaluate("document.getElementById('sleep-btn').getAttribute('aria-pressed')");
@@ -879,7 +898,7 @@ flow('Settings lists thirteen panes under four headings, every setting sits in o
     accounts: ['acc-label', 'set-uwarn', 'set-unoti', 'set-uhold', 'set-uholdat'],
     ollama: ['acc-ollama-label', 'acc-ollama-url', 'acc-ollama-key'],
     models: ['set-mlist', 'set-dm', 'set-de', 'set-wm', 'set-fm', 'set-we', 'set-ept'],
-    workers: ['set-maxw', 'set-wslot', 'set-awake', 'set-srev'],
+    workers: ['set-maxw', 'set-wslot', 'set-wctx', 'set-awake', 'set-srev'],
     permissions: ['ask-ask.forcePush', 'ask-ask.unread', 'ask-unsure'],
     workspace: ['set-home', 'set-arch', 'set-editor', 'set-term', 'set-shprof', 'set-shrelay'],
     general: ['set-lang', 'set-bg', 'set-login', 'set-qkey'],
