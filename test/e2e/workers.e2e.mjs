@@ -127,11 +127,13 @@ flow('a Worker whose turn failed is listed as stopped with an error, says where 
   // The failed turn left the Worker idle; the sidebar, the chat and the Worker list still say it failed.
   assert.equal(s.workers.find((w) => w.id === t.workerId).status, 'idle');
   await app.until("!!document.querySelector('#side [data-sec=\"err\"] .row')", 'the Worker under "Stopped with an error"');
-  // In the chat, a row that needs the user: the task, its Worker, the step it stopped at, and Continue as an icon.
-  const FAILED = '#chat-thread .evrow[data-ev="failed"]';
+  // In the chat, the row of its request's card needs the user: the task, the step it stopped at and why, and Continue as an
+  // icon; the task's and its Worker's ids are in the name's tooltip (T-0695).
+  const FAILED = '#chat-thread .hand.one .hrow-l';
   await app.until(`!!document.querySelector('${FAILED} [data-action="worker-continue"]')`, 'the failure row with Continue');
-  assert.match(await app.evaluate(`document.querySelector('${FAILED}').innerText`), /T-\d+\s+Break\s+W-\d+\s+Failed 1\/3/);
-  assert.match(await app.evaluate(`document.querySelector('${FAILED} .evt').dataset.tip`), /The build is broken/);
+  assert.deepEqual(await app.evaluate(`const r = document.querySelector('${FAILED} .hrow'), p = r.querySelector('.pill'); return [r.querySelector('b').textContent, r.querySelector('small').textContent, p.textContent, p.dataset.tone];`),
+    ['Break', 'Stopped at 1/3 · Build it · The build is broken', 'Needs attention', 'danger']);
+  assert.deepEqual(await app.evaluate(`return document.querySelector('${FAILED} .hrow b').dataset.tip.split('\\n').slice(0, 2);`), [`${t.id} Break`, `${t.workerId} · general`]);
   await app.click('button[data-v="worker"]');
   const row = await app.evaluate("document.querySelector('#wk-list .wrow').innerText");
   // More rows than fit keep their height: the list scrolls.
@@ -348,10 +350,8 @@ flow('a paused task shows the pause icon and Paused in the sidebar, the Workers 
   await app.until("!!document.querySelector('#chat-thread .hand')", 'the hand-out');
   // The mark is the pause icon the app has already.
   assert.ok(await app.evaluate("const g = document.getElementById('g-pause'); return !!g && g.innerHTML === document.getElementById('e-pause').innerHTML;"));
-  // The heading counts it as paused, and its row has the pause icon with no spinner.
-  if (await app.evaluate("return document.querySelector('#chat-thread .hand-h').getAttribute('aria-expanded') !== 'true'")) await app.click('#chat-thread .hand-h');
-  await app.until("!!document.querySelector('#chat-thread .hrow')", 'its row');
-  assert.deepEqual(await app.evaluate(`return [document.querySelector('#chat-thread .hand-h > span').textContent, document.querySelector('#chat-thread .hrow .pill').textContent, ${mark('#chat-thread .hrow')}, !!document.querySelector('#chat-thread .hrow .ic.run')];`), ['1 paused', 'Paused', '#g-pause', false]);
+  // One task is one row with no heading (T-0695): it says Paused, with the pause icon and no spinner.
+  assert.deepEqual(await app.evaluate(`return [document.querySelectorAll('#chat-thread .hrow').length, !!document.querySelector('#chat-thread .hand-h'), document.querySelector('#chat-thread .hrow .pill').textContent, ${mark('#chat-thread .hrow')}, !!document.querySelector('#chat-thread .hrow .ic.run')];`), [1, false, 'Paused', '#g-pause', false]);
   await app.until(`${mark('#side .row-main[data-id="W-01"]')} === '#g-pause'`, 'the icon in the left sidebar', undefined, mark('#side .row-main[data-id="W-01"]'));
   // Its steps are in the paused colour, and the current one does not pulse.
   assert.deepEqual(await app.evaluate("const s = document.querySelector('#side .row[data-id=\"W-01\"] .stp'); return [s.classList.contains('paused'), s.classList.contains('run'), getComputedStyle(s.querySelector('.cur i'), '::after').animationName];"), [true, false, 'none']);
@@ -376,7 +376,8 @@ flow('a hand-out that waits for a Worker names its repository and opens its plac
   await app.until("!!document.querySelector('#chat-thread .hand')", 'the hand-out');
   if (await app.evaluate("return document.querySelector('#chat-thread .hand-h').getAttribute('aria-expanded') !== 'true'")) await app.click('#chat-thread .hand-h');
   await app.until(`!!document.querySelector('${row}')`, 'its row');
-  assert.match(await app.evaluate(`return document.querySelector('${row} small').textContent;`), /^demo/);
+  // The repository is in the name's tooltip, as on every row of a request's card (T-0695).
+  assert.deepEqual(await app.evaluate(`return document.querySelector('${row} b').dataset.tip.split('\\n');`), ['T-0002 Next work', 'demo']);
   await app.click(row);
   await app.until("document.querySelector('#views [data-v=\"worker\"]').getAttribute('aria-selected') === 'true' && document.querySelector('#wk-ins').textContent.includes('Next work')", 'the task in the queue');
 });
@@ -897,13 +898,14 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
     // The hand-out card in the chat names the same reason and time as the row, not a limit that was reached (T-0585).
     const card = `#chat-thread .hrow`;
     await app.until(`[...document.querySelectorAll('${card}')].some((r) => /Held job/.test(r.textContent) && /limit · /.test(r.querySelector('small').textContent))`, 'the reason and time on the hand-out card');
-    assert.match(await app.evaluate(`return [...document.querySelectorAll('${card}')].find((r) => /Held job/.test(r.textContent)).querySelector('small').textContent;`), /^general · limit · (?:[A-Z][a-z]{2} )?\d\d:\d\d$/);
+    assert.match(await app.evaluate(`return [...document.querySelectorAll('${card}')].find((r) => /Held job/.test(r.textContent)).querySelector('small').textContent;`), /^limit · (?:[A-Z][a-z]{2} )?\d\d:\d\d$/);
+    assert.equal(await app.evaluate(`return [...document.querySelectorAll('${card} b')].find((b) => b.textContent === 'Held job').dataset.tip.split('\\n')[1];`), 'general');
     // A later reset moves the time on the card with the one on the row.
     const cardTime = `return [...document.querySelectorAll('${card}')].find((r) => /Held job/.test(r.textContent)).querySelector('small').textContent;`;
     const before = await app.evaluate(cardTime);
     await app.evaluate(`await window.ide.call('e2e:usage', 'a', 85, '${at(185)}'); return 1;`);
     await app.until(`const now = (() => { ${cardTime} })(); return now !== ${JSON.stringify(before)};`, 'the card with the new time');
-    assert.equal((await app.evaluate(cardTime)).replace('general · ', ''), (await app.evaluate(`return document.querySelector('${row(t1.id)}').innerText;`)).split('· ').slice(-2).join('· '));
+    assert.equal(await app.evaluate(cardTime), (await app.evaluate(`return document.querySelector('${row(t1.id)}').innerText;`)).split('· ').slice(-2).join('· '));
     await app.evaluate(`await window.ide.call('e2e:usage', 'a', 85, '${at(120)}'); return 1;`);
     // The chat line for the new task says so, with the time.
     assert.ok((await app.state()).chat.some((c) => c.kind === 'event' && c.ref === t1.id && /^Queued "Held job"; near the usage limit, it starts about /.test(c.text)), 'the chat event');
@@ -923,7 +925,7 @@ flow('the Changes tab marks files as seen, folds them, steps through them by key
     // Two tasks in one message: each row of the card has the reason and time, and each chat line says so.
     await app.say('@fake task - Pair one\n@fake task - Pair two');
     await app.until(held('Pair two'), 'both tasks of one message held');
-    await app.until(`[...document.querySelectorAll('${card}')].filter((r) => /Pair (one|two)/.test(r.textContent) && /· limit · (?:[A-Z][a-z]{2} )?\\d\\d:\\d\\d$/.test(r.querySelector('small').textContent)).length === 2`, 'both rows of the card with the reason and time');
+    await app.until(`[...document.querySelectorAll('${card}')].filter((r) => /Pair (one|two)/.test(r.textContent) && /^limit · (?:[A-Z][a-z]{2} )?\\d\\d:\\d\\d$/.test(r.querySelector('small').textContent)).length === 2`, 'both rows of the card with the reason and time');
     const pair = (await app.state()).tasks.filter((x) => /^Pair/.test(x.title));
     for (const x of pair) assert.ok((await app.state()).chat.some((c) => c.kind === 'event' && c.ref === x.id && /near the usage limit, it starts about /.test(c.text)), `the chat event of ${x.title}`);
     for (const x of pair) await app.evaluate(`await window.ide.call('queue:startNow', '${x.id}'); return 1;`);
