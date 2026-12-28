@@ -11,6 +11,7 @@ made on the way.
    - Claude Code reads the window only when it starts; a change sent to a running process did nothing (tried with the bundled version). So the process is replaced and resumes the conversation, as for the Artifact tools (T-0531).
    - A turn under way and background work are never ended for it. The restart keeps the tools it had, so the prompt cache still serves a large context.
 3. **The limit on screen is the one that holds.**
+   - A Worker at work, or waiting for its background work, shows the limit of the process it runs in; an idle one shows the picked size at once.
    - A Claude model with a smaller window: Claude Code is asked once per process for the model's own window, and the limit is that less the reserve (167K of 200K). Rejected: a list of models and their windows in the app.
    - Codex compacts by its own rule: its Workers show their context without a limit or a ring.
 4. **Ollama Workers keep 175K, or their model's smaller context, whatever is picked.**

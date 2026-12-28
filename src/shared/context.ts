@@ -46,13 +46,24 @@ export function workerWindow(picked: number, provider: Provider): number {
 }
 
 /**
- * The size at which a Worker really is compacted in the middle of its task, for the screens. `modelWindow`: its Claude
- * model's own window, when that is smaller. `ctx`: its Ollama model's context, when known. Null when the app has no
- * limit to name: Codex compacts by its own rule, and an Ollama model with a small or unknown context may never be.
+ * What is known of a Claude model's own window after Claude Code said it runs in `real` when `asked` was asked for.
+ * Less than asked is the model's own. All of it says only that the model has that much: a known window stands, unless
+ * it was smaller than that (another model runs now).
  */
-export function workerCompactAt(p: { picked: number; provider: Provider; modelWindow?: number | null; ctx?: number | null }): number | null {
+export function modelWindow(known: number | null | undefined, real: number, asked: number): number | null {
+  if (real < asked) return real;
+  return known && known >= asked ? known : null;
+}
+
+/**
+ * The size at which a Worker really is compacted in the middle of its task, for the screens. `running`: the window of
+ * the process it is at work in, which a newly picked size does not change. `modelWindow`: its Claude model's own
+ * window, when that is smaller. `ctx`: its Ollama model's context, when known. Null when the app has no limit to name:
+ * Codex compacts by its own rule, and an Ollama model with a small or unknown context may never be.
+ */
+export function workerCompactAt(p: { picked: number; provider: Provider; running?: number | null; modelWindow?: number | null; ctx?: number | null }): number | null {
   if (p.provider === 'chatgpt' || (p.provider === 'ollama' && !p.ctx)) return null;
-  const asked = workerWindow(p.picked, p.provider);
+  const asked = p.running ?? workerWindow(p.picked, p.provider);
   const window = p.provider === 'ollama' ? compactWindow(asked, p.ctx ?? null) : Math.min(asked, p.modelWindow ?? asked);
   return window < CLAUDE_WINDOW_MIN ? null : window - CLAUDE_COMPACT_RESERVE;
 }

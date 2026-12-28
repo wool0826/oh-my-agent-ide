@@ -28,7 +28,7 @@ import { isPaused } from '../../shared/pause';
 import { FakeSession } from './fakeSession';
 import { fakeMode } from '../fake';
 import { hasSpend } from '../../shared/spend';
-import { kTokens, workerWindow } from '../../shared/context';
+import { kTokens, modelWindow, workerWindow } from '../../shared/context';
 import { WORKER_COMPACT } from '../../shared/compactInstructions';
 import type { QueueMove } from '../../shared/queue';
 import type { AmendInput } from '../../shared/amend';
@@ -370,7 +370,8 @@ export class WorkerManager {
       onPrComments: (use, output, at) => messages.notePrComments(this, w, use, output, at),
       onPublished: (p) => messages.notePublished(this, w, p),
       onContext: (n) => { w.contextTokens = n; },
-      onModelWindow: (n) => { if (n !== (w.modelWindow ?? null)) { w.modelWindow = n; store.changed(); } },
+      onWindow: (n) => { w.window = n; store.changed(); },
+      onModelWindow: (real, asked) => { w.modelWindow = modelWindow(w.modelWindow, real, asked); store.changed(); },
       onSpend: (turn, session) => {
         w.sessionSpend = session;
         // A turn outside any open task (a message to an idle Worker) counts toward its latest started task.

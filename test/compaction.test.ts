@@ -360,12 +360,29 @@ test("T-0727: a Claude model's own smaller window is kept on the Worker, asked o
   init();
   await tick();
   assert.deepEqual([w.modelWindow, asked], [200_000, 1]);
-  // In a window the model has room for, there is nothing smaller to keep.
+  // A smaller window says nothing new of the model.
   pick(150_000);
+  await turn();
   s.send('[Dispatcher] Go on');
   init();
   await tick();
-  assert.deepEqual([w.modelWindow, asked], [null, 2]);
+  assert.deepEqual([w.modelWindow, w.window, asked], [200_000, 183_000, 2]);
+}));
+
+test('T-0727: a turn Claude Code started by itself is not cut for a new size before its first words', () => withPicked(async (s, w, pick, turn) => {
+  s.send('[Task T-1] Code');
+  await turn();
+  pick(256_000);
+  // The last background run ended and its turn has begun: nothing said yet, so the session is not busy.
+  feed(s, { type: 'system', subtype: 'init', session_id: 'sid' });
+  assert.equal(s.busy, false);
+  s.send('[Dispatcher] Go on');
+  assert.equal(starts.length, 1);
+  assert.equal(w.window, 208_000);
+  await turn();
+  s.send('[Dispatcher] And on');
+  assert.equal(starts.length, 2);
+  assert.equal(w.window, 289_000);
 }));
 
 test("T-0337: before any compaction in a task the task's record is written, and after it the record goes back into the conversation", async () => {

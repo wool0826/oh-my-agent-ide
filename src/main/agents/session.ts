@@ -108,8 +108,10 @@ export interface SessionEvents {
   /** What a turn cost (hidden turns and turns a usage limit cut off included; zero when it only set the baseline), before onTurnEnd. Keep `session` for `spent`. */
   onSpend?(turn: Spend, session: SessionSpend): void;
   onContext?(tokens: number): void;
-  /** The Claude model's own window when it is smaller than the one asked for, null when it is not; once per process and model. */
-  onModelWindow?(tokens: number | null): void;
+  /** A process starts with this window asked for, and keeps it. */
+  onWindow?(asked: number): void;
+  /** The window Claude Code says it runs in: the one asked for, or the Claude model's own when smaller; once per process and model. */
+  onModelWindow?(real: number, asked: number): void;
   onAccount?(accountId: string | null): void;
   /** The session moved to another account (T-0334): it resumes there. */
   onMove?(from: string | null, to: string, why: MoveWhy): void;
@@ -240,6 +242,8 @@ export class AgentSession {
   /** The window the last process was started with, as asked for (null before the first), and the model whose own window it was asked about. */
   private window: number | null = null;
   private windowReadFor: string | null = null;
+  /** A turn is under way, one Claude Code started by itself too: that one makes the session `busy` only with its first words. */
+  private inTurn = false;
 
   constructor(cfg: SessionConfig, ev: SessionEvents) {
     this.cfg = cfg;
@@ -342,6 +346,8 @@ export class AgentSession {
     this.artifactOn = kept ? this.artifactOn : this.artifactWanted();
     this.window = this.windowWanted();
     this.windowReadFor = null;
+    this.inTurn = false;
+    this.ev.onWindow?.(this.window);
   }
 
   /**
@@ -351,7 +357,7 @@ export class AgentSession {
    */
   private renew(between = !this.busy) {
     // Background work belongs to the process: a run the Worker waits for is not ended for it.
-    if (!this.q || !between || this.background + this.shells > 0) return;
+    if (!this.q || !between || this.inTurn || this.background + this.shells > 0) return;
     if (this.artifactOn !== null && this.cfg.artifacts && artifactSwitch({ running: this.artifactOn, wanted: this.artifactWanted(), compacted: this.justCompacted })) {
       this.endProcess(`Artifact tools ${this.artifactOn ? 'off' : 'on'} for the task`);
       this.start();
@@ -369,7 +375,7 @@ export class AgentSession {
     this.windowReadFor = this.cfg.model;
     try {
       const own = (await q.getContextUsage?.({ detail: 'summary' }))?.rawMaxTokens;
-      if (own && q === this.q) this.ev.onModelWindow(own < asked ? own : null);
+      if (own && q === this.q) this.ev.onModelWindow(own, asked);
     } catch (e) {
       log.warn(`[${this.cfg.label}] context window read`, (e as Error).message);
     }
@@ -733,6 +739,7 @@ export class AgentSession {
         if (m.subtype === 'init') {
           this.sessionId = m.session_id;
           this.ev.onInit?.(m.session_id);
+          this.inTurn = true;
           void this.readModelWindow();
         } else if (m.subtype === 'compact_boundary') {
           const meta = m.compact_metadata;
@@ -847,6 +854,7 @@ export class AgentSession {
         return;
       }
       case 'result': {
+        this.inTurn = false;
         const isError = m.subtype !== 'success' || (m as any).is_error;
         let text = m.subtype === 'success' ? (m.result ?? '') : (m.errors ?? []).join('\n');
         // On an Ollama server, an error about the server says which and why; an overloaded one is held like a limit.

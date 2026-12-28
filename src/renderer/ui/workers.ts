@@ -127,7 +127,7 @@ function contextLimit(w: Worker) {
   const own = S!.accounts.find((a) => a.id === w.accountId);
   return workerCompactAt({
     picked: S!.settings.workerCompactAt, provider: own?.provider ?? providerOf(w.model, ui.models.models),
-    modelWindow: w.modelWindow, ctx: ctxOf(own?.ollama, w.model),
+    running: w.status === 'running' || w.status === 'waiting' ? w.window : null, modelWindow: w.modelWindow, ctx: ctxOf(own?.ollama, w.model),
   });
 }
 

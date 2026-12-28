@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CLAUDE_COMPACT_RESERVE, COMPACT_MIN_GROWTH, WORKER_COMPACT_DEFAULT, WORKER_COMPACT_SIZES, WORKER_TASK_COMPACT, cleanWorkerCompact, kTokens, workerCompactAt, workerWindow } from '../src/shared/context';
+import { CLAUDE_COMPACT_RESERVE, COMPACT_MIN_GROWTH, WORKER_COMPACT_DEFAULT, WORKER_COMPACT_SIZES, WORKER_TASK_COMPACT, cleanWorkerCompact, kTokens, modelWindow, workerCompactAt, workerWindow } from '../src/shared/context';
 import { cleanSettings, defaultSettings, typedValue } from '../src/shared/settingsTable';
 
 const pc = { platform: 'win32', home: 'D:/oma' };
@@ -33,6 +33,18 @@ test('context: a Claude Worker is compacted at the picked size, or at what its m
   for (const picked of WORKER_COMPACT_SIZES) assert.equal(workerCompactAt({ picked, provider: 'claude' }), picked);
   assert.equal(workerCompactAt({ picked: 256_000, provider: 'claude', modelWindow: 200_000 }), 200_000 - CLAUDE_COMPACT_RESERVE);
   assert.equal(workerCompactAt({ picked: 150_000, provider: 'claude', modelWindow: 200_000 }), 150_000);
+});
+
+test('context: a Worker at work shows the limit of the process it runs in, not a size picked since', () => {
+  assert.equal(workerCompactAt({ picked: 400_000, provider: 'claude', running: 208_000 }), 175_000);
+  assert.equal(workerCompactAt({ picked: 400_000, provider: 'claude', running: 208_000, modelWindow: 200_000 }), 167_000);
+});
+
+test("context: a model's own window is known once it was smaller than asked for, and stands when less is asked for", () => {
+  assert.equal(modelWindow(null, 208_000, 208_000), null);
+  assert.equal(modelWindow(null, 200_000, 208_000), 200_000);
+  assert.equal(modelWindow(200_000, 183_000, 183_000), 200_000);
+  assert.equal(modelWindow(200_000, 208_000, 208_000), null, 'another model runs now');
 });
 
 test('context: an Ollama Worker keeps the default size or its smaller context, whatever is picked', () => {
