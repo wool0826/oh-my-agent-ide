@@ -154,10 +154,12 @@ flow('starting a new conversation asks first, and the context menu opens only wi
   await app.click('#ctxmenu [data-action="ctx-clear"]');
   await app.until("!!document.querySelector('#dlg .dlg')", 'the question again');
   await app.click('#dlg [data-action="confirm-ok"]');
-  await app.until("document.querySelector('#chat-thread').innerText.includes('Started a new Dispatcher conversation')", 'the new conversation');
+  await app.until("return (await window.ide.call('state')).chat.some((c) => c.ev?.k === 'cleared');", 'the new conversation');
   assert.equal((await app.state()).dispatcher.contextTokens, 0);
-  assert.equal(await app.evaluate("document.querySelector('#chat-thread').innerText.includes('Remember the pineapple rule')"), true);
   await app.until("document.querySelector('#chat-ctx').disabled", 'the meter closed again');
+  assert.equal(await app.evaluate("document.querySelector('#chat-thread').innerText.includes('Remember the pineapple rule')"), true);
+  // The history keeps the record; the thread, drawn with the meter, leaves it out (T-0694).
+  assert.equal(await app.evaluate("document.querySelector('#chat-thread').textContent.includes('Started a new Dispatcher conversation')"), false);
 });
 
 flow('a menu closes on Escape with the keyboard back on its button, on a press outside and on a resize, not on a press inside', {}, async (app) => {

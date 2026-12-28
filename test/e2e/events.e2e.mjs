@@ -35,12 +35,12 @@ flow('a burst of events folds into one summary row with counts by kind; failures
   files: { 'data/state.json': STATE },
 }, async (app) => {
   await app.until(`!!document.querySelector('${HEAD}')`, 'the summary row');
-  // Folded: the count, the time span and one icon per kind with its number; no rows inside.
+  // Folded: the count, the time span and each icon with its number, which kinds with the same icon share; no rows inside.
   assert.equal(await app.evaluate(`document.querySelector('${HEAD}').getAttribute('aria-expanded')`), 'false');
   assert.match(await app.evaluate(`document.querySelector('${HEAD} b').innerText`), /^6 events$/);
   assert.match(await app.evaluate(`document.querySelector('${HEAD} .evs-at').innerText`), /^\d\d:\d\d(–\d\d:\d\d)?$/);
   const counts = JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('${HEAD} .evn')].map((n) => [n.querySelector('[role="img"]').getAttribute('aria-label'), n.innerText.trim()]));`));
-  assert.deepEqual(counts, [['PR merged', '1'], ['Started', '1'], ['Attempt picked', '1'], ['Comment replied', '1'], ['Branch kept', '1'], ['Fetching repository', '1']]);
+  assert.deepEqual(counts, [['PR merged', '1'], ['Started', '1'], ['Attempt picked, Comment replied', '2'],['Branch kept', '1'], ['Fetching repository', '1']]);
   assert.equal(await app.evaluate(`document.querySelectorAll('${BLK} .evs-rows').length`), 0);
   // Outside the fold: the failure and the usage limit, as rows.
   const pinned = JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('${BLK} .evs.pin .evrow')].map((r) => [r.dataset.ev, r.innerText.replace(/\\s+/g, ' ').trim()]));`));

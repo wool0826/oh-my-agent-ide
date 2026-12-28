@@ -85,10 +85,11 @@ flow('"/" and the skills-open action pick several skills as chips, and the task 
   assert.deepEqual(s.chat.find((c) => c.kind === 'user' && c.text.startsWith('@fake task demo')).preset.skills, ['release-notes', 'review']);
   assert.equal(await app.evaluate("document.querySelector('#chat-preset').hidden"), true);
   await app.until("document.querySelector('#chat-thread .sent-chips')?.querySelectorAll('.skchip').length === 2", 'the chips over the sent message');
-  // The hand-out row shows the skills; the Dispatcher's own is dashed. Once the task is done the block folds, so it is opened.
+  // The task's row shows the skills; the Dispatcher's own is dashed. A request with one task is that row, done too: no
+  // header folds it (T-0695).
   await app.until("return (await window.ide.call('state')).tasks.some((t) => t.title === 'Write the notes' && t.status === 'done')", 'the task done');
-  await app.until("!!document.querySelector('#chat-thread .hand:not(.open) .hand-h')", 'the hand-out folded');
-  await app.click('#chat-thread .hand-h');
+  await app.until("document.querySelector('#chat-thread .hand.one .hrow .pill')?.textContent === 'Finished'", 'the finished task in its card');
+  assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .hand-h').length"), 0);
   await app.until("document.querySelectorAll('#chat-thread .hrow .sktag').length === 3", 'the tags on the hand-out row');
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#chat-thread .hrow .sktag')].map((x) => x.textContent + (x.classList.contains('sug') ? ' (sug)' : ''))"), ['/release-notes', '/review', '/e2e-flow (sug)']);
   // The Worker is told to use them, with the user's own skill's SKILL.md.

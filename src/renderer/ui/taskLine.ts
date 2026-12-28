@@ -82,7 +82,7 @@ function lineHtml(c: ChatItem, icon: string, pill: string, fresh: boolean): stri
   const x = task(c.ev!.task);
   const better = x ? taskBetter(x) : null;
   const name = nameBtn('evt', evName(c, x) ?? c.text, x, x ? fullName(x) : c.text);
-  return `<div class="evrow tl${fresh ? ' fresh' : ''}" role="listitem" data-ev="${esc(c.ev!.k)}">${icon}<span class="tl-t">${name}${better ? `<small>${esc(better)}</small>` : ''}</span>${pill}${evTime(c.ts)}</div>`;
+  return `<div class="evrow tl${fresh ? ' fresh' : ''}" role="listitem" data-ev="${esc(c.ev!.k)}">${icon}<span class="tl-body">${name}${better ? `<small>${esc(better)}</small>` : ''}</span>${pill}${evTime(c.ts)}</div>`;
 }
 
 /** A merge and what starts after it, as one line. */
@@ -134,5 +134,5 @@ export function answeredHtml(c: ChatItem): string {
   const s = c.said;
   if (!s) return `<span class="event mine">${sym('s-check', 'c-done')}<span><b>${t('chat.decided')}</b> ${esc(c.text)}${madeHtml(c)}</span></span>`;
   const by = s.by ? `<span class="pill">${t(s.by === 'away' ? 'awm.label' : 'dec.ddl.auto')}</span>` : '';
-  return `<div class="evs"><div class="evrow tl said">${evIcon('check', 'success', t('chat.decided'))}<span class="tl-t"><b class="tl-q">${esc(s.q)}</b>${picksHtml(s)}${s.note ? `<small>${esc(s.note)}</small>` : ''}${madeHtml(c)}</span>${by}${evTime(c.ts)}</div></div>`;
+  return `<div class="evs"><div class="evrow tl said">${evIcon('check', 'success', t('chat.decided'))}<span class="tl-body"><b class="tl-q">${esc(s.q)}</b>${picksHtml(s)}${s.note ? `<small>${esc(s.note)}</small>` : ''}${madeHtml(c)}</span>${by}${evTime(c.ts)}</div></div>`;
 }
