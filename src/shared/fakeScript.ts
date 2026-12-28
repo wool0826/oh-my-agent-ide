@@ -30,6 +30,8 @@ export type FakeStep =
   /** Commits everything in the working folder. */
   | { do: 'commit'; message: string }
   | { do: 'wait'; ms: number }
+  /** Waits until a file is there: a test makes it once it has seen what it had to see before the script goes on (T-0740). */
+  | { do: 'until'; file: string }
   | { do: 'tokens'; n: number }
   /** Worker only: Claude Code compacts the conversation by itself in the middle of the turn (the task's record goes back after it). */
   | { do: 'compact' }
@@ -130,6 +132,7 @@ export function parseFakeScript(text: string): FakeStep[] {
       case 'write': if (head) out.push({ do: 'write', file: head, content: tail.replace(/\\n/g, '\n') }); break;
       case 'commit': out.push({ do: 'commit', message: arg || 'Fake change' }); break;
       case 'wait': out.push({ do: 'wait', ms: Math.min(60_000, Math.max(0, Number(arg) || 0)) }); break;
+      case 'until': if (arg) out.push({ do: 'until', file: arg }); break;
       case 'tokens': out.push({ do: 'tokens', n: Math.max(0, Number(arg) || 0) }); break;
       case 'compact': out.push({ do: 'compact' }); break;
       case 'silent': out.push({ do: 'silent' }); break;

@@ -217,6 +217,7 @@ export class FakeSession {
       case 'say': this.ev.onText?.(s.text); return null;
       case 'tool': this.ev.onTool?.(s.name, s.summary); return null;
       case 'wait': await sleep(s.ms, signal); return null;
+      case 'until': while (!signal.aborted && !fs.existsSync(s.file)) await sleep(50, signal); return null;
       case 'tokens': this.contextTokens = s.n; this.ev.onContext?.(s.n); return null;
       case 'silent': return null;
       case 'compact': {

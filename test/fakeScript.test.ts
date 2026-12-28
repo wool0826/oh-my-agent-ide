@@ -31,6 +31,10 @@ test('a task step carries its Worker script from the @@fake lines under it', () 
   ]);
 });
 
+test('an until step names the file it waits for, spaces and all', () => {
+  assert.deepEqual(parseFakeScript('@fake until C:\\a folder\\ask.go\n@fake until'), [{ do: 'until', file: 'C:\\a folder\\ask.go' }]);
+});
+
 test('a task step may name skills', () => {
   assert.deepEqual(parseFakeScript('@fake task demo skills=a,b Do it\n@fake task - skills=c Write'), [
     { do: 'task', repo: 'demo', title: 'Do it', prompt: '', skills: ['a', 'b'] },
