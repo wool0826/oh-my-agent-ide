@@ -52,6 +52,7 @@ test('mentions: a clone the app keeps is on GitHub; another repository shows its
   assert.equal(repoWhere({ path: 'C:\\Users\\a\\oma\\repos\\app', url: 'https://github.com/o/app.git' }, 'C:\\Users\\a\\oma\\repos'), 'GitHub');
   assert.equal(repoWhere({ path: 'C:\\Users\\a\\oma\\repos\\app', url: 'git@gitlab.com:o/app.git' }, 'C:\\Users\\a\\oma\\repos'), 'gitlab.com');
   assert.equal(repoWhere({ path: 'C:\\Users\\a\\oma\\repos\\app', url: 'ssh://git@git.example.com:2222/o/app.git' }, 'C:\\Users\\a\\oma\\repos'), 'git.example.com');
+  assert.equal(repoWhere({ path: 'C:\\Users\\a\\oma\\repos\\app', url: 'https://gitlab.com/group/sub/app.git' }, 'C:\\Users\\a\\oma\\repos'), 'gitlab.com');
   assert.equal(repoWhere({ path: 'D:/project/agent-docs', url: '' }, 'C:\\Users\\a\\oma\\repos'), 'D:/project');
 });
 

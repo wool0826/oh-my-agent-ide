@@ -66,7 +66,8 @@ test('onGitHub: github.com and a host with "github" in its name count with Setti
 });
 
 test('onGitHub: GitLab does not count, also with "github" in the repository\'s name, nor does a folder', () => {
-  for (const url of ['https://gitlab.com/o/r.git', 'git@gitlab.com:o/github-tools.git', 'C:/GitHub/r', 'C:\\GitHub\\r.git', '/srv/git/r', '']) {
+  for (const url of ['https://gitlab.com/o/r.git', 'git@gitlab.com:o/github-tools.git', 'https://gitlab.com/group/sub/github-tools.git', 'git@gitlab.com:group/sub/github-tools.git',
+    'C:/GitHub/r', 'C:\\GitHub\\r.git', '/srv/github/r.git', 'file:///srv/github/r', '']) {
     assert.equal(onGitHub(on(url), 'git.example.com', ['github.com']), false, url);
   }
   assert.equal(onGitHub(on('https://github.com/o/r', true), ''), false, 'local only');

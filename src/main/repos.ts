@@ -27,14 +27,16 @@ export function ghEnv(repo?: Pick<Repo, 'url' | 'local'> | null): NodeJS.Process
 /** The hosts gh is signed in to, and when that was read. */
 let signedIn: { hosts: string[]; at: number } | null = null;
 const SIGNED_IN_TTL = 5 * 60_000;
+/** With no host found (signed out, no gh, a timeout) it is read again sooner, so a new sign-in counts. */
+const SIGNED_OUT_TTL = 60_000;
 
-/** Read again after SIGNED_IN_TTL. Only host names are kept; what gh says of the accounts is neither kept nor logged. */
+/** Kept for SIGNED_IN_TTL. Only host names are kept; what gh says of the accounts is neither kept nor logged. */
 async function ghHosts(): Promise<string[]> {
-  if (signedIn && Date.now() - signedIn.at < SIGNED_IN_TTL) return signedIn.hosts;
+  if (signedIn && Date.now() - signedIn.at < (signedIn.hosts.length ? SIGNED_IN_TTL : SIGNED_OUT_TTL)) return signedIn.hosts;
   // One account that fails its check makes gh exit 1 and may move the list to stderr.
   const r = await run('gh', ['auth', 'status'], { env: ghEnv(), timeoutMs: 15_000 });
   const hosts = signedInHosts(`${r.stdout}\n${r.stderr}`);
-  if (hosts.length) signedIn = { hosts, at: Date.now() };
+  signedIn = { hosts, at: Date.now() };
   return hosts;
 }
 

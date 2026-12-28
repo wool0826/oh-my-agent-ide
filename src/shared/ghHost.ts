@@ -3,7 +3,7 @@
 
 // Which remotes are on a GitHub at all is told here too (T-0726): a company's host need not have "github" in its name.
 
-import { hostOf, remoteHost, remoteParts } from './prOwner';
+import { hostOf, remoteHost, remoteParts, writtenHost } from './prOwner';
 import type { Repo } from './types';
 
 /**
@@ -11,11 +11,11 @@ import type { Repo } from './types';
  * "github" in its name. Null when only gh can tell: an ssh alias, whose host is in ~/.ssh/config.
  */
 export function onGitHub(repo: Pick<Repo, 'url' | 'local'>, settingsHost: string, signedIn: readonly string[] = []): boolean | null {
-  // `C:/git/r.git`: a folder as the remote, not a host.
-  if (repo.local || /^[a-z]:[\\/]/i.test(repo.url)) return false;
-  const named = remoteParts(repo.url)?.host;
-  if (/github/i.test(named ?? repo.url)) return true;
+  const named = repo.local ? null : writtenHost(repo.url);
   if (!named) return false;
+  if (/github/.test(named)) return true;
+  // Not `owner/name`: a GitLab subgroup.
+  if (!remoteParts(repo.url)) return false;
   const host = remoteHost(repo.url);
   return host ? [settingsHost.trim(), ...signedIn].some((h) => !!h && hostOf(h) === host) : null;
 }

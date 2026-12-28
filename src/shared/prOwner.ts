@@ -19,7 +19,14 @@ export function remoteParts(url: string | null | undefined): RepoRef | null {
   return m ? { host: hostOf(m[1]), owner: m[2], repo: m[3].replace(/\.git$/i, '') } : null;
 }
 
-/** The same with owner and name in lower case, to compare two of them. */
+/** The host as a remote URL writes it, however deep its path (a GitLab subgroup): an ssh alias too, nothing for a folder (`C:/…`). */
+export function writtenHost(url: string | null | undefined): string | null {
+  const u = (url ?? '').trim();
+  const m = u.match(/^(?:https?|ssh|git):\/\/(?:[^@/]+@)?([^/:]+)/i) ?? u.match(/^(?:[^@/]+@)?([^/\\:]{2,}):(?!\/\/)/);
+  return m ? hostOf(m[1]) : null;
+}
+
+/** remoteParts with owner and name in lower case, to compare two of them. */
 export function remoteRepo(url: string | null | undefined): RepoRef | null {
   const r = remoteParts(url);
   return r && { host: r.host, owner: norm(r.owner), repo: norm(r.repo) };

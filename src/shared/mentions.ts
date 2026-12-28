@@ -3,7 +3,7 @@
 // "[Mentioned]" block after the text (as attached files do), so the Dispatcher or the Worker reads what was meant and
 // the thread draws them again as chips over the sent message.
 
-import { remoteParts } from './prOwner';
+import { writtenHost } from './prOwner';
 import { FINISHED } from './taskStatus';
 import type { Mention, MentionKind, Repo, Task, Worker } from './types';
 
@@ -40,7 +40,7 @@ export function prNumber(url: string | null | undefined): number | null {
 export function repoWhere(r: Pick<Repo, 'path' | 'url'>, ownDir: string): string {
   const own = ownDir && r.path.toLowerCase().startsWith(ownDir.toLowerCase());
   if (own) {
-    const host = remoteParts(r.url)?.host ?? '';
+    const host = writtenHost(r.url) ?? '';
     return /^github\.com(?:-|$)/.test(host) ? 'GitHub' : host;
   }
   const i = Math.max(r.path.lastIndexOf('/'), r.path.lastIndexOf('\\'));
