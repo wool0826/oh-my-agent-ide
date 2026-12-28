@@ -46,9 +46,9 @@ export interface RequestLayout {
   soon: boolean;
 }
 
-/** What a card tells in its rows. */
+/** What a card tells in its rows. The waiting tasks cancelled along with one (`followers`) may be of another request: a line. */
 const IN: ReadonlySet<EvKind> = new Set<EvKind>([
-  'started', 'startFailed', 'depClosed', 'depEnded', 'cancelled', 'dropped', 'followers', 'queueCleared', 'kept', 'failed', 'planMissing', 'picked', 'overBudget', 'merged', 'closed', 'queueLeft',
+  'started', 'startFailed', 'depClosed', 'depEnded', 'cancelled', 'dropped', 'queueCleared', 'kept', 'failed', 'planMissing', 'picked', 'overBudget', 'merged', 'closed', 'queueLeft',
 ]);
 
 /** Worth reading: the card goes down to it. */
@@ -163,12 +163,13 @@ export function requestCards(items: CardLine[], held: readonly CardLine[], tasks
     if (!of.length || words[o.at] > words[of[of.length - 1]]) hands.set(o.key, [...of, o.at]);
   }
 
-  // An answer that led to tasks of one card, and nothing more said with it, is in that card.
+  // The user's answer that led to tasks of one card, and nothing more said with it, is in that card. One the app gave
+  // for them (away, a deadline) keeps its line, which says so.
   const picks = new Map<string, DecisionSaid[]>();
   const made = madeFrom(items);
   for (const c of items) {
     const of = made.get(c.id);
-    if (c.kind !== 'decision' || !c.said || c.said.worker || c.said.note || !of?.length) continue;
+    if (c.kind !== 'decision' || !c.said || c.said.by || c.said.worker || c.said.note || !of?.length) continue;
     const key = keyOf(of[0]);
     if (!key || !stands.has(key) || of.some((id) => keyOf(id) !== key)) continue;
     into.set(c.id, key);

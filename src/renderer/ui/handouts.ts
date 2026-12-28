@@ -7,6 +7,7 @@ import { evBadge } from '../../shared/chatEvents';
 import { scopeLines, scopeParts } from '../../shared/handScope';
 import type { Key } from '../../shared/i18n';
 import { clockText } from '../../shared/clockText';
+import { roundTasks } from '../../shared/loopCard';
 import { leftKey, phaseKey } from '../../shared/mergeQueue';
 import { replyExcerpt } from '../../shared/reply';
 import { cardId, declined, HANDOVER_MS, requestCards, type RequestCard, type RequestLayout } from '../../shared/requestCards';
@@ -130,7 +131,8 @@ export function continueBtn(x: Task, w: Worker | null | undefined): string {
 
 interface Row { x: Task; s: RowState }
 
-const rowsOf = (card: RequestCard): Row[] => card.tasks.map((id) => task(id)).filter((x): x is Task => !!x).map((x) => ({
+/** One run again gives way to its second run, as in a loop's round. */
+const rowsOf = (card: RequestCard): Row[] => roundTasks(card.tasks, (id) => task(id) ?? null).map((x) => ({
   x,
   s: rowState(x, { asking: asks.has(x.id), notDeployed: notDeployed(x), entry: merges.get(x.id), mending: card.mending.has(x.id), before: task(x.afterTaskId), now: Date.now() }),
 }));
@@ -201,7 +203,7 @@ function cardHtml(card: RequestCard): string {
   const settled = allSettled(states);
   const pressed = ui.handToggled.has(foldKey(card.key, settled));
   const open = settled === pressed;
-  const count = batchDone(card.tasks, task, new Date().toISOString());
+  const count = batchDone(rows.map((r) => r.x.id), task, new Date().toISOString());
   const better = open ? '' : rows.filter((r) => barPart(r.s) === 'done').map((r) => taskBetter(r.x) ?? taskName(r.x)).join(' · ');
   const pills = open ? '' : (states.some(inTrouble) ? pill('danger', t('evs.pinned')) : '') + (states.includes('ask') ? pill('ask', t('st.waitingMe')) : '') + (states.includes('undeployed') ? pill('review', t('tl.undeployed')) : '');
   const bar = settled ? '' : `<span class="rq-bar" aria-hidden="true">${states.map(barPart).filter(Boolean).map((p) => `<i data-s="${p}"></i>`).join('')}</span>`;

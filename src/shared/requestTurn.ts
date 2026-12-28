@@ -10,7 +10,8 @@ export class RequestTurn {
   /** The last turn's, for one a usage limit cut off. */
   private last: TaskRequest | null = null;
   private coming: TaskRequest | null = null;
-  private queued: TaskRequest | null = null;
+  /** Of the input queued behind the turn: null when it is of none (a "!" run's result), undefined with nothing queued. */
+  private queued: TaskRequest | null | undefined;
   private held: TaskRequest | null = null;
 
   /** Input on its way to the session, or to what is held. */
@@ -28,17 +29,17 @@ export class RequestTurn {
     const r = a.own ?? this.coming ?? this.held ?? (a.goesOn ? this.last : null) ?? a.news;
     if (!a.own) this.held = null;
     this.coming = null;
-    if (a.busy) this.queued = r ?? this.queued;
+    if (a.busy) this.queued = r ?? this.queued ?? null;
     else this.now = this.last = r;
   }
 
   /** The turn ended. `next`: input was queued, and the next turn answers it. */
   end(next: boolean) {
     this.last = this.now ?? this.last;
-    this.now = next ? this.queued ?? this.now : null;
-    this.queued = null;
+    this.now = !next ? null : this.queued === undefined ? this.now : this.queued;
+    this.queued = undefined;
   }
 
   /** The session closed; what a usage limit holds is still sent. */
-  close() { this.now = this.last = this.coming = this.queued = null; }
+  close() { this.now = this.last = this.coming = null; this.queued = undefined; }
 }

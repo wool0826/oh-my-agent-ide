@@ -31,7 +31,12 @@ a line for each merge, start and conflict. Follows T-0694 (names, states, what g
 8. **A request with one task has no header.**
    - One row with its time says it all; a header would repeat the name.
 9. **An answer is drawn in the card its tasks are in.**
-   - Unless it came with a note or belongs to a Worker's question. What the user said no to shows as "안 함".
-10. **A failure or a stopped merge says why, and who has it next.**
+   - Unless it came with a note, belongs to a Worker's question, or the app gave it for the user (away, a deadline): that
+     line says who answered. What the user said no to shows as "안 함".
+   - The line that the tasks waiting for a cancelled one were cancelled too stays a line: they may be of another request.
+10. **A task run again gives way to its second run.**
+    - The rule of a loop's round (`roundTasks`); else a card with a failure mended by a rerun would stay red. A copy on a new
+      Worker is a task beside the first, so both rows stay.
+11. **A failure or a stopped merge says why, and who has it next.**
     - Handed to its Worker: the row says what is being mended. Nobody on it: a red "needs a look" and the reason. A press on
       the row opens the Worker; a failed task also has the button that goes on with it.

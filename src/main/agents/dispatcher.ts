@@ -234,9 +234,9 @@ export class Dispatcher {
       this.queueBotRun(said, remote, { ...auto, run: item.id });
       return item.id;
     }
+    if (!s && !accounts.list().length) { store.event(t('err.noAccount'), { k: 'noAccount' }, { kind: 'error' }); return item.id; }
     this.request.comes(asked ? cardRequest(asked) : auto ? runRequest({ ...auto, run: item.id }) : replyRequest(item, to, (id) => store.task(id), store.data.chat));
     if (!s) {
-      if (!accounts.list().length) { store.event(t('err.noAccount'), { k: 'noAccount' }, { kind: 'error' }); return item.id; }
       this.hold(said, to, remote, words);
       if (auto) this.runs.hold({ ...auto, run: item.id });
       this.limitHeldLine();

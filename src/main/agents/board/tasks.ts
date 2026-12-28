@@ -75,7 +75,7 @@ export function tasksTools(d: Dispatcher) {
       const spend = task.spend ? { ...task.spend, note: spendUnsure(task) ? `${SPEND_NOTE} ${UNSURE_NOTE}` : SPEND_NOTE } : undefined;
       // The approved plan as its parsed steps; its whole text stays in the Worker's log.
       const plan = task.plan ? { ...task.plan, text: undefined } : undefined;
-      return ok(JSON.stringify({ ...task, seenCommentIds: undefined, ownCommentRefs: undefined, commentReads: undefined, spend, plan }, null, 2));
+      return ok(JSON.stringify({ ...task, seenCommentIds: undefined, ownCommentRefs: undefined, commentReads: undefined, request: undefined, spend, plan }, null, 2));
     }),
     tool('read_result', 'Read a task\'s whole final report as its Worker wrote it, with nothing cut (read_worker and task_detail cut long messages), and its FILE: and LINK: lines. A very long report comes in pages: pass the offset the result names to read on. Use it when a summary or a cut message leaves out what you need (a recommendation, a list of findings).', {
       task_id: z.string(),
