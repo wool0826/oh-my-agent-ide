@@ -114,7 +114,7 @@
 .dec .pb-kv dd.pb-q > span { display: block; }
 .dec .pb-kv dd.pb-q > span + span::before { content: none; }
 .dec .pb-btns { justify-content: flex-start; align-items: center; flex-wrap: nowrap; }
-.dec .pb-btns > .btn-primary { flex: 1; }
+.dec .btns.pb-btns > .btn-primary { flex: 1; max-width: var(--read-max); }
 .dec.plan:not(.sel, .full):not(#sec-dec .pk:only-child .dec) > :is(.pb-body, .pb-risks) { display: none; }
 .dec.plan:not(.sel, .full):not(#sec-dec .pk:only-child .dec) .pb-h { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .dec.plan:not(.sel, .full):not(#sec-dec .pk:only-child .dec) .pb-badge { pointer-events: none; }
