@@ -269,13 +269,13 @@ button.evt:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 /* A merge, a start and an answered decision (T-0694): the name or the question, with what got better or was picked under it. */
 .evrow.tl { align-items: flex-start; padding-block: var(--space-4); }
 .evrow.tl > .evi, .evrow.tl > time { margin-top: var(--space-2); }
-.tl-t { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
-.tl-t > * { max-width: 100%; }
-.tl-t > .evt { flex: none; font-weight: 600; }
+.tl-body { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.tl-body > * { max-width: 100%; }
+.tl-body > .evt { flex: none; font-weight: 600; }
 .tl-q { font-weight: 600; color: var(--text-primary); }
-.tl-q, .tl-t small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.tl-t small { font-size: var(--fs-caption2); color: var(--text-secondary); }
-.tl-t small b { font-weight: 600; color: var(--text-primary); }
+.tl-q, .tl-body small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.tl-body small { font-size: var(--fs-caption2); color: var(--text-secondary); }
+.tl-body small b { font-weight: 600; color: var(--text-primary); }
 .tl-next, .tl-made { display: flex; align-items: center; gap: var(--space-6); min-width: 0; font-size: var(--fs-caption2); color: var(--text-secondary); }
 .tl-next { padding: 0 var(--space-8) var(--space-4) calc(var(--space-8) + var(--icon-sm) + var(--space-8)); }
 .tl-next > span:last-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -9,12 +9,13 @@ const texts = (sel) => `[...document.querySelectorAll('${sel}')].map((x) => x.te
 /** The buttons of the answer that starts with `text`: Worker, state, note and task. */
 const refs = (text) => `[...[...document.querySelectorAll('${T} .bub.ai')].find((b) => b.textContent.startsWith(${JSON.stringify(text)})).querySelectorAll('.wref')].map((x) => [x.textContent, x.dataset.st, x.dataset.note ?? '', x.dataset.for ?? ''].join(' '))`;
 
-flow('a task\'s scope is folded in its hand-out row, not a bubble, and a decision answer starts a new card (T-0688)', seeded(), async (app) => {
-  await app.until(`document.querySelectorAll('${T} .hand').length === 2`, 'a card per turn');
+flow('a task\'s scope is folded in its hand-out row, not a bubble, and a decision answer takes its request\'s card down to it (T-0688, T-0695)', seeded(), async (app) => {
+  await app.until(`document.querySelectorAll('${T} .hand').length === 1`, 'a card for the request');
   assert.deepEqual(await app.evaluate(`return [...document.querySelectorAll('${T} .hand')].map((h) => h.querySelector('.hand-h b').textContent + ': ' + [...h.querySelectorAll('.hrow .t > b')].map((b) => b.textContent).join(', '));`),
-    ['2 tasks handed out: Show memory in the chip, Tidy the settings', '2 tasks handed out: Fix the chip spacing, Write the notes']);
-  // The second card stands where the answer was given, and no scope is a message.
-  assert.ok(await app.evaluate(`const all = [...document.querySelector('${T}').children]; const d = all.findIndex((x) => x.textContent.includes('Fix the spacing too')); return all[d + 1]?.classList.contains('hand') && all.slice(0, d).filter((x) => x.classList.contains('hand')).length === 1;`), 'the card right after the answer');
+    ['Do both, please: the top bar, the Settings screen, the resource chip, Write the notes'], 'each task named by the target of its scope, else its title (T-0694)');
+  // The card stands where the answer was given, with a mark where its first tasks were handed out; no scope is a message.
+  assert.deepEqual(await app.evaluate(`return [...document.querySelector('${T}').children].flatMap((x) => x.classList.contains('hand') ? ['card'] : x.classList.contains('rq-mark') ? ['mark'] : ['Do both, please', 'W-01 takes the chip', 'Fix the spacing too', 'W-01 goes on'].filter((s) => x.textContent.includes(s)));`),
+    ['Do both, please', 'mark', 'W-01 takes the chip', 'Fix the spacing too', 'card', 'W-01 goes on']);
   assert.deepEqual(await app.evaluate(`return ${texts(`${T} .bub.ai`)}.filter((x) => x.startsWith('Target '));`), []);
   // Only a task with a scope has the button, named by its label; it opens and folds that task's scope alone.
   const btn = `${T} [data-action="scope-fold"]`;
@@ -34,14 +35,14 @@ flow('a task\'s scope is folded in its hand-out row, not a bubble, and a decisio
   await app.until(`${texts(`${T} .scope dd`)}.join() === 'the resource chip,its margin and padding,other screens'`, 'the scope of the task found');
 });
 
-// The quoted scope's card in the page shown; its first line above that page, its second in it; all of it above.
+// The request's lines in the page shown; its first hand-out above that page, its card in it; all of it above.
 for (const [where, quoted] of [['in sight', 0], ['cut by the page', 87], ['above the page', 160]]) {
   flow(`the quote of a scope goes to its hand-out card, ${where} (T-0688)`, seeded(0, quoted), async (app) => {
     const quote = `${T} [data-action="goto-quote"]`;
     await app.until(`document.querySelector('${quote}')`, 'the reply with the quote');
     await app.click(quote);
     await app.until(`${texts(`${T} .scope dd`)}.join() === 'the Settings screen,the order of its sections'`, 'the quoted scope, open');
-    assert.equal(await app.evaluate(`return document.querySelector('${T} .scope').closest('.hand').querySelectorAll('.hrow').length;`), 2);
+    assert.equal(await app.evaluate(`return document.querySelector('${T} .scope').closest('.hand').querySelectorAll('.hrow').length;`), 4);
   });
 }
 

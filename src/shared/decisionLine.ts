@@ -27,7 +27,8 @@ export function optionWords(options: readonly DecisionOption[], refs: readonly D
 /** What the chat keeps of the answer `ans` to a card. `by`: the app answered for the user. */
 export function decisionSaid(say: Say, d: Decision, ans: string, by?: DecisionSaid['by']): DecisionSaid {
   const note = partsNote(d.parts, ans);
-  const pick = pickOn(d.options, ans);
+  // The app's own options (allow, deny) are keys: the line has their words.
+  const pick = pickOn(d.options, ans) && shownAnswer(say, { source: d.source }, ans);
   const a = note !== null
     ? d.parts!.map((p) => { const o = partPick(p); return { q: cut(p.question, 120), pick: cut(withWords(o && optionWords(p.options, p.refs, o), partWords(p)), 160) }; })
     : [{ q: '', pick: cut(pick ? withWords(optionWords(d.options, d.refs, pick), d.say) : shownAnswer(say, { source: d.source, say: d.say }, ans), 240) }];

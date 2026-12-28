@@ -144,8 +144,8 @@ flow('the left rail lists every section in its state colour, jumps to one and op
   await app.until("!!document.querySelector('#chat-tray .dec [data-action=\"answer\"][data-val=\"allow\"]')?.offsetParent", 'the Allow button in the tray');
   await app.click('#chat-tray .dec [data-action="answer"][data-val="allow"]');
   await app.until(`return !document.querySelector('#side [data-sec="dec"]') && document.querySelector('#side-tabs [data-v="dec"]').getAttribute('aria-disabled') === 'true';`, 'the decisions gone');
-  // The record names the command, not the question every command asks (T-0646).
-  await app.until("document.querySelector('#chat-thread').textContent.includes('W-01: $ npm install left-pad → Allow')", 'the command in the record');
+  // The record names the command, not the question every command asks (T-0646), with the answer and its task (T-0694).
+  await app.until("[...document.querySelectorAll('#chat-thread .said .tl-body')].some((x) => [...x.children].map((c) => c.textContent).join('|') === '$ npm install left-pad|Allow|Update the changelog')", 'the command in the record');
   await app.until("return [...document.querySelectorAll('#side [data-sec]')].map((x) => x.dataset.sec).join() === 'bots,done' && document.querySelector('#side-sec-done .badge')?.textContent === '4';", 'only the bots and Today with four done today');
   assert.equal(await app.evaluate("return document.querySelector('#side-sec-bots') === window.e2eBots;"), true, 'the bots section is the same element');
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#side-tabs .rail-btn[aria-disabled]')].map((b) => b.dataset.v);"), ['dec', 'loop', 'run', 'pr', 'queue', 'err', 'arch']);

@@ -20,6 +20,8 @@ const task = (state, title) => state.tasks.find((x) => x.title === title);
 const RUN = "await window.ide.call('mq:run');";
 /** The queue's rows in the Workers view, each as one line of text. */
 const ROWS = "[...document.querySelectorAll('#wk-list .mq-row')].map((r) => r.innerText.replace(/\\s+/g, ' ').trim())";
+/** The tasks in the chat's request card, each with its state. */
+const CARD = "[...document.querySelectorAll('#chat-thread .hand .hrow')].map((r) => r.querySelector('.t > b').textContent + ': ' + r.querySelector('.pill').textContent)";
 /** What the queue asked of GitHub, in order: "merge 1", "update 2". */
 const asked = (app) => app.gh().calls.map((c) => {
   const m = /^pr merge \S+\/pull\/(\d+)/.exec(c);
@@ -77,9 +79,12 @@ flow('a PR whose checks fail after the update leaves the queue, and the next one
   await app.click('#wk-list .mq-row [data-action="mq-again"]');
   await app.until(mergedCount(3), 'the second PR merged too');
   await app.click('#views button[data-v="chat"]');
-  // The merges, maybe inside a fold of the events around them. Leaving the queue is the Worker's to fix: no line (T-0694).
-  await app.until(`document.querySelectorAll('#chat-thread .evs-h[aria-expanded="false"]').forEach((b) => b.click());
-    return [...document.querySelectorAll('#chat-thread .evrow[data-ev="merged"]')].some((r) => /Change 2/.test(r.innerText));`, 'the merge in the chat');
+  // The request's card tells the merges (T-0695), folded once all are in. Leaving the queue was the Worker's to fix: no
+  // line (T-0694), and nothing of it is left in the task's row.
+  await app.until(`document.querySelector('#chat-thread .hand-h[aria-expanded="false"] .rq-n')?.textContent === '3/3 finished'`, 'the request finished in the chat');
+  await app.click('#chat-thread .hand-h');
+  await app.until(`${CARD}.join() === 'Change 1: Finished,Change 2: Finished,Change 3: Finished'`, 'the merges in the chat');
+  assert.equal(await app.evaluate(`document.querySelectorAll('#chat-thread .evrow[data-ev="merged"]').length`), 0);
   assert.equal(await app.evaluate(`document.querySelectorAll('#chat-thread [data-ev="queueLeft"]').length`), 0);
 });
 
@@ -187,7 +192,12 @@ flow('merges in a local-only repository, by the queue and by hand, are told like
   const runs = "(await window.ide.call('state')).automations[0].runs?.n ?? 0";
   assert.deepEqual(await app.evaluate(`return [${lines(queued)}, ${runs}];`), [1, 1]);
   await app.until("document.querySelector('#chat-thread').innerText.includes('The automation ran.')", "the automation's turn in the chat");
-  await app.until("/^T-\\d+ Change 1$/.test(document.querySelector('#chat-thread .evrow[data-ev=merged] .evt')?.dataset.tip ?? '')", 'the merge in the chat');
+  // The merge is told in the request's card, not as a line of its own (T-0695). No task waits for the second branch, so
+  // git is not asked whether it is merged (T-0601): its work is finished too.
+  await app.until("document.querySelector('#chat-thread .hand .rq-n')?.textContent === '2/2 finished'", "the request's card, finished");
+  await app.click('#chat-thread .hand-h');
+  await app.until(`${CARD}.join() === 'Change 1: Finished,Change 2: Finished'`, 'both tasks in the card');
+  assert.equal(await app.evaluate("document.querySelectorAll('#chat-thread .evrow[data-ev=merged]').length"), 0);
   // Put in the queue again: refused, as it is merged.
   assert.match(await app.evaluate(`return window.ide.call('mq:add', ['${id}']).then(() => '', (e) => e.message);`), /merged already/);
 
