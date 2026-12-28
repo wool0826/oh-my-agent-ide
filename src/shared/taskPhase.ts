@@ -33,6 +33,9 @@ export function taskPhase(x: PhaseTask, asking = false): TaskPhase {
     case 'running': return 'run';
     case 'pr_open': return isMerged(x) ? 'merged' : x.prState === 'CLOSED' ? 'done' : 'review';
     case 'done': return isMerged(x) ? 'merged' : 'done';
+    // A status this build does not know (a record a newer build saved): every screen still draws it, as nothing that runs,
+    // waits for the user or came to a result (T-0730).
+    default: x.status satisfies never; return 'stopped';
   }
 }
 
