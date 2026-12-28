@@ -7,6 +7,8 @@ test('a GitHub URL gives the host and owner/name, in https or ssh form', () => {
   assert.deepEqual(ghRepoRef('https://github.company.com/pay/core/'), { host: 'github.company.com', slug: 'pay/core' });
   assert.deepEqual(ghRepoRef('git@github.com:acme/billing.git'), { host: 'github.com', slug: 'acme/billing' });
   assert.deepEqual(ghRepoRef('ssh://git@github.com/acme/billing'), { host: 'github.com', slug: 'acme/billing' });
+  assert.deepEqual(ghRepoRef('ssh://git@github.company.com:2222/Pay/Core.git'), { host: 'github.company.com', slug: 'Pay/Core' });
+  assert.deepEqual(ghRepoRef('https://me@github.company.com:8443/pay/core'), { host: 'github.company.com', slug: 'pay/core' });
 });
 
 test('a local folder is not a GitHub repository', () => {

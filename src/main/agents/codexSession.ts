@@ -42,6 +42,8 @@ export interface CodexSessionConfig {
   sandbox?: 'read-only' | 'workspace-write' | 'danger-full-access';
   /** Folders besides cwd that 'workspace-write' lets it write (config.toml's sandbox_workspace_write.writable_roots). */
   writableRoots?: string[];
+  /** Environment for the commands of this thread (config.toml's shell_environment_policy.set). */
+  shellEnv?: Record<string, string>;
   /** When Codex asks first. Default on-request. */
   approvalPolicy?: 'untrusted' | 'on-request' | 'never';
   /** Spend already counted for the resumed thread, so its totals are not counted twice. */
@@ -215,13 +217,18 @@ export class CodexSession {
   /** Start the thread, or pick the saved one up again. A thread that cannot be resumed is replaced by a new one. */
   private async ensureThread() {
     if (this.attached && this.sessionId) return;
+    const config = {
+      ...(this.cfg.writableRoots?.length ? { sandbox_workspace_write: { writable_roots: this.cfg.writableRoots } } : {}),
+      // Dotted, one key per variable: the user's own shell_environment_policy stays as it is.
+      ...Object.fromEntries(Object.entries(this.cfg.shellEnv ?? {}).map(([k, v]) => [`shell_environment_policy.set.${k}`, v])),
+    };
     const params = {
       model: this.cfg.model,
       cwd: this.cfg.cwd,
       approvalPolicy: this.cfg.approvalPolicy ?? 'on-request',
       sandbox: this.cfg.sandbox ?? 'workspace-write',
       developerInstructions: this.cfg.instructions,
-      ...(this.cfg.writableRoots?.length ? { config: { sandbox_workspace_write: { writable_roots: this.cfg.writableRoots } } } : {}),
+      ...(Object.keys(config).length ? { config } : {}),
       dynamicTools: (this.cfg.tools ?? []).map((t) => ({ type: 'function', name: t.name, description: t.description, inputSchema: t.inputSchema })),
     };
     let thread: { id: string } | null = null;

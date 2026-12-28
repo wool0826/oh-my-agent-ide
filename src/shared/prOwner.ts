@@ -9,25 +9,43 @@ import type { Repo, Task } from './types';
 export interface RepoRef { host: string; owner: string; repo: string }
 
 const norm = (s: string) => s.toLowerCase().replace(/\.git$/, '');
-/** GitHub's ssh over port 443 is still github.com. */
-const hostOf = (h: string) => (h.toLowerCase() === 'ssh.github.com' ? 'github.com' : h.toLowerCase());
+/** Without a port, as gh names a host. GitHub's ssh over port 443 is still github.com. */
+const hostOf = (h: string) => h.toLowerCase().replace(/:\d+$/, '').replace(/^ssh\.github\.com$/, 'github.com');
 
-/** Host, owner and name of a repository from its remote URL: https://host/o/r(.git), git@host:o/r(.git), ssh://git@host[:port]/o/r(.git). */
-export function remoteRepo(url: string | null | undefined): RepoRef | null {
+/** Host, owner and name in a remote URL, the names as they are written: https://host/o/r(.git), git@host:o/r(.git), ssh://git@host[:port]/o/r(.git). */
+export function remoteParts(url: string | null | undefined): RepoRef | null {
   const u = (url ?? '').trim().replace(/\/+$/, '');
   const m = u.match(/^(?:https?|ssh|git):\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/([^/]+)\/([^/]+)$/i) ?? u.match(/^(?:[^@/]+@)?([^/:]+):([^/]+)\/([^/]+)$/);
-  return m ? { host: hostOf(m[1]), owner: norm(m[2]), repo: norm(m[3]) } : null;
+  return m ? { host: hostOf(m[1]), owner: m[2], repo: m[3].replace(/\.git$/i, '') } : null;
+}
+
+/** The same with owner and name in lower case, to compare two of them. */
+export function remoteRepo(url: string | null | undefined): RepoRef | null {
+  const r = remoteParts(url);
+  return r && { host: r.host, owner: norm(r.owner), repo: norm(r.repo) };
+}
+
+/**
+ * The host a repository's remote is on. Null when the URL does not say: a remote this cannot read, or an ssh alias from
+ * ~/.ssh/config, which is a name without a dot (`github-work`) or with an ending no host has (`github.com-work`).
+ */
+export function remoteHost(url: string | null | undefined): string | null {
+  const host = remoteParts(url)?.host;
+  if (!host) return null;
+  // ssh reads its config; https goes to the host as written, an intranet name included.
+  return /^\s*https?:/i.test(url!) || /\.(?:[a-z0-9]+|xn--[a-z0-9-]+)$/.test(host) ? host : null;
 }
 
 /**
  * The PR URL is a pull request of that repository: same owner and name (any case), and the same host unless the
- * remote names an ssh alias from ~/.ssh/config (a host without a dot, such as `github-work`).
+ * remote does not say its own (an ssh alias, remoteHost).
  */
 export function prInRepo(prUrl: string, repoUrl: string | null | undefined): boolean {
   const p = prUrl.match(/^https?:\/\/([^/]+)\/([^/]+)\/([^/]+)\/pull\/\d+/i);
   const r = remoteRepo(repoUrl);
   if (!p || !r) return false;
-  return (!r.host.includes('.') || hostOf(p[1]) === r.host) && norm(p[2]) === r.owner && norm(p[3]) === r.repo;
+  const host = remoteHost(repoUrl);
+  return (!host || hostOf(p[1]) === host) && norm(p[2]) === r.owner && norm(p[3]) === r.repo;
 }
 
 type OwnerTask = Pick<Task, 'kind' | 'branch'>;

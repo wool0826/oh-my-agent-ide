@@ -70,6 +70,20 @@ test('the first message starts a thread with the role, the sandbox and the app t
   assert.deepEqual(log.slice(0, 2), ['status busy', 'init th-new']);
 });
 
+test('a thread takes the environment of its commands and its extra folders in its config, and no config without them (T-0723)', async () => {
+  const config = async (patch: Partial<CodexSessionConfig>) => {
+    const { s, codex } = session(patch);
+    s.send('go');
+    await tick();
+    return codex.of('thread/start')[0].params.config;
+  };
+  assert.equal(await config({}), undefined);
+  assert.deepEqual(await config({ shellEnv: { GH_HOST: 'ghe.example.com' }, writableRoots: ['/out'] }), {
+    sandbox_workspace_write: { writable_roots: ['/out'] },
+    'shell_environment_policy.set.GH_HOST': 'ghe.example.com',
+  });
+});
+
 test('a turn reports its tools, its text, its tokens and its end', async () => {
   const { s, codex, log, ends } = session();
   s.send('go');

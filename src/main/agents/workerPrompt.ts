@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadSettings } from '../settings';
+import { ghEnv } from '../repos';
 import { langName } from '../i18n';
 import { oneLine } from '../util';
 import { store } from '../store';
@@ -22,9 +23,13 @@ function memoryLines(repo: string | null) {
   return digest ? ['- What memory holds now: the core rules, and an index of files not shown. Before work an index line names, open that file with the recall tool (files, several in one call); its rules count as much as the core ones. "… N older entries in" a file means it holds more than is shown.', '<memory>', digest, '</memory>'] : [];
 }
 
+/** The GitHub host a Worker's `gh` works on, which its session sets as GH_HOST and its instructions name; none when gh finds it itself. */
+export const workerGhHost = (w: Worker): string | undefined => ghEnv(w.repo ? store.repo(w.repo) : null).GH_HOST;
+
 /** `codex`: the Worker runs on Codex, which has no AskUserQuestion, no subagents and no Claude Code memory. */
 export function workerPrompt(w: Worker, codex = false) {
   const s = loadSettings();
+  const ghHost = workerGhHost(w);
   // A repository with no remote: nothing to push and no PR, so the work stays on the task branch.
   const local = !!(w.repo && store.repo(w.repo)?.local);
   const deliver = local
@@ -33,7 +38,7 @@ export function workerPrompt(w: Worker, codex = false) {
       '- When done, commit your work on the task branch and report with the RESULT line and no PR line. When your task message says to merge, call request_merge once the tests and build pass: the app squash-merges the branch into the default branch. Otherwise the user merges it locally.',
     ]
     : [
-      `- When done, commit, push, and open a ready-for-review PR (not a draft) with \`gh pr create\`. Do not request reviewers.${s.githubHost ? ` GH_HOST is set to ${s.githubHost}.` : ''}`,
+      `- When done, commit, push, and open a ready-for-review PR (not a draft) with \`gh pr create\`. Do not request reviewers.${ghHost ? ` GH_HOST is set to ${ghHost}.` : ''}`,
       `- Write the PR title and body in the language the repository's recent PRs use; if there is no clear convention, use ${langName()}. The body lists what changed and which tests you ran.`,
       '- Do not comment on PRs. Never merge yourself (no `gh pr merge`, no push to the default branch): when your task message says to merge, call request_merge once the PR is open and the tests and build pass, then finish your report. A conflict or a failing test comes back to you as a message.',
       '- On "[Review comments]" or "[CI failure]", fix them on the same branch and push.',

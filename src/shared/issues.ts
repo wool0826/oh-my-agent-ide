@@ -2,12 +2,14 @@
 // is a message to the Dispatcher, so the task is made the way every other task is.
 /* eslint-disable @typescript-eslint/no-explicit-any -- gh answers untyped JSON, read field by field. */
 
+import { remoteParts } from './prOwner';
+
 export interface Issue { number: number; title: string; url: string; labels: string[]; updatedAt: string }
 
 /** `host/owner/name` of a repository's GitHub URL (https or ssh), for `gh -R`. Null for anything else, such as a local folder. */
 export function ghRepoRef(url: string): { host: string; slug: string } | null {
-  const m = /^(?:https?:\/\/|ssh:\/\/git@|git@)([^/:]+)[/:]([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(url.trim());
-  return m ? { host: m[1], slug: `${m[2]}/${m[3]}` } : null;
+  const r = remoteParts(url);
+  return r && { host: r.host, slug: `${r.owner}/${r.repo}` };
 }
 
 /** The issues as `gh issue list --json number,title,url,labels,updatedAt` prints them. */
