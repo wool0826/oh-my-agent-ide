@@ -39,7 +39,7 @@ export function cleanScreen(raw: unknown): OpenScreen | null {
 }
 
 /** The user's own words: without the quote a reply answers, the "[Mentioned]" block and the attached files. */
-function words(text: string): string {
+export function words(text: string): string {
   const body = splitMentions(parseReply(text)?.body ?? text).text;
   const i = body.indexOf('\n\n[Attached files]\n');
   return (i < 0 ? body : body.slice(0, i)).trim();

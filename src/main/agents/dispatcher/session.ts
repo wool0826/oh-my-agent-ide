@@ -68,6 +68,7 @@ export function sessionEvents(disp: Dispatcher): SessionEvents {
       const bad = disp.stopping ? 'stopped' : r.isError ? 'failed' : null;
       disp.turnWords = r.queued ? disp.queuedWords ?? '' : '';
       disp.queuedWords = undefined;
+      disp.request.end(!!r.queued);
       // With more input queued, another turn follows: it answers what was queued.
       if (r.queued) {
         tellRuns(disp.runs.end(true, true), bad);
@@ -129,6 +130,7 @@ export function sessionEvents(disp: Dispatcher): SessionEvents {
         disp.auto = false;
         disp.autoActed = false;
       }
+      if (stopped || st === 'error') disp.request.end(false);
       if (st !== 'busy') disp.statusText = '';
       // The preset goes with the turns of the message it came with, not with a later turn (a report, a wake).
       if (st !== 'busy') disp.preset = null;
@@ -169,7 +171,7 @@ export function open(disp: Dispatcher): AgentSession | CodexSession | FakeSessio
         const args = applyPreset(a, disp.preset);
         const owner = disp.taskBot(undefined);
         if ('error' in owner) throw new Error(owner.error);
-        const { task, worker: w, reused } = await createTask({ ...args, by_kind: true, picked_skills: userPicks(args.picked_skills, a.skills, disp.userSkills), bot_id: owner.bot, loop_turn: disp.turnLoop() }, (x) => disp.sayScope(x.scope ?? null));
+        const { task, worker: w, reused } = await createTask({ ...args, by_kind: true, picked_skills: userPicks(args.picked_skills, a.skills, disp.userSkills), bot_id: owner.bot, loop_turn: disp.turnLoop(), turn_request: disp.request.now }, (x) => disp.sayScope(x.scope ?? null));
         disp.acted();
         store.handout(assignedEvent(task, w, !!reused), task.id);
         return `${task.id} ${w ? `assigned to ${w.id}` : 'queued with no Worker yet'}.${overlapNote(task, task.overlaps ?? [], store.data.tasks)}`;

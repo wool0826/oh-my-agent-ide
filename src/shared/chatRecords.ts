@@ -24,7 +24,7 @@ const SETTLED: ReadonlySet<Left> = new Set<Left>(['worker', 'nothing']);
 const MENDED: ReadonlySet<Left> = new Set<Left>(['conflict', 'tests', 'build', 'ciFailed', 'changes']);
 
 /** A Worker got it: the record that follows such a line. */
-const HANDED: ReadonlySet<EvKind> = new Set<EvKind>(['conflict', 'ci', 'review']);
+export const HANDED: ReadonlySet<EvKind> = new Set<EvKind>(['conflict', 'ci', 'review']);
 
 /** The reasons by the words of a line saved before `ChatEv.why` was kept. */
 let notes: Map<string, Left> | null = null;
@@ -32,6 +32,10 @@ function whyOf(e: ChatEv): Left | undefined {
   notes ??= new Map<string, Left>(LANGS.flatMap((l) => [...[...MENDED, 'worker' as const].map((w): [string, Left] => [tr(l, leftKey(w as MergeQueueLeft)), w]), [tr(l, 'ev.queueNothingNote'), 'nothing'] as [string, Left]]));
   return e.why ?? notes.get(e.note ?? '');
 }
+
+/** Whether a Worker mends what stopped a merge, once it is handed over. */
+export const mendable = (why: Left | undefined): boolean => !!why && MENDED.has(why);
+export const mends = (e: ChatEv): boolean => mendable(whyOf(e));
 
 /** The same task, or another of its Worker's on the same PR. */
 const same = (a: ChatEv, b: ChatEv) => (!!a.task && a.task === b.task) || (!!a.pr && a.pr === b.pr && a.worker === b.worker);

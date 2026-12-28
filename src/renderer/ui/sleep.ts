@@ -1,4 +1,4 @@
-// "Sleep when done" in the window: the toolbar's moon toggle and, while it counts down, a toast with the time left and ✕.
+// "Sleep when done" in the window: the toolbar's toggle and, while it counts down, a toast with the time left and ✕.
 import { countdownText } from '../../shared/autoSleep';
 import { $, call, dropToastId, S, t, toast } from './core';
 import { setTip } from './tip';
