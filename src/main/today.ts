@@ -1,11 +1,13 @@
 // The Today view's summaries (T-0444): one quick model pass for the topics of a day whose tasks changed since their
 // summary was written, kept in the state file by day. What a topic is and when it is stale is in shared/today.ts.
+import { automations } from './automations';
 import { fakeMode } from './fake';
 import { helperQuery, type HelperAsk } from './helperQuery';
 import { langName } from './i18n';
 import { log } from './log';
 import { store } from './store';
-import { NOTE_SCHEMA, TODAY_MODEL, applyNotes, askedTopics, changesOf, needsChange, cleanNotes, dayDigest, notePrompt, noteSystem, recentAreas, staleTopics, topicSig, type DayNotes, type Topic } from '../shared/today';
+import { NOTE_SCHEMA, TODAY_MODEL, applyNotes, askedTopics, changesOf, needsChange, cleanNotes, notePrompt, noteSystem, recentAreas, staleTopics, topicSig, type DayNotes, type Topic } from '../shared/today';
+import { dayWork } from '../shared/todayLoops';
 
 /** A pass takes at most this long; the results stand in after it. */
 const PASS_MS = 60_000;
@@ -45,7 +47,7 @@ export function summarizeDay(day: string, force = false, model?: HelperAsk, limi
 async function pass(day: string, force: boolean, model: HelperAsk | undefined, limitMs: number): Promise<DayNotes> {
   const now = new Date();
   const notes = dayNotes(day);
-  const digest = dayDigest(store.data.tasks, day, now);
+  const digest = dayWork(store.data.tasks, day, now, automations.loops());
   const stale = askedTopics(staleTopics(digest, notes, force).filter((t) => force || failed.get(`${day}|${t.key}`) !== topicSig(t)));
   if (!stale.length) return notes;
   let answer: unknown = null;

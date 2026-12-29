@@ -78,6 +78,7 @@ export const SHEETS = {
   board: ['board'],
   monitor: ['monitor'],
   today: ['today'],
+  todayLoops: ['today'],
   bots: ['bots', 'strip'],
   loops: ['loops', 'layout'],
   tray: ['inbox', 'decisions', 'chat'],

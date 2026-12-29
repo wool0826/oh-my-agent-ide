@@ -304,3 +304,60 @@ flow('Today: a row with a card waiting has an answer button that unfolds the car
   await app.until(`!document.querySelector('${IN(deps)}') && !document.querySelector('${UNF(deps)}') && ${chip(deps)} === 'Answered: Deny'`, 'the answer given elsewhere, on the row');
   assert.equal(await app.evaluate("document.querySelectorAll('#today-main .tdy-card-in, #today-main [data-action=\"today-unfold\"]').length"), 0);
 });
+
+// A loop over yesterday and today (T-0770): one task of it yesterday, two today (one picked after it was over), one of the user's own.
+const LOOPS = () => JSON.stringify({
+  version: 1, counters: { task: 5, worker: 1 },
+  workers: [{ id: 'W-01', title: 'T-0001 title', model: 'opus', accountId: null, sessionId: null, cwd: os.tmpdir(), repo: 'demo', status: 'idle', statusText: '', contextTokens: 0, taskIds: ['T-0001', 'T-0002', 'T-0003', 'T-0004', 'T-0005'], createdAt: yesterday.toISOString(), lastActiveAt: today(5), knowledge: '' }],
+  tasks: [
+    task('T-0001', { summary: 'Done 1.', topic: 'Viewer', loop: { id: 'l-1', round: 1 }, createdAt: yesterday.toISOString(), updatedAt: yesterday.toISOString(), finishedAt: yesterday.toISOString() }),
+    task('T-0002', { summary: 'Done 2.', topic: 'Viewer', loop: { id: 'l-1', round: 2 }, prUrl: PR, prState: 'MERGED', mergedAt: today(15) }),
+    task('T-0003', { summary: 'Done 3.', topic: 'Viewer', loopPick: { id: 'l-1', round: 2 } }),
+    task('T-0004', { summary: 'Done 4.', topic: 'Viewer' }),
+    task('T-0005', { summary: 'Done 5.', topic: 'Viewer', kind: 'other', createdAt: new Date(yesterday.getTime() - 86_400_000).toISOString(), updatedAt: new Date(yesterday.getTime() - 86_400_000).toISOString(), finishedAt: new Date(yesterday.getTime() - 86_400_000).toISOString() }),
+  ],
+  automations: [{
+    id: 'l-1', title: 'Improve demo', prompt: 'Look', trigger: { kind: 'round' }, enabled: true, lastRunAt: null, nextRunAt: null, createdAt: yesterday.toISOString(),
+    loop: { repo: 'demo', steps: ['Look'], limits: { rounds: 2 }, state: 'ended', why: 'rounds', step: 0, turn: 'done', tries: 0, endedAt: today(12), cards: [], rounds: [
+      { n: 1, startedAt: yesterday.toISOString(), endedAt: yesterday.toISOString() },
+      { n: 2, startedAt: today(50), endedAt: today(12), rejected: [{ title: 'Dark reader', why: 'Not asked for' }], skipped: [{ title: 'Export', why: 'No time' }] },
+    ] },
+  }],
+});
+
+flow('Today: a loop has its own card above the topics, folded and open; a round of another day leads there, and a day without a loop has none (T-0770)', { repos: ['demo'], files: { get 'data/state.json'() { setNow(); return LOOPS(); } } }, async (app) => {
+  const CARD = '#today-main .tdl-card[data-loop="l-1"]';
+  const HEAD = `${CARD} [data-action="today-loop"]`;
+  const rows = (sel) => app.evaluate(`return [...document.querySelectorAll('${sel} .tdy-task[data-id]')].map((r) => r.dataset.id).sort();`);
+  await app.click('#side-sec-done');
+  await app.until(`!!document.querySelector('${CARD}')`, 'the loop\'s card');
+  // Folded: the day's part, what came of it and what was not done; the topic has the user's own task only.
+  assert.equal(await app.evaluate(`document.querySelector('${HEAD}').getAttribute('aria-expanded')`), 'false');
+  const head = await app.evaluate(text(HEAD));
+  for (const part of [/Improve demo/, /2 .*3/, /Rejected 1/, /Skipped 1/]) assert.match(head, part);
+  assert.deepEqual(await rows('#today-main .tdl'), []);
+  assert.deepEqual(await rows('#today-main .tdy-cards'), ['T-0004']);
+  assert.equal(await app.evaluate("const a = document.querySelector('#today-main .tdl'), b = document.querySelector('#today-main .tdy-cards'); return a.getBoundingClientRect().bottom <= b.getBoundingClientRect().top;"), true, 'above the topics');
+  await app.until(`${text(`${CARD} .tdy-note`)} === 'Summary of Improve demo: T-0003, T-0002.' && ${text('#today-main .tdy-card[data-topic="t:viewer"] .tdy-note')} === 'Summary of Viewer: T-0004.'`, 'a summary each');
+
+  // Open: the round of the day with its tasks and notes, the picked one marked, and the other day's round.
+  await app.press(HEAD);
+  await app.until(`!!document.querySelector('${CARD} .tdl-round[data-key="r2"]')`, 'the rounds');
+  assert.deepEqual(await rows(`${CARD} .tdl-round[data-key="r2"]`), ['T-0002', 'T-0003']);
+  assert.deepEqual(await app.evaluate(`return [...document.querySelectorAll('${CARD} .tdl-picked')].map((p) => p.closest('.tdy-task').dataset.id);`), ['T-0003']);
+  assert.equal(await app.evaluate(`document.querySelectorAll('${CARD} .tdl-no').length`), 2);
+  assert.equal(await app.evaluate(`document.activeElement === document.querySelector('${HEAD}')`), true, 'the focus stays on the head');
+  await app.size(900);
+  await app.until("const s = document.querySelector('#today-main .tdy-scroll'); return !!s && s.scrollWidth <= s.clientWidth;", 'no sideways scroll at 900px');
+
+  // Round 1 is yesterday's: its row goes there, the card still open.
+  await app.click(`${CARD} .tdl-round[data-key="r1"] [data-action="today-loop-day"]`);
+  await app.until(`document.querySelector('#today-main .tdy-doc')?.dataset.day === '${key(yesterday)}' && !!document.querySelector('${CARD} .tdy-task[data-id="T-0001"]')`, 'yesterday with round 1');
+  await app.click(HEAD);
+  await app.until(`!document.querySelector('${CARD} .tdl-rounds')`, 'folded again');
+  // The day before it has no loop, and no section for one.
+  await app.click('#today-main [data-action="today-day"][data-v="prev"]');
+  await app.until("!!document.querySelector('#today-main .tdy-card[data-topic=\"t:viewer\"]') && !document.querySelector('#today-main .tdl')", 'a day without a loop');
+  // Yesterday's loop has no summary of its own, and none was asked for.
+  assert.deepEqual(JSON.parse(await app.evaluate(asked())).flat().filter((n) => n === 'Improve demo').length, 1);
+});

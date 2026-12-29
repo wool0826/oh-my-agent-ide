@@ -1,13 +1,15 @@
 // The Today view (T-0444; option A of T-0508 since T-0514): a day's work in the main area. A day picker in the head;
 // the counts by repository (each a filter) and the grouping (topic or area) at the top; then cards that fill the
 // width, one a topic (or an area), each with its summary cut to two lines and a row a task: its state, what it
-// changes, where (area, files), its task chip and PR or commit. The tasks in progress sit in a column on the right
+// changes, where (area, files), its task chip and PR or commit. A loop's work has a card of its own above them
+// (ui/todayLoops.ts). The tasks in progress sit in a column on the right
 // when the view is wide, above the cards otherwise. What a topic is and when its summary is stale is in
 // shared/today.ts; main/today.ts writes the summaries and each task's change.
 import { emptyView, viewHead } from './viewParts';
 import { segHtml } from '../../shared/segments';
 import { failed, type CheckFailed } from '../../shared/checkResult';
-import { COUNTED, areaTag, countRows, dayDate, dayDigest, dayGroups, dayKey, dayLook, dayRepos, dayTurned, digestDays, askingTasks, keepUnfolded, mainFiles, noteFor, noteParts, rowAnswer, rowCards, rowState, rowsOf, saysCard, staleTopics, stepDay, topicSig, whatOf, worthNote, type Counts, type DayNotes, type Digest, type Group, type RowState, type Topic } from '../../shared/today';
+import { COUNTED, areaTag, countRows, dayDate, dayGroups, dayKey, dayLook, dayRepos, dayTurned, digestDays, askingTasks, keepUnfolded, mainFiles, noteFor, noteParts, rowAnswer, rowCards, rowState, rowsOf, saysCard, staleTopics, stepDay, topicSig, whatOf, worthNote, type Counts, type DayNotes, type Digest, type Group, type RowState, type Topic } from '../../shared/today';
+import { dayLoops, dayWork, ownWork } from '../../shared/todayLoops';
 import { stepView } from '../../shared/steps';
 import { stepText } from '../../shared/workerState';
 import { phaseGlyph, taskPhase } from '../../shared/taskPhase';
@@ -16,6 +18,7 @@ import type { Key } from '../../shared/i18n';
 import { refChip, refsHtml } from './taskRef';
 import { ddTrigger, esc, ic, iconButton, locale, patchInto, S, spinner, sym, t, taskStatus, tryCall, ui, when } from './core';
 import { openPop } from './controls';
+import { loopsHtml, pickedHtml, roundChip, toggleLoop } from './todayLoops';
 import { decisionHtml, tickDecisions } from './chat';
 
 /** The day shown; null follows today, past midnight too. */
@@ -62,16 +65,24 @@ export function renderToday() {
   const now = new Date();
   const day = shownDay ?? dayKey(now);
   const days = digestDays(S.tasks, now);
-  const d = dayDigest(S.tasks, day, now);
+  const d = dayWork(S.tasks, day, now, S.loops ?? []);
+  const loops = dayLoops(d, S.loops ?? [], S.tasks, now);
   const kept = notes.get(day);
   const repos = dayRepos(d);
   // A filter on a repository with nothing that day (another day shown) is let go.
   if (shownRepo && !repos.includes(shownRepo)) shownRepo = null;
-  const groups = dayGroups(d, groupBy, shownRepo);
+  const groups = dayGroups(ownWork(d), groupBy, shownRepo);
   drawing = day;
   unfolded = keepUnfolded(unfolded, askingTasks(S.decisions));
-  const body = d.topics.length
-    ? `${topHtml(d, repos)}<div class="tdy-body"><div class="tdy-cards">${groups.map((g) => cardHtml(g, kept, repos.length > 1 && !shownRepo)).join('')}</div><aside class="tdy-side">${runningHtml(d)}</aside></div>${footHtml(d, kept)}`
+  const cards = `<div class="tdy-cards">${groups.map((g) => cardHtml(g, kept, repos.length > 1 && !shownRepo)).join('')}</div>`;
+  const inRepo = (x: Task) => !shownRepo || x.repo === shownRepo;
+  const above = loopsHtml(loops.filter((x) => x.loop.repo === shownRepo || !shownRepo || x.tasks.some(inRepo)), day, {
+    row: (x, name, topic) => !inRepo(x) ? '' : rowHtml(x, { key: '', name, topic, area: null, repo: null, rows: [], running: false }, false, false),
+    counts: (list) => countHtml(countRows(list.filter(inRepo), asks)),
+    note: (x) => noteHtml(x, kept),
+  });
+  const body = d.topics.length || loops.length
+    ? `${topHtml(d, repos)}<div class="tdy-body">${above ? `<div class="tdy-main">${above}${cards}</div>` : cards}<aside class="tdy-side">${runningHtml(d)}</aside></div>${footHtml(d, kept)}`
     : emptyView('s-tick', t('today.none'));
   midnight(now);
   // The focus inside a card that this draw takes away (answered, withdrawn) goes to its row, not to the page.
@@ -148,7 +159,7 @@ function runningHtml(d: Digest) {
     const v = stepView(x);
     const state = p === 'ask' ? t('st.waitingMe') : p === 'asked' ? t('st.awaitDispatcher') : p === 'paused' ? taskStatus('paused') : v ? stepText(t, v) : '';
     const small = [x.id, x.workerId, state].filter(Boolean).join(' · ');
-    const line = `<div tabindex="0" role="button" class="row tdy-run" data-action="open-worker" data-id="${esc(x.workerId ?? '')}" data-task="${esc(x.id)}">${ic(phaseGlyph(p))}<span class="t"><b>${esc(x.title)}</b><small>${refsHtml(esc(small), { inert: true })}</small>${answerHtml(x)}</span></div>`;
+    const line = `<div tabindex="0" role="button" class="row tdy-run" data-action="open-worker" data-id="${esc(x.workerId ?? '')}" data-task="${esc(x.id)}">${ic(phaseGlyph(p))}<span class="t"><b>${esc(x.title)}</b><small>${refsHtml(esc(small), { inert: true })}</small>${answerHtml(x)}${roundChip(x, S!.loops ?? [])}</span></div>`;
     if (!cards.length) return line;
     // A row with a card: its answer button stands beside it (the row itself opens the Worker), the cards under both.
     const open = unfolded.has(x.id);
@@ -187,7 +198,7 @@ function rowHtml(x: Task, g: Group, mixed: boolean, bare: boolean) {
   const area = g.topic ? areaTag(x, g.name) : null;
   const fl = mainFiles(x.changedFiles);
   const files = fl.files.length ? `<span class="tdy-files" data-tip="${esc((x.changedFiles ?? []).join('\n'))}">${esc(fl.files.join(' · '))}${fl.more ? ` · +${fl.more}` : ''}</span>` : '';
-  const where = `${area ? `<span class="pill tdy-area">${esc(area)}</span>` : ''}${mixed && x.repo ? `<span class="tdy-repo">${esc(x.repo)}</span>` : ''}${files}${answerHtml(x)}`;
+  const where = `${area ? `<span class="pill tdy-area">${esc(area)}</span>` : ''}${mixed && x.repo ? `<span class="tdy-repo">${esc(x.repo)}</span>` : ''}${files}${answerHtml(x)}${pickedHtml(x)}`;
   const repo = x.repo ? S?.repos.find((r) => r.name === x.repo) : null;
   const commit = !x.prUrl && x.mergeCommit ? `<span class="tdy-ref tdy-sha" data-tip="${esc(`${x.repo ?? ''} ${repo?.defaultBranch ?? ''} ${x.mergeCommit}`.trim())}">${esc(x.mergeCommit.slice(0, 7))}</span>` : '';
   const cards = rowCards(x, S!.decisions);
@@ -294,6 +305,21 @@ export function todayStep(by: number) {
   renderToday();
 }
 
+/** A loop's card: its rounds open, or fold away. */
+export function todayLoop(id: string) {
+  toggleLoop(id);
+  renderToday();
+}
+
+/** A loop's round of another day: that day, with the keyboard on the same loop. */
+export function todayLoopDay(id: string, day: string) {
+  shownDay = day === dayKey(new Date()) ? null : day;
+  renderToday();
+  const head = document.querySelector<HTMLElement>(`.tdl-card[data-loop="${CSS.escape(id)}"] > .tdl-h`);
+  head?.focus({ preventScroll: true });
+  head?.scrollIntoView({ block: 'nearest' });
+}
+
 /** The day picker: today and each earlier day with work. */
 export function todayPick(owner: HTMLElement) {
   if (!S) return;
@@ -312,7 +338,7 @@ export function todayRefresh() {
   const day = shownDay ?? dayKey(new Date());
   clearTimeout(settle);
   pending = '';
-  summarize(day, staleTopics(dayDigest(S.tasks, day, new Date()), notes.get(day), true).map(topicSig).join(','), true);
+  summarize(day, staleTopics(dayWork(S.tasks, day, new Date(), S.loops ?? []), notes.get(day), true).map(topicSig).join(','), true);
 }
 
 /** A tile: the cards of that repository only; the one pressed again (or All) shows every repository. */

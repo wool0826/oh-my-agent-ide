@@ -8,6 +8,7 @@ import { store } from '../../store';
 import type { WorkerManager } from '../workers';
 import { addDay, dayOver, localDay, taskBudget, taskOver } from '../../../shared/budget';
 import { addSpend, formatUsd, type Spend } from '../../../shared/spend';
+import { addOnDay } from '../../../shared/todayLoops';
 import type { Task, Worker } from '../../../shared/types';
 
 /** The meter that counts per turn (shared/spend.ts SpendMeter); a task's spend without it is the old count. */
@@ -18,6 +19,7 @@ export function chargeTurn(_m: WorkerManager, w: Worker, task: Task | null, turn
   if (task) {
     if (!task.spend) task.spendV = SPEND_V;
     task.spend = addSpend(task.spend, turn);
+    if (task.loop) task.spendDays = addOnDay(task.spendDays, localDay(new Date()), turn.costUsd);
     if (taskOver(task, s.taskBudgetUsd)) {
       task.overBudget = true;
       const vars = { id: task.id, cost: formatUsd(task.spend.costUsd), budget: formatUsd(taskBudget(task, s.taskBudgetUsd)) };
