@@ -8,7 +8,8 @@ The user chose option A of the mock-up T-0769: a card a loop above the topic car
    - A task whose loop is no longer kept counts as the user's own.
 2. **An earlier day keeps the summary written of both.**
    - The topic shows its old text though its loop tasks moved to the loop's card; a loop that was the whole topic takes that text.
-   - A loop of an earlier day with no summary shows none until the user presses "Summarize again": no model call for past days by itself.
+   - A loop of an earlier day keeps the summary it has, also when a task changed after midnight, and shows none when it had none, until the user presses "Summarize again": no model call for its past days by itself.
+   - The user's own topics of earlier days are written again as before this change.
 3. **Spend by day is kept from now on; before that, only what is known shows.**
    - New: `LoopRound.turnUsd` (the Dispatcher's turns by day) and `Task.spendDays` (loop tasks only). Both hold one number a day.
    - An older task's whole cost stands on the first day it counts for. The Dispatcher's older turns are in the loop's total only, so the days may add up to less than the total. An unknown amount is "–" beside the total, and nothing in a round.

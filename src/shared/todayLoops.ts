@@ -92,7 +92,9 @@ export function dayLoops(d: Digest, loops: readonly LoopView[], tasks: readonly 
     const all = tasks.filter((x) => loopMarkOf(x)?.id === l.id).map((x) => ({ x, round: loopMarkOf(x)!.round, days: taskDays(x, now) })).filter((v) => v.days.length);
     const end = l.endedAt ? dayOfIso(l.endedAt)! : today;
     const split = new Set([dayOfIso(l.createdAt), end, ...all.flatMap((v) => v.days)]).size > 1;
-    const parts = l.rounds.map((round): LoopPart => {
+    // Also of tasks that are on no day (stopped, cancelled); one linked after the loop was over is not the loop's own cost.
+    const spent = (round: LoopPart['round']) => tasks.reduce((n, x) => n + (x.loop?.id === l.id && x.loop.round === round.n ? usdOn(x, d.day, now) : 0), round.turnUsd?.[d.day] ?? 0);
+    const every = l.rounds.map((round): LoopPart => {
       const own = all.filter((v) => v.round === round.n);
       const here = own.filter((v) => mine.includes(v.x));
       const over = round.endedAt ? dayOfIso(round.endedAt)! : end;
@@ -106,16 +108,15 @@ export function dayLoops(d: Digest, loops: readonly LoopView[], tasks: readonly 
         round, waiting, here: here.length > 0 || waiting.length > 0 || (notes && over === d.day),
         tasks: mine.filter((x) => here.some((v) => v.x === x)),
         rejected: over === d.day ? round.rejected ?? [] : [], skipped: over === d.day ? round.skipped ?? [] : [],
-        // A task linked after the loop was over is not the loop's own cost.
-        usd: split ? own.reduce((n, v) => n + (v.x.loop ? usdOn(v.x, d.day, now) : 0), round.turnUsd?.[d.day] ?? 0)
-          : Object.values(round.turnUsd ?? {}).reduce((n, v) => n + v, round.usd),
+        usd: split ? spent(round) : Object.values(round.turnUsd ?? {}).reduce((n, v) => n + v, round.usd),
         away: [...away].map(([day, n]) => ({ day, n })).sort((a, b) => a.day.localeCompare(b.day)),
       };
-    }).filter((p) => p.here || p.away.length);
+    });
+    const parts = every.filter((p) => p.here || p.away.length);
     return {
       loop: l, topic, parts, split, total: all.length, tasks: mine,
       rejected: parts.reduce((n, p) => n + p.rejected.length, 0), skipped: parts.reduce((n, p) => n + p.skipped.length, 0),
-      usd: split ? parts.reduce((n, p) => n + p.usd, 0) : l.usd, totalUsd: l.usd,
+      usd: split ? every.reduce((n, p) => n + p.usd, 0) : l.usd, totalUsd: l.usd,
     };
   }).filter((x) => x.parts.some((p) => p.here))
     .sort((a, b) => Number(live(b.loop)) - Number(live(a.loop)) || b.loop.createdAt.localeCompare(a.loop.createdAt));

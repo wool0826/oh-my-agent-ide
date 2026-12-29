@@ -75,9 +75,10 @@ export function renderToday() {
   drawing = day;
   unfolded = keepUnfolded(unfolded, askingTasks(S.decisions));
   const cards = `<div class="tdy-cards">${groups.map((g) => cardHtml(g, kept, repos.length > 1 && !shownRepo)).join('')}</div>`;
-  const above = loopsHtml(loops.filter((x) => !shownRepo || x.loop.repo === shownRepo || x.tasks.some((v) => v.repo === shownRepo)), day, {
-    row: (x, name, topic) => rowHtml(x, { key: '', name, topic, area: null, repo: null, rows: [], running: false }, false, false),
-    counts: (list) => countHtml(countRows(list, asks)),
+  const inRepo = (x: Task) => !shownRepo || x.repo === shownRepo;
+  const above = loopsHtml(loops.filter((x) => x.loop.repo === shownRepo || !shownRepo || x.tasks.some(inRepo)), day, {
+    row: (x, name, topic) => !inRepo(x) ? '' : rowHtml(x, { key: '', name, topic, area: null, repo: null, rows: [], running: false }, false, false),
+    counts: (list) => countHtml(countRows(list.filter(inRepo), asks)),
     note: (x) => noteHtml(x, kept),
   });
   const body = d.topics.length || loops.length

@@ -42,10 +42,12 @@ export type NoteChange = { notes: DayNotes; was: string | null; now: string | nu
  */
 export function editNote(d: Digest, notes: DayNotes | undefined, topic: string, text: string | null, at: string): NoteChange | { error: string } {
   const want = topicKey(topic);
-  // A labelled topic first, then a task with none by its title, then by its id.
+  // A labelled topic first, then a task with none by its title, then by its id; a loop by its title or id.
+  const same = d.topics.filter((x) => x.key.startsWith('l:') && topicKey(x.name) === want);
+  if (same.length > 1) return { error: `Several loops are called "${topic}" on ${d.day}; name one by its id: ${same.map((x) => x.key.slice(2)).join(', ')}.` };
   const t = d.topics.find((x) => x.labelled && topicKey(x.name) === want)
     ?? d.topics.find((x) => topicKey(x.name) === want)
-    ?? d.topics.find((x) => x.key.toLowerCase() === `x:${want}`);
+    ?? d.topics.find((x) => x.key.toLowerCase() === `x:${want}` || x.key.toLowerCase() === `l:${want}`);
   if (!t) return { error: `No topic "${topic}" on ${d.day}${d.topics.length ? `; its topics: ${d.topics.map((x) => x.name).join(', ')}` : ''}.` };
   const cur = noteFor(t, notes);
   const next: DayNotes = { ...notes };

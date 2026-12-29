@@ -133,6 +133,14 @@ test('today loops: what was spent is split by the day and the round it was kept 
   assert.equal(second.totalUsd, 6.5);
 });
 
+test('today loops: the day has the spend of a stopped task and of a round that made no task yet', () => {
+  const a = twoDays();
+  a.loop.rounds[2]!.turnUsd = { [D28]: 2 };
+  const tasks = [done('T-4', at(28, 0, 30), 2), done('T-9', at(28, 3), 2, { status: 'cancelled', spend: { costUsd: 5 } as Task['spend'], spendDays: { [D28]: 5 } })];
+  const { x } = view(a, tasks, D28);
+  assert.deepEqual([x.usd, x.total, x.parts.map((p) => p.round.n)], [7, 1, [1, 2]]);
+});
+
 test('today loops: a loop finished before that was kept shows its whole cost on its one day', () => {
   const a = loop({ state: 'ended', why: 'rounds', endedAt: at(28, 9), turnUsd: 1, rounds: [{ n: 1, startedAt: at(28, 7), endedAt: at(28, 9) }] }, at(28, 7));
   const { x } = view(a, [done('T-1', at(28, 8), 1, { spend: { costUsd: 2 } as Task['spend'] })], D28);
@@ -169,6 +177,22 @@ test('today loops: an earlier day keeps the summary written of both, and asks fo
   assert.equal(again.length, 2);
   const next = applyNotes(notes, again, { topics: again.map((t) => ({ key: t.key, text: `Own of ${t.name}` })) }, at(28, 2), true);
   assert.deepEqual(d.topics.map((t) => noteFor(t, next)?.text).sort(), ['Own of Improve it', 'Own of Viewer']);
+});
+
+test('today loops: a loop of an earlier day keeps its own summary when a task changed after midnight', () => {
+  const { d } = view(twoDays(), twoDaysTasks(), D27);
+  const notes: DayNotes = { 'l:loop-a': { sig: 'T-9|run', text: 'As of 23:00.', at: at(27, 23) } };
+  assert.equal(noteFor(d.topics[0]!, notes)!.text, 'As of 23:00.');
+  assert.deepEqual(staleTopics(d, notes), []);
+  assert.equal(staleTopics(d, notes, true).length, 1);
+});
+
+test('today loops: of two loops with one title a summary is corrected by the id', () => {
+  const [a, b] = [twoDays(), { ...twoDays(), id: 'loop-b' }];
+  const tasks = [...twoDaysTasks(), done('T-30', at(28, 5), 1, { loop: { id: 'loop-b', round: 1, step: 0 } })];
+  const d = dayWork(tasks, D28, NOW, [a, b]);
+  assert.match((editNote(d, {}, 'Improve it', 'X.', at(28, 9)) as { error: string }).error, /loop-a, loop-b|loop-b, loop-a/);
+  assert.deepEqual(Object.keys((editNote(d, {}, 'loop-b', 'X.', at(28, 9)) as { notes: DayNotes }).notes), ['l:loop-b']);
 });
 
 test('today loops: an earlier day whose topic was the loop alone shows its summary on the loop', () => {

@@ -147,7 +147,7 @@ export interface Topic {
   at: string;
   /** An earlier day only: the topic as it was before loops had their own (shared/todayLoops.ts), whose stored summary still stands. */
   was?: Topic;
-  /** A loop on an earlier day: with no summary of its own, none is written unless the user asks. */
+  /** A loop on an earlier day: its summary stays as it is, or missing, unless the user asks. */
   settled?: boolean;
 }
 
@@ -278,16 +278,16 @@ export const worthNote = (t: Topic) => t.tasks.some((x) => !!x.summary?.trim());
  * for its result yet; every one worth it with `force`.
  */
 export function staleTopics(d: Digest, notes: DayNotes | undefined, force = false): Topic[] {
-  return d.topics.filter((t) => worthNote(t) && (force || (!(t.settled && !notes?.[t.key]) && (!noteFor(t, notes) || t.tasks.some((x) => !!x.summary?.trim() && needsChange(x))))));
+  return d.topics.filter((t) => worthNote(t) && (force || (!t.settled && (!noteFor(t, notes) || t.tasks.some((x) => !!x.summary?.trim() && needsChange(x))))));
 }
 
 /**
  * The summary a topic shows: its note when it was written from these tasks, else the one of an earlier day it had with
- * a loop's tasks among them (`was`), else null (the results stand in).
+ * a loop's tasks among them (`was`), else null (the results stand in). An earlier day's loop keeps the note it has.
  */
 export function noteFor(t: Topic, notes: DayNotes | undefined): TopicNote | null {
   const n = notes?.[t.key];
-  return n && n.sig === topicSig(t) ? n : t.was ? noteFor(t.was, notes) : null;
+  return n && (t.settled || n.sig === topicSig(t)) ? n : t.was ? noteFor(t.was, notes) : null;
 }
 
 const prNum = (url: string | null | undefined) => /\/pull\/(\d+)/.exec(url ?? '')?.[1] ?? null;
