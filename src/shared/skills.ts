@@ -3,6 +3,7 @@
 // Worker, whose task message tells it to load them. A repository can name skills that go with every task on it.
 // Main reads the skill folders (main/skills.ts); the rules for names, the list, merging and the lines the agents read
 // are here.
+import { closestFirst } from './slashRank';
 
 /** Where a skill comes from: a registered repository's `.claude/skills`, or the user's own `~/.claude/skills`. */
 export type SkillSource = 'repo' | 'personal';
@@ -64,18 +65,15 @@ export const skillGroup = (s: Pick<SkillInfo, 'source' | 'repo'>) => (s.source =
 
 /**
  * The skills for a query, grouped as the list shows them: each repository's in the order `repos` names them, then the
- * personal ones. Within a group, those whose name starts with the query, then those whose name or description holds it.
+ * personal ones. With a query, the closest first (shared/slashRank.ts).
  */
 export function filterSkills(list: readonly SkillInfo[], query: string, repos: readonly string[] = []): SkillInfo[] {
-  const q = query.toLowerCase().replace(/^\/+/, '');
   const order = (s: SkillInfo) => (s.source === 'personal' ? repos.length + 1 : Math.max(0, repos.indexOf(s.repo ?? '')));
-  const score = (s: SkillInfo) => (!q || s.name.toLowerCase().startsWith(q) ? 0 : s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q) ? 1 : -1);
-  return list
-    .map((s, i) => ({ s, i, g: order(s), k: score(s) }))
-    .filter((x) => x.k >= 0)
-    .sort((a, b) => a.g - b.g || a.k - b.k || a.i - b.i)
-    .map((x) => x.s);
+  return closestFirst([...list].sort((a, b) => order(a) - order(b)), query.replace(/^\/+/, ''), skillKey);
 }
+
+/** What the "/" lists rank a skill by. */
+export const skillKey = (s: SkillInfo) => ({ group: `${s.source}:${s.repo ?? ''}`, name: s.name, description: s.description });
 
 /** The names once one is picked again: added at the end, or taken out when it was there. */
 export function toggleSkill(list: readonly string[], name: string): string[] {

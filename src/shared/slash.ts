@@ -1,5 +1,7 @@
 // The chat composer's "/" list (decision 275, T-0331): "/" at the start of a line lists the Dispatcher's commands and
 // the skills (shared/skills.ts).
+import { skillKey, type SkillInfo } from './skills';
+import { closestFirst } from './slashRank';
 
 /** The commands the "/" list has. */
 export const BUILTIN_COMMANDS = ['compact', 'new'] as const;
@@ -19,6 +21,11 @@ export function slashAt(value: string, caret: number): { start: number; query: s
 export function filterCommands(query: string): BuiltinCommand[] {
   const q = query.toLowerCase();
   return BUILTIN_COMMANDS.filter((c) => c.startsWith(q));
+}
+
+/** The "/" list at a line's start: the matching commands and `skills` (filterSkills' for the same query), the closest group first. */
+export function slashItems(query: string, skills: readonly SkillInfo[]): (BuiltinCommand | SkillInfo)[] {
+  return closestFirst([...filterCommands(query), ...skills], query, (x) => (typeof x === 'string' ? { group: 'commands', name: x } : skillKey(x)));
 }
 
 /** The composer's text once `text` is put in place of the "/" being typed (`at`), and where the caret goes. */

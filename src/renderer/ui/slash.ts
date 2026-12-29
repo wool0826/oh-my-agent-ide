@@ -1,7 +1,7 @@
 // The composers' "/" list (decision 275, T-0331, shared/slash.ts): "/" at the start of a line lists the
 // Dispatcher's commands (the chat only) and the skills (ui/skills.ts); a skill picked becomes a chip over the composer's
 // text, sent with its next message as its preset (shared/preset.ts). The Worker composer lists the skills (T-0550).
-import { filterCommands, replaceSlash, slashAt, type BuiltinCommand } from '../../shared/slash';
+import { replaceSlash, slashAt, slashItems, type BuiltinCommand } from '../../shared/slash';
 import { presetEmpty } from '../../shared/preset';
 import type { MessagePreset } from '../../shared/types';
 import { $, call, closeBtn, esc, t, ui } from './core';
@@ -10,7 +10,7 @@ import type { Box } from './chat';
 import { askClearContext } from './workers';
 import { chipsBefore, drawComposerChips } from './mentions';
 import { skillSlashAt } from '../../shared/skills';
-import { dropSkill, fromButton, pickTyped, presetOfBox, readSkills, skillChipHtml, skillList, skillPicking, skillRows } from './skills';
+import { dropSkill, fromButton, pickTyped, presetOfBox, readSkills, rowSkill, skillChipHtml, skillList, skillPicking, skillRow, skillsFor } from './skills';
 
 const input = (box: Box = 'chat') => $<HTMLTextAreaElement>(box === 'chat' ? '#chat-input' : '#ws-input');
 
@@ -19,18 +19,18 @@ const input = (box: Box = 'chat') => $<HTMLTextAreaElement>(box === 'chat' ? '#c
 const COMMAND_ICON: Record<BuiltinCommand, string> = { compact: 'e-compact', new: 's-chat' };
 const COMMAND_LABEL = { compact: 'slash.compact', new: 'slash.new' } as const;
 
-/** What the chat composer's "/" at the start of a line lists: the matching commands, then the skills. */
+/** What the chat composer's "/" at the start of a line lists: the matching commands and the skills, the closest first. */
 function slashList(at: { start: number; query: string }): CpopList {
-  const rows: CpopRow[] = [
-    ...filterCommands(at.query).map((c) => ({ id: `c:${c}`, icon: COMMAND_ICON[c], label: t(COMMAND_LABEL[c]), meta: `/${c}`, mono: true, group: t('slash.commands') })),
-    ...skillRows(at.query, true),
-  ];
+  const rows: CpopRow[] = slashItems(at.query, skillsFor(at.query)).map((x) => (typeof x === 'string'
+    ? { id: `c:${x}`, icon: COMMAND_ICON[x], label: t(COMMAND_LABEL[x]), meta: `/${x}`, mono: true, group: t('slash.commands') }
+    : skillRow(x, at.query, true)));
   return {
     kind: 'slash',
     rows,
     empty: t('slash.none'),
-    hints: [[['↑', '↓'], 'cpop.move'], [['↵'], 'cpop.insert'], [['Esc'], 'close']],
+    hints: [[['↑', '↓'], 'cpop.move'], [['↵', 'Tab'], 'cpop.insert'], [['Esc'], 'close']],
     nav: 'list',
+    tab: true,
     none: !!at.query && !rows.length,
     pick: (row) => void pickSlash(at, row),
   };
@@ -40,7 +40,8 @@ function slashList(at: { start: number; query: string }): CpopList {
 let picking = false;
 
 async function pickSlash(at: { start: number; query: string }, row: CpopRow) {
-  if (row.id.startsWith('s:')) { pickTyped(at, row.id.slice(2)); return; }
+  const skill = rowSkill(row.id);
+  if (skill) { pickTyped(at, skill); return; }
   const el = input();
   const next = replaceSlash(el.value, at, '');
   el.value = next.value;
@@ -55,9 +56,10 @@ async function pickSlash(at: { start: number; query: string }, row: CpopRow) {
 /**
  * A composer's text changed: "/" at the start of the caret's line opens the list; "/" at a word's start elsewhere (or
  * the one the skills-open action put in) lists the skills, when one matches. Anything else closes it. The Worker
- * composer has no Dispatcher commands, so its "/" lists the skills only, wherever it is typed.
+ * composer has no Dispatcher commands, so its "/" lists the skills only, wherever it is typed. `loaded`: the text is the
+ * same and the skills came in, so a row the arrows chose stays chosen; else the closest is.
  */
-export function slashTyped(box: Box) {
+export function slashTyped(box: Box, loaded = false) {
   if (picking || skillPicking()) return;
   const el = input(box);
   const ok = (box !== 'chat' || !ui.shell) && el.selectionStart === el.selectionEnd;
@@ -66,10 +68,12 @@ export function slashTyped(box: Box) {
   const at = box === 'chat' && ok && !button ? slashAt(el.value, el.selectionStart) : null;
   // The skills are read again when a list opens; it is drawn again once they are in.
   const opening = !cpopOpen(box);
-  if (at) showCpop(box, slashList(at));
-  else if (sk && (button || skillRows(sk.query, false, box).length)) showCpop(box, skillList(sk, box));
-  else if (cpopOpen(box, 'slash') || cpopOpen(box, 'skills')) closeCpop(box);
-  if ((at || sk) && opening) readSkills(() => { if (document.activeElement === el) slashTyped(box); });
+  const stay = loaded && 'moved';
+  if (at) showCpop(box, slashList(at), stay);
+  else if (sk && (button || skillsFor(sk.query).length)) showCpop(box, skillList(sk, box), stay);
+  // Loaded with no "/" at the caret: a list open now is the one a pick left open.
+  else if (!(loaded && !sk) && (cpopOpen(box, 'slash') || cpopOpen(box, 'skills'))) closeCpop(box);
+  if ((at || sk) && opening) readSkills(() => { if (document.activeElement === el) slashTyped(box, true); });
 }
 
 // The preset chips over the chat composer.

@@ -1,7 +1,7 @@
 // The popover over a composer (decisions 1B, 275, 7C): one list at a time, the text field keeps the focus and the
 // keys, and the row chosen is marked with aria-activedescendant. Up on an empty composer opens the prompt history.
 import { imeKey } from '../../shared/ime';
-import { filterSent, historyKey, historyRows, historyStep, keptRow, matchParts, opensHistory, sentAge, type MatchPart, type SentPrompt } from '../../shared/quickInput';
+import { chosenRow, filterSent, historyKey, historyRows, historyStep, matchParts, opensHistory, sentAge, type MatchPart, type SentPrompt } from '../../shared/quickInput';
 import type { Key } from '../../shared/i18n';
 import { rovingIndex } from '../../shared/roving';
 import { addLayer } from './close';
@@ -47,7 +47,8 @@ export interface CpopList {
   pick: (row: CpopRow) => void;
 }
 
-type Open = { list: CpopList; at: number; el: HTMLElement };
+/** `moved`: the arrows chose the row at `at`. */
+type Open = { list: CpopList; at: number; moved: boolean; el: HTMLElement };
 const open: Partial<Record<Box, Open>> = {};
 /** Counts each opening asked for and each close, so a history read late opens only if nothing came after it. */
 const asked: Partial<Record<Box, number>> = {};
@@ -106,9 +107,9 @@ function draw(box: Box) {
 /**
  * Opens a list over the composer, or puts a new one in the one open; the first row is chosen (the last in a history),
  * unless `none`. `stay`: the row chosen stays chosen, wherever it is now (a list drawn again after a pick in it, or
- * because what it lists changed).
+ * because what it lists changed); 'moved': only one the arrows chose.
  */
-export function showCpop(box: Box, list: CpopList, stay = false) {
+export function showCpop(box: Box, list: CpopList, stay: boolean | 'moved' = false) {
   let o = open[box];
   if (!o) {
     const el = document.createElement('div');
@@ -125,7 +126,7 @@ export function showCpop(box: Box, list: CpopList, stay = false) {
       take(box, Number(it.dataset.i));
     });
     formOf(box).appendChild(el);
-    o = open[box] = { list, at: 0, el };
+    o = open[box] = { list, at: 0, moved: false, el };
     const input = inputOf(box);
     input.setAttribute('aria-controls', el.id);
     input.setAttribute('aria-expanded', 'true');
@@ -134,7 +135,9 @@ export function showCpop(box: Box, list: CpopList, stay = false) {
   const before = o.list.rows;
   o.list = list;
   o.el.dataset.kind = list.kind;
-  o.at = stay && was >= 0 ? keptRow(before.map((r) => r.id), was, list.rows.map((r) => r.id)) : !list.rows.length || list.none ? -1 : list.nav === 'history' ? list.rows.length - 1 : 0;
+  o.moved &&= !!stay;
+  const first = !list.rows.length || list.none ? -1 : list.nav === 'history' ? list.rows.length - 1 : 0;
+  o.at = chosenRow({ stay, moved: o.moved, before: before.map((r) => r.id), at: was, now: list.rows.map((r) => r.id), first });
   if (list.keep) o.el.setAttribute('aria-multiselectable', 'true'); else o.el.removeAttribute('aria-multiselectable');
   o.el.setAttribute('aria-label', list.title ?? '');
   draw(box);
@@ -159,6 +162,7 @@ export function cpopKeys(e: KeyboardEvent, box: Box): boolean {
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     e.preventDefault();
     if (!n) return true;
+    o.moved = true;
     if (o.list.nav === 'history') {
       const next = historyStep(n, o.at, e.key === 'ArrowUp' ? 'up' : 'down');
       if (next < 0) { closeCpop(box); return true; }
