@@ -19,6 +19,7 @@ import { syncBell } from './rail';
 import { addLayer } from './close';
 import { layerClose, layerFocus, layerOpen } from './layer';
 import { glideSoon, segc, syncSegs } from './segments';
+import { uiValuesRow } from './uiValues';
 import { clampFontSize, fontStack } from '../../shared/font';
 import { closePop, installedFonts, markFont, menuKeys, openPop, Opt, pop, whenPopClosed } from './controls';
 import { $, applyStaticText, call, cap1, errLine, esc, holdWhileComposing, ide, isMac, meterLevel, markBad, modelLabel, Pane, pct, placeToasts, S, scrollQuietly, setCustomCache, swapIn, sym, t, toast, ui, when, ddTrigger, iconButton } from './core';
@@ -333,7 +334,7 @@ export function settingsHtml() {
     theme: { row: () => themeRows(st) },
     themeLight: { row: () => '' },
     themeDark: { row: () => '' },
-  }));
+  }) + uiValuesRow());
   const display = `<div class="te-rest"${te.open ? ' hidden' : ''}>${look}
     <div class="fprev" aria-hidden="true"><span class="me">${t('set.preview1')}</span><span class="ai">${t('set.preview2')}</span></div>${customGroup()}${mascotGroups(st)}</div>${themeEditor()}`;
 

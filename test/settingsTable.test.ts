@@ -41,7 +41,7 @@ const typed = (key: SettingKey, v: string | boolean, saved: Record<string, unkno
 test('settings rows: a setting has a row on the screen, or is one of those set elsewhere', () => {
   const shown = new Set(SHOWN.map((s) => s.key));
   assert.deepEqual(Object.keys(SETTINGS).filter((k) => !shown.has(k as SettingKey)).sort(),
-    ['askOff', 'awayHours', 'awayRules', 'customThemes', 'jiraTokenSet', 'shellAsk', 'usageRefreshMins', 'voiceTerms']);
+    ['askOff', 'awayHours', 'awayRules', 'customThemes', 'jiraTokenSet', 'shellAsk', 'uiValues', 'usageRefreshMins', 'voiceTerms']);
 });
 
 test('settings rows: every row is in one section, no section is empty, and no two fields share an id', () => {

@@ -1,3 +1,4 @@
+import { BrowserWindow, type KeyboardInputEvent } from 'electron';
 import { beforeNext, failNext, handle } from './handle';
 import { workers } from '../agents/workers';
 import { store } from '../store';
@@ -53,6 +54,8 @@ export function registerE2eIpc(awake: { readonly held: boolean }, pushWhole: () 
   // capture_app_screen's answer, as the Dispatcher gets it.
   handle('e2e:capture', () => captureAppScreen());
   handle('e2e:resMem', (input: MemInput) => resources.fakeMem(input));
+  // A key as the keyboard sends it: DevTools' own never pass 'before-input-event'.
+  handle('e2e:key', (keyCode: string, modifiers: KeyboardInputEvent['modifiers']) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.sendInputEvent({ type: 'keyDown', keyCode: String(keyCode), modifiers }); });
   handle('e2e:window', (op: Parameters<typeof e2eWindow>[0]) => e2eWindow(op ?? {}));
   // The next `times` calls of a channel fail, so a flow sees what the window does with an error (T-0323).
   handle('e2e:failNext', (channel: string, times = 1) => { failNext.set(String(channel), Math.max(1, Number(times) || 1)); });

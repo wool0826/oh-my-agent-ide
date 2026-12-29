@@ -140,6 +140,9 @@
   --settings-nav-w: 240px;
   --settings-max: 680px;
   --read-max: 720px;
+  --read-share: 78%;
+  --card-max: 560px;
+  --row-pad: 10px;
   --dur-instant: 80ms;
   --dur-fast: 120ms;
   --dur-base: 180ms;

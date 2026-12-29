@@ -2,7 +2,7 @@
 // edits and the groups kept at the base. Everything read back from settings.json is checked here, as an imported file is.
 import { isHex } from './contrast';
 import { cleanFlat, cleanKeys, keyColors, keyType, type Flat, type ThemeKeys } from './themeKeys';
-import { BASE, GROUPS, SYNTAX_KEYS, THEME_TOKENS, THEME_TYPES, VS_KEYS, contrastIssues, fixContrast, lookOf, resolveTheme, type Adjust, type Group, type Origin, type Resolved, type SyntaxKey, type ThemeDef, type ThemeType } from './themes';
+import { BASE, BUILTIN_IDS, GROUPS, SURFACE_EDITS, SYNTAX_KEYS, THEME_TOKENS, THEME_TYPES, VS_KEYS, contrastIssues, fixContrast, lookOf, resolveTheme, type Adjust, type Group, type Origin, type Resolved, type SyntaxKey, type ThemeDef, type ThemeType } from './themes';
 
 export interface CustomTheme extends ThemeDef {
   /** Token → hex: values set by hand over what the file gives. */
@@ -15,6 +15,8 @@ export interface CustomTheme extends ThemeDef {
   keys?: ThemeKeys;
   /** Depth taken away; none when unset. */
   flat?: Flat;
+  /** Made by the UI value editor (shared/uiValues.ts) as a copy of this theme: the id it goes back to on a reset. */
+  from?: string;
 }
 
 /** A key-colour theme's type and colours, made from its keys. */
@@ -24,6 +26,7 @@ export const MAX_CUSTOM_THEMES = 20;
 export const MAX_THEME_NAME = 60;
 const ID = /^c-[a-z0-9]{1,24}$/;
 const TOKENS = new Set(THEME_TOKENS);
+const EDITS = new Set([...THEME_TOKENS, ...SURFACE_EDITS]);
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -56,10 +59,11 @@ export function cleanCustomTheme(v: unknown): CustomTheme | null {
   const off = Array.isArray(v.off) ? GROUPS.filter((g) => (v.off as unknown[]).includes(g)) : [];
   const file = typeof v.file === 'string' ? v.file.replace(/^.*[\\/]/, '').slice(0, 120) : '';
   const keys = cleanKeys(v.keys), flat = cleanFlat(v.flat);
-  const c: CustomTheme = { id: v.id, name: cleanThemeName(v.name, v.id), type, colors: hexMap(v.colors, isColorKey), syntax, edits: hexMap(v.edits, (k) => TOKENS.has(k)), off, file };
+  const c: CustomTheme = { id: v.id, name: cleanThemeName(v.name, v.id), type, colors: hexMap(v.colors, isColorKey), syntax, edits: hexMap(v.edits, (k) => EDITS.has(k)), off, file };
   // A key-colour theme's colours are always its keys' (a stored copy is only for an older reader).
   if (keys) Object.assign(c, fromKeys(keys), { keys });
   if (flat) c.flat = flat;
+  if (typeof v.from === 'string' && v.from !== v.id && (ID.test(v.from) || BUILTIN_IDS.includes(v.from))) c.from = v.from;
   return c;
 }
 

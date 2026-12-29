@@ -1,0 +1,48 @@
+/* Settings › UI values (T-0760): the entry row, the editor over Settings, and what the example's own page adds. */
+.uv-entry > .lbl { flex-grow: 1; }
+.uv > .stopbar { grid-template-columns: calc(var(--panel-inset) + 356px) minmax(0, 1fr); }
+
+/* The list */
+.snav.uv-list { width: 356px; padding: var(--space-12) 0 0; overflow: hidden; }
+.uv-list > .search { margin: 0 var(--space-12) var(--space-10); }
+.uv-tabs { display: flex; margin: 0 var(--space-12) var(--space-10); }
+.uv-tabs > button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-4); }
+.uv-tabs .count { background: var(--accent-solid); color: var(--text-on-accent); }
+.uv-rows { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-2) var(--space-12) var(--space-12); display: flex; flex-direction: column; gap: var(--space-12); }
+.uv-row { display: flex; flex-direction: column; padding: var(--space-6) var(--space-12) var(--space-8); }
+.uv-l { display: flex; align-items: center; gap: var(--space-6); min-height: var(--control-lg); }
+.uv-l > .lbl { font-size: var(--fs-body); white-space: nowrap; }
+.uv-l > .lbl small { font-size: var(--fs-caption2); color: var(--text-tertiary); }
+.uv-l > .sp, .uv-foot > .sp, .uv-bar > .sp { flex: 1; }
+.uv-lim { display: contents; }
+.uv-dot { flex: none; width: 7px; height: 7px; margin-left: calc(-1 * var(--space-4)); border-radius: var(--radius-full); background: var(--accent); display: none; }
+.uv-row.ch .uv-dot { display: block; }
+.uv-undo { visibility: hidden; }
+.uv-row.ch .uv-undo { visibility: visible; }
+.uv-row.on { border-radius: var(--radius-lg); box-shadow: inset 0 0 0 2px var(--accent); }
+.uv-row .step-v { width: 46px; }
+.uv-row .step.bad { outline: 1.5px solid var(--danger); }
+.uv-row .te-sw { width: 18px; height: 18px; border-radius: var(--radius-full); }
+.uv-err { font-size: var(--fs-caption2); color: var(--danger-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.uv-warn { display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--fs-caption); color: var(--warning-text); font-variant-numeric: tabular-nums; }
+.uv-warn svg { width: var(--icon-sm); height: var(--icon-sm); }
+.uv-none { padding: var(--space-24); text-align: center; color: var(--text-tertiary); }
+.uv-foot { flex: none; display: flex; align-items: center; gap: var(--space-6); padding: var(--space-10) var(--space-12); border-top: .5px solid var(--border-subtle); }
+.uv-only[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* The example, with the window it stands for in a ring */
+.uv-stage { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-10); padding: 0 var(--space-12) var(--space-12) var(--space-16); }
+.uv-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-10); min-height: var(--control-lg); }
+.uv-ba > button { min-width: 62px; justify-content: center; }
+.uv-box { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.uv-box.full { overflow: auto; }
+.uv-fr { position: absolute; top: 0; margin: var(--space-2); border-radius: var(--radius-md); overflow: hidden; box-shadow: 0 0 0 2px var(--text-tertiary); }
+.uv-fr.after { box-shadow: 0 0 0 2px var(--accent); }
+.uv-fr > iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; }
+.uv-tag { position: absolute; z-index: 1; top: 0; left: 50%; translate: -50% 0; padding: var(--space-2) var(--space-12); border-radius: 0 0 var(--radius-sm) var(--radius-sm); background: var(--text-tertiary); color: var(--bg-canvas); font-size: var(--fs-caption); font-weight: 700; }
+.uv-fr.after > .uv-tag { background: var(--accent-solid); color: var(--text-on-accent); }
+
+/* In the example's page: nothing moves, and the parts a value changes get a ring. */
+.uv-example, .uv-example *, .uv-example *::before, .uv-example *::after { animation: none !important; transition: none !important; }
+.uv-marks { position: fixed; inset: 0; z-index: var(--z-toast); pointer-events: none; }
+.uv-marks > i { position: fixed; border-radius: var(--radius-md); box-shadow: 0 0 0 2px var(--accent), 0 0 0 7px var(--accent-soft); }

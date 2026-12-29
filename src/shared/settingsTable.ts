@@ -18,6 +18,7 @@ import { RELAY_WHEN, RELAY_WHEN_DEFAULT, cleanRelayWhen, type RelayWhen } from '
 import { MAX_WORKERS_DEFAULT, MAX_WORKERS_MAX, MAX_WORKERS_MIN, WAIT_SLOT_DEFAULT, WAIT_SLOT_MAX, clampMaxWorkers, clampWaitSlot } from './slots';
 import { DECISION_SOUNDS, DONE_SOUNDS, DONE_SOUND_DEFAULT, cleanDoneSound } from './sounds';
 import { cleanSlot, cleanTheme } from './theme';
+import { cleanUiValues, type UiNumbers } from './uiValues';
 import { cleanSource, type UpdateSource } from './update';
 import { USAGE_INTERVAL_DEFAULT, clampUsageMins } from './usage';
 import { WARN_DEFAULT, WARN_LEVELS, clampWarnAt } from './usageForecast';
@@ -296,6 +297,8 @@ export const SETTINGS = {
   }),
   /** Themes imported from VS Code theme files or started from a built-in (shared/customThemes.ts). */
   customThemes: setting<CustomTheme[]>({ default: [], clean: cleanCustomThemes }),
+  /** Sizes, widths and spacing that differ from the app's own (shared/uiValues.ts); its text size, panel widths and colours are stored elsewhere. */
+  uiValues: setting<UiNumbers>({ default: {}, clean: cleanUiValues }),
   /** The mascot (shared/mascot.ts): shown, its pack's id, roaming the window (else it keeps to its home), its size and how much it moves. */
   mascot: mascot('mascot', { control: 'switch', id: 'set-msc', section: 'display.mascot', label: 'mascot.on' }),
   mascotPack: mascot('mascotPack', { control: 'own', id: 'set-mpack', section: 'display.mascot', label: 'mascot.pack', needs: 'mascot' }),

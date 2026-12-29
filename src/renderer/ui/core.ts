@@ -39,6 +39,7 @@ import { INS_TABS, type InsTab } from '../../shared/insRail';
 import { focusSelectors } from '../../shared/focusKey';
 import { FILE_DAYS_KEY, storedFileDays } from '../../shared/fileList';
 import { ddCls, iconBtnCls, type CtlPlace } from '../../shared/controlSize';
+import type { UiNews } from '../../shared/uiValues';
 
 declare global {
   interface Window {
@@ -68,6 +69,8 @@ declare global {
       onNav(fn: (dir: NavDir) => void): void;
       /** Ctrl/Cmd+W, caught by the window before the page (shared/closeKey.ts). */
       onCloseKey(fn: () => void): void;
+      /** The UI values changed (main/uiValues.ts, T-0760): applied, reset or taken back. */
+      onUiValues(fn: (news: UiNews) => void): void;
       /** A zoom key while the file viewer has the pointer or the focus (T-0506): 1 in, -1 out, 0 back to 100%. */
       onViewerZoom(fn: (d: number) => void): void;
       /** The window entered or left full screen (macOS hides the traffic lights then). */

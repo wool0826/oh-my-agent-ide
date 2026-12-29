@@ -4,10 +4,10 @@ import './ui/sprite';
 import { addRecent, completeRepo, recentStep } from '../shared/quickInput';
 import { clampFontSize, fontStack } from '../shared/font';
 import { pastedFiles, planPaste } from '../shared/paste';
-import { setPalette } from './palette';
+import { setPalette, setValues } from './palette';
 
-interface QuickText { ph: string; sent: string; send?: string; lang: string; theme: string; palette?: string; repos: string[]; files: string; fontFamily?: string; fontSize?: number }
-interface Bridge { call<T = unknown>(channel: string, ...args: unknown[]): Promise<T>; pathForFile(f: File): string }
+interface QuickText { ph: string; sent: string; send?: string; lang: string; theme: string; palette?: string; values?: string; repos: string[]; files: string; fontFamily?: string; fontSize?: number }
+interface Bridge { call<T = unknown>(channel: string, ...args: unknown[]): Promise<T>; pathForFile(f: File): string; onUiValues(fn: () => void): void }
 const ide = (window as unknown as { ide: Bridge }).ide;
 
 const form = document.getElementById('f') as HTMLFormElement;
@@ -39,6 +39,7 @@ async function load() {
   document.documentElement.lang = text.lang;
   document.documentElement.dataset.theme = text.theme || 'dark';
   setPalette(text.palette ?? '');
+  setValues(text.values ?? '');
   input.placeholder = text.ph;
   input.setAttribute('aria-label', text.ph);
   // The send button is an icon: its name in the app's language (X6).
@@ -162,4 +163,5 @@ form.addEventListener('submit', (e) => void (async () => {
   }
 })());
 
+ide.onUiValues(() => void load());
 void load();

@@ -289,7 +289,7 @@ function chooseFile() {
 }
 
 /** Puts settings in the window and in the pane's hidden fields (the form reads them back on its next save). */
-function showSettings(patch: Record<string, unknown>) {
+export function showSettings(patch: Record<string, unknown>) {
   if (!S) return;
   Object.assign(S.settings, patch);
   const field: Record<string, string> = { theme: 'set-theme', themeLight: 'set-tlight', themeDark: 'set-tdark' };

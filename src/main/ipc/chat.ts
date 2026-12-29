@@ -13,6 +13,7 @@ import { PAGE } from '../../shared/paging';
 import { cleanPreset } from '../../shared/preset';
 import { cleanScreen } from '../../shared/requestScope';
 import { activeTheme, paletteCss } from '../../shared/themes';
+import { uiValuesCss } from '../../shared/uiValues';
 import { osDictation } from '../../shared/voice';
 import { mentionIndex } from '../mentions';
 import { listSkills, skillKnown } from '../skills';
@@ -45,7 +46,7 @@ export function registerChatIpc(ctx: IpcContext) {
   // The quick message box: its texts, a send (the same as typing in the chat) and putting it away.
   // The theme as the main window has it: its base look and the palette over it (shared/themes.ts).
   const look = () => activeTheme(loadSettings(), nativeTheme.shouldUseDarkColors, loadSettings().customThemes);
-  handle('quick:text', () => ({ ph: t('quick.ph'), sent: t('quick.sent'), files: t('quick.files'), send: t('send'), lang: loadSettings().language, theme: look().look, palette: paletteCss(look()), fontFamily: loadSettings().fontFamily, fontSize: loadSettings().fontSize, repos: store.data.repos.map((r) => r.name) }));
+  handle('quick:text', () => ({ ph: t('quick.ph'), sent: t('quick.sent'), files: t('quick.files'), send: t('send'), lang: loadSettings().language, theme: look().look, palette: paletteCss(look()), values: uiValuesCss(loadSettings().uiValues), fontFamily: loadSettings().fontFamily, fontSize: loadSettings().fontSize, repos: store.data.repos.map((r) => r.name) }));
   handle('quick:send', (text: string, files?: string[]) => dispatcher.send(String(text), Array.isArray(files) ? files.map(String) : []));
   handle('quick:close', () => closeQuick());
   handle('dispatcher:compact', () => dispatcher.compact());

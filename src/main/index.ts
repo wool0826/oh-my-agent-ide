@@ -56,6 +56,7 @@ import { destroyQuick, openQuick, releaseQuickKey, syncQuickKey } from './quick'
 import { QUICK_ARG } from '../shared/quickKey';
 import { fakeMode } from './fake';
 import { voice } from './voice';
+import { uiValues } from './uiValues';
 import { allowPermission } from '../shared/voice';
 import { V1_ARG } from '../shared/stateSplit';
 import { backToV1 } from './stateV1';
@@ -243,6 +244,8 @@ function createWindow() {
   // Ctrl/Cmd with + or =, - and 0 zoom the page: the default menu's zoom in missed Ctrl+= and Ctrl++ (zoomKeys.ts).
   // Ctrl/Cmd+W closes what has the focus in the page, never the window: caught before the menu's Close and before a
   // terminal tab's shell (closeKey.ts).
+  // Ctrl+Alt+0 comes first: every UI value at its default (uiValues.ts).
+  uiValues.watch(win.webContents);
   win.webContents.on('before-input-event', (e, input) => {
     const close = closeKeyEffect({ ...input, repeat: input.isAutoRepeat, composing: input.isComposing }, process.platform);
     if (close !== 'pass') {
@@ -442,6 +445,7 @@ else {
     showWindow(win);
   });
   void app.whenReady().then(async () => {
+    uiValues.init({ applyTheme, pushState });
     registerIpc({ here, win: () => win, snapshot, sender, pushState, applyTheme, syncTray, syncLoginItem, syncAwake });
     serveShots();
     serveMascots();
@@ -471,6 +475,7 @@ else {
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
   app.on('before-quit', () => {
     quitting = true;
+    uiValues.quit();
     releaseQuickKey();
     destroyQuick();
     runs.stopAll();
