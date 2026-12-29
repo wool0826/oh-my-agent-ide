@@ -3,6 +3,12 @@
 // agent reads again on every later step. What a failing file printed is kept, its last lines, to debug it with.
 // `--test-reporter=spec` still gives the full listing.
 import path from 'node:path';
+import { clearOldTemp, ownTemp } from './ownTemp.mjs';
+
+// Here because every run has this reporter, and it is loaded before the first test file starts: the files' temp folder
+// goes when this process ends, also when one of them was killed (T-0788).
+clearOldTemp();
+ownTemp();
 
 const OUTPUT_LINES = 40;
 const MESSAGE_LINES = 80;

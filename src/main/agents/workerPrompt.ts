@@ -4,6 +4,7 @@ import path from 'node:path';
 import { loadSettings } from '../settings';
 import { ghEnv } from '../repos';
 import { langName } from '../i18n';
+import { outputRoot } from '../paths';
 import { oneLine } from '../util';
 import { store } from '../store';
 import { workerMemoryDigest } from '../memory';
@@ -80,6 +81,8 @@ export function workerPrompt(w: Worker, codex = false) {
       : "- Follow the repository's CLAUDE.md and conventions. Run the tests and linters and make them pass.",
     `- When the task changes what a screen looks like, capture the changed screen before your change (on the default branch) and after it, in the same window size and theme, as PNG files outside the repository named \`<screen>-before.png\` and \`<screen>-after.png\`${codex ? '' : ' (in your scratchpad directory when you have one)'}. Name both on FILE: lines in the report; the result card shows them side by side. A separate checkout of the default branch has no build output: build it there before you start the app from it.`,
     ...deliver,
+    '',
+    `Throw-away files of any task (a test browser's profile folder, copied node_modules, a build made only to look at): put them in ${path.join(outputRoot(w.id), 'tmp')}, and no result there. The app clears browser profiles, packages and caches some time after your tasks are over.`,
     '',
     'Non-code tasks (research, documents, reports):',
     '- Create the output folder named in the task message and save results there as files (usually markdown).',

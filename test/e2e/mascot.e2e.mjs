@@ -23,6 +23,8 @@ const FLOOR = `const m = ${box}, x = (m.left + m.right) / 2, feet = m.bottom - (
 const onFloor = (r) => r.base || r.top || r.ramp;
 /** Its corner as placed (its box turns while it swings, its translate does not). */
 const corner = `const [x, y] = getComputedStyle(document.querySelector('${MSC}')).translate.split(' ').map(parseFloat); return { x, y: y || 0 };`;
+/** Its corner at the next press, kept in `__pressed`: it may have started a walk by itself since any earlier look. The walk stops there. */
+const atPress = `addEventListener('pointerdown', () => { document.getAnimations().filter((a) => a.effect?.target?.classList?.contains('msc')).forEach((a) => a.pause()); window.__pressed = (() => { ${corner} })(); }, { capture: true, once: true }); return 1;`;
 /** No animation on the mascot's element itself: no walk, fall or landing playing. */
 const resting = `!document.getAnimations().some((a) => a.effect?.target?.classList?.contains('msc'))`;
 /** Let go and landed: the fall and the landing played to their end at once. */
@@ -212,8 +214,9 @@ flow('dragged, it hangs from the pointer and swings, then settles; let go, it fa
   await app.size(1280, 800);
   await app.until(shown, 'the mascot shown');
   await app.evaluate(leans);
-  const before = await app.evaluate(corner);
+  await app.evaluate(atPress);
   const at = await app.drag(MSC, 400, { dy: -250, steps: 8, hold: true });
+  const before = await app.evaluate('return window.__pressed;');
   const held = await app.evaluate(corner);
   assert.ok(Math.abs(held.x - before.x - 400) <= 2 && Math.abs(held.y - before.y + 250) <= 2, `under the pointer: ${JSON.stringify({ before, held })}`);
   await app.release(at);

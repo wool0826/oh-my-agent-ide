@@ -192,13 +192,16 @@ test('git missing (spawn ENOENT) rejects with a readable reason instead of waiti
   await assert.rejects(done, /git (was )?not found/);
 });
 
-test('a clone whose helper keeps stderr open settles soon after git exits', async () => {
+test('a clone whose helper keeps stderr open settles soon after git exits, and lets the pipe go', async () => {
   const p = fakeChild();
+  let released = 0;
+  p.stderr!.destroy = () => { released++; };
   const done = watch(p, { stallMs: 10_000 });
   p.stderr!.emit('data', Buffer.from('fatal: Authentication failed\n'));
   p.emit('exit', 128);
   // No close: a process git started still holds the pipe.
   await assert.rejects(done, /Authentication failed/);
+  assert.equal(released, 1, 'held open, it would keep this process from ending');
 });
 
 test('a clone the kill does not end still settles after the grace time (T-0027)', async () => {
