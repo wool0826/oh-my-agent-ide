@@ -253,6 +253,15 @@ export function joinLoop(ask: JoinAsk, loops: readonly LoopAuto[], tasks: readon
   return { loop: { id, round: n, step: l.step, ...(pick ? { pick } : {}) } };
 }
 
+/** The link of an ordinary task to the loop, over by now, whose card the user picked it from (joinLoop gives null then); null: none. */
+export function pickedLate(ask: JoinAsk, loops: readonly LoopAuto[]): NonNullable<Task['loopPick']> | null {
+  const kept = ask.from?.find((x) => x?.loopPick)?.loopPick;
+  const mockup = ask.picked ? ask.from?.find((x) => x?.loop)?.loop : null;
+  const a = loops.find((x) => x.id === (ask.named?.trim() || mockup?.id || kept?.id));
+  if (!a || (a.loop.state !== 'ending' && a.loop.state !== 'ended')) return null;
+  return { id: a.id, round: [mockup, kept].find((m) => m?.id === a.id)?.round ?? roundOf(a.loop).n };
+}
+
 /** What gates a loop's tasks: its id and state (a LoopAuto as loopGate, or a LoopView as it is). */
 export interface LoopGate { id: string; state: LoopState }
 export const loopGate = (a: LoopAuto): LoopGate => ({ id: a.id, state: a.loop.state });
@@ -389,7 +398,7 @@ export function pickNote(cardId: string, loops: readonly LoopAuto[]): string {
   if (!a) return '';
   return a.loop.state === 'running' || a.loop.state === 'paused'
     ? `This card is from loop ${a.id} "${a.title}", now in round ${roundOf(a.loop).n}: pass loop_id: ${a.id} to create_task, so what the user picked joins that round.`
-    : `This card is from loop ${a.id} "${a.title}", which is over: what the user picked is an ordinary task.`;
+    : `This card is from loop ${a.id} "${a.title}", which is over: what the user picked is an ordinary task. Pass loop_id: ${a.id} to create_task all the same: it only links the task to that loop in the Today view.`;
 }
 
 /** report_loop's rows, without empty ones. */

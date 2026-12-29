@@ -53,9 +53,11 @@ export function editNote(d: Digest, notes: DayNotes | undefined, topic: string, 
     const edits = [...(cur?.edits ?? [])];
     const last = edits.pop();
     if (!cur || !last) return { error: `The summary of "${t.name}" on ${d.day} has no edit to undo.` };
+    // An earlier day's summary from before loops had their own (shared/todayLoops.ts) is kept under that topic's key.
+    if (t.was) delete next[t.was.key];
     if (last.was === null) delete next[t.key];
     else {
-      const n: TopicNote = { sig: cur.sig, text: last.was, at };
+      const n: TopicNote = { sig: topicSig(t), text: last.was, at };
       if (edits.length) n.edits = edits;
       next[t.key] = n;
     }

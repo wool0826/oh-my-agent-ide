@@ -127,6 +127,7 @@ test('loop engine: the spend of its tasks and of its own turns counts toward the
   loops.pass();
   loops.spent(a.id, 1);
   loops.spent(null, 50);
+  assert.deepEqual(Object.values(a.loop.rounds[0]!.turnUsd ?? {}), [1], 'kept by round and day');
   const [one] = await turn(a.id, ['one']);
   one.spend = { costUsd: 1.5 } as Task['spend'];
   loops.pass();

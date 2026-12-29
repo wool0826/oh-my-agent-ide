@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  advance, briefing, cleanLimits, cleanNotes, endLoop, failures, joinLoop, keepAnswers, loopUsd, loopView, loopWait, newLoop, nextMove, pickNote,
+  advance, briefing, cleanLimits, cleanNotes, endLoop, failures, joinLoop, keepAnswers, loopUsd, loopView, loopWait, newLoop, nextMove, pickNote, pickedLate,
   raisesLimit, resumeLoop, ROUND_TASKS, roundOf, startError, taskOver, TURN_TRIES, turnEnded, userTexts, usersPick, wordRefusal,
 } from '../src/shared/loops';
 import { byQueue, moveQueued } from '../src/shared/queue';
@@ -346,4 +346,17 @@ test('loops: empty report rows are dropped', () => {
 test('loops: a new loop keeps the user\'s words as its steps', () => {
   const a = newLoop({ id: 'x', repo: 'demo', steps: ['Propose improvements', 'Build the recommended ones'], limits: { rounds: 1 }, now: NOW });
   assert.deepEqual([a.title, a.loop.steps.length, a.loop.state, a.loop.turn, a.trigger.kind], ['Propose improvements', 2, 'running', 'due', 'round']);
+});
+
+test('loops: a task picked from the card of a loop that is over is linked to it, and so is what follows it (T-0770)', () => {
+  const a = loop({ state: 'ended' });
+  const mockup = task('T-1');
+  assert.deepEqual(pickedLate({ named: a.id }, [a]), { id: a.id, round: 1 });
+  assert.deepEqual(pickedLate({ from: [mockup], picked: true }, [a]), { id: a.id, round: 1 });
+  assert.equal(pickedLate({ from: [mockup] }, [a]), null, 'going on from its task by itself is no pick');
+  const late = task('T-2', { loop: null, loopPick: { id: a.id, round: 1 } });
+  assert.deepEqual(pickedLate({ from: [late] }, [a]), { id: a.id, round: 1 });
+  assert.equal(pickedLate({}, [a]), null);
+  a.loop.state = 'running';
+  assert.equal(pickedLate({ named: a.id }, [a]), null, 'joinLoop marks it then');
 });
