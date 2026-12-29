@@ -9,6 +9,8 @@ import { nowIso, uid } from './util';
 import { dispatcherReason } from '../shared/askWhy';
 import { dispatcherBrief } from '../shared/brief';
 import { TURN_TRIES, advance, briefing, cleanNotes, endLoop, hasLimit, keepAnswers, loopTasks, loopView, newLoop, nextMove, resumeLoop, roundOf, startError, taskOver, turnEnded, whyText, type LoopMove } from '../shared/loops';
+import { dayKey } from '../shared/today';
+import { addOnDay } from '../shared/todayLoops';
 import { canPause, isPaused } from '../shared/pause';
 import { isQueued } from '../shared/queue';
 import { rankOptions } from '../shared/recommend';
@@ -333,7 +335,10 @@ class Loops {
   /** The Dispatcher's own turns for a loop count toward its spend. */
   spent(id: string | null, usd: number | null | undefined) {
     const l = id ? automations.loops().find((x) => x.id === id)?.loop : null;
-    if (l && usd) l.turnUsd = (l.turnUsd ?? 0) + usd;
+    if (!l || !usd) return;
+    l.turnUsd = (l.turnUsd ?? 0) + usd;
+    const r = roundOf(l);
+    r.turnUsd = addOnDay(r.turnUsd, dayKey(new Date()), usd);
   }
 
   private cancel(x: Task) {

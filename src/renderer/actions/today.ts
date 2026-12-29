@@ -1,5 +1,5 @@
 // What the Today view does.
-import { todayGroup, todayPick, todayRefresh, todayRepo, todayRetry, todayUnfold, todayStep } from '../ui/today';
+import { todayGroup, todayLoop, todayLoopDay, todayPick, todayRefresh, todayRepo, todayRetry, todayUnfold, todayStep } from '../ui/today';
 import { go } from '../ui/history';
 
 export async function todayAct(a: string, el: HTMLElement, e: Event, pass: () => void) {
@@ -13,6 +13,8 @@ export async function todayAct(a: string, el: HTMLElement, e: Event, pass: () =>
     case 'today-unfold': todayUnfold(id); break;
     case 'today-repo': todayRepo(el.dataset.v ?? ''); break;
     case 'today-group': todayGroup(el.dataset.v ?? ''); break;
+    case 'today-loop': todayLoop(id); break;
+    case 'today-loop-day': todayLoopDay(id, el.dataset.v ?? ''); break;
     // Another module's action: said before the first await, so act() goes on in the same step.
     default: pass();
   }

@@ -14,7 +14,7 @@ import { automations } from '../../automations';
 import { bots } from '../../bots';
 import { botWatch } from '../../botWatch';
 import { botTaskModel } from '../../../shared/bots';
-import { joinLoop } from '../../../shared/loops';
+import { joinLoop, pickedLate } from '../../../shared/loops';
 import { lastBuilder, withBuilderRules } from '../../../shared/botBuild';
 import { busyWith } from '../../../shared/currentTask';
 import { revertFacts } from '../../revert';
@@ -92,8 +92,10 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     throw new Error(`${named.id} is still on ${busy.id} (${busy.status}). Give it the new task with after_task_id: ${busy.id} (or a task already chained after it) so it starts once that one is done, send more instructions for the current work with send_to_worker, or leave out worker_id to use another Worker.`);
   }
   // A loop's task (T-0686): made in its turn, named with loop_id, or going on from one of its tasks. It counts in its round.
-  const mark = joinLoop({ turn: a.loop_turn, named: a.loop_id, from: [a.rerun_of, a.after_task_id, a.mockup_of].map((id) => (id ? store.task(id) : null)), picked: !!a.mockup_of }, automations.loops(), store.data.tasks);
+  const join = { turn: a.loop_turn, named: a.loop_id, from: [a.rerun_of, a.after_task_id, a.mockup_of].map((id) => (id ? store.task(id) : null)), picked: !!a.mockup_of };
+  const mark = joinLoop(join, automations.loops(), store.data.tasks);
   if (mark && 'error' in mark) throw new Error(mark.error);
+  const late = mark ? null : pickedLate(join, automations.loops());
   const s = loadSettings();
   const models = cachedModels().models;
   if (a.model_id && !knownModel(models, a.model_id)) throw new Error(`No model ${a.model_id}. Pass an id list_accounts lists: ${models.map((m) => m.id).join(', ')}.`);
@@ -167,6 +169,7 @@ export async function createTask(a: { title: string; prompt: string; kind: 'code
     ...(a.rerun_of && !a.new_worker ? { rerunOf: a.rerun_of } : {}),
     ...(a.mockup_of ? { mockupOf: a.mockup_of } : {}),
     ...(mark ? { loop: mark.loop } : {}),
+    ...(late ? { loopPick: late } : {}),
     ...(sk.skills.length ? { skills: sk.skills } : {}),
     ...(sk.suggested.length ? { skillsSuggested: sk.suggested } : {}),
   };

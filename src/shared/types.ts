@@ -317,6 +317,10 @@ export interface Task {
   botId?: string | null;
   /** The loop it belongs to, with the round and the step it joined (T-0686, shared/loops.ts). `pick`: the user picked it, or it follows such a task. */
   loop?: { id: string; round: number; step: number; pick?: boolean } | null;
+  /** The user picked it from a loop's card once that loop was over, or it follows such a task: an ordinary task, linked for Today (T-0770). */
+  loopPick?: { id: string; round: number };
+  /** A loop's task only: what it cost by local day (USD, API-equivalent), for Today. Unset before T-0770. */
+  spendDays?: Record<string, number>;
   /** A bot builder task (T-0315, shared/botBuild.ts): its Worker may try a bot package and propose it for approval. */
   role?: 'bot-builder' | null;
   /** The request it belongs to: the chat's card it is a row of. Unset on tasks made before T-0695. */
@@ -1077,7 +1081,7 @@ export type LoopWhy = 'rounds' | 'until' | 'usd' | 'nothing' | 'noMerge' | 'user
 /** A proposal the Dispatcher turned down or left out in a round, with its reason. */
 export interface LoopNote { title: string; why: string }
 
-export interface LoopRound { n: number; startedAt: string; endedAt: string | null; rejected?: LoopNote[]; skipped?: LoopNote[] }
+export interface LoopRound { n: number; startedAt: string; endedAt: string | null; rejected?: LoopNote[]; skipped?: LoopNote[]; /** What the Dispatcher's own turns in it cost by local day (USD, API-equivalent). Unset before T-0770. */ turnUsd?: Record<string, number> }
 
 /** A decision card a loop posted: its question and the answer once it came (a card itself is deleted a day after). */
 export interface LoopCard { id: string; round: number; title: string; answer?: string | null }

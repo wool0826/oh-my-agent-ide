@@ -1,0 +1,39 @@
+/* The loops of the Today view (T-0770): a card a loop above the topic cards */
+.tdy-main { min-width: 0; }
+.tdl { display: flex; flex-direction: column; gap: var(--space-16); margin-bottom: var(--space-16); }
+.tdl .tdl-card { margin-bottom: 0; }
+/* Folded: the loop, its time, what came of it */
+.tdl-h { display: flex; align-items: center; gap: var(--space-8); width: 100%; margin-bottom: var(--space-6); padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-primary); font: inherit; text-align: start; cursor: pointer; }
+:is(.tdl-h, .tdl-away, .tdl-ask):focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
+.tdl-h > .ic, .tdl-h > .ic svg { flex: none; width: var(--icon-md); height: var(--icon-md); }
+.tdl-m { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.tdl-t { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); }
+.tdl-t > b { font-size: var(--fs-headline); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.tdl-n { color: var(--text-secondary); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+.tdl-sub { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-8); color: var(--text-tertiary); font-size: var(--fs-caption2); }
+.tdl-at { font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; }
+.tdl-res { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-10); color: var(--text-secondary); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+.tdl-usd { color: var(--text-primary); }
+.tdl-h[aria-expanded="true"] > .lp-chev { transform: rotate(90deg); }
+/* Open: the rounds, side by side as they fit */
+.tdl-rounds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--space-12) var(--space-16); align-items: start; padding: var(--space-8) 0 var(--space-6); border-top: 1px solid var(--border-subtle); }
+.tdl-round { min-width: 0; }
+.tdl-round h4 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-8); margin: 0 0 var(--space-2); padding: var(--space-4); font-size: var(--fs-caption); font-weight: var(--fw-semibold); }
+.tdl-round h4 .tdl-at { color: var(--text-tertiary); font-size: var(--fs-caption2); }
+.tdl-round h4 .tdl-usd { margin-left: auto; color: var(--text-secondary); font-weight: var(--fw-regular); }
+.tdl-ask { width: 100%; border-inline: 0; border-bottom: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.tdl-nos { margin-top: var(--space-4); padding: var(--space-4); border-radius: var(--radius-sm); background: var(--surface-sunken); }
+.tdl-no { display: flex; align-items: flex-start; gap: var(--space-8); padding: var(--space-4) 0; color: var(--text-secondary); font-size: var(--fs-caption); }
+.tdl-no > .pill { flex: none; }
+.tdl-away { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-8); width: 100%; padding: var(--space-6) var(--space-4); border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-caption); text-align: start; cursor: pointer; }
+.tdl-away b { color: var(--text-primary); font-weight: var(--fw-semibold); }
+.tdl-away > .lp-chev { margin-left: auto; }
+.tdl-away:hover { background: var(--surface-sunken); }
+/* The round of a task in Running */
+.tdl-chip { gap: var(--space-2); }
+.tdl-chip .sym { width: var(--icon-xs); height: var(--icon-xs); }
+.tdy-run .tdl-chip { align-self: flex-start; margin-top: var(--space-2); }
+@container (max-width: 640px) {
+  .tdl-card > .tdl-h { flex-wrap: wrap; }
+  .tdl-card > .tdl-h > .tdl-res { order: 3; flex-basis: 100%; padding-left: var(--space-24); }
+}

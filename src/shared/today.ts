@@ -120,6 +120,14 @@ function ofDay(x: Task, day: string, today: boolean): boolean {
 /** A failed task's day: its end, or its last change when it has none. */
 const failedAt = (x: Task) => x.finishedAt ?? x.updatedAt;
 
+/** The days a task is part of, oldest first: when it ended, when its PR was merged, and today while it is not over. */
+export function taskDays(x: Task, now: Date): string[] {
+  const today = dayKey(now);
+  const days = [dayOfIso(x.status === 'failed' ? failedAt(x) : x.finishedAt), dayOfIso(x.mergedAt)].filter((d): d is string => !!d && ofDay(x, d, d === today));
+  if (running(x) || waiting(x)) days.push(today);
+  return [...new Set(days)].sort();
+}
+
 export interface Topic {
   key: string;
   /** The label as the newest of its tasks spells it; a task with none is a topic of its own, named by its title. */
@@ -137,7 +145,14 @@ export interface Topic {
   running: boolean;
   /** Its newest moment, for the order of the sections. */
   at: string;
+  /** An earlier day only: the topic as it was before loops had their own (shared/todayLoops.ts), whose stored summary still stands. */
+  was?: Topic;
+  /** A loop on an earlier day: its summary stays as it is, or missing, unless the user asks. */
+  settled?: boolean;
 }
+
+/** The section a task goes in. */
+export type Place = Pick<Topic, 'key' | 'name' | 'labelled'>;
 
 export interface Digest {
   day: string;
@@ -150,19 +165,26 @@ export interface Digest {
   merged: number;
 }
 
-/** A day's work by topic: the topic in progress or touched last comes first. */
-export function dayDigest(tasks: readonly Task[], day: string, now: Date): Digest {
+/**
+ * A day's work by topic: the topic in progress or touched last comes first. `own`: the section of a task that does not
+ * go by its topic (a loop's, shared/todayLoops.ts); null: its topic.
+ */
+export function dayDigest(tasks: readonly Task[], day: string, now: Date, own?: (x: Task) => Place | null): Digest {
   const today = day === dayKey(now);
   const byId = new Map(tasks.map((x) => [x.id, x]));
   const mine = tasks.filter((x) => ofDay(x, day, today));
   const at = (x: Task) => running(x) ? now.toISOString() : lastAt(x);
+  const place = (x: Task): Place => {
+    const p = own?.(x);
+    if (p) return p;
+    const label = topicOf(x, (id) => byId.get(id));
+    return { key: label ? `t:${topicKey(label)}` : `x:${x.id}`, name: label ?? x.title, labelled: !!label };
+  };
   const groups = new Map<string, Topic>();
   for (const x of [...mine].sort((a, b) => at(b).localeCompare(at(a)))) {
-    const label = topicOf(x, (id) => byId.get(id));
-    const name = label ?? x.title;
-    const key = label ? `t:${topicKey(label)}` : `x:${x.id}`;
-    let g = groups.get(key);
-    if (!g) groups.set(key, g = { key, name, labelled: !!label, tasks: [], waiting: [], prs: [], repos: [], running: false, at: at(x) });
+    const p = place(x);
+    let g = groups.get(p.key);
+    if (!g) groups.set(p.key, g = { ...p, tasks: [], waiting: [], prs: [], repos: [], running: false, at: at(x) });
     g.tasks.push(x);
     if (x.prUrl && !g.prs.includes(x.prUrl)) g.prs.push(x.prUrl);
     if (x.repo && !g.repos.includes(x.repo)) g.repos.push(x.repo);
@@ -171,10 +193,9 @@ export function dayDigest(tasks: readonly Task[], day: string, now: Date): Diges
   // Today, the tasks still to start join their topic (or make one); they are not part of its summary.
   if (today) {
     for (const x of tasks.filter((y) => waiting(y)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-      const label = topicOf(x, (id) => byId.get(id));
-      const key = label ? `t:${topicKey(label)}` : `x:${x.id}`;
-      let g = groups.get(key);
-      if (!g) groups.set(key, g = { key, name: label ?? x.title, labelled: !!label, tasks: [], waiting: [], prs: [], repos: [], running: false, at: x.createdAt });
+      const p = place(x);
+      let g = groups.get(p.key);
+      if (!g) groups.set(p.key, g = { ...p, tasks: [], waiting: [], prs: [], repos: [], running: false, at: x.createdAt });
       g.waiting.push(x);
       if (x.repo && !g.repos.includes(x.repo)) g.repos.push(x.repo);
     }
@@ -197,7 +218,7 @@ export function digestDays(tasks: readonly Task[], now: Date): string[] {
   const oldest = dayStep(today, -DAYS_SHOWN);
   const days = new Set<string>([today]);
   for (const x of tasks) {
-    for (const d of [dayOfIso(x.status === 'failed' ? failedAt(x) : x.finishedAt), dayOfIso(x.mergedAt)]) if (d && d >= oldest && d <= today && ofDay(x, d, d === today)) days.add(d);
+    for (const d of taskDays(x, now)) if (d >= oldest && d <= today) days.add(d);
   }
   return [...days].sort().reverse();
 }
@@ -257,13 +278,16 @@ export const worthNote = (t: Topic) => t.tasks.some((x) => !!x.summary?.trim());
  * for its result yet; every one worth it with `force`.
  */
 export function staleTopics(d: Digest, notes: DayNotes | undefined, force = false): Topic[] {
-  return d.topics.filter((t) => worthNote(t) && (force || notes?.[t.key]?.sig !== topicSig(t) || t.tasks.some((x) => !!x.summary?.trim() && needsChange(x))));
+  return d.topics.filter((t) => worthNote(t) && (force || (!t.settled && (!noteFor(t, notes) || t.tasks.some((x) => !!x.summary?.trim() && needsChange(x))))));
 }
 
-/** The summary a topic shows: its note when it was written from these tasks, else null (the results stand in). */
+/**
+ * The summary a topic shows: its note when it was written from these tasks, else the one of an earlier day it had with
+ * a loop's tasks among them (`was`), else null (the results stand in). An earlier day's loop keeps the note it has.
+ */
 export function noteFor(t: Topic, notes: DayNotes | undefined): TopicNote | null {
   const n = notes?.[t.key];
-  return n && n.sig === topicSig(t) ? n : null;
+  return n && (t.settled || n.sig === topicSig(t)) ? n : t.was ? noteFor(t.was, notes) : null;
 }
 
 const prNum = (url: string | null | undefined) => /\/pull\/(\d+)/.exec(url ?? '')?.[1] ?? null;
@@ -273,8 +297,8 @@ export type NotePart = { text: string } | { task: string; text: string } | { pr:
 
 /** A summary cut into words and links: only the ids of the topic's own tasks and PRs become links. */
 export function noteParts(text: string, t: Topic): NotePart[] {
-  const ids = new Set(t.tasks.map((x) => x.id));
-  const prs = new Map(t.prs.map((u) => [prNum(u), u]));
+  const ids = new Set([...t.tasks, ...(t.was?.tasks ?? [])].map((x) => x.id));
+  const prs = new Map([...t.prs, ...(t.was?.prs ?? [])].map((u) => [prNum(u), u]));
   const out: NotePart[] = [];
   let last = 0;
   for (const m of text.matchAll(/\bT-\d{3,}\b|(?:\bPR ?)?#\d+\b/g)) {

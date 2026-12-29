@@ -25,7 +25,7 @@ import { isUsageHeld } from '../../../shared/usageHold';
 import { isPaused } from '../../../shared/pause';
 import { reopenNote, stepView } from '../../../shared/steps';
 import { answerResumes, setStatus } from '../../../shared/taskStatus';
-import { joinLoop } from '../../../shared/loops';
+import { joinLoop, pickedLate } from '../../../shared/loops';
 import { followUpLine, followUpTask, followUpTitle, isCommit, isOver, lastWay } from '../../../shared/followUp';
 import { adoptBranch, branchNow, branchRead } from '../../taskBranch';
 import { defaultTaskBranch } from '../../../shared/taskBranch';
@@ -344,6 +344,8 @@ export function commitSeen(m: WorkerManager, w: Worker, tool: string, summary: s
   // More work on a loop's task belongs to its round (T-0686).
   const mark = joinLoop({ from: [parent] }, automations.loops(), store.data.tasks);
   if (mark && 'loop' in mark) task.loop = mark.loop;
+  const late = mark ? null : pickedLate({ from: [parent] }, automations.loops());
+  if (late) task.loopPick = late;
   task.workerId = w.id;
   store.data.tasks.push(task);
   w.taskIds.push(task.id);
