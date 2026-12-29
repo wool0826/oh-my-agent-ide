@@ -66,6 +66,7 @@ export function shortcutsHtml() {
     row(t('cmdk.ins'), isMac ? ['⌥', '⌘', 'B'] : ['Ctrl', 'Alt', 'B']),
     row(t('set.title'), [mod, ',']),
     row(t('keys.undo'), [mod, 'Z']),
+    row(`${t('uv.title')} · ${t('uv.resetAll')}`, isMac ? ['⌥', '⌘', '0'] : ['Ctrl', 'Alt', '0']),
     row(t('keys.list'), [mod, '/']),
   ].join(''));
 }

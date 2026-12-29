@@ -33,6 +33,8 @@ contextBridge.exposeInMainWorld('ide', {
   onNav: (fn: (dir: 'back' | 'forward') => void) => ipcRenderer.on('nav', (_e, dir) => fn(dir)),
   /** Ctrl/Cmd+W, caught by the window before the page: close what has the focus. */
   onCloseKey: (fn: () => void) => ipcRenderer.on('close-key', () => fn()),
+  /** The UI values were applied, reset or put back (main/uiValues.ts). */
+  onUiValues: (fn: (news: unknown) => void) => ipcRenderer.on('ui-values', (_e, news) => fn(news)),
   /** A zoom key while the file viewer has the pointer or the focus: 1 in, -1 out, 0 back to 100%. */
   onViewerZoom: (fn: (d: number) => void) => ipcRenderer.on('fv-zoom', (_e, d) => fn(Number(d))),
   /** The window entered or left full screen. */

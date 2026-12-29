@@ -12,6 +12,7 @@ import { loadMemory, readMemFile, renderMemory, renderMemSync } from './memory';
 import { renderRepos } from './repos';
 import { syncMascot } from './mascot';
 import { applyFont, applyTheme } from './settings';
+import { applyValues } from './values';
 import { renderSleep } from './sleep';
 import { renderAway } from './away';
 import { keepPanes, renderPair } from './split';
@@ -70,6 +71,7 @@ export function renderAll(force = false, parts: ReadonlySet<Part> | null = null)
   applyStaticText();
   // Don't overwrite the preview while Settings is open.
   applyTheme(S.settings);
+  applyValues(S.settings.uiValues);
   if (!ui.settingsShown) applyFont(S.settings.fontFamily, S.settings.fontSize);
   if (langChanged) force = true;
   const due = parts && !force ? panelsFor(parts) : null;

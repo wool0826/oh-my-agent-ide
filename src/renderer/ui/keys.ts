@@ -136,9 +136,9 @@ export function windowKeys(e: KeyboardEvent) {
       if (pop.el.contains(from) && pop.owner?.isConnected) { from = pop.owner; from.focus(); }
       closePop();
     }
-    // A colour picker, then a dialog over the Settings sheet, then the sheet itself (L14).
+    // A colour picker, then a dialog over the Settings sheet, then the UI values over the sheet, then the sheet itself (L14).
     const shown = (d: HTMLElement) => !!d.getClientRects().length;
-    const dlg = [...document.querySelectorAll<HTMLElement>('.cpick')].find(shown) ?? [...document.querySelectorAll<HTMLElement>('.dlg[aria-modal="true"]')].find(shown) ?? [...document.querySelectorAll<HTMLElement>('#sheet[aria-modal="true"]')].find((d) => !d.hidden && shown(d));
+    const dlg = [...document.querySelectorAll<HTMLElement>('.cpick')].find(shown) ?? [...document.querySelectorAll<HTMLElement>('.dlg[aria-modal="true"]')].find(shown) ?? [...document.querySelectorAll<HTMLElement>('.settings-win[aria-modal="true"]')].reverse().find((d) => !d.hidden && shown(d));
     if (dlg) {
       const stops = [...dlg.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex="0"]')].filter((x) => x.tabIndex >= 0 && shown(x));
       const at = stops.indexOf(from as HTMLElement);

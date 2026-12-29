@@ -1,8 +1,8 @@
 // Colour themes the VS Code way (T-0244): a theme is a VS Code colour theme (`type`, workbench `colors`, syntax colours
 // from `tokenColors`), and one mapper turns it into the app's tokens (tokens.css) over the dark or light base.
 // The built-in themes are written in the same form, so a built-in and an imported theme are drawn by the same rules.
-import { contrast, isHex, lift, mix, over, withAlpha } from './contrast';
-import { KEY_TOKEN, depthVars, type Flat, type ThemeKeys } from './themeKeys';
+import { contrast, isHex, lift, mix, over, parseColor, toHex, withAlpha } from './contrast';
+import { KEY_TOKEN, SEE_SURFACES, depthVars, type Flat, type ThemeKeys } from './themeKeys';
 
 /** VS Code's theme kinds: `dark` / `light` and their high-contrast forms (`hc-black` / `hc-light` in VS Code). */
 export type ThemeType = 'dark' | 'light' | 'hc-dark' | 'hc-light';
@@ -154,7 +154,8 @@ export const BASE: Record<Look, Record<string, string>> = {
     success: '#30d158', warning: '#ff9f0a', danger: '#ff4a40', review: '#c463f3',
     'success-text': '#3ddc68', 'warning-text': '#ffb340', 'danger-text': '#ff948e', 'review-text': '#d794f7', 'danger-solid': '#d42a20',
     'state-done': '#30d158', 'state-wait': '#ff9f0a', 'state-error': '#ff4a40',
-    'surface-overlay-solid': '#27272a', 'surface-composer-solid': '#242427',
+    'surface-overlay-solid': '#27272a', 'surface-composer-solid': '#242427', 'surface-panel-solid': '#1e1e21', 'surface-card-solid': '#252528', 'surface-raised-solid': '#2c2c30',
+    'accent-fill-top': '#1570ea', 'accent-fill-bottom': '#0659d4',
     'syn-kw': '#d794f7', 'syn-fn': '#70b7ff', 'syn-str': '#5de6ff', 'syn-num': '#ffd426', 'syn-com': '#a1a1a8',
     'term-bg': '#1d1d1f', 'term-fg': '#f5f5f7',
     'ansi-black': '#3a3a3f', 'ansi-red': '#ff4a40', 'ansi-green': '#30d158', 'ansi-yellow': '#ffd60a', 'ansi-blue': '#1a8cff', 'ansi-magenta': '#c463f3', 'ansi-cyan': '#40c8e0', 'ansi-white': '#b4b4bb',
@@ -166,7 +167,8 @@ export const BASE: Record<Look, Record<string, string>> = {
     success: '#34c759', warning: '#ff9500', danger: '#ff3b30', review: '#af52de',
     'success-text': '#19702f', 'warning-text': '#a84300', 'danger-text': '#b8150c', 'review-text': '#7d3aa3', 'danger-solid': '#d42a20',
     'state-done': '#1e7d36', 'state-wait': '#c25400', 'state-error': '#d42a20',
-    'surface-overlay-solid': '#fafafc', 'surface-composer-solid': '#ffffff',
+    'surface-overlay-solid': '#fafafc', 'surface-composer-solid': '#ffffff', 'surface-panel-solid': '#f7f7f9', 'surface-card-solid': '#ffffff', 'surface-raised-solid': '#ffffff',
+    'accent-fill-top': '#1570ea', 'accent-fill-bottom': '#0659d4',
     'syn-kw': '#7d3aa3', 'syn-fn': '#0058c7', 'syn-str': '#006b7f', 'syn-num': '#a84300', 'syn-com': '#636369',
     'term-bg': '#ffffff', 'term-fg': '#1d1d1f',
     'ansi-black': '#1d1d1f', 'ansi-red': '#d42a20', 'ansi-green': '#1e7d36', 'ansi-yellow': '#9a6c00', 'ansi-blue': '#0a6ae8', 'ansi-magenta': '#9442c4', 'ansi-cyan': '#006b7f', 'ansi-white': '#7d7d85',
@@ -202,14 +204,29 @@ export interface Adjust {
 
 const KEY_TOKENS = new Set(Object.values(KEY_TOKEN));
 
+/**
+ * Surfaces no theme file sets and only a hand edit changes (T-0760). The see-through ones have a `-solid` twin for
+ * reduced transparency and high contrast, which takes the same edit over the canvas unless it has its own.
+ */
+export const SURFACE_EDITS: readonly string[] = ['surface-panel', 'surface-card', 'surface-raised', 'surface-code'];
+const SOLID_TWIN = SURFACE_EDITS.filter((t) => t !== 'surface-code');
+/** --surface-code of tokens.css: [colour, alpha]. */
+export const CODE_SURFACE: Record<Look, [string, number]> = { dark: ['#ffffff', 0.07], light: ['#000000', 0.045] };
+
+const withTwins = (edits: Record<string, string>) => ({
+  ...Object.fromEntries(SOLID_TWIN.filter((t) => isHex(edits[t])).map((t) => [`${t}-solid`, edits[t]])),
+  ...edits,
+});
+
 /** A theme's tokens: hand edit, then the file, then worked out from other tokens, then the base theme. */
 export function resolveTheme(def: ThemeDef, adj: Adjust = {}): Resolved {
   const look = lookOf(def.type);
   const values: Record<string, string> = {}, origin: Record<string, Origin> = {}, key: Record<string, string> = {};
   const v: Get = (t) => values[t] ?? BASE[look][t] ?? '#000000';
   const canvas = () => v('bg-canvas');
+  const edits = withTwins(adj.edits ?? {});
   for (const r of RULES) {
-    const edit = adj.edits?.[r.t];
+    const edit = edits[r.t];
     if (isHex(edit)) { values[r.t] = r.solid ? over(edit, r.t === 'bg-canvas' ? BASE[look]['bg-canvas'] : canvas()) : edit; origin[r.t] = 'edit'; continue; }
     if (adj.off?.includes(r.g)) { origin[r.t] = 'base'; continue; }
     const k = [`oma.${r.t}`, ...(r.from ?? [])].find((x) => isHex(x.startsWith('@') ? def.syntax?.[x.slice(1) as SyntaxKey] : def.colors[x]));
@@ -224,14 +241,26 @@ export function resolveTheme(def: ThemeDef, adj: Adjust = {}): Resolved {
     origin[r.t] = 'base';
   }
   if (adj.keys) for (const t of THEME_TOKENS) if (origin[t] === 'file' || origin[t] === 'derived') origin[t] = KEY_TOKENS.has(t) ? 'key' : 'auto';
+  const surfaces = SURFACE_EDITS.filter((t) => isHex(edits[t]));
+  for (const t of surfaces) origin[t] = 'edit';
   const depth = depthVars(look, adj.flat, adj.keys?.step ?? 50, (t) => values[t] ?? BASE[look][t], (t) => origin[t] === 'edit');
   Object.assign(values, depth.tokens);
   for (const t of Object.keys(depth.tokens)) origin[t] = 'auto';
+  for (const t of surfaces) (SOLID_TWIN.includes(t) ? depth.see : values)[t] = edits[t];
   return { id: def.id, type: def.type, look, values, origin, key, vars: depth.vars, see: depth.see };
 }
 
 /** A token's value in effect, the base's when the theme leaves it. */
 export const tokenValue = (r: Resolved, t: string) => r.values[t] ?? BASE[r.look][t];
+
+/** One of SURFACE_EDITS as it is drawn: see-through, or its solid twin in high contrast. */
+export function surfaceValue(r: Resolved, t: string): string {
+  const [col, a] = t === 'surface-code' ? CODE_SURFACE[r.look] : SEE_SURFACES[r.look].find(([x]) => x === t)!.slice(1) as [string, number];
+  if (t === 'surface-code') return r.values[t] ?? withAlpha(col, a);
+  if (isHc(r)) return tokenValue(r, `${t}-solid`);
+  const c = r.see[t] && parseColor(r.see[t]);
+  return c ? toHex(c) : withAlpha(col, a);
+}
 
 /** High contrast: opaque surfaces, no blur or sheen, and every line as strong as the strongest (tokens.css reduced transparency). */
 const HC_VARS: [string, string][] = [

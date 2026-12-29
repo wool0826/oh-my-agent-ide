@@ -19,6 +19,7 @@ import { go, navStep } from './ui/history';
 import { searchMem } from './ui/memory';
 import { drawVoicePane } from './ui/voiceSettings';
 import { bindThemeEdit } from './ui/themeEdit';
+import { bindUiValues } from './ui/uiValues';
 import { bindMascot, syncMascot } from './ui/mascot';
 import { exposeSnapshot } from './ui/snapshot';
 import { glideAll, glideSoon } from './ui/segments';
@@ -187,6 +188,7 @@ function init() {
   });
   bindDrop();
   bindThemeEdit();
+  bindUiValues();
   initVoice();
 
   let memTimer: number | undefined;

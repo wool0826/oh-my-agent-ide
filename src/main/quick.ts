@@ -5,6 +5,7 @@ import { BrowserWindow, globalShortcut, screen } from 'electron';
 import { loadSettings } from './settings';
 import { normalizeQuickKey } from '../shared/quickKey';
 import { log } from './log';
+import { uiValues } from './uiValues';
 
 let box: BrowserWindow | null = null;
 let registered = '';
@@ -16,6 +17,7 @@ function create(here: string) {
     webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   void box.loadFile(path.join(here, 'renderer', 'quick.html'));
+  uiValues.watch(box.webContents);
   // Clicking anywhere else puts it away, like a launcher.
   box.on('blur', () => box?.hide());
   box.on('closed', () => { box = null; });

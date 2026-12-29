@@ -39,7 +39,7 @@ const FIRST = {
   askOff: [], askUnsure: true, awayRules: {}, awayHours: 0, updateCheck: true, updateSource: 'release',
   voiceOn: false, voiceBy: 'whisper', voiceMode: 'both', voiceLang: 'ko',
   voiceTerms: [], voiceCorrect: true, jiraUrl: '', jiraEmail: '', jiraTokenSet: false,
-  theme: 'dark', themeLight: 'light', themeDark: 'dark', fontFamily: '', fontSize: 13, customThemes: [],
+  theme: 'dark', themeLight: 'light', themeDark: 'dark', fontFamily: '', fontSize: 13, customThemes: [], uiValues: {},
   mascot: false, mascotPack: 'placeholder', mascotWander: true, mascotSize: 'm', mascotMotion: 'full',
   claudeRules: true, claudeMemory: true, claudeConnectors: true, artifactAutoReply: true, memorySuggest: true,
   shellAsk: true, shellProfile: true, shellRelay: 'failed', background: true, openAtLogin: false,

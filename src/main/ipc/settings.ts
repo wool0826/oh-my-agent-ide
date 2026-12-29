@@ -9,6 +9,7 @@ import { accounts } from '../accounts';
 import { syncMemory } from '../memory';
 import { dispatcher } from '../agents/dispatcher';
 import { workers } from '../agents/workers';
+import { uiValues } from '../uiValues';
 import { soundData, SOUND_EXTS } from '../notify';
 import { claudeHome, ruleFiles } from '../claudeContext';
 import { listModels } from '../models';
@@ -78,6 +79,11 @@ export function registerSettingsIpc(ctx: IpcContext) {
     ctx.pushState(); // apply changed settings (language, font) right away
     return { restart: homeChanged, quickKeyOk };
   });
+  // The UI values (T-0760): a draft with the page's panel widths, the change on trial kept, the last change undone, all reset.
+  handle('ui:apply', (draft: unknown, widths: { side: number; ins: number }) => uiValues.apply(draft, { side: Number(widths?.side), ins: Number(widths?.ins) }));
+  handle('ui:keep', () => uiValues.keep());
+  handle('ui:revert', () => uiValues.revert());
+  handle('ui:reset', () => uiValues.resetAll());
   handle('settings:pickHome', async () => {
     const r = await dialog.showOpenDialog(ctx.win()!, { properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];

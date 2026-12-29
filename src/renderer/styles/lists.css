@@ -63,7 +63,7 @@
 .pill[data-tone="ask"] { background: var(--state-ask); color: var(--text-on-ask); }
 /* A Worker's row: its own button and Continue side by side, not one inside the other (L14). */
 .li.wrow { display: flex; align-items: center; gap: var(--space-8); padding: 0; }
-.li.wrow > .li-main { flex: 1; min-width: 0; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: var(--space-10); align-items: center; padding: var(--space-10) var(--space-12); border-radius: inherit; }
+.li.wrow > .li-main { flex: 1; min-width: 0; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: var(--space-10); align-items: center; padding: var(--row-pad) var(--space-12); border-radius: inherit; }
 .li.wrow > .li-main:has(+ .btn) { padding-right: 0; }
 .li.wrow > .btn { flex: none; margin-right: var(--space-12); }
 .li-main:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }

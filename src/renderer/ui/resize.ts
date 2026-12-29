@@ -65,6 +65,20 @@ export function syncViewerWidth() {
   if (slot('ins') !== shownSlot) applyWidths();
 }
 
+/** The widths the user chose for the two panels; the file viewer's own is not among them. */
+export const panelWidths = (): Widths => ({ side: want.side, ins: want.ins });
+
+/** Shows and keeps both widths, set as numbers in Settings › UI values (T-0760). */
+export function setPanelWidths(w: Widths) {
+  still();
+  for (const p of PANEL_LIST) {
+    want[p] = w[p];
+    try { localStorage.setItem(KEY[p], String(w[p])); } catch { /* not kept */ }
+  }
+  applyWidths();
+  glideAll(false);
+}
+
 function setWidth(p: Panel, w: number) {
   want[slot(p)] = w;
   applyWidths();

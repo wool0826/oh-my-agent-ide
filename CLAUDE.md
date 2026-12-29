@@ -133,6 +133,9 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   `src/shared/memoryTopics.ts`, what each reader's prompt gets in `memoryBudget.ts`, finding and changing an entry in
   `memoryEdit.ts`. The index is made from the files each time and never stored. A change goes to a running Dispatcher
   session as "[Memory updated]" (`memoryNews.ts`), never as a new session. Only `src/main/memory.ts` saves entries.
+- **UI values.** What the user can change of the look by number or colour (T-0760) is a row of `src/shared/uiValues.ts`;
+  `src/main/uiValues.ts` saves and sends it, `ui/values.ts` puts it on a page, `ui/uiValues.ts` is the editor. Its example is
+  `src/renderer/example.ts`: the app's page and draw functions with the state in `example/sample.ts`.
 - **CSS.** The stylesheet is one file per screen area in `src/renderer/styles/` (`chat.css`, `sidebar.css`,
   `board.css`, …; T-0586). `index.css` there names them in load order, which is the cascade; the build joins them in
   that order into `dist/renderer/styles.css`. Add rules to the area's file next to the group for the same component

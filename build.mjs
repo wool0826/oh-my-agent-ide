@@ -43,7 +43,9 @@ const configs = [
   { ...common, entryPoints: ['src/main/ptyHost.ts'], outfile: 'dist/ptyHost.cjs', platform: 'node', format: 'cjs', target: 'node22', external: ['electron', 'node-pty'] },
   // A bot's command MCP server as a Worker session starts it (main/mcpLaunch.ts): the server gets a clean environment.
   { ...common, entryPoints: ['src/main/mcpLaunch.ts'], outfile: 'dist/mcpLaunch.cjs', platform: 'node', format: 'cjs', target: 'node22' },
-  { ...common, entryPoints: ['src/renderer/app.ts'], outfile: 'dist/renderer/app.js', platform: 'browser', format: 'iife', target: 'chrome130' },
+  { ...common, entryPoints: ['src/renderer/app.ts'], outfile: 'dist/renderer/app.js', platform: 'browser', format: 'iife', target: 'chrome130', loader: { '.html': 'text' } },
+  // The example screen of Settings › UI values (T-0760): the app's page in a frame of its own, with sample data.
+  { ...common, entryPoints: ['src/renderer/example.ts'], outfile: 'dist/renderer/example.js', platform: 'browser', format: 'iife', target: 'chrome130', loader: { '.html': 'text' } },
   { ...common, entryPoints: ['src/renderer/quick.ts'], outfile: 'dist/renderer/quick.js', platform: 'browser', format: 'iife', target: 'chrome130' },
   // Voice input's tap on the microphone, loaded by the page as an AudioWorklet module (T-0202).
   { ...common, entryPoints: ['src/renderer/voiceWorklet.ts'], outfile: 'dist/renderer/voiceWorklet.js', platform: 'browser', format: 'iife', target: 'chrome130' },
