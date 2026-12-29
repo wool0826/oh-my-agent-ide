@@ -99,6 +99,30 @@ flow('"/" and the skills-open action pick several skills as chips, and the task 
   assert.ok(told.includes(path.join(config, 'skills', 'review', 'SKILL.md')), told.slice(0, 2000));
 });
 
+flow('the closest skill for a "/word" is first and chosen, over all sources, and Enter or Tab takes it (T-0773)', { repos: ['demo'], env: { CLAUDE_CONFIG_DIR: config } }, async (app) => {
+  await repoSkills(app);
+  skill(path.join((await app.state()).repos[0].path, '.claude', 'skills'), 'checks', 'Run before a review');
+  await set(app, '/rev');
+  await app.until("document.querySelectorAll('#cpop-chat .cpop-it').length === 2", 'the skills for /rev');
+  assert.deepEqual(await rows(app), ['*/review', '/checks']);
+  // Another letter chooses the closest again after the arrows chose another.
+  await app.key('ArrowDown', 'ArrowDown', 40);
+  assert.deepEqual(await rows(app), ['/review', '*/checks']);
+  await set(app, '/revi');
+  assert.deepEqual(await rows(app), ['*/review', '/checks']);
+  await app.key('Enter', 'Enter', 13);
+  await app.until("document.querySelectorAll('#chat-preset .skchip').length === 1", 'the closest skill picked');
+  assert.deepEqual(await chips(app), ['/review']);
+  await app.key('Escape', 'Escape', 27);
+  // Letters of a name in order; Tab takes it.
+  await set(app, '/rlnt');
+  await app.until("document.querySelector('#cpop-chat')?.dataset.kind === 'slash'", 'the "/" list for /rlnt');
+  assert.deepEqual(await rows(app), ['*/release-notes']);
+  await app.key('Tab', 'Tab', 9);
+  await app.until("document.querySelectorAll('#chat-preset .skchip').length === 2", 'the skill Tab took');
+  assert.deepEqual(await chips(app), ['/review', '/release-notes']);
+});
+
 flow('a repository\'s default skills are switched on in its panel and go with every task on it', { repos: ['demo'], env: { CLAUDE_CONFIG_DIR: config } }, async (app) => {
   await repoSkills(app);
   await app.click('button[data-v="repo"]');

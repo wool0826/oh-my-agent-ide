@@ -36,22 +36,27 @@ export const presetOfBox = (box: Box): MessagePreset | null => (box === 'chat' ?
 
 export const pickedSkills = (box: Box = 'chat') => presetOfBox(box)?.skills ?? [];
 
-/** The rows for a query, under a heading per source ("Skills · source" among the prompts and commands), picked ones checked. */
-export function skillRows(query: string, mixed = false, box: Box = 'chat'): CpopRow[] {
-  const picked = pickedSkills(box);
-  const q = query ? `/${query}` : '';
-  return filterSkills(all ?? [], query, (S?.repos ?? []).map((r) => r.name)).map((s) => {
-    const src = s.source === 'personal' ? t('skill.personal') : s.repo ?? '';
-    return {
-      id: `s:${s.name}`,
-      icon: 's-bolt',
-      label: q ? matchParts(`/${s.name}`, q) : `/${s.name}`,
-      meta: s.description,
-      group: mixed ? t('skill.group', { src }) : src,
-      check: picked.includes(s.name),
-    };
-  });
+/** The skills for a query, the closest first. */
+export const skillsFor = (query: string): SkillInfo[] => filterSkills(all ?? [], query, (S?.repos ?? []).map((r) => r.name));
+
+/** A skill's row, under its source's heading ("Skills · source" among the commands), checked when picked. */
+export function skillRow(s: SkillInfo, query: string, mixed = false, box: Box = 'chat'): CpopRow {
+  const src = s.source === 'personal' ? t('skill.personal') : s.repo ?? '';
+  return {
+    // Two sources may have a skill of one name: the row chosen is kept by its id.
+    id: `s:${s.source}/${s.repo ?? ''}/${s.name}`,
+    icon: 's-bolt',
+    label: query ? matchParts(`/${s.name}`, `/${query}`) : `/${s.name}`,
+    meta: s.description,
+    group: mixed ? t('skill.group', { src }) : src,
+    check: pickedSkills(box).includes(s.name),
+  };
 }
+
+const skillRows = (query: string, box: Box) => skillsFor(query).map((s) => skillRow(s, query, false, box));
+
+/** The skill a row is for; null for another row. */
+export const rowSkill = (id: string) => (id.startsWith('s:') ? id.slice(id.lastIndexOf('/') + 1) : null);
 
 /** Whether the "/" at `start` is the one the skills-open action put in; with no "/" at the caret (null) it is forgotten. */
 export function fromButton(start: number | null) {
@@ -74,7 +79,7 @@ function quietInput(el: HTMLTextAreaElement) {
 
 /** The list after a pick: every skill with its check, no row chosen, so Enter sends and the arrows pick more. */
 function pickedList(box: Box): CpopList {
-  const rows = skillRows('', false, box);
+  const rows = skillRows('', box);
   return {
     kind: 'skills',
     title: t('skill.button'),
@@ -86,7 +91,7 @@ function pickedList(box: Box): CpopList {
     none: true,
     keep: true,
     pick: (row) => {
-      setSkills(box, toggleSkill(pickedSkills(box), row.id.slice(2)));
+      setSkills(box, toggleSkill(pickedSkills(box), rowSkill(row.id)!));
       showCpop(box, pickedList(box), true);
     },
   };
@@ -109,12 +114,12 @@ export function skillList(at: { start: number; query: string }, box: Box = 'chat
   return {
     kind: 'skills',
     title: t('skill.button'),
-    rows: skillRows(at.query, false, box),
+    rows: skillRows(at.query, box),
     empty: t('skill.none'),
     hints: [[['↑', '↓'], 'cpop.move'], [['↵', 'Tab'], 'skill.toggle'], [['Esc'], 'close']],
     nav: 'list',
     tab: true,
-    pick: (row) => pickTyped(at, row.id.slice(2), box),
+    pick: (row) => pickTyped(at, rowSkill(row.id)!, box),
   };
 }
 

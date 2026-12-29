@@ -94,6 +94,15 @@ export function keptRow(before: readonly string[], at: number, now: readonly str
   return i >= 0 ? i : Math.min(at, now.length - 1);
 }
 
+/**
+ * The row chosen as a list is drawn (T-0773). `first`: the one a new list starts at (-1 for none). `stay`: the row chosen
+ * stays chosen; 'moved': only when the arrows chose it (`moved`), else rows that came in may hold a better first one.
+ */
+export function chosenRow(p: { stay: boolean | 'moved'; moved: boolean; before: readonly string[]; at: number; now: readonly string[]; first: number }): number {
+  const keep = p.stay === 'moved' ? p.moved : p.stay;
+  return keep && p.at >= 0 ? keptRow(p.before, p.at, p.now) : p.first;
+}
+
 /** Up opens the history only from an empty composer, so it never takes the caret's move up a line of text. */
 export function opensHistory(value: string): boolean {
   return value.trim() === '';

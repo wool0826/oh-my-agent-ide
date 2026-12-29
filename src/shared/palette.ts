@@ -12,16 +12,17 @@ export interface PaletteItem {
   keys?: string;
 }
 
-const norm = (s: string) => s.toLowerCase().normalize('NFC');
+export const norm = (s: string) => s.toLowerCase().normalize('NFC');
 
 /**
  * How well an item matches one word, lower is better; null when it does not.
  * 0 the title starts with it, 1 a word of the title starts with it, 2 the title has it, 3 only the hint has it.
  */
-function wordRank(title: string, hint: string, word: string): number | null {
-  const at = title.indexOf(word);
-  if (at === 0) return 0;
-  if (at > 0) return /[\s\-_/.:#(]/.test(title[at - 1]) ? 1 : 2;
+export function wordRank(title: string, hint: string, word: string): number | null {
+  const first = title.indexOf(word);
+  if (first === 0) return 0;
+  for (let at = first; at > 0; at = title.indexOf(word, at + 1)) if (/[\s\-_/.:#(]/.test(title[at - 1])) return 1;
+  if (first > 0) return 2;
   return hint.includes(word) ? 3 : null;
 }
 
