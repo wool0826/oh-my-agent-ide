@@ -71,6 +71,14 @@ test('workTemp: a path is found in a text however it is written', () => {
   assert.equal(isIn(`${rel}/x`, placesIn('read (/h/workspaces/W-5/T-0001/edge) first')), true);
 });
 
+test('workTemp: the second path of a text and one with Korean right after it count too', () => {
+  const rel = 'w-5/t-0001/edge';
+  for (const text of ['/h/workspaces/W-5/T-0001/a.png, /h/workspaces/W-5/T-0001/edge', JSON.stringify('/h/workspaces/W-5/T-0001/a.png' + String.fromCharCode(10) + '/h/workspaces/W-5/T-0001/edge'), '/h/workspaces/W-5/T-0001/edge에 저장']) {
+    assert.equal(isMentioned(rel, mentionsIn(text)), true, text);
+  }
+  assert.deepEqual(placesIn('/h/workspaces/W-5/a와 /h/workspaces/W-6/b를 읽기'), ['w-5/a', 'w-6/b']);
+});
+
 test('workTemp: packages stay beside a result that may need them, not beside a picture', () => {
   const rel = 'w-5/t-0001/app/node_modules';
   assert.equal(runsWith(rel, 'packages', ['w-5/t-0001/app/src/index.html']), true);
@@ -79,7 +87,7 @@ test('workTemp: packages stay beside a result that may need them, not beside a p
 
 test('workTemp: cookies of a local page or the start page say nothing, any other site counts', () => {
   for (const h of ['127.0.0.1', 'localhost', '.bing.com', 'www.msn.com']) assert.equal(plainHost(h), true, h);
-  for (const h of ['addons.mozilla.org', '.github.com', 'notbing.com']) assert.equal(plainHost(h), false, h);
+  for (const h of ['addons.mozilla.org', '.github.com', 'notbing.com', '192.168.0.1']) assert.equal(plainHost(h), false, h);
 });
 
 test('workTemp: the log line names the task, the kinds and the size', () => {
@@ -176,14 +184,20 @@ test('workTemp: a workspace that is itself a link is left alone', async () => {
 });
 
 test('workTemp: a folder a result, a message or a file in it points to stays', async () => {
-  const a = worker(), b = worker(), c = worker();
+  const a = worker(), b = worker(), c = worker(), e = worker();
+  const noted = profile(path.join(e.dir, 'edge'));
+  const note = put(path.join(paths().memory, 'notes.md'), `# Notes
+
+- The test profile is ${noted}
+`);
   const named = profile(path.join(a.dir, 'edge')), said = profile(path.join(b.dir, 'edge')), own = profile(path.join(c.dir, 'edge'));
   a.task.files = [put(path.join(named, 'Default', 'log.txt'))];
   put(path.join(own, 'login.png'));
   put(paths().chatFile, `${JSON.stringify({ id: 'c1', text: `The page is in ${said}.` })}\n`);
   await clean();
   fs.rmSync(paths().chatFile);
-  assert.deepEqual([named, said, own].filter((p) => !fs.existsSync(p)), []);
+  fs.rmSync(note);
+  assert.deepEqual([named, said, own, noted].filter((p) => !fs.existsSync(p)), []);
 });
 
 test('workTemp: a profile with a cookie of a real site, or cookies that cannot be read, stays', async () => {
@@ -193,8 +207,13 @@ test('workTemp: a profile with a cookie of a real site, or cookies that cannot b
   put(path.join(broken, 'Default', 'Network', 'Cookies'), 'no database at all');
   const logins = path.join(dir, 'ff');
   for (const name of ['compatibility.ini', 'times.json', 'logins.json']) put(path.join(logins, name));
+  const named = profile(path.join(dir, 'named'), 'github.com');
+  fs.renameSync(path.join(named, 'Default'), path.join(named, 'Work'));
+  put(path.join(named, 'Default', 'Preferences'));
+  const page = profile(path.join(dir, 'page'), '127.0.0.1');
+  put(path.join(page, 'Default', 'IndexedDB', 'https_app.example.com_0.indexeddb.leveldb', 'LOG'));
   await clean();
-  assert.deepEqual([signedIn, broken, logins].filter((p) => !fs.existsSync(p)), []);
+  assert.deepEqual([signedIn, broken, logins, named, page].filter((p) => !fs.existsSync(p)), []);
 });
 
 test('workTemp: in a repository only what git does not keep goes, and only with all work merged', async () => {

@@ -13,11 +13,11 @@ The user decided that the IDE cleans up after itself, and that safety goes befor
 3. **Only folders with their maker's own marks go.**
    - Browser profiles (Chromium: `Local State`, `Default` and one more; Firefox: `compatibility.ini` and one more), `node_modules` written by a package manager, Python and bundler caches, electron-builder output.
    - A plain `dist`, `out` or `build` stays: nothing tells a mock-up a task made from build output. So do an Electron app's data folder and folders of unknown Workers.
-4. **A profile that could hold a sign-in stays, judged by its cookies.**
-   - Any site but a local address and Edge's start page (bing, msn) counts, also an ad's cookie. So does a cookie file that cannot be read, and passwords saved in Firefox.
+4. **A profile that could hold a sign-in stays, judged by its cookies and page data.**
+   - Any site but this PC's own address and Edge's start page (bing, msn) counts, also an ad's cookie. So does a cookie file that cannot be read, and passwords saved in Firefox.
    - Saved passwords in an Edge profile do not count: Edge copies the user's into each new profile by itself.
 5. **A folder named anywhere in the app's records stays.**
-   - Chat, tasks, decisions and bookmarks are searched for its path. Packages also stay beside a result that may need them to run.
+   - Chat, tasks, decisions, bookmarks and memory are searched for its path. Packages also stay beside a result that may need them to run.
    - Nothing goes when a record cannot be read, or while the state is a restored backup.
 6. **In a repository, only what git ignores goes, and only when it is clean and all its commits are on the default branch.**
    - A clone whose branch was squash-merged keeps its packages: its commits are not on the default branch.

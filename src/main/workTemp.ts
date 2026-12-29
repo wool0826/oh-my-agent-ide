@@ -6,6 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { worktreeClean } from './gitwork';
 import { log } from './log';
+import { listMemory } from './memory';
 import { alive } from './mergeTests';
 import { outputRoot, paths } from './paths';
 import { store } from './store';
@@ -14,7 +15,7 @@ import { sizeText } from '../shared/diffView';
 import { isLocalRepo } from '../shared/localRepo';
 import { ACTIVE } from '../shared/taskStatus';
 import {
-  BROWSERS_OWN, EVERY_MS, FIRST_MS, GONE, QUIET_MS, REACH, cleanLine, folderTask, isIn, isMentioned, isResultName, isTaskFolder,
+  BROWSERS_OWN, EVERY_MS, FIRST_MS, GONE, QUIET_MS, REACH, cleanLine, dataHost, folderTask, isIn, isMentioned, isResultName, isTaskFolder,
   mentionsIn, placesIn, plainHost, runsWith, tempKind, workerFree, type Entry, type TempKind,
 } from '../shared/workTemp';
 
@@ -83,8 +84,8 @@ async function cookieHosts(file: string, sql: string): Promise<string[] | null> 
 }
 
 /**
- * A browser profile that may be more than a test's: cookies of a site the user could have signed in to, passwords saved
- * in Firefox, or a file someone put there. Edge copies the user's saved passwords into every new profile by itself, so
+ * A browser profile that may be more than a test's: cookies or page data of a site the user could have signed in to,
+ * passwords saved in Firefox, or a file someone put there. Edge copies the user's saved passwords into every new profile by itself, so
  * those say nothing.
  */
 async function profileNeeded(f: Found): Promise<boolean> {
@@ -98,9 +99,13 @@ async function profileNeeded(f: Found): Promise<boolean> {
     if (has('logins.json') || has('signedInUser.json')) return true;
     lists.push(await cookieHosts(path.join(f.abs, 'cookies.sqlite'), 'select distinct host from moz_cookies'));
   }
+  // Every folder: a profile can have any name (--profile-directory).
   for (const e of f.entries) {
-    if (!e.dir || !/^(?:Default|Profile \d+|Guest Profile)$/.test(e.name)) continue;
-    for (const at of ['Network/Cookies', 'Cookies']) lists.push(await cookieHosts(path.join(f.abs, e.name, at), 'select distinct host_key as host from cookies'));
+    if (!e.dir) continue;
+    const dir = path.join(f.abs, e.name);
+    for (const at of ['Network/Cookies', 'Cookies']) lists.push(await cookieHosts(path.join(dir, at), 'select distinct host_key as host from cookies'));
+    // A sign-in can be kept in the page's own data alone, without a cookie.
+    for (const at of ['IndexedDB', 'default']) lists.push((await read(path.join(dir, at)).catch(() => [])).flatMap((x) => dataHost(x.name) ?? []));
   }
   return lists.some((hosts) => !hosts || !hosts.every(plainHost));
 }
@@ -167,11 +172,11 @@ async function isInPlace(root: string, abs: string): Promise<boolean> {
   } catch { return false; }
 }
 
-/** Everything the app keeps that names a workspace: chat, tasks, decisions, attachments, bookmarks. Throws when a file cannot be read. */
+/** Everything the app keeps that names a workspace: chat, tasks, decisions, attachments, bookmarks, memory. Throws when a file cannot be read. */
 async function allMentions(): Promise<Set<string>> {
   const p = paths();
   const out = new Set<string>();
-  for (const file of [p.state, p.chatFile, p.tasksDone, p.bookmarks]) {
+  for (const file of [p.state, p.chatFile, p.tasksDone, p.bookmarks, ...listMemory().map((m) => path.join(p.memory, m.path))]) {
     if (!fs.existsSync(file)) continue;
     let text = '';
     for await (const part of fs.createReadStream(file, { encoding: 'utf8', highWaterMark: 1 << 20 })) {
@@ -182,6 +187,13 @@ async function allMentions(): Promise<Set<string>> {
     }
   }
   return out;
+}
+
+/** What came since allMentions() read the files, from memory: open cards, the end of the chat, tasks changed since. */
+function newMentions(since: number): string[] {
+  const { chat, decisions, tasks, attachments } = store.data;
+  const from = new Date(since - 60_000).toISOString();
+  return mentionsIn(JSON.stringify([chat.slice(-100), decisions, attachments, tasks.filter((x) => x.updatedAt >= from)]));
 }
 
 /** Workers with nothing left to do, by when they were last active: looked at again only after they worked again. */
@@ -198,6 +210,7 @@ async function clean(busy: (workerId: string) => boolean, now: number) {
     return !!w && !busy(id) && workerFree(w, store.data.tasks.filter((x) => x.workerId === id || w.taskIds.includes(x.id)), isLocal, now);
   };
   let mentions: Set<string> | null = null;
+  const since = Date.now();
   const above = repoAbove();
   for (const { id, lastActiveAt } of [...store.data.workers]) {
     if (!/^W-\d+$/.test(id) || settled.get(id) === lastActiveAt || !free(id)) continue;
@@ -216,7 +229,7 @@ async function clean(busy: (workerId: string) => boolean, now: number) {
           if (size.git || await gitNeeds(f) || (f.kind === 'profile' && await profileNeeded(f))) continue;
           if (now - size.newest < QUIET_MS || isIn(f.rel, reading) || (f.kind === 'profile' && await profileOpen(f.abs))) { left = true; continue; }
         }
-        if (!free(id) || !(await isInPlace(root, f.abs))) { left = true; continue; }
+        if (!(await isInPlace(root, f.abs)) || !free(id) || (f.kind !== 'rest' && isMentioned(f.rel, newMentions(since)))) { left = true; continue; }
         // Moved aside first: Windows refuses that while a file in it is open, so a folder in use stays whole.
         const gone = f.kind === 'rest' ? f.abs : path.join(path.dirname(f.abs), `${GONE}${uid().slice(0, 8)}`);
         if (gone !== f.abs) await fsp.rename(f.abs, gone);

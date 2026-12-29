@@ -59,28 +59,32 @@ export const isResultName = (name: string) => /\.(?:png|jpe?g|webp|gif|svg|mp4|w
 /** A site whose cookie says nothing of a sign-in: a test's local page, or the browser's own start page. */
 export function plainHost(host: string): boolean {
   const h = host.replace(/^\./, '').toLowerCase();
-  return h === '' || h === 'localhost' || h.endsWith('.localhost') || h === '[::1]' || /^\d+\.\d+\.\d+\.\d+$/.test(h) || /(?:^|\.)(?:bing|msn)\.com$/.test(h);
+  return h === '' || h === 'localhost' || h.endsWith('.localhost') || h === '[::1]' || h === '0.0.0.0' || /^127\.\d+\.\d+\.\d+$/.test(h) || /(?:^|\.)(?:bing|msn)\.com$/.test(h);
 }
+
+/** The site a folder of a page's own data is of ("https_a.com_0.indexeddb.leveldb", Firefox: "https+++a.com^…"), or null. */
+export const dataHost = (name: string): string | null => /^https?(?:_|\+\+\+)([^_+^]+)/.exec(name)?.[1] ?? null;
 
 /** The text with every way of writing a path made one: `\`, `\\` (JSON) and `/` alike, a file URL's spaces, lower case. */
 const flat = (text: string) => text.replace(/\\+/g, '/').replace(/%20/g, ' ').toLowerCase();
 /** How much text after a Worker's folder is looked at: longer than any path there. */
 export const REACH = 400;
-const NAMED = new RegExp(`workspaces/+(w-\\d+(?:/[^"\\n<>|*?]{0,${REACH}})?)`, 'g');
+// The path is looked at ahead, not taken, so a second path in the same words is found too.
+const NAMED = new RegExp(`workspaces/+(?=(w-\\d+(?:/[^"\\n<>|*?]{0,${REACH}})?))`, 'g');
 
 /** Everything in a text that names a workspace, each with the text that follows it (a path has no sure end). */
 export function mentionsIn(text: string): string[] {
   return [...flat(text).matchAll(NAMED)].map((m) => m[1].replace(/\/+/g, '/'));
 }
 
-/** Some text names the folder or something in it. */
+/** Some text names the folder or something in it. Korean goes on right after a path ("edge에"), so only ASCII makes a longer name. */
 export function isMentioned(rel: string, mentions: Iterable<string>): boolean {
-  for (const m of mentions) if (m.startsWith(rel) && !/[\p{L}\p{N}_-]/u.test(m[rel.length] ?? ' ')) return true;
+  for (const m of mentions) if (m.startsWith(rel) && !/[a-z0-9_-]/.test(m[rel.length] ?? ' ')) return true;
   return false;
 }
 
 /** The places a text names, cut at the first character that can end a path: rather a folder too high than one too low. */
-export const placesIn = (text: string): string[] => mentionsIn(text).map((m) => m.replace(/[\s'`,;:()[\]{}].*$/su, '').replace(/[./]+$/, ''));
+export const placesIn = (text: string): string[] => mentionsIn(text).map((m) => m.replace(/(?:[^\x21-\x7e]|['`,;:()[\]{}]).*$/s, '').replace(/[./]+$/, ''));
 
 /** The folder is one of the places, or in one. */
 export const isIn = (rel: string, places: Iterable<string>): boolean => {
