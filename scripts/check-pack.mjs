@@ -25,7 +25,8 @@ if (!apps.some((a) => a.arch === process.arch)) throw new Error(`no unpacked ${p
  * hello-3, else what went wrong (a spawn error such as "posix_spawnp failed.", or what it printed).
  */
 function spawnSmoke(exe, pty) {
-  const script = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'oma-pack-')), 'smoke.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-pack-'));
+  const script = path.join(dir, 'smoke.cjs');
   fs.writeFileSync(script, `
 const pty = require(process.argv[2]);
 const win = process.platform === 'win32';
@@ -38,6 +39,7 @@ p.onExit(({ exitCode }) => setTimeout(() => { console.log('ended with ' + exitCo
 setTimeout(() => { console.log('no hello-3 within 20 s: ' + JSON.stringify(out.slice(-300))); process.exit(1); }, 20000);
 `);
   const r = spawnSync(exe, [script, pty], { cwd: os.tmpdir(), env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', timeout: 40_000 });
+  fs.rmSync(dir, { recursive: true, force: true });
   const said = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
   return r.status === 0 && said.includes('printed hello-3') ? null : `${r.error?.message ?? `exit ${r.status}`}: ${said.slice(-1200)}`;
 }

@@ -65,6 +65,8 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   Each file must stand alone: files run side by side, each flow in its own app, profile and port, so a flow never
   relies on another file's leftovers or on a fixed port or temp path.
 - Unit tests use `node:test` and `node:assert/strict`, one behaviour per `test(...)`, named `'<area>: what it does'`.
+- **Temp folders.** Make them with `os.tmpdir()`: in a test run that is the run's own folder, which is removed at its end
+  (`test/ownTemp.mjs`, T-0788). No clean-up in the test itself.
 - **Before pictures.** For the default branch's look, add a worktree of `origin/main` outside the repository, build it
   there (`node build.mjs`, with `node_modules` linked or installed) and only then run a flow from it. The harness
   refuses to start a checkout with no `dist/main.mjs`, and an e2e launch never shows an error box: its text goes to
@@ -134,6 +136,8 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   `src/shared/memoryTopics.ts`, what each reader's prompt gets in `memoryBudget.ts`, finding and changing an entry in
   `memoryEdit.ts`. The index is made from the files each time and never stored. A change goes to a running Dispatcher
   session as "[Memory updated]" (`memoryNews.ts`), never as a new session. Only `src/main/memory.ts` saves entries.
+- **Temporary files of tasks.** What counts as temporary in a Worker's workspace, when it goes and what always stays is in
+  `src/shared/workTemp.ts`, the background clean-up in `src/main/workTemp.ts` (T-0788).
 - **UI values.** What the user can change of the look by number or colour (T-0760) is a row of `src/shared/uiValues.ts`;
   `src/main/uiValues.ts` saves and sends it, `ui/values.ts` puts it on a page, `ui/uiValues.ts` is the editor. Its example is
   `src/renderer/example.ts`: the app's page and draw functions with the state in `example/sample.ts`.

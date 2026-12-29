@@ -9,6 +9,10 @@ import { test } from 'node:test';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { packagedApps } from '../../scripts/packaged.mjs';
+import { ownTemp } from '../ownTemp.mjs';
+
+// Before any folder is made: the flows' own and those of the apps they start are all in the run's (T-0788).
+ownTemp();
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');

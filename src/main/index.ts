@@ -13,6 +13,7 @@ import { startDeadlines } from './decisionDeadlines';
 import { dispatcher } from './agents/dispatcher';
 import { assignedEvent, createTask } from './agents/dispatcher/tasks';
 import { workers } from './agents/workers';
+import { inUse } from './agents/workers/archive';
 import { setNoticeFacts } from './agents/workers/notices';
 import { noticeFacts } from './noticeCheck';
 import { runs } from './runs';
@@ -75,6 +76,7 @@ import { VIEW_SCHEME, frameLoads, frameOpens } from '../shared/fileView';
 import { serveMascots } from './mascots';
 import { MASCOT_SCHEME } from '../shared/mascot';
 import { keepWindowPlace, windowPlace } from './windowPlace';
+import { startWorkTemp } from './workTemp';
 import { WINDOW_MIN } from '../shared/windowState';
 import { StateSender } from '../shared/stateSync';
 import { snapshot, updateBlockers } from './snapshot';
@@ -419,6 +421,7 @@ async function boot() {
   scheduleLimitRetry();
   setInterval(() => { workers.autoArchive(); pruneDecisions(); }, 60 * 60_000).unref();
   setTimeout(() => workers.autoArchive(), 60_000).unref();
+  startWorkTemp((id) => inUse(workers, id));
 }
 
 installCrashHandlers();
