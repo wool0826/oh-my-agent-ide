@@ -99,7 +99,17 @@ flow('a colour that hides the text goes back by itself unless it is kept', {}, a
   await app.until("!!document.querySelector('.uv-row[data-id=\"text\"] .uv-warn')", 'the low contrast is marked');
   await press(app, 'apply');
   await app.until(`${cssVar('--text-primary')} !== ${JSON.stringify(text)}`, 'the colour in the app');
+  // One more change over it does not keep it, and the open editor goes back with the app.
+  const reopen = async () => { await app.until("!document.getElementById('uv')", 'the editor closes'); await app.click('.uv-entry [data-uv="open"]'); };
+  await reopen();
+  await type(app, 'chatMax', '1000');
+  await press(app, 'apply');
+  await app.until(`${cssVar('--read-max')} === '1000px'`, 'the second change in the app');
+  await reopen();
+  assert.equal(await app.evaluate("document.querySelectorAll('.uv-row.ch').length > 0"), true);
   await app.until(`${cssVar('--text-primary')} === ${JSON.stringify(text)}`, 'the colour goes back by itself', 30_000);
+  assert.equal(await app.evaluate(cssVar('--read-max')), '720px');
+  assert.deepEqual(await app.evaluate("return [document.querySelectorAll('.uv-row.ch').length, document.querySelector('#uv [data-uv=\"apply\"]').disabled];"), [0, true]);
 });
 
 flow('Ctrl+Alt+0 puts every value back and keeps the saved themes, and the change can be undone', { settings: { uiValues: { chatMax: 900, font: 18, gone: 3, row: 9999 } } }, async (app) => {

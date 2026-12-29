@@ -6,7 +6,7 @@ import { contrast, parseColor } from '../src/shared/contrast';
 import { cleanCustomThemes, type CustomTheme } from '../src/shared/customThemes';
 import { PANELS } from '../src/shared/panelWidth';
 import { SURFACE_EDITS, findTheme, paletteCss, paletteVars, resolveTheme, surfaceValue } from '../src/shared/themes';
-import { RADIUS_STEPS, SPACE_STEPS, UI_VALUES, applyPatch, changeCount, cleanDraft, cleanUiValues, colorOf, copyDraft, defaultColor, drawn, dropValue, emptyDraft, fixLow, lowContrast, numberOf, reachedWidth, readDraft, readNumber, resetPatch, sameDraft, setColor, setNumber, stepNumber, uiResetKey, uiThemes, uiValue, uiValuesCss, type UiColor, type UiDraft, type UiNumber, type UiSettings } from '../src/shared/uiValues';
+import { RADIUS_STEPS, SPACE_STEPS, UI_VALUES, applyPatch, changeCount, cleanDraft, cleanUiValues, colorOf, copyDraft, defaultColor, drawn, dropValue, emptyDraft, fixLow, needsTrial, nextChange, rebase, undone, lowContrast, numberOf, reachedWidth, readDraft, readNumber, resetPatch, sameDraft, setColor, setNumber, stepNumber, uiResetKey, uiThemes, uiValue, uiValuesCss, type UiColor, type UiDraft, type UiNumber, type UiSettings } from '../src/shared/uiValues';
 
 const css = fs.readFileSync(path.join(process.cwd(), 'src', 'renderer', 'tokens.css'), 'utf8').replace(/\r/g, '');
 const block = (sel: string) => { const i = css.indexOf(sel); return css.slice(i, css.indexOf('\n}', i)); };
@@ -174,7 +174,49 @@ test('ui values: a reset leaves a theme whose text cannot be read, and only such
 test('ui values: a copy whose source is gone goes back to the built-in theme of its look', () => {
   const c = own('c-copy', { from: 'c-gone', type: 'light' });
   assert.equal(resetPatch(settings({ theme: 'c-copy', customThemes: [c] })).theme, 'light');
-  assert.equal(uiThemes(settings({ theme: 'c-copy', customThemes: [c] }), false).light.id, 'light');
+});
+
+test('ui values: a copy whose source is gone is edited as a theme of its own and keeps its colours', () => {
+  const c = own('c-copy', { from: 'c-gone', colors: { 'editor.background': '#112233' }, edits: { 'text-primary': '#eeeeee' } });
+  const s = settings({ theme: 'c-copy', customThemes: [c] });
+  assert.deepEqual(readDraft(s, true, WIDTHS), emptyDraft());
+  assert.equal(put(s, draft({ numbers: { row: 12 } })).theme, 'c-copy');
+  const after = put(s, draft({ dark: { canvas: '#101820' } })), made = after.customThemes.find((x) => x.id === after.theme)!;
+  assert.deepEqual(after.customThemes.find((x) => x.id === 'c-copy'), c);
+  assert.equal(made.from, 'c-copy');
+  assert.deepEqual([made.colors['editor.background'], made.edits['text-primary'], made.edits['bg-canvas']], ['#112233', '#eeeeee', '#101820']);
+  assert.equal(put(after, emptyDraft()).theme, 'c-copy');
+  assert.equal(resetPatch(after).theme, 'dark');
+});
+
+test('ui values: undoing leaves what was changed again since then', () => {
+  assert.deepEqual(undone({ by: 'apply', was: { a: 1, b: 1 }, made: { a: 2, b: 2 }, trial: false }, { a: 2, b: 5 }), { a: 1, b: 5 });
+});
+
+test('ui values: a change over one on trial is undone to before both', () => {
+  const first = nextChange(null, 'apply', { a: 1 }, { a: 2 }, true);
+  assert.deepEqual(nextChange(first, 'apply', { a: 2 }, { a: 3 }, false), { by: 'apply', was: { a: 1 }, made: { a: 3 }, trial: false });
+  assert.deepEqual(nextChange(first, 'reset', { a: 2 }, { a: 0 }, false).was, { a: 1 });
+  assert.deepEqual(nextChange({ ...first, trial: false }, 'apply', { a: 2 }, { a: 3 }, false).was, { a: 2 });
+});
+
+test('ui values: a reset pressed again is undone as the first one', () => {
+  const first = nextChange(null, 'reset', { a: 1 }, { a: 0 }, false);
+  assert.equal(nextChange(first, 'reset', { a: 0 }, { a: 0 }, false), first);
+  assert.deepEqual(nextChange(first, 'reset', { a: 4 }, { a: 0 }, false).was, { a: 4 });
+});
+
+test('ui values: unreadable text goes on trial once, a kept one does not again', () => {
+  const themes = uiThemes(settings(), true), low = draft({ dark: { text: '#222222' } }), more = { ...low, numbers: { row: 12 } };
+  assert.equal(needsTrial(themes, low, emptyDraft(), false), true);
+  assert.equal(needsTrial(themes, more, low, false), false);
+  assert.equal(needsTrial(themes, more, low, true), true);
+  assert.equal(needsTrial(themes, draft({ numbers: { row: 12 } }), emptyDraft(), false), false);
+});
+
+test('ui values: a draft follows what is in use except where it was edited', () => {
+  const from = draft({ numbers: { row: 12 }, dark: { text: '#222222', canvas: '#101820' } }), d = draft({ numbers: { row: 12, font: 15 }, dark: { text: '#eeeeee', canvas: '#101820' } });
+  assert.deepEqual(rebase(d, from, draft({ light: { text: '#333333' } })), draft({ numbers: { font: 15 }, dark: { text: '#eeeeee' }, light: { text: '#333333' } }));
 });
 
 test('ui values: a colour equal to its default is no change', () => {

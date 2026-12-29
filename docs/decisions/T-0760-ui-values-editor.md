@@ -28,3 +28,9 @@
 7. **After unreadable colours, only "유지" keeps the change.**
    - The countdown is in the main process, so it also ends when the page is unusable or closed. The toast's ✕ takes the
      change back at once.
+   - Another change or a reset during the countdown does not keep the first one: undoing then goes back to before both.
+     Colours that were kept do not count down again when only a number changes.
+   - An open editor follows what goes back; what was edited in it stays.
+   - Quitting during the countdown takes the change back, the panel widths too (the window keeps the old ones until then).
+8. **A "· UI" copy whose source theme was deleted is a theme of its own.**
+   - Its colours are nowhere else, so an edit makes a new copy over it. Only a reset leaves it for the built-in theme.

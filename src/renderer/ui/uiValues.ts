@@ -2,13 +2,13 @@
 // draft that only the example shows (ui/uiExample.ts); "Apply" hands it to the main process, which saves it and tells
 // every window. Which values there are and what they do is in shared/uiValues.ts.
 import { isHex } from '../../shared/contrast';
-import { PANELS } from '../../shared/panelWidth';
+import { PANELS, type Widths } from '../../shared/panelWidth';
 import { segHtml, type Seg } from '../../shared/segments';
 import type { Look } from '../../shared/themes';
 import {
   MAX_CUSTOM_THEMES, TRIAL_MS, UI_GROUPS, UI_SCREENS, UI_VALUES, changeCount, colorOf, copyDraft, defaultColor, draftWidths, dropValue, emptyDraft, fixLow, inRange,
-  isChanged, lowContrast, lowCount, numberOf, reachedWidth, readDraft, readNumber, sameDraft, setColor, setNumber, showNumber, stepNumber, uiMatches, uiThemes, uiValue,
-  type UiColor, type UiDraft, type UiGroup, type UiNews, type UiNumber, type UiScreen, type UiValue,
+  isChanged, lowContrast, lowCount, nextChange, numberOf, reachedWidth, rebase, readDraft, readNumber, sameDraft, setColor, setNumber, showNumber, stepNumber, uiMatches, uiThemes, uiValue, undone,
+  type Change, type UiColor, type UiDraft, type UiGroup, type UiNews, type UiNumber, type UiScreen, type UiValue,
 } from '../../shared/uiValues';
 import { imeKey } from '../../shared/ime';
 import type { Key } from '../../shared/i18n';
@@ -28,6 +28,8 @@ import { applyValues } from './values';
 
 const WINDOWS = [900, 1280, 1920, 2560];
 const TRIAL = 'uv-trial';
+/** The panel widths from before a change on trial, for a start after the app quit in the middle of it. */
+const TRIAL_WIDTHS = 'uv-trial-widths';
 
 /** What the app uses now, and the themes its colours are edited over. */
 const inUse = () => readDraft(S!.settings, systemDark.matches, panelWidths());
@@ -239,29 +241,57 @@ addLayer({ name: 'edit-values', kind: 'ask', open: () => !!ed, close: () => {
 
 /* ---------- Apply, undo and reset in the app ---------- */
 
-/** The panel widths before the last change, which only this window stores; a reset pressed again keeps the first one's. */
-let widthsWas: { w: ReturnType<typeof panelWidths>; by: UiNews['kind'] } | null = null;
+/** The last change of the panel widths, which only this window stores; undone with the main process's. */
+let moved: Change<Widths> | null = null;
+/** The widths before the ones an apply just set, until its news comes. */
+let before: Widths | null = null;
+function setMoved(c: Change<Widths> | null) {
+  moved = c;
+  try { if (c?.trial) localStorage.setItem(TRIAL_WIDTHS, JSON.stringify(c.was)); else localStorage.removeItem(TRIAL_WIDTHS); } catch { /* not kept */ }
+}
+/** The app quit with a change on trial: its widths go back as its colours did. */
+function dropTrialWidths() {
+  try {
+    const w = JSON.parse(localStorage.getItem(TRIAL_WIDTHS) ?? 'null') as Widths | null;
+    if (w && Number.isFinite(w.side) && Number.isFinite(w.ins)) setPanelWidths({ side: w.side, ins: w.ins });
+  } catch { /* nothing to go back to */ }
+  setMoved(null);
+}
 let tick: number | undefined;
 
 async function apply() {
   const e = ed!, d = e.draft, was = panelWidths();
   // Before the main process answers: its news comes first, and says "apply" for these widths.
-  widthsWas = { w: was, by: 'apply' };
+  before = was;
   setPanelWidths(draftWidths(d));
   const r = await call<'ok' | 'full'>('ui:apply', d, was);
   if (r === 'ok') { if (ed === e) closeEditor(); return; }
+  before = null;
   setPanelWidths(was);
   if (r === 'full') toast(t('theme.errFull', { max: MAX_CUSTOM_THEMES }), true);
+}
+
+/** The open editor stands on what is in use now; what was edited stays edited. */
+function follow() {
+  if (!ed) return;
+  const to = inUse();
+  ed.draft = rebase(ed.draft, ed.saved, to);
+  ed.saved = to;
+  drawAll();
 }
 
 /** The values changed, from here or by the recovery key: everything on the page that holds one follows. */
 function heard(news: UiNews) {
   if (!S) return;
-  const defaults = { side: PANELS.side.def, ins: PANELS.ins.def }, now = panelWidths();
-  if (news.kind === 'reset') {
-    if (widthsWas?.by !== 'reset' || now.side !== defaults.side || now.ins !== defaults.ins) widthsWas = { w: now, by: 'reset' };
-    setPanelWidths(defaults);
-  } else if (news.kind === 'revert' && widthsWas) { setPanelWidths(widthsWas.w); widthsWas = null; }
+  const was = before ?? panelWidths();
+  before = null;
+  if (news.kind === 'revert') {
+    if (moved) setPanelWidths(undone(moved, was));
+    setMoved(null);
+  } else {
+    if (news.kind === 'reset') setPanelWidths({ side: PANELS.side.def, ins: PANELS.ins.def });
+    setMoved(nextChange(moved, news.kind, was, panelWidths(), news.trial));
+  }
   showSettings({ ...news.patch });
   applyFont(S.settings.fontFamily, S.settings.fontSize);
   applyValues(S.settings.uiValues);
@@ -269,6 +299,7 @@ function heard(news: UiNews) {
   const size = document.getElementById('set-fsize') as HTMLInputElement | null;
   if (size) size.value = String(S.settings.fontSize);
   if (ui.settingsShown) openSettings();
+  follow();
   tell(news);
 }
 
@@ -282,7 +313,7 @@ function tell(news: UiNews) {
   const until = Date.now() + TRIAL_MS, n = lowCount(themes(), d);
   // Its ✕ takes the change back too: only "Keep" keeps it.
   const show = () => toast(`${t('uv.low', { n })} · ${t('uv.back', { n: Math.max(0, Math.ceil((until - Date.now()) / 1000)) })}`, false,
-    { label: t('uv.keep'), run: () => { clearInterval(tick); void call('ui:keep'); } }, 'wait', { id: TRIAL, until, close: undo });
+    { label: t('uv.keep'), run: () => { clearInterval(tick); if (moved) setMoved({ ...moved, trial: false }); void call('ui:keep'); } }, 'wait', { id: TRIAL, until, close: undo });
   show();
   tick = window.setInterval(() => { if (Date.now() < until) show(); else clearInterval(tick); }, 1000);
 }
@@ -371,6 +402,7 @@ export function bindUiValues() {
     if (v) { el.value = shown(v); bad(rowOf(el)!, v, false); }
   });
   window.addEventListener('keydown', keyed, true);
-  systemDark.addEventListener('change', () => { if (ed) { ed.saved = inUse(); drawAll(); } });
+  systemDark.addEventListener('change', follow);
   ide.onUiValues(heard);
+  dropTrialWidths();
 }

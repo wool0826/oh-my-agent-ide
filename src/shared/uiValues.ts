@@ -167,11 +167,11 @@ function themeFor(s: UiSettings, systemDark: boolean, look: Look): Theme {
   const slot = of(look === 'dark' ? s.themeDark : s.themeLight);
   return lookOf(slot.type) === look ? slot : of(look);
 }
-/** The theme a marked copy was made from; the built-in one of its look when that is gone. */
+/** The theme a marked copy was made from. One whose source is gone is a theme of its own: nothing else has its colours. */
 function sourceOf(c: Theme, custom: readonly CustomTheme[]): Theme {
   if (!c.from) return c;
   const look = lookOf(c.type), src: Theme = findTheme(c.from, custom);
-  return src.id === c.from && lookOf(src.type) === look ? src : findTheme(look);
+  return src.id === c.from && lookOf(src.type) === look ? src : c;
 }
 export function uiThemes(s: UiSettings, systemDark: boolean): UiThemes {
   const of = (l: Look) => sourceOf(themeFor(s, systemDark, l), s.customThemes);
@@ -285,8 +285,8 @@ export function applyPatch(s: UiSettings, systemDark: boolean, d: UiDraft, rand?
   let p: UiPatch = { ...lookPatch(s), fontSize: numberOf(d, 'font'), uiValues };
   for (const look of LOOKS) {
     const used = themeFor(s, systemDark, look), src = sourceOf(used, s.customThemes), colors = d.colors[look];
-    if (!Object.keys(colors).length) { if (used.from) p = swap(p, used.id, src.id); continue; }
-    const had = used.from ? (used as CustomTheme) : p.customThemes.find((c) => c.from === src.id);
+    if (!Object.keys(colors).length) { p = swap(p, used.id, src.id); continue; }
+    const had = used !== src ? (used as CustomTheme) : p.customThemes.find((c) => c.from === src.id);
     const taken = p.customThemes.filter((c) => c.id !== had?.id);
     const edits = { ...src.edits, ...Object.fromEntries(COLORS.flatMap((v) => (colors[v.id] ? editsOf(v, colors[v.id]) : []))) };
     const { keys, flat: depth } = src;
@@ -305,12 +305,14 @@ export function applyPatch(s: UiSettings, systemDark: boolean, d: UiDraft, rand?
 }
 
 /**
- * The settings with every value at its default: no custom theme is deleted, the marked copies only go out of use. A
- * theme of the user's own whose text cannot be read gives way to the built-in one of its look, so the app can be used.
+ * The settings with every value at its default: no custom theme is deleted, the marked copies only go out of use. One
+ * whose source is gone, and a theme of the user's own whose text cannot be read, give way to the built-in one of their look.
  */
 export function resetPatch(s: UiSettings): UiPatch {
   let p: UiPatch = { ...lookPatch(s), fontSize: FONT_SIZE_DEFAULT, uiValues: {} };
-  for (const c of s.customThemes) if (c.from) p = swap(p, c.id, sourceOf(c, s.customThemes).id);
+  const copies = s.customThemes.filter((c) => c.from);
+  for (const c of copies) p = swap(p, c.id, sourceOf(c, s.customThemes).id);
+  for (const c of copies) if (sourceOf(c, s.customThemes) === c) p = swap(p, c.id, lookOf(c.type));
   for (const c of s.customThemes) if (contrastIssues(resolveTheme(c, c)).some((i) => i.token === 'text-primary')) p = swap(p, c.id, lookOf(c.type));
   return p;
 }
@@ -318,6 +320,37 @@ export { MAX_CUSTOM_THEMES };
 
 /** How long a change that made text unreadable stays when nobody keeps it. */
 export const TRIAL_MS = 15_000;
+
+/* ---------- Undo ---------- */
+
+/** A change in use: what was there before it and what it made. `trial`: it goes back unless kept. */
+export interface Change<T> { by: 'apply' | 'reset'; was: T; made: T; trial: boolean }
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** What undoing a change leaves; a part changed again since then stays as it `is`. */
+export const undone = <T extends object>(c: Change<T>, is: T): T =>
+  Object.fromEntries(Object.entries(is).map(([k, v]) => [k, same(v, c.made[k as keyof T]) ? c.was[k as keyof T] : v])) as T;
+
+/**
+ * The change to undo after one more. Over a change on trial, undoing goes back to before both: nobody kept that one.
+ * A reset pressed again with nothing left to reset is still undone as the first.
+ */
+export function nextChange<T extends object>(last: Change<T> | null, by: Change<T>['by'], was: T, made: T, trial: boolean): Change<T> {
+  if (last?.by === 'reset' && by === 'reset' && same(was, made)) return last;
+  return { by, was: last?.trial ? undone(last, was) : was, made, trial };
+}
+
+/** Whether a draft goes on trial: it has unreadable text and its colours are not the ones already kept. */
+export const needsTrial = (themes: UiThemes, d: UiDraft, now: UiDraft, onTrial: boolean) =>
+  lowCount(themes, d) > 0 && (onTrial || !sameDraft({ ...d, numbers: {} }, { ...now, numbers: {} }));
+
+/** A draft begun over `from` when `to` is in use instead: what was edited stays, the rest follows. */
+export function rebase(d: UiDraft, from: UiDraft, to: UiDraft): UiDraft {
+  const of = <V>(x: Record<string, V>, a: Record<string, V>, b: Record<string, V>): Record<string, V> =>
+    Object.fromEntries([...new Set([...Object.keys(x), ...Object.keys(b)])].map((k) => [k, x[k] === a[k] ? b[k] : x[k]] as const).filter(([, v]) => v !== undefined));
+  return { numbers: of(d.numbers, from.numbers, to.numbers), colors: { dark: of(d.colors.dark, from.colors.dark, to.colors.dark), light: of(d.colors.light, from.colors.light, to.colors.light) } };
+}
+
 /** What the main process tells the windows after it changed the values; `trial`: it goes back unless kept. */
 export interface UiNews { kind: 'apply' | 'reset' | 'revert'; patch: UiPatch; trial: boolean }
 
