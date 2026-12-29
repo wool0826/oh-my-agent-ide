@@ -150,7 +150,7 @@ export function cloneProgress(chunk: string): string | null {
 /** The parts of a child process that watchClone uses, so a test can hand it a stand-in. */
 export interface CloneChild {
   pid?: number;
-  stderr: NodeJS.EventEmitter | null;
+  stderr: (NodeJS.EventEmitter & { destroy?(): unknown }) | null;
   on(ev: 'error', fn: (e: Error) => void): unknown;
   on(ev: 'exit' | 'close', fn: (code: number | null) => void): unknown;
   kill(): unknown;
@@ -187,6 +187,8 @@ export function watchClone(p: CloneChild, o: CloneWatch): Promise<void> {
       clearTimeout(total);
       clearTimeout(stall);
       if (lingering) clearTimeout(lingering);
+      // A helper that outlived a cancelled git (one started just as taskkill looked) would keep this process from ending.
+      p.stderr?.destroy?.();
       if (e) reject(e); else resolve();
     };
     // A kill that does not take (taskkill refused, a child that survives) still settles the add a little later.

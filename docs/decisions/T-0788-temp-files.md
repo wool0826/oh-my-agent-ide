@@ -26,3 +26,5 @@ The user decided that the IDE cleans up after itself, and that safety goes befor
    - Not `fs.rmSync`: in Electron's Node it failed on a tree with a junction and a read-only file.
 8. **Workers are told to put throw-away files in `workspaces/W-xx/tmp`.**
    - Profiles in Claude Code's scratchpad under `%TEMP%\claude` are outside the IDE's workspaces, so the app never touches them.
+9. **A git clone that has settled lets go of git's output.**
+   - Found by the merge queue: `taskkill /T` can miss a helper git starts at that moment (5 of 300 cancelled clones here), and the pipe it held kept `repos.test` from ending.
