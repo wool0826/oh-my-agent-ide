@@ -6,7 +6,7 @@ import type { Say } from './askWhy';
 import type { Decision, DecisionBrief, DecisionOption, DecisionPart } from './types';
 import { stepOf } from './decisionParts';
 import { answered, partSaid } from './opinion';
-import { BUTTON_LABEL_MAX, navButton, type Choice, type TgButton } from './remoteDecision';
+import { BUTTON_LABEL_MAX, navButton, replyButtons, type Choice, type TgButton } from './remoteDecision';
 import { TG_TEXT_MAX, card, clip, esc, linkParts, prLabel, replyHtml, taskTag } from './tgMessage';
 import { refImages, type AttachFile } from './tgAttach';
 
@@ -41,8 +41,8 @@ export type RemoteNews =
   | { type: 'result'; task: string; who: string; title: string; summary: string; ok: boolean; label?: string; step?: ResultStep; code?: boolean; prUrl?: string | null; links?: string[]; repo?: string | null; files?: string[] }
   | { type: 'pr'; task: string; title: string; merged: boolean; prUrl: string | null }
   | { type: 'error'; text: string; who?: string | null }
-  /** What the Dispatcher said in a turn the phone started (chat item `id`). */
-  | { type: 'reply'; id: string; text: string }
+  /** What the Dispatcher said in a turn the phone started (chat item `id`), with its suggested replies (T-0871). */
+  | { type: 'reply'; id: string; text: string; replies?: string[] }
   /**
    * An account's window past the warning threshold (shared/usageForecast.ts newWarnings): `win` its short name,
    * `reset` and `out` (when it runs out at the recent pace) as the computer shows times; null when unknown.
@@ -193,7 +193,7 @@ export function newsMessage(say: Say, n: RemoteNews, level: RemoteLevel, answers
       return { text: card({ icon: '⚠️', title: say('tg.n.error'), meta: [n.who], quote: line(plainText(n.text, 600).split(/\r?\n/)[0] ?? '', 120) }), buttons: [[navButton.open(say, null)]], quiet: false };
     case 'reply':
       // The answer the phone asked for, at either level; code blocks stay on the desktop as everywhere else.
-      return { text: replyHtml(plainText(n.text, REPLY_MAX)), buttons: o.waiting ? [[navButton.decisions(say, o.waiting)]] : [], quiet: false };
+      return { text: replyHtml(plainText(n.text, REPLY_MAX)), buttons: [...replyButtons(n.id, n.replies ?? []), ...(o.waiting ? [[navButton.decisions(say, o.waiting)]] : [])], quiet: false };
     case 'usage':
       // Worth a sound: the work may stop soon.
       return {
@@ -352,6 +352,8 @@ export interface Outgoing {
   files?: AttachFile[];
   /** Its first part's message id, once it went: what its files reply to. */
   head?: number;
+  /** Its last part's, which has the buttons. */
+  last?: number;
   /** Only its `files`, sent after the message `head` (T-0492). */
   upload?: boolean;
   /** What its files are of (a task id), for the Dispatcher's line when one does not go (T-0573). */

@@ -37,6 +37,9 @@ export interface FakeSessionConfig {
   decide?: (a: { question: string; options?: string[]; recommended?: string; needs_user?: boolean; refs?: { link: string; option: string }[]; questions?: { key: string; question: string; options: string[]; recommended?: string }[]; deadline_minutes?: number }) => void;
   /** Dispatcher only: a "recard" step changes its last open card the way its update_decision tool does. */
   recard?: (a: { question: string; options: string[] }) => void;
+  /** Dispatcher only: suggest_replies, and close_replies on its last message with open buttons (T-0871). */
+  suggest?: (r: { label: string; text?: string }[]) => void;
+  settle?: (answered: boolean) => void;
   /** Dispatcher only: the sleep_when_done tool; returns its answer. */
   sleep?: (on: boolean) => string;
   /** Worker only: its set_steps and step_done tools. */
@@ -244,6 +247,8 @@ export class FakeSession {
         this.cfg.decide?.({ question: s.question, questions: s.questions, needs_user: true });
         return null;
       }
+      case 'suggest': this.cfg.suggest?.(s.replies); return null;
+      case 'settle': this.cfg.settle?.(s.answered); return null;
       case 'recard': this.cfg.recard?.({ question: s.question, options: s.options }); return null;
       case 'ask': {
         if (this.cfg.decide) {

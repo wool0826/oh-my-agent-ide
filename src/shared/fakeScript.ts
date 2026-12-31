@@ -23,6 +23,10 @@ export type FakeStep =
   | { do: 'asks'; question: string; questions: { key: string; question: string; options: string[]; recommended?: string }[] }
   /** The Dispatcher's update_decision on its last open card: `recard New question? | A | B` (T-0682). */
   | { do: 'recard'; question: string; options: string[] }
+  /** The Dispatcher's reply buttons (T-0871): `suggest Done | Later ## Not now, tomorrow`; the text after " ## " is what is sent. */
+  | { do: 'suggest'; replies: { label: string; text?: string }[] }
+  /** Its close_replies on the last message with open buttons: `settle answered`, or `settle moot`. */
+  | { do: 'settle'; answered: boolean }
   /** Submits a plan for approval. */
   | { do: 'plan'; plan: string }
   /** Writes a file in the working folder. */
@@ -128,6 +132,12 @@ export function parseFakeScript(text: string): FakeStep[] {
         if (question && options.length >= 2) out.push({ do: 'recard', question, options });
         break;
       }
+      case 'suggest': {
+        const replies = arg.split('|').map((s) => s.split(' ## ').map((x) => x.trim())).filter(([label]) => label).map(([label, text]) => ({ label, ...(text ? { text } : {}) }));
+        if (replies.length) out.push({ do: 'suggest', replies });
+        break;
+      }
+      case 'settle': if (arg === 'answered' || arg === 'moot') out.push({ do: 'settle', answered: arg === 'answered' }); break;
       case 'plan': if (arg) out.push({ do: 'plan', plan: arg.replace(/\\n/g, '\n') }); break;
       case 'write': if (head) out.push({ do: 'write', file: head, content: tail.replace(/\\n/g, '\n') }); break;
       case 'commit': out.push({ do: 'commit', message: arg || 'Fake change' }); break;

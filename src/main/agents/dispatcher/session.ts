@@ -59,13 +59,14 @@ export function sessionEvents(disp: Dispatcher): SessionEvents {
       disp.linkTurn(item.id, null);
       disp.runs.text(text);
       // An automation's turn goes to the phone as its result card, not as an answer.
-      if (disp.remoteTurn && !disp.runs.active) tellRemote({ type: 'reply', id: item.id, text });
+      disp.answered(item, disp.remoteTurn && !disp.runs.active);
     },
     onTurnEnd: (r) => {
-      disp.turnCards = [];
-      disp.turnMsgs = [];
       // A session reports its turn's end before the error or the stop it ended in (onStatus).
       const bad = disp.stopping ? 'stopped' : r.isError ? 'failed' : null;
+      disp.turnReplied(!bad);
+      disp.turnCards = [];
+      disp.turnMsgs = [];
       disp.turnWords = r.queued ? disp.queuedWords ?? '' : '';
       disp.queuedWords = undefined;
       disp.request.end(!!r.queued);
@@ -130,7 +131,7 @@ export function sessionEvents(disp: Dispatcher): SessionEvents {
         disp.auto = false;
         disp.autoActed = false;
       }
-      if (stopped || st === 'error') disp.request.end(false);
+      if (stopped || st === 'error') { disp.request.end(false); disp.turnReplied(false); }
       if (st !== 'busy') disp.statusText = '';
       // The preset goes with the turns of the message it came with, not with a later turn (a report, a wake).
       if (st !== 'busy') disp.preset = null;
@@ -142,6 +143,8 @@ export function sessionEvents(disp: Dispatcher): SessionEvents {
     },
     onLimited: () => {
       disp.cutOff = true;
+      // What it said already does not wait for the reset to reach the phone.
+      disp.turnReplied(false);
       store.event(t('ev.limitPaused', { time: limitResetText(accounts.nextFreeAt(disp.provider)) }), { k: 'limitPaused', note: limitResetText(accounts.nextFreeAt(disp.provider)) });
     },
   };
@@ -180,6 +183,11 @@ export function open(disp: Dispatcher): AgentSession | CodexSession | FakeSessio
       recard: (a) => {
         const open = store.data.decisions.filter((x) => x.source === 'dispatcher' && x.status === 'pending').at(-1);
         if (open) disp.editCard({ decision_id: open.id, ...a });
+      },
+      suggest: (r) => { disp.suggestReplies(r); },
+      settle: (answers) => {
+        const c = store.data.chat.filter((x) => x.replies).at(-1);
+        if (c) disp.closeReplies(c.id, answers);
       },
       sleep: (on) => sleepWhenDone(on, disp.remoteTurn),
     }, disp.sessionEvents());

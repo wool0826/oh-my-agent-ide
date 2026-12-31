@@ -39,6 +39,7 @@ import * as cards from './dispatcher/cards';
 import * as loopCards from './dispatcher/loopCards';
 import * as memory from './dispatcher/memory';
 import * as news from './dispatcher/news';
+import * as replies from './dispatcher/replies';
 import * as sessions from './dispatcher/session';
 import * as turns from './dispatcher/turns';
 
@@ -89,6 +90,8 @@ export class Dispatcher {
   /** The cards and messages the turn in progress posted: a reply to one of the messages answers its turn's card. */
   turnCards: string[] = [];
   turnMsgs: string[] = [];
+  /** The reply buttons the turn in progress asked for, and the answer they go under (T-0871). */
+  replies = new replies.TurnReplies();
   /**
    * The user's words in the message the turn in progress answers: what close_decision records when it is given none,
    * and '' in a turn no user message started. Tracked as replyTo is: for queued input, and for what a usage limit held.
@@ -223,7 +226,9 @@ export class Dispatcher {
     const asked = card ? store.data.decisions.find((x) => x.id === card) : null;
     if (asked) answerInChat(asked.id, words);
     const mockup = asked ? [mockupNote(asked, words, store.data.tasks), pickNote(asked.id, automations.loops())].filter(Boolean).join('\n') : '';
-    const cards = user ? openCardsNote(store.data.decisions) : '';
+    // A reply to a message with reply buttons is its answer (T-0871); any other message leaves them, and lists them.
+    if (user) this.repliedTo(replyTo);
+    const cards = user ? [openCardsNote(store.data.decisions), replies.repliesNote()].filter(Boolean).join('\n\n') : '';
     // A short or pointing request comes with what it most likely means (T-0423); a reply to a card is about that card.
     const target = user && !asked ? scopeNote({ text: fakeMode() ? withoutFakeScript(text) : text, files: attached, tasks: store.data.tasks, screen, now: Date.now(), reply: replyTo ? store.task(replyTo) ?? null : null }) : '';
     // The model hears where the words came from; the chat shows them as they were sent.
@@ -275,6 +280,14 @@ export class Dispatcher {
   askUpdate(...a: Rest<typeof cards.askUpdate>) { return cards.askUpdate(this, ...a); }
   linkTurn(...a: Rest<typeof cards.linkTurn>) { cards.linkTurn(this, ...a); }
   closeDecision(...a: Rest<typeof cards.closeDecision>) { return cards.closeDecision(this, ...a); }
+
+  // ./dispatcher/replies.ts
+  answered(...a: Rest<typeof replies.answered>) { replies.answered(this, ...a); }
+  repliedTo(id: string | null) { replies.repliedTo(this, id); }
+  turnReplied(ok: boolean) { replies.turnReplied(this, ok); }
+  suggestReplies(...a: Rest<typeof replies.suggestReplies>) { return replies.suggestReplies(this, ...a); }
+  closeReplies(...a: Rest<typeof replies.closeReplies>) { return replies.closeReplies(this, ...a); }
+  pressReply(...a: Rest<typeof replies.pressReply>) { return replies.pressReply(this, ...a); }
 
   /** Notes sent with notify_user, for its limit (shared/boardAsks.ts). */
   notes: SentNote[] = [];
@@ -344,6 +357,7 @@ export class Dispatcher {
     d.sessionSpend = null;
     d.contextTokens = 0;
     d.date = today();
+    replies.tidyReplies(true);
     store.event(t('ev.dispatcherCleared'), { k: 'cleared' });
     store.changed();
   }
@@ -358,6 +372,7 @@ export class Dispatcher {
     this.queuedWords = undefined;
     this.turnCards = [];
     this.turnMsgs = [];
+    this.turnReplied(false);
     this.remoteTurn = false;
     this.queuedRemote = undefined;
     this.heldRemote = false;

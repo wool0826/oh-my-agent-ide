@@ -16,6 +16,8 @@ import { dayWord, keepPick } from '../../shared/insPanes';
 import { titledLists } from '../../shared/titledList';
 import { continueBtn, inCard, layCards, layoutKey, newsOf, paintCards, placesOf, requestHtml, withCards } from './handouts';
 import { layWorkerRefs, paintWorkerRefs, workerRefsHtml } from './workerRef';
+import { suggestedHtml } from './suggested';
+import { repliesKey } from '../../shared/suggestedReplies';
 import { EV_KINDS, evBadge, eventBlocks, type EvBlock, type EvRow } from '../../shared/chatEvents';
 import { type Key } from '../../shared/i18n';
 import { formatUsd, hasSpend, spendUnsure, spendVars, type Spend } from '../../shared/spend';
@@ -386,7 +388,7 @@ function senderLine(c: ChatItem, by: ChatSender) {
 export function chatItemHtml(c: ChatItem) {
   switch (c.kind) {
     case 'user': return c.by ? senderLine(c, c.by) : userBub(c, c.text);
-    case 'dispatcher': return replyable(`<div class="bub ai">${titledLists(workerRefsHtml(md(c.text), c))}${markBtnHtml({ box: 'chat', chatId: c.id, who: 'dispatcher', ts: c.ts, text: c.text }, 'corner')}</div>`, 'chat', 'Dispatcher', c.text, c.id, c.id);
+    case 'dispatcher': return replyable(`<div class="bub ai">${titledLists(workerRefsHtml(md(c.text), c))}${markBtnHtml({ box: 'chat', chatId: c.id, who: 'dispatcher', ts: c.ts, text: c.text }, 'corner')}</div>`, 'chat', 'Dispatcher', c.text, c.id, c.id) + suggestedHtml(c);
     case 'event': return requestHtml(c) ?? `<span class="event">${sym('s-cpu', 'c-run')}<span>${refsHtml(linkify(esc(c.text)))}</span></span>`;
     case 'decision': return answeredHtml(c);
     case 'error': return failureHtml(c) ?? `<span class="event err">${sym('s-alert', 'c-error')}<span>${esc(c.text)}</span></span>`;
@@ -547,7 +549,7 @@ export function renderChat(force = false, older = false) {
   const earlier = from > 0 || chatHasEarlier(held);
   layCards(th, all, held, from, force, () => { if (S) renderChat(); });
   layTaskLines(all, !chatHasEarlier(held));
-  const key = `${lang()}:${s.setupNeeded}:${s.preflightFailed}:${s.repos.length > 0}:${ui.chatFrom}:${all.length - from}:${s.chat[s.chat.length - 1]?.id}:${earlier}:${ui.loadingOlder.has('chat')}:${s.dispatcher.busy}:${s.dispatcher.statusText}:${s.autoAnswers.filter((a) => a.corrected).length}:${ui.mergeAsk}:${[...ui.mergeSent.keys()].join()}:${s.mergeQueue.map((e) => `${e.prUrl}${e.phase}${e.left ? '-' : ''}`).join()}:${shellKey(all.slice(from))}:${s.tasks.map((x) => x.status + x.prUrl + x.prState + (x.prChecks ? JSON.stringify(x.prChecks) : '')).join()}:${diffKey(s.tasks, s.workers)}:${[...ui.evOpen].join()}:${layoutKey(all)}:${taskLineKey(all.slice(from).filter((c) => !inCard(c)))}`;
+  const key = `${lang()}:${s.setupNeeded}:${s.preflightFailed}:${s.repos.length > 0}:${ui.chatFrom}:${all.length - from}:${s.chat[s.chat.length - 1]?.id}:${earlier}:${ui.loadingOlder.has('chat')}:${s.dispatcher.busy}:${s.dispatcher.statusText}:${s.autoAnswers.filter((a) => a.corrected).length}:${ui.mergeAsk}:${[...ui.mergeSent.keys()].join()}:${s.mergeQueue.map((e) => `${e.prUrl}${e.phase}${e.left ? '-' : ''}`).join()}:${shellKey(all.slice(from))}:${s.tasks.map((x) => x.status + x.prUrl + x.prState + (x.prChecks ? JSON.stringify(x.prChecks) : '')).join()}:${diffKey(s.tasks, s.workers)}:${[...ui.evOpen].join()}:${layoutKey(all)}:${repliesKey(all, Date.now())}:${taskLineKey(all.slice(from).filter((c) => !inCard(c)))}`;
   // The request cards follow their tasks: a step done or a decision answered draws those cards again, and the Worker
   // buttons only change their state. No message is made again for it (T-0688).
   if (!force && !older && key === ui.lastChatKey) {

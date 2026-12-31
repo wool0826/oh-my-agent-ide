@@ -161,6 +161,8 @@ export function push(disp: Dispatcher, s: AgentSession | CodexSession | FakeSess
     disp.turnWords = w;
     disp.turnCards = [];
     disp.turnMsgs = [];
+    // Of a turn that never reported its end (its process died): no buttons of it go under this one's answer.
+    disp.turnReplied(false);
   } else if (w) disp.queuedWords = w;
   // A new turn starts: a Stop whose turn ended without a status is not this one's (L4).
   if (!s.busy) disp.stopping = false;
