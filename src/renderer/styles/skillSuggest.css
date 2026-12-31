@@ -1,0 +1,14 @@
+/* "Save as a skill?" (T-0875): the requests under its card, and the draft's dialog. The card is .dec (cards.css), the
+   dialog's fields and foot are the skill PR dialog's (popups.css). */
+.dec.sks .src > .btn { margin-left: auto; }
+.sks-asks { font-size: var(--fs-caption); color: var(--text-secondary); }
+.sks-asks summary { width: fit-content; border-radius: var(--radius-xs); cursor: pointer; }
+.sks-asks summary:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+.sks-asks ul { margin: var(--space-6) 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-6); max-height: 240px; overflow-y: auto; }
+.sks-asks li { display: flex; gap: var(--space-8); line-height: var(--lh-ui); }
+.sks-asks time { flex: none; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.sks-asks li span { min-width: 0; overflow-wrap: anywhere; user-select: text; }
+.sks-top { display: flex; flex-wrap: wrap; gap: var(--space-12); }
+.sks-top > .skf { flex: 1 1 180px; min-width: 0; }
+.sks-top .dd-btn { max-width: none; }
+.sks-md { min-height: min(320px, 45vh); resize: vertical; font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-body); color: var(--text-primary); }

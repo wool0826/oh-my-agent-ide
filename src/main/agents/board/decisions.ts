@@ -9,7 +9,9 @@ import { type Decision } from '../../../shared/types';
 import { BRIEF_MAX } from '../../../shared/brief';
 import { recommendedOf } from '../../../shared/recommend';
 import { KEY_MAX, PARTS_MAX } from '../../../shared/decisionParts';
+import { CARD_COMMANDS } from '../../../shared/ideSkills';
 import { mockupNote } from '../../../shared/mockupPick';
+import { ideCardNote } from '../../ideSkills';
 import { ok, fail } from './reply';
 import { deadlineFields, CardError, deadlineSaid } from '../dispatcher/cards';
 import type { Dispatcher } from '../dispatcher';
@@ -39,6 +41,7 @@ export function decisionsTools(d: Dispatcher) {
         question: z.string().optional().describe('With questions: the key of the question it belongs to.'),
       })).max(12).optional().describe('What the user should look at before deciding: mock-ups, reports, documents. The card links them.'),
       mockup_task_id: z.string().optional().describe('When the options are a mock-up task\'s options: its id. Left out, a per-option ref that its report named ties the card to it. The answer then names it with the chosen option\'s link, for create_task\'s mockup_task_id.'),
+      ide_command: z.enum(CARD_COMMANDS).optional().describe('Only for the card an "[IDE command …]" tells you to post: that command\'s name. Its rules come again with the answer, which is then only the user\'s to give.'),
       ...deadlineFields,
     }, async (a) => {
       if (!a.questions?.length && (a.options?.length ?? 0) < 2) return ok('Give options (2 to 4) or questions (2 to 6); nothing was posted.');
@@ -58,7 +61,8 @@ export function decisionsTools(d: Dispatcher) {
       // A mock-up's card (T-0520): the mock-up task and the pick, as with any other answer.
       const card = store.data.decisions.find((x) => x.id === a.decision_id);
       const mockup = card ? mockupNote(card, card.answer, store.data.tasks) : '';
-      return ok(`Closed with the user's answer. Follow up on it in this turn.${mockup ? ` ${mockup}` : ''}`);
+      const command = card ? ideCardNote(card) : '';
+      return ok(`Closed with the user's answer. Follow up on it in this turn.${mockup ? ` ${mockup}` : ''}${command ? `\n${command}` : ''}`);
     }),
     tool('withdraw_decision', 'Take back one of your open decision cards that no longer needs an answer: the work was done another way, the question became moot. It leaves the inbox and its phone message says withdrawn, so no answer to it can be sent any more. To fix a card instead, use update_decision.', {
       decision_id: z.string(),

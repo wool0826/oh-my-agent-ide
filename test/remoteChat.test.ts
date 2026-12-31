@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   FORWARD_CLOSE, FORWARD_OPEN, InboundLimit, SentRefs, forwardedBlock, inboxButtons, inboxText, readInbound, remoteRefusal, statusButtons, statusText, writeText,
 } from '../src/shared/remoteChat';
+import { ideSkillOf } from '../src/shared/ideSkills';
 import type { Say } from '../src/shared/askWhy';
 
 const say: Say = (k, v) => (v ? `${k}(${Object.values(v).join(',')})` : k);
@@ -19,6 +20,16 @@ test('remoteChat: a slash word at the start is a command, an unknown one is help
   assert.deepEqual(readInbound({ text: '/bot123' }), { kind: 'text', text: '/bot123' });
   assert.deepEqual(readInbound({ text: '/merge everything' }), { kind: 'command', name: 'help' });
   assert.deepEqual(readInbound({ text: 'see /status' }), { kind: 'text', text: 'see /status' });
+});
+
+test('remoteChat: the app\'s memory commands go to the Dispatcher as they are; a forwarded one runs nothing (T-0877)', () => {
+  for (const text of ['/memory-tidy', '/memory-compact only decisions']) {
+    const r = readInbound({ text });
+    assert.deepEqual(r, { kind: 'text', text });
+    assert.ok(ideSkillOf(text));
+    const f = readInbound({ text, forward_origin: { type: 'user' } });
+    assert.equal(f.kind === 'text' && ideSkillOf(f.text), null);
+  }
 });
 
 test('remoteChat: "!" lines are words for the Dispatcher, never a shell run', () => {

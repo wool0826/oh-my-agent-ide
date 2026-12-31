@@ -109,7 +109,7 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   `src/shared/todayLoops.ts` (T-0770), its cards in `ui/todayLoops.ts`.
 - **Window.** `src/renderer/app.ts` is start-up and wiring only (T-0587); nothing imports it. What a control does
   (`data-action`) is a `case` in its view's file under `src/renderer/actions/` (frame, chat, dock, inspector, files,
-  decisions, workers, loops, bots, repos, memory, settings, today, monitor): one owner per action, and the handler's
+  decisions, workers, loops, bots, repos, memory, skillSuggest, settings, today, monitor): one owner per action, and the handler's
   `default: pass();` stays, before any `await` (`npm test` checks both). A new file there gets its handler in
   `setHandlers` of `app.ts` and its line in `ACTIONS` of `test/e2e/areas.mjs`. What draws a screen is in
   `src/renderer/ui/`; the window's own listeners are there too (`events`, `keys`, `ctxmenu`), registered in `init()`.
@@ -145,6 +145,9 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
 - **Merge queue checks.** What the queue runs and what that leaves to the Worker is `src/shared/workerChecks.ts` (T-0880): every
   text that tells a Worker what to run comes from it. When a pass stands for a later run of the same content (tree, base,
   packages, Node.js, commands) is in `src/shared/checkReuse.ts`, kept by `src/main/checkReuse.ts`.
+- **Skills for repeated requests.** Which of the user's messages count, when they look like one kind of work, what the
+  helper model is asked and what becomes a "Save as a skill?" card are in `src/shared/skillSuggest.ts` (T-0875);
+  `src/main/agents/skillSuggest.ts` checks a sent message and writes the skill, `ui/skillSuggest.ts` draws the card and the draft.
 - **Temporary files of tasks.** What counts as temporary in a Worker's workspace, when it goes and what always stays is in
   `src/shared/workTemp.ts`, the background clean-up in `src/main/workTemp.ts` (T-0788).
 - **UI values.** What the user can change of the look by number or colour (T-0760) is a row of `src/shared/uiValues.ts`;

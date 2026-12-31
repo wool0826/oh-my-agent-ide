@@ -141,7 +141,7 @@ async function consider(src: Source, ask?: HelperAsk, limitMs = SUGGEST_TIMEOUT_
 }
 
 /** What the Dispatcher's recall finds: IDE memory, plus the Claude Code memory of the repository and the IDE home. */
-function recall(q: string, repo: string | null) {
+export function recall(q: string, repo: string | null) {
   const hits = searchMemory(q, 10).map((h) => ({ where: `${h.path}:${h.line}`, text: h.text }));
   if (!loadSettings().claudeMemory) return hits;
   const r = repo ? store.repo(repo) : null;

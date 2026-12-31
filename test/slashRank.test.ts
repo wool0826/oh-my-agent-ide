@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chosenRow } from '../src/shared/quickInput';
 import { filterSkills, type SkillInfo } from '../src/shared/skills';
-import { slashItems } from '../src/shared/slash';
+import { BUILTIN_COMMANDS, slashItems } from '../src/shared/slash';
 import { closeness } from '../src/shared/slashRank';
 
 const sk = (name: string, repo: string | null, description = ''): SkillInfo => ({ name, description, path: `/${repo}/${name}`, ...(repo ? { source: 'repo', repo } : { source: 'personal' }) });
@@ -23,7 +23,7 @@ test('slashRank: the closest is first over all groups, and each group comes once
 
 test('slashRank: ties keep the order of the bare list, commands before skills', () => {
   const skills = [sk('commit', 'api'), sk('compare', 'app'), sk('common', 'app')];
-  assert.deepEqual(list(skills, ''), ['compact', 'new', 'app/compare', 'app/common', 'api/commit']);
+  assert.deepEqual(list(skills, ''), [...BUILTIN_COMMANDS, 'app/compare', 'app/common', 'api/commit']);
   assert.deepEqual(list(skills, 'com'), ['compact', 'app/compare', 'app/common', 'api/commit']);
 });
 

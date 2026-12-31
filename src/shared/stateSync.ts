@@ -207,6 +207,7 @@ export const PART_PANELS: Record<Part, readonly Panel[]> = {
   decisions: ['frame', 'chat', 'chatIns', 'workers', 'bots'],
   autoAnswers: ['chat', 'chatIns', 'workers'],
   memorySuggestions: ['chatIns'],
+  skillOffers: ['chatIns'],
   chat: ['chat'],
   results: ['chatIns'],
   memos: ['chatIns'],

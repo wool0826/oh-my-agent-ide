@@ -72,9 +72,10 @@ import { settingsAct } from './actions/settings';
 import { todayAct } from './actions/today';
 import { monitorAct } from './actions/monitor';
 import { loopsAct } from './actions/loops';
+import { skillSuggestAct } from './actions/skillSuggest';
 
 // Each view's actions, asked in this order (an action has one owner: test/actions.test.ts).
-setHandlers([frameAct, chatAct, dockAct, inspectorAct, filesAct, decisionsAct, loopsAct, workersAct, botsAct, reposAct, memoryAct, settingsAct, todayAct, monitorAct]);
+setHandlers([frameAct, chatAct, dockAct, inspectorAct, filesAct, decisionsAct, loopsAct, workersAct, botsAct, reposAct, memoryAct, skillSuggestAct, settingsAct, todayAct, monitorAct]);
 
 function init() {
   // The panels a state update draws again. Each skips a write of what it already shows (ui/core.ts).

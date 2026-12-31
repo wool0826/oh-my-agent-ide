@@ -51,6 +51,7 @@ export function snapshot(): AppState {
     decisions: d.decisions,
     autoAnswers: d.autoAnswers,
     memorySuggestions: loadSettings().memorySuggest ? d.memorySuggestions.filter((x) => x.status === 'pending') : [],
+    skillOffers: loadSettings().skillSuggest ? (d.skillSuggest?.offers ?? []).filter((x) => x.status === 'pending') : [],
     chat: d.chat.slice(-CHAT_SNAPSHOT),
     // All of them, not only those in the chat snapshot, so the inspector's "Show more" reaches every one.
     results: d.chat.filter((c) => (c.kind === 'result' || (c.kind === 'error' && c.ref)) && !c.cleared),
