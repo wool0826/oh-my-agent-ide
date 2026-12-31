@@ -123,6 +123,52 @@ flow('the closest skill for a "/word" is first and chosen, over all sources, and
   assert.deepEqual(await chips(app), ['/review', '/release-notes']);
 });
 
+const lastSent = (app) => app.evaluate("return (await window.ide.call('state')).chat.filter((c) => c.kind === 'user').at(-1)");
+const sentIs = (text) => `return (await window.ide.call('state')).chat.some((c) => c.kind === 'user' && c.text === ${JSON.stringify(text)})`;
+const heard = (text) => `return (await window.ide.call('state')).chat.some((c) => c.kind === 'dispatcher' && c.text.includes(${JSON.stringify(text)}))`;
+
+flow('the app\'s own commands run from the "/" list or typed, with what the user adds, and a skill of the same name stays a skill (T-0877)', { repos: ['demo'], env: { CLAUDE_CONFIG_DIR: config } }, async (app) => {
+  await repoSkills(app);
+  skill(path.join((await app.state()).repos[0].path, '.claude', 'skills'), 'memory-tidy', 'Mine');
+  // Each is in the list and Enter on it sends it at once, with nothing left in the composer.
+  for (const name of ['status', 'memory-compact']) {
+    await set(app, `/${name}`);
+    await app.until(`document.querySelector('#cpop-chat .cpop-it.on')?.textContent.includes('/${name}')`, `/${name} chosen`);
+    await app.key('Enter', 'Enter', 13);
+    await app.until(sentIs(`/${name}`), `/${name} sent`);
+    await app.until("document.querySelector('#chat-input').value === ''", 'the composer empty again');
+  }
+  // What else the composer holds goes after the name; the Dispatcher hears the instructions and those words.
+  await set(app, 'only the ui rules\n@fake echo IDE command\n@fake echo only the ui rules\n/memory-tidy');
+  await app.until("document.querySelectorAll('#cpop-chat .cpop-it').length === 2", 'the command and the skill of its name');
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#cpop-chat .cpop-l .cpop-h')].map((h) => h.textContent)"), ['Commands', 'Skills · demo']);
+  assert.deepEqual(await rows(app), ['*Tidy memory', '/memory-tidy']);
+  await app.key('Enter', 'Enter', 13);
+  await app.until(heard('[IDE command /memory-tidy]'), 'the instructions heard');
+  await app.until(heard('only the ui rules'), 'what the user added heard');
+  const sent = await lastSent(app);
+  assert.ok(sent.text.startsWith('/memory-tidy only the ui rules\n'), sent.text);
+  assert.ok(!sent.text.includes('[IDE command'), 'the chat shows the message as sent');
+  assert.equal(sent.preset, undefined);
+  // The skill's own row makes a chip, and the message with it runs no command.
+  await set(app, '/memory-tidy');
+  await app.until("document.querySelectorAll('#cpop-chat .cpop-it').length === 2", 'both again');
+  await app.key('ArrowDown', 'ArrowDown', 40);
+  await app.key('Enter', 'Enter', 13);
+  await app.until("document.querySelectorAll('#chat-preset .skchip').length === 1", 'the skill as a chip');
+  assert.deepEqual(await chips(app), ['/memory-tidy']);
+  await app.key('Escape', 'Escape', 27);
+  await set(app, 'with my own skill\n@fake echo IDE command');
+  await app.evaluate("document.querySelector('#chat-form').requestSubmit(); return 1;");
+  await app.until(heard('(none)'), 'no instructions with the skill');
+  assert.deepEqual((await lastSent(app)).preset.skills, ['memory-tidy']);
+  // Typed with words after it, no list is open and Enter sends it.
+  await set(app, '/status only demo');
+  await app.until("!document.querySelector('#cpop-chat')", 'no list after a space');
+  await app.key('Enter', 'Enter', 13);
+  await app.until(sentIs('/status only demo'), 'the typed command sent');
+});
+
 flow('a repository\'s default skills are switched on in its panel and go with every task on it', { repos: ['demo'], env: { CLAUDE_CONFIG_DIR: config } }, async (app) => {
   await repoSkills(app);
   await app.click('button[data-v="repo"]');

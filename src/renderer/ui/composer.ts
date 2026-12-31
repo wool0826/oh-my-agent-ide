@@ -10,6 +10,7 @@ import { voiceCancel, voiceSubmit } from './voice';
 import { closeCpop, cpopKeys, historyKeys, historyTyped, rememberSent } from './cpop';
 import { $, fileTarget, isMac, renderReply, replyText, scrollQuietly, setSendErr, t, toast, tryCall, ui, worker } from './core';
 import type { Mention } from '../../shared/types';
+import { ideSkillOf } from '../../shared/ideSkills';
 import { namesOtherWorker } from '../../shared/mentions';
 import { drawComposerChips, mentionKeys, mentionsSent, mentionTyped, withMentions } from './mentions';
 import { floatTray } from './tray';
@@ -202,11 +203,13 @@ export async function sendChat(text: string, files: string[], mentions: Mention[
     if (r.ok) leaveShell();
     return r.ok ? null : r.error;
   }
+  // A command of the app (T-0877) answers no message: no quote goes above its name, and it is no task's new request.
+  const command = !!ideSkillOf(text);
   // Under a rerun chip (4B) the text is that task's new request, not a message to the Dispatcher.
-  const again = ui.reply.chat?.rerun;
+  const again = command ? undefined : ui.reply.chat?.rerun;
   if (again) return rerun(again.of, again.mode, withMentions(text, mentions), files);
   // The open screen is one of the likely targets of a short request (T-0423).
-  const r = await tryCall('chat:send', withMentions(replyText('chat', text), mentions), files, ui.reply.chat?.task ?? null, chatPreset(), { view: ui.view, worker: ui.wOpen ? ui.wSel : null, repo: ui.repoSel });
+  const r = await tryCall('chat:send', withMentions(command ? text : replyText('chat', text), mentions), files, command ? null : ui.reply.chat?.task ?? null, chatPreset(), { view: ui.view, worker: ui.wOpen ? ui.wSel : null, repo: ui.repoSel });
   // The chips went with it.
   if (r.ok) setPreset(null);
   return r.ok ? null : r.error;

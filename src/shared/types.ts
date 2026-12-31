@@ -651,6 +651,8 @@ export interface Decision {
   fullRun?: { repo: string; commit: string } | null;
   /** dispatcher: the start card of a loop (T-0687, shared/loopStart.ts); it starts on the user's own press only, as the card then reads. */
   loopStart?: LoopStart | null;
+  /** dispatcher: the app's command the card is from (T-0877, shared/ideSkills.ts) and its copy of memory, told again with the answer. */
+  ideCommand?: { name: string; backup: string } | null;
   /** dispatcher: the questions of a card that asks several, answered one at a time (T-0500); `options` is then empty. */
   parts?: DecisionPart[];
   /** parts: the step the card shows, 0…parts.length - 1 a question, parts.length the summary before sending. */
