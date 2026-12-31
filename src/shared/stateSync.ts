@@ -140,6 +140,9 @@ export class StateSender {
   private seq = 0;
   private held: Prints | null = null;
 
+  /** The number of the last message made. */
+  get last() { return this.seq; }
+
   full(state: AppState): StateMsg {
     this.held = printState(state);
     return { kind: 'full', seq: ++this.seq, state };
