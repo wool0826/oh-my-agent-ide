@@ -134,7 +134,7 @@ export function tasksTools(d: Dispatcher) {
       repo: z.string().optional(),
       limit: z.number().int().min(1).max(SIMILAR_MAX).optional(),
     }, async (a) => ok(similarText(similarTasks(a.description, store.data.tasks, { repo: a.repo, limit: a.limit }), clock))),
-    tool('revert_task', 'Revert a merged task: a new tracked task whose Worker reverts the squash commit of that task on a branch, resolves conflicts where later commits changed the same lines (or stops and reports when it cannot cleanly), runs the tests and build, and merges it like any task (a PR squash-merged on GitHub; merged into the default branch in a local-only repository). Both tasks link to each other. Use it when the user asks to revert, undo or back out merged work, instead of writing a revert task by hand. Refused for a task that is not merged or is already reverted.', {
+    tool('revert_task', 'Revert a merged task: a new tracked task whose Worker reverts the squash commit of that task on a branch, resolves conflicts where later commits changed the same lines (or stops and reports when it cannot cleanly), runs its checks, and merges it like any task (a PR squash-merged on GitHub; merged into the default branch in a local-only repository). Both tasks link to each other. Use it when the user asks to revert, undo or back out merged work, instead of writing a revert task by hand. Refused for a task that is not merged or is already reverted.', {
       task_id: z.string().describe('The merged task to revert'),
       reason: z.string().describe('Why, in the words of the user; it goes into the revert task and its PR'),
     }, async (a) => {

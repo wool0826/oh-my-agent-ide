@@ -96,9 +96,14 @@ export const givesWay = (first, othersWait, firstRuns) => (first ? firstRuns > 0
 /**
  * What test/e2e/affected.mjs adds for the runner when the merge queue runs it (the queue sets CI and the base,
  * main/mergeTests.ts): it goes first, and it is carried on when `tree` names what it tests ('' for a checkout with
- * something uncommitted). A Worker's own run gets neither: its checkout may change while it runs.
+ * something uncommitted). OMA_E2E_CARRY is the queue's own name for the tree, the packages, Node.js and the last time a new
+ * check was asked for (T-0880): it stands in for the tree, and an empty one carries nothing on. A Worker's own run gets
+ * neither: its checkout may change while it runs.
  */
-export const queueFlags = (env, tree) => (env.CI === '1' && !!env.OMA_E2E_BASE ? ['--first', ...(/^[0-9a-f]{40,64}$/.test(tree) ? [`--carry=${tree}`] : [])] : []);
+export const queueFlags = (env, tree) => {
+  const name = tree && (env.OMA_E2E_CARRY ?? tree);
+  return env.CI === '1' && !!env.OMA_E2E_BASE ? ['--first', ...(/^[0-9a-f]{40,64}$/.test(name) ? [`--carry=${name}`] : [])] : [];
+};
 /** A slot's lock file: the runs that go first have their own, which a run of a branch from before T-0699 never takes. */
 export const lockName = (first, n) => `${first ? 'first' : ''}${n}.lock`;
 

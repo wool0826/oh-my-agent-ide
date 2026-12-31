@@ -12,8 +12,10 @@ Product and user docs are in `README.md`; past choices are in `docs/decisions/`.
 
 ## Checks
 
-Run all of these before you commit. There is no CI on GitHub (T-0438): these local runs are the only checks a PR
-gets, so a PR has no checks to wait for and merges once they pass.
+Before you commit, run `typecheck`, `lint` and the unit tests and e2e files of what you changed. The full `npm test`, the
+build and the e2e files a change calls for run once in the app's merge queue, on the PR with the latest `main` taken in
+(T-0880). There is no CI on GitHub (T-0438): a PR has no checks to wait for. Run everything yourself only for work that
+does not go through the queue, or when the change needs a check the queue does not run (`npm run e2e` in full).
 
 ```bash
 npm run typecheck   # tsc -p .
@@ -28,14 +30,14 @@ with the e2e runs of other Workers on the same PC. One file or area: `node test/
 
 The app's merge queue runs `npm run e2e:affected` on what would merge, after the tests and the build: the e2e files
 of what the PR changed, by the rules in `test/e2e/areas.mjs` (`npm run e2e:affected -- --list` names them). A failing
-flow comes back to you like a failing test. It does not replace the full run before the PR. A new e2e file gets its
+flow comes back to you like a failing test. A new e2e file gets its
 line in `areas.mjs` (`npm test` fails until it has one). The queue's run goes first (T-0699): while it has files left
 to start, your own e2e run starts no new file and says that it waits; do not stop it or start it again for that.
 
 `npm test` gives each test file 120 s (`test/hang.mjs`): one that does not end is named, ended with the processes it
 started, and counts as failed. Find what keeps it alive (its last output says); do not raise the limit.
 
-Run the one unit test you changed first:
+Run one unit test:
 `npx esbuild test/<name>.test.ts --bundle --platform=node --format=esm --outfile=dist/test/<name>.test.mjs && node --test --import ./test/setup.mjs dist/test/<name>.test.mjs`
 (add `--alias:electron=./test/stubs/electron.ts` when the code imports `electron`).
 
@@ -140,6 +142,9 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   `src/shared/memoryTopics.ts`, what each reader's prompt gets in `memoryBudget.ts`, finding and changing an entry in
   `memoryEdit.ts`. The index is made from the files each time and never stored. A change goes to a running Dispatcher
   session as "[Memory updated]" (`memoryNews.ts`), never as a new session. Only `src/main/memory.ts` saves entries.
+- **Merge queue checks.** What the queue runs and what that leaves to the Worker is `src/shared/workerChecks.ts` (T-0880): every
+  text that tells a Worker what to run comes from it. When a pass stands for a later run of the same content (tree, base,
+  packages, Node.js, commands) is in `src/shared/checkReuse.ts`, kept by `src/main/checkReuse.ts`.
 - **Skills for repeated requests.** Which of the user's messages count, when they look like one kind of work, what the
   helper model is asked and what becomes a "Save as a skill?" card are in `src/shared/skillSuggest.ts` (T-0875);
   `src/main/agents/skillSuggest.ts` checks a sent message and writes the skill, `ui/skillSuggest.ts` draws the card and the draft.

@@ -74,15 +74,15 @@ export function revertPrompt(a: RevertInput): string {
       : `1. Find the commit(s) that brought it into ${def}: ${task.prUrl ? `the squash commit of ${task.prUrl} (\`gh pr view ${task.prUrl} --json mergeCommit\`)` : `the merge or squash of branch ${task.branch ?? '?'}, or the commits naming ${task.id} (\`git log ${def} --grep ${task.id}\`)`}. If none is on ${def}, stop and report that there is nothing to revert.`,
     `2. On your branch, \`git revert --no-edit <commit>\` (a merge commit, with two parents: \`git revert -m 1 --no-edit <commit>\`). Revert only that change: work merged after it stays.${task.prUrl ? ` If the PR was rebase-merged (its commits landed one by one, so that commit is only its last), revert each of its commits, newest first.` : ''}`,
     `3. ${a.conflicts?.length ? `A trial revert against ${def} conflicts in: ${a.conflicts.join(', ')}. ` : a.conflicts ? `A trial revert against ${def} was clean. ` : ''}Where later commits changed the same lines, resolve each conflict so that ${task.id}'s change is gone and the later work keeps working. If one cannot be resolved that way without guessing, run \`git revert --abort\`, do not ${local ? 'merge' : 'open a PR or merge'}, and report which files conflict and why.`,
-    `4. Run the project's tests and build; they must pass.`,
+    `4. Run the checks your task message's "Checks" line gives you; they must pass.`,
     local
       ? `5. Merge it into ${def} as your task message says, and report with no PR line.`
-      : `5. Open the PR (title "${revertTitle(task)}", the body naming ${task.prUrl ?? task.id}, the reason, and each conflict you resolved) and call request_merge once the tests and build pass, as the merge policy line says.`,
+      : `5. Open the PR (title "${revertTitle(task)}", the body naming ${task.prUrl ?? task.id}, the reason, and each conflict you resolved) and call request_merge once they pass, as the merge policy line says.`,
   ];
   return out.join('\n');
 }
 
 /** A revert task in a local-only repository merges its own branch (the user's merge of the original made it). */
 export function localRevertMergeLine(repo: Pick<Repo, 'defaultBranch' | 'path'>, branch: string): string {
-  return `When done and the tests and build pass, call request_merge: the app squash-merges ${branch} into ${repo.defaultBranch} (in \`${repo.path}\`). Do not merge it yourself. Report with the RESULT line and no PR line.`;
+  return `When done and your checks pass (the "Checks" line), call request_merge: the app squash-merges ${branch} into ${repo.defaultBranch} (in \`${repo.path}\`). Do not merge it yourself. Report with the RESULT line and no PR line.`;
 }
