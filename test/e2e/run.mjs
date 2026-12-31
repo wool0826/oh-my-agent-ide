@@ -181,7 +181,9 @@ const running = {};
 async function worker() {
   for (;;) {
     if (!order.length) return;
-    const [p] = order.splice(nextPart(order, running), 1);
+    const at = nextPart(order, running);
+    if (at < 0) { await pause(250); continue; }
+    const [p] = order.splice(at, 1);
     running[p.f] = (running[p.f] ?? 0) + 1;
     unplaced++;
     let back = false;

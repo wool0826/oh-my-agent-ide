@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { packagedApps } from '../../scripts/packaged.mjs';
 import { ownTemp } from '../ownTemp.mjs';
 import { inPart } from './parts.mjs';
-import { PAGE_STATE, hangReport, hungAtStart, pcLoad, startTwice } from './hungStart.mjs';
+import { AGAIN, PAGE_STATE, hangReport, hungAtStart, pcLoad, startTwice } from './hungStart.mjs';
 
 // Before any folder is made: the flows' own and those of the apps they start are all in the run's (T-0788).
 ownTemp();
@@ -130,6 +130,8 @@ async function endShared() {
   const host = shared;
   shared = null;
   if (!host) return;
+  // What the last flow started ends with it, not only the app.
+  await host.ended?.catch(() => {});
   const { child } = host;
   if (child.exitCode === null && child.signalCode === null) { const gone = new Promise((r) => { child.once('exit', r); }); child.kill('SIGKILL'); await gone; }
   for (const d of host.dirs) await removeDir(d);
@@ -172,6 +174,7 @@ export function flow(name, opts, fn) {
     let app;
     try {
       app = await launchIn(opts, sharable(opts));
+      if (shared) shared.last = name;
     } catch (e) {
       if (e.dir) {
         const out = path.join(failuresDir, slug(name));
@@ -302,7 +305,8 @@ async function startOnce(opts = {}, share = false) {
       await again.ended;
       await askShared(again, 'start', { env: launchEnv });
     } catch (e) {
-      console.log(`e2e: the shared app did not start again, a new one takes over: ${e.message}`);
+      // In the run's own output too (againLines), or every flow could end up with a process of its own unseen.
+      console.log(`${AGAIN} the app that several flows use could not be made new after "${again.last}", a new one takes over: ${e.message}`);
       await endShared();
       await removeDir(dir);
       return startOnce(opts, share);
@@ -310,7 +314,7 @@ async function startOnce(opts = {}, share = false) {
     child = again.child;
   } else {
     child = startApp();
-    if (share) shared = { child, log: appLog, asked: 0, dirs: [], ended: null };
+    if (share) shared = { child, log: appLog, asked: 0, dirs: [], ended: null, last: '' };
   }
   /** Ends the app and waits until it is gone, for a few seconds at most; a quit that hangs is ended for good. */
   const endApp = () => new Promise((r) => {

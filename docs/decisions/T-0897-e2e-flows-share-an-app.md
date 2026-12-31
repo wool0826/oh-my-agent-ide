@@ -23,7 +23,7 @@ the state put back in one place in the harness. The choices below were not the u
    - Sixteen kept the PC at 98% and one flow ran out of time.
    - The rules for a busy PC and for `npm test` are those of T-0896.
 
-5. **At most four parts of one file run at once.**
+5. **At most four parts of one file run at once, eight when no other file is left.**
    - Twelve parts of the merge queue's file, which runs git and gh hundreds of times, held each other up: one flow ran out of
      its 20 s in three of four runs, and in none since.
    - Rejected: a longer limit.

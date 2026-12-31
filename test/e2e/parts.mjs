@@ -50,11 +50,17 @@ export function partOrder(files) {
 
 /**
  * Which part of the list starts next, by its place there: the first whose file has fewer than FILE_PARTS running (`running`:
- * file name to number), or the first of all when there is none. A file's flows need the same things: eight and more
- * parts of the merge queue's, which start git and gh hundreds of times, held each other up until one ran out of time (T-0897).
+ * file name to number). A file's flows need the same things: twelve parts of the merge queue's, which start git and gh
+ * hundreds of times, held each other up until one ran out of time (T-0897). When no other file is left, a file gets up to
+ * FILE_PARTS_ALONE, which it had before; -1: the next one waits for a part to end.
  */
 export const FILE_PARTS = 4;
-export const nextPart = (order, running) => Math.max(0, order.findIndex((p) => (running[p.f] ?? 0) < FILE_PARTS));
+export const FILE_PARTS_ALONE = 8;
+export function nextPart(order, running) {
+  const under = (max) => order.findIndex((p) => (running[p.f] ?? 0) < max);
+  const at = under(FILE_PARTS);
+  return at >= 0 ? at : under(FILE_PARTS_ALONE);
+}
 
 /** The times on record (`{ file: { flow: ms } }`), or none when the record is missing or broken. */
 export function readTimes(text) {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error -- a plain script of the e2e runner, no types
-import { FILE_PARTS, PART_FLOWS, cut, inPart, meanTime, nextPart, partOrder, readFlows, readTimes } from './e2e/parts.mjs';
+import { FILE_PARTS, FILE_PARTS_ALONE, PART_FLOWS, cut, inPart, meanTime, nextPart, partOrder, readFlows, readTimes } from './e2e/parts.mjs';
 
 /** Which part runs each flow, by asking every part as the harness does. */
 const runs = (c: { parts: number }, names: string[]) => {
@@ -49,6 +49,8 @@ test('e2e parts: a few parts of one file run at once, then the next file has its
   assert.equal(nextPart(order, {}), 0);
   assert.equal(nextPart(order, { a: FILE_PARTS - 1 }), 0);
   assert.equal(nextPart(order, { a: FILE_PARTS }), 2);
-  // Nothing else is left: a free slot is not kept empty.
+  // No other file is left: more of it, but not as many as there are slots.
   assert.equal(nextPart(order, { a: FILE_PARTS, b: FILE_PARTS }), 0);
+  assert.equal(nextPart(order, { a: FILE_PARTS_ALONE, b: FILE_PARTS }), 2);
+  assert.equal(nextPart(order, { a: FILE_PARTS_ALONE, b: FILE_PARTS_ALONE }), -1);
 });

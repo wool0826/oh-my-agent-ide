@@ -24,9 +24,14 @@ if (process.type === 'browser') {
   const never = new Promise(() => {});
   /** Electron's own timers and requests, which the run's go through. */
   let real = null;
+  /** Has something end with the run that makes it: at once when that run is over already (an await of its went on). */
+  const endsWithRun = (f) => { const r = mine(); if (r?.over) real.setImmediate(f); else r?.undo.push(f); };
+  /** Programs started as a group of their own (macOS and Linux), which the app ends as one. */
+  const groups = new WeakSet();
   /** Ends a program with its run, and tells the run nothing of it. */
   const endChild = (c) => {
     for (const x of [c, c.stdin, c.stdout, c.stderr]) { x?.removeAllListeners(); x?.on('error', () => {}); }
+    if (groups.has(c)) { try { process.kill(-c.pid, 'SIGKILL'); } catch { /* gone */ } }
     c.kill('SIGKILL');
   };
   /** The listeners there are before the app's first line: the others are the app's. */
@@ -64,16 +69,17 @@ if (process.type === 'browser') {
     childProcess.ChildProcess.prototype.spawn = function (options) {
       const r = mine();
       const v = spawn.call(this, options);
+      if (options.detached && process.platform !== 'win32' && this.pid) groups.add(this);
       // Its caller puts its listeners on once this has returned.
       if (r?.over) real.setImmediate(() => endChild(this));
       else if (r) { r.children.add(this); this.once('exit', () => r.children.delete(this)); }
       return v;
     };
     const listen = net.Server.prototype.listen;
-    net.Server.prototype.listen = function (...a) { mine()?.undo.push(() => { if (this.listening) this.close(); }); return listen.apply(this, a); };
+    net.Server.prototype.listen = function (...a) { endsWithRun(() => { if (this.listening) this.close(); }); return listen.apply(this, a); };
 
     // A thread's own time limit is a timer of the run, which no longer counts then.
-    process.on('worker', (w) => { mine()?.undo.push(() => { void w.terminate(); }); });
+    process.on('worker', (w) => { endsWithRun(() => { void w.terminate(); }); });
 
     // An app that gives up on itself would come back as a process no test knows of.
     e.app.relaunch = () => {};
@@ -84,15 +90,24 @@ if (process.type === 'browser') {
     const register = e.protocol.registerSchemesAsPrivileged;
     e.protocol.registerSchemesAsPrivileged = (list) => { if (run.n > 1) return; schemes.push(...list.map((x) => x.scheme)); register.call(e.protocol, list); };
     const handle = e.ipcMain.handle;
-    e.ipcMain.handle = (channel, fn) => { handle.call(e.ipcMain, channel, fn); run.undo.push(() => e.ipcMain.removeHandler(channel)); };
+    e.ipcMain.handle = (channel, fn) => { if (mine().over) return; handle.call(e.ipcMain, channel, fn); endsWithRun(() => e.ipcMain.removeHandler(channel)); };
+    // A page that a run over already still makes (a preview whose file was just read) goes at once.
+    e.app.on('web-contents-created', (_e, w) => { if (runs.getStore()?.over) real.setImmediate(() => { if (w.isDestroyed()) return; const win = e.BrowserWindow.fromWebContents(w); if (win) win.destroy(); else w.close(); }); });
+    // An error of a run that is over is not the next one's: said in the log only.
+    const on = process.on;
+    process.on = process.addListener = function (name, fn) {
+      if (name !== 'uncaughtException' && name !== 'unhandledRejection') return on.call(this, name, fn);
+      return on.call(this, name, (err, ...a) => { if (runs.getStore()?.over) process.stderr.write(`e2e: an error of a flow that is over: ${err?.stack ?? err}
+`); else fn(err, ...a); });
+    };
     // A session other than the window's own is new in each run.
     const partition = e.session.fromPartition;
     e.session.fromPartition = (name, ...a) => partition.call(e.session, run.n > 1 ? `${name}#${run.n}` : name, ...a);
     const fork = e.utilityProcess.fork;
-    e.utilityProcess.fork = (...a) => { const c = fork.apply(e.utilityProcess, a); run.undo.push(() => { c.removeAllListeners(); c.kill(); }); return c; };
+    e.utilityProcess.fork = (...a) => { const c = fork.apply(e.utilityProcess, a); endsWithRun(() => { c.removeAllListeners(); c.kill(); }); return c; };
     for (const [type, method, end] of [[e.Tray, 'setToolTip', (x) => { if (!x.isDestroyed()) x.destroy(); }], [e.Notification, 'show', (x) => x.close()]]) {
       const was = type.prototype[method];
-      type.prototype[method] = function (...a) { mine()?.undo.push(() => end(this)); return was.apply(this, a); };
+      type.prototype[method] = function (...a) { endsWithRun(() => end(this)); return was.apply(this, a); };
     }
     return { schemes };
   }
