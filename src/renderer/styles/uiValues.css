@@ -11,19 +11,26 @@
 .uv-rows { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-2) var(--space-12) var(--space-12); display: flex; flex-direction: column; gap: var(--space-12); }
 .uv-row { display: flex; flex-direction: column; padding: var(--space-6) var(--space-12) var(--space-8); }
 .uv-l { display: flex; align-items: center; gap: var(--space-6); min-height: var(--control-lg); }
-.uv-l > .lbl { font-size: var(--fs-body); white-space: nowrap; }
-.uv-l > .lbl small { font-size: var(--fs-caption2); color: var(--text-tertiary); }
-.uv-l > .sp, .uv-foot > .sp, .uv-bar > .sp { flex: 1; }
-.uv-lim { display: contents; }
-.uv-dot { flex: none; width: 7px; height: 7px; margin-left: calc(-1 * var(--space-4)); border-radius: var(--radius-full); background: var(--accent); display: none; }
-.uv-row.ch .uv-dot { display: block; }
+/* Two lines (a name and its badge) fit into the height of one row: they may reach into its padding. */
+.uv-name { flex: 1; min-width: 0; margin-block: calc(-1 * var(--space-6)); display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-6); }
+.uv-name > .lbl { min-width: 0; font-size: var(--fs-body); overflow-wrap: anywhere; }
+.uv-name > .lbl small { font-size: var(--fs-caption2); color: var(--text-tertiary); }
+.uv-foot > .sp, .uv-bar > .sp { flex: 1; }
+.uv-lim { display: inline-flex; line-height: 1; align-items: center; gap: var(--space-6); }
+.uv-lim:empty, .uv-err:empty, .uv-row:has(.step.bad) .uv-lim { display: none; }
+/* A line of its own: beside a short name it would change lines with the number of its digits. */
+.uv-lim:has(> .pill) { flex-basis: 100%; }
+.uv-lim > .off { visibility: hidden; }
+.uv-lim > .btn { margin-block: calc(-1 * var(--space-6)); }
+.uv-dot { flex: none; width: 7px; height: 7px; margin: 0 var(--space-6) 0 calc(-1 * var(--space-4)); border-radius: var(--radius-full); background: var(--accent); vertical-align: middle; display: none; }
+.uv-row.ch .uv-dot { display: inline-block; }
 .uv-undo { visibility: hidden; }
 .uv-row.ch .uv-undo { visibility: visible; }
 .uv-row.on { border-radius: var(--radius-lg); box-shadow: inset 0 0 0 2px var(--accent); }
 .uv-row .step-v { width: 46px; }
 .uv-row .step.bad { outline: 1.5px solid var(--danger); }
 .uv-row .te-sw { width: 18px; height: 18px; border-radius: var(--radius-full); }
-.uv-err { font-size: var(--fs-caption2); color: var(--danger-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.uv-err { margin-left: auto; font-size: var(--fs-caption2); color: var(--danger-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .uv-warn { display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--fs-caption); color: var(--warning-text); font-variant-numeric: tabular-nums; }
 .uv-warn svg { width: var(--icon-sm); height: var(--icon-sm); }
 .uv-none { padding: var(--space-24); text-align: center; color: var(--text-tertiary); }
