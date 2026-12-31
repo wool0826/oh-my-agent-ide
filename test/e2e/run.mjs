@@ -112,8 +112,11 @@ const othersWait = () => markers('wait').some((m) => m.ageMs < 3_000);
  * (goesFirst.mjs). `unplaced`: files taken from the list that have no slot yet.
  */
 let unplaced = 0;
-const firstRuns = () => markers('first').filter((m) => markerLive(m, pidAlive)).length;
-const standBack = () => standsBack(first, firstRuns());
+const firstRuns = () => markers('first').filter((m) => markerLive(m, pidAlive));
+/** Those that take e2e slots too: not an `npm test`. */
+const firstE2e = () => firstRuns().filter((m) => { try { return fs.readFileSync(path.join(SLOTS, m.f), 'utf8') !== 'npm test'; } catch { return false; } }).length;
+const shares = () => givesWay(first, othersWait(), firstE2e());
+const standBack = () => standsBack(first, firstRuns().length);
 // Markers of runs that were killed (no chance to remove them) go with the next run.
 for (const m of [...markers('wait'), ...markers('first')]) if (!pidAlive(m.pid)) drop(path.join(SLOTS, m.f));
 const firstLook = first ? goesFirst(() => order.length + unplaced > 0) : () => {};
@@ -145,10 +148,10 @@ function runPart(p) {
     c.stderr.on('data', (d) => { out += d; });
     c.on('close', (code) => {
       children.delete(c);
-      const flows = (() => { try { return readFlows(fs.readFileSync(done, 'utf8')); } catch { return []; } })();
-      const r = { f, code: code ?? 1, out, ms: Date.now() - began, summary: readSummary(out), flows };
-      // Every flow it held has another name now: Node counts the empty file itself as one test that passed.
-      if (p.of > 1 && passedWhole(r) && !flows.length) r.summary = { ...r.summary, pass: 0, tests: 0 };
+      const told = (() => { try { return readFlows(fs.readFileSync(done, 'utf8')); } catch { return []; } })();
+      const r = { f, code: code ?? 1, out, ms: Date.now() - began, summary: readSummary(out), flows: told.filter((x) => x.name) };
+      // The harness's own test in each part is no flow.
+      if (r.summary && told.some((x) => x.loaded)) r.summary = { ...r.summary, pass: r.summary.pass - 1, tests: r.summary.tests - 1 };
       resolve(r);
     });
   });
@@ -172,7 +175,7 @@ async function worker() {
     // Another run on this PC holds the slots, or the merge queue's run goes first: wait for a slot. While the PC is
     // busy, this run's own parts free it: no other run is asked to make way.
     while (slot === null) {
-      if (full && mine.size) { await pause(250); slot = take(); from = Date.now(); continue; }
+      if (full && mine.size) { await pause(shares() ? 1_000 : 250); slot = take(); from = Date.now(); continue; }
       // Said once for each reason.
       if (!told.has(back)) { told.add(back); console.log(back ? 'ℹ waiting: the merge queue\'s e2e run or an npm test on this PC goes first' : `ℹ waiting for a free e2e slot: other runs on this PC hold all ${TOTAL} (${SLOTS})`); }
       mark(WAITING);
@@ -194,7 +197,7 @@ async function worker() {
     if (argv.includes('--times')) console.log(`  ${partName(p)}: ${(r.ms / 1000).toFixed(0)}s, ${r.summary ? `${r.summary.pass}/${r.summary.tests}` : 'no result'}`);
     // A run that waits gets the slot just given back: without this the run that holds the slots would take it again
     // before the other one looks, and two runs would go one after the other instead of sharing.
-    if (order.length && givesWay(first, othersWait(), firstRuns())) await pause(1_000);
+    if (order.length && shares()) await pause(1_000);
   }
 }
 await Promise.all(Array.from({ length: Math.min(jobs, order.length) }, worker));

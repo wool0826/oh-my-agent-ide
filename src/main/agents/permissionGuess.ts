@@ -54,11 +54,11 @@ async function ask(input: GuessInput, model: HelperAsk | undefined, limitMs: num
 
 /**
  * e2e: a fixed guess at once, so the window's first look at the card already has it and no flow sees the card change
- * height under it. "slowguess <file>" in the call waits until the file is there (a test sees the card wait first, however
+ * height under it. slowguess "<file>" in the call waits until the file is there (a test sees the card wait first, however
  * slow the PC is); "noguess" gets none.
  */
 async function fake(input: GuessInput): Promise<Guess | null> {
-  const go = /slowguess (\S+)/.exec(input.call)?.[1];
+  const go = /slowguess "([^"]+)"/.exec(input.call)?.[1];
   while (go && !fs.existsSync(go)) await new Promise((r) => setTimeout(r, 50));
   if (/noguess/.test(input.call)) return null;
   return { why: 'Guessed: the step needs this call', out: 'Guessed: changes files in the worktree' };

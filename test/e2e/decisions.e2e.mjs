@@ -96,7 +96,7 @@ flow('with no reason and no guess the card says so; a two-part description is th
 
 flow('while the guess runs the reason row holds only its pulsing mark, then the guess', {}, async (app) => {
   const go = path.join(app.dir, 'guess.go').replaceAll('\\', '/');
-  await app.say(`@fake task - Wait for it\n@@fake permission echo slowguess ${go}\n@@fake result Done.`);
+  await app.say(`@fake task - Wait for it\n@@fake permission echo slowguess "${go}"\n@@fake result Done.`);
   await app.until(`!!document.querySelector('${DEC}')`, 'the permission card');
   // A guessed line is behind the card's details button (T-0352): shut, the row takes no room.
   assert.equal(await app.evaluate(`getComputedStyle(document.querySelector('${DEC} .kv dd.wait')).display`), 'none');

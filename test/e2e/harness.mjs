@@ -112,6 +112,10 @@ const PART = JSON.parse(process.env.OMA_E2E_PART || 'null');
 const mine = PART ? inPart(JSON.parse(fs.readFileSync(PART.cut, 'utf8')), PART.i) : () => true;
 // An app has no use for it, nor a run that a flow starts.
 delete process.env.OMA_E2E_PART;
+// One test of its own in every part, which the runner does not count: with no test at all (every flow of the part has
+// another name now) the hooks that close a file's stand-in servers never run, and the process would not end.
+if (PART) test('the part is loaded', () => fs.appendFileSync(PART.done, `${JSON.stringify({ loaded: true })}
+`));
 
 /**
  * Runs a flow against a fresh app and always stops it. When it fails, a picture of the window, the page's DOM and

@@ -14,9 +14,9 @@ export const drop = (file) => { try { fs.rmSync(file, { force: true, maxRetries:
 export const mark = (file, text = '') => { try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); } catch { /* the next look writes it */ } };
 /** This process's marker. */
 export const FIRST = path.join(SLOTS, `first-${process.pid}`);
-/** Keeps the marker fresh while `still()` says so; at the end of the process it goes. Returns the look itself, for a change that cannot wait for the next beat. */
-export function goesFirst(still = () => true) {
-  const look = () => { if (still()) mark(FIRST); else drop(FIRST); };
+/** Keeps the marker fresh while `still()` says so, with who it is as its text; at the end of the process it goes. Returns the look itself, for a change that cannot wait for the next beat. */
+export function goesFirst(still = () => true, who = 'e2e') {
+  const look = () => { if (still()) mark(FIRST, who); else drop(FIRST); };
   look();
   setInterval(look, BEAT_MS).unref();
   process.on('exit', () => drop(FIRST));
