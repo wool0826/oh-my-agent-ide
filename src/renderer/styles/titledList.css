@@ -4,6 +4,8 @@
 @container chat (min-width: 520px) {
   .bub:has(> .tl) { min-width: min(480px, 70cqi); }
   .bub > .tl { --tl-w: 9.5em; margin: var(--space-2) 0 var(--space-6); }
+  /* Room for a short title with a chip on one line (T-0851). */
+  .bub > .tl:has(> li > .tl-t .tref) { --tl-w: 14em; }
   .bub > ul.tl { list-style: none; padding-left: 0; }
   /* The title floats in the item's padding rather than in a grid, so a selection copies the same text as the plain list. */
   .tl > li { display: flow-root list-item; position: relative; margin: 0; padding: var(--space-4) 0 var(--space-4) calc(var(--tl-w) + var(--space-12)); color: var(--text-secondary); }

@@ -5,11 +5,12 @@ import { answerContexts, answerTask, linkWorkerIds, refNote, type AnswerItem } f
 const chip = (html: string) => linkWorkerIds(html, (id) => (id === 'W-99' ? null : `[${id}]`));
 
 test('workerRefs: a Worker in running text becomes a button, one the app does not know stays text', () => {
-  assert.equal(chip('<b>W-04</b> and W-99, W-05.'), '<b>[W-04]</b> and W-99, [W-05].');
+  assert.equal(chip('<b>W-04</b> and W-99, W-05.'), '<b>[W-04]</b> and W-99, <span class="ref-k">[W-05].</span>');
 });
 
-test('workerRefs: with a Korean particle after it', () => {
-  assert.equal(chip('W-04가 하고 있어요'), '[W-04]가 하고 있어요');
+test('workerRefs: one piece with the bracket before it and the Korean particle after it (T-0851)', () => {
+  assert.equal(chip('W-04가 하고 있어요'), '<span class="ref-k">[W-04]가</span> 하고 있어요');
+  assert.equal(chip('점검(W-04)은'), '점검<span class="ref-k">([W-04])은</span>');
 });
 
 test('workerRefs: text in code, quotes, links and chips stays text', () => {

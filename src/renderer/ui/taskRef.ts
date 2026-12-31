@@ -47,7 +47,7 @@ export function refsHtml(html: string, o: ChipOpts = {}): string {
   if (!S) return html;
   // One title per id in a line: "after T-0482 merges · or T-0482 done" names it once.
   const seen = o.seen ?? new Set<string>();
-  return linkTaskIds(html, (id) => refChip(id, { ...o, seen }));
+  return linkTaskIds(html, (id) => refChip(id, { ...o, seen }), !o.titled);
 }
 
 /** Plain text, escaped, with its task ids as chips and their titles: a status line. */

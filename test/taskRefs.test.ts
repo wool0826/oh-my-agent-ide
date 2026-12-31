@@ -28,9 +28,23 @@ test('taskRefs: an id next to punctuation or a Korean particle is linked', () =>
   assert.equal(linkTaskIds('(T-0482), T-0100의', chip), '(<span class="tref" data-tref>T-0482</span>), <span class="tref" data-tref>T-0100</span>의');
 });
 
+test('taskRefs: a kept chip is one piece with the brackets, marks and particle around it (T-0851)', () => {
+  const c = chip('T-0482');
+  const kept = (s: string) => linkTaskIds(s, chip, true);
+  assert.equal(kept('마무리(T-0482)가 끝나면'), `마무리<span class="ref-k">(${c})가</span> 끝나면`);
+  assert.equal(kept('(&quot;T-0482&quot;), 다음'), `<span class="ref-k">(&quot;${c}&quot;),</span> 다음`);
+  assert.equal(kept('(T-0482)(T-0100)'), `<span class="ref-k">(${c})</span><span class="ref-k">(${chip('T-0100')})</span>`);
+  assert.equal(kept('after T-0482 it'), `after ${c} it`, 'nothing around it, no piece');
+  assert.equal(kept('(T-0999)가, agent/T-0482)'), '(T-0999)가, agent/T-0482)', 'no chip, no piece');
+  // Letters without a space between them may still break after the particle's room.
+  assert.equal(kept('T-0482가나다라마바사'), `<span class="ref-k">${c}가나다라마</span>바사`);
+});
+
 test('taskRefs: a second pass changes nothing', () => {
-  const once = linkTaskIds('after T-0482', chip);
-  assert.equal(linkTaskIds(once, chip), once);
+  for (const [text, keep] of [['after T-0482', false], ['(T-0482)가', true]] as const) {
+    const once = linkTaskIds(text, chip, keep);
+    assert.equal(linkTaskIds(once, chip, keep), once);
+  }
 });
 
 test('taskRefs: text after a closed code span and line breaks is linked again', () => {

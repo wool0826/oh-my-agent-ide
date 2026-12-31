@@ -1,7 +1,7 @@
 // A Worker named in an answer of the Dispatcher's (T-0688): a button with the state of the task that answer was about.
 // A Worker goes from task to task, so an old answer is bound to its task, not to what the Worker does now.
 import { byUser, isHandout, type HandoutItem, type HandoutState } from './handouts';
-import { mapHtmlText, NO_LINK } from './htmlText';
+import { chipNames, mapHtmlText, NO_LINK } from './htmlText';
 import { stepView } from './steps';
 import { isReport } from './thread';
 import { taskIds } from './taskRefs';
@@ -14,7 +14,7 @@ const SKIP: ReadonlySet<string> = new Set([...NO_LINK, 'blockquote']);
 /** HTML with each Worker id in its text given to `chip`; text in code, quotes, links and controls stays as it is. */
 export function linkWorkerIds(html: string, chip: (id: string) => string | null): string {
   if (!html.includes('W-')) return html;
-  return mapHtmlText(html, SKIP, (text) => text.replace(WORKER_ID, (id) => chip(id) ?? id));
+  return mapHtmlText(html, SKIP, (text) => chipNames(text, WORKER_ID, chip, true));
 }
 
 export interface AnswerItem extends HandoutItem { ts: string; text: string; replyTo?: string; ev?: { k: string } }

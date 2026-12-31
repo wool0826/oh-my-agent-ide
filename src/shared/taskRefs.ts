@@ -1,7 +1,7 @@
 // A task named by its id in the app's text (T-0487): a status line, a chat message, a result, a card. Each known id
 // becomes a chip whose card says the task's title, state, Worker and repository and whose press goes to the task;
 // a status line also gives the title after it. An id the app does not know stays plain text.
-import { mapHtmlText, NO_LINK } from './htmlText';
+import { chipNames, mapHtmlText, NO_LINK } from './htmlText';
 import { isHeld } from './queue';
 import type { Task } from './types';
 
@@ -19,10 +19,11 @@ export function taskIds(text: string): string[] {
 /**
  * HTML with each task id in its text (not in a tag, nor inside code, a link or a control) given to `chip`; an id
  * `chip` answers null for stays as it is. Elements marked `data-tref` are skipped too, so a second pass changes nothing.
+ * `keep`: a chip in running text stays with the marks around it (`chipNames`).
  */
-export function linkTaskIds(html: string, chip: (id: string) => string | null): string {
+export function linkTaskIds(html: string, chip: (id: string) => string | null, keep = false): string {
   if (!html.includes('T-')) return html;
-  return mapHtmlText(html, NO_LINK, (text) => text.replace(TASK_ID, (id) => chip(id) ?? id));
+  return mapHtmlText(html, NO_LINK, (text) => chipNames(text, TASK_ID, chip, keep));
 }
 
 /** What a task's chip card says it is doing. */
