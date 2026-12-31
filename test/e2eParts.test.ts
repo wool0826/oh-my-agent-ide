@@ -10,11 +10,12 @@ const runs = (c: { parts: number }, names: string[]) => {
 };
 
 test('e2e parts: a file is cut into parts of about the same time', () => {
-  const times = { long: PART_FLOWS * 4000, a: 6000, b: 5000, c: 4000, d: 3000, e: 2000 };
+  const part = PART_FLOWS * 4000;
+  const times = { long: part, a: part * 0.4, b: part * 0.35, c: part * 0.3, d: part * 0.2, e: part * 0.15 };
   const c = cut(times, 6, 4000);
   assert.equal(c.parts, 3);
-  assert.ok(Math.max(...c.ms) <= PART_FLOWS * 4000, JSON.stringify(c));
-  assert.equal(c.ms.reduce((n: number, x: number) => n + x, 0), PART_FLOWS * 4000 + 20_000);
+  assert.ok(Math.max(...c.ms) <= part, JSON.stringify(c));
+  assert.equal(Math.round(c.ms.reduce((n: number, x: number) => n + x, 0)), Math.round(part * 2.4));
   // Recorded on a busy PC, where all took three times as long: the same cut.
   assert.equal(cut(Object.fromEntries(Object.entries(times).map(([n, ms]) => [n, ms * 3])), 6, 12_000).parts, 3);
   // A short file stays whole, and no part is made for nothing.
