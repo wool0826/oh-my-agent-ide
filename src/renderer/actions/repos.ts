@@ -13,6 +13,8 @@ import { copyStatus, toggleStatus } from '../ui/status';
 import { armSure, settleSure } from '../ui/sure';
 import { askRepoRemove } from '../ui/workers';
 import { renderAll } from '../ui/draw';
+import { foldRecent } from '../ui/mergeSide';
+import { renderSidebar } from '../ui/sidebar';
 
 /**
  * A Merge button asks before it merges, in place: a redraw that is not forced, so a thread the user scrolled up in
@@ -91,6 +93,7 @@ export async function reposAct(a: string, el: HTMLElement, e: Event, pass: () =>
     }
     case 'mq-remove': if (id) await call('mq:remove', id); break;
     case 'mq-again': if (id) await call('mq:add', [id]); break;
+    case 'mq-recent': foldRecent(); renderSidebar(); break;
     case 'mq-unwaive': await call('mq:unwaive', el.dataset.v ?? 'today', id || undefined); break;
     case 'repo-select': if (!ui.repoAdding) ui.repoAdd = false; go({ repoSel: id }); renderRepos(); break;
     // The view's own button, and the first-run step in the chat.

@@ -488,6 +488,8 @@ export interface MergeQueueEntry {
   noVisual?: boolean;
   /** The user said to merge it though its e2e files could not be run (T-0570): its tests and build run without them. */
   noE2e?: boolean;
+  /** Its PR gets its screens compared before the merge (T-0427), known from the queue's first read of it (T-0839). */
+  screens?: boolean;
   left?: { why: MergeQueueLeft; at: string; detail?: string } | null;
 }
 

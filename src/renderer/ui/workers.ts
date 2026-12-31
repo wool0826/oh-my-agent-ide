@@ -10,8 +10,6 @@ import { isUsageHeld } from '../../shared/usageHold';
 import { overlapLine } from '../../shared/overlap';
 import { uiOverlapLine } from '../../shared/uiOverlap';
 import { queueLine, queueWhy, type QueueCtx } from '../../shared/queueWhy';
-import { leftKey, phaseKey, queueRows, type QueueRow } from '../../shared/mergeQueue';
-import { policyChip } from '../../shared/mergePolicy';
 import { REVIEW_HEAD, patchLines } from '../../shared/diffComment';
 import { seenCount } from '../../shared/diffView';
 import { fileCardHtml, fileListHtml, followLine, isOpen, layoutNow, seenSet } from './diffView';
@@ -95,33 +93,6 @@ export function filterWorkers(ws: Worker[], f: WorkerFilter | null) {
   return f === 'archived' ? ws.filter((w) => w.status === 'archived') : ws;
 }
 
-/**
- * The merge queue above the Workers (decision 210): each PR's place and what it waits for, the ones that left with
- * the reason, and a button on each to take it out. Nothing is shown while the queue is empty and no CI waiver is on.
- */
-function mergeQueueHtml() {
-  const rows = queueRows(S!.mergeQueue, S!.tasks);
-  // The merge policy's CI waivers in force (T-0424), on the queue's heading line, each with a button to end it.
-  const chips = (S!.mergePolicy ?? []).map((p) => {
-    const c = policyChip(p, S!.tasks);
-    const text = `${t('mq.policy')} · ${c.scope === 'today' ? t('mq.policyToday', { time: c.label }) : c.label}`;
-    return `<span class="pill mq-pol" data-tone="warning">${esc(text)}<button class="btn btn-icon btn-mark btn-ghost clear-x always" data-action="mq-unwaive" data-v="${c.scope}" data-id="${esc(c.taskId)}" data-tip="${esc(t('mq.policyClear'))}" aria-label="${esc(`${t('mq.policyClear')}: ${text}`)}"><svg><use href="#s-x"/></svg></button></span>`;
-  }).join('');
-  if (!rows.length && !chips) return '';
-  const row = (r: QueueRow) => {
-    const left = r.state === 'left';
-    const state = r.state === 'left' ? t('mq.left', { why: r.why ? t(leftKey(r.why)) : '' }) : t(phaseKey(r.state));
-    // A local-only branch has no PR number: its branch names it (T-0522).
-    const name = `${r.num ? `#${r.num}` : r.branch ?? ''} ${r.title}`;
-    const line = [r.repo ?? t('general'), state].join(' · ');
-    const mark = left ? ic('err') : `<span class="q-pos" aria-hidden="true">${r.pos}</span>`;
-    const act = (action: string, label: string, glyph: string) =>
-      `<button class="btn btn-icon btn-sm clear-x always" data-action="${action}" data-id="${esc(r.taskId)}" data-tip="${esc(label)}" aria-label="${esc(`${label}: ${name}`)}"><svg><use href="#${glyph}"/></svg></button>`;
-    return `<div class="row split q-row mq-row${r.pos === 1 ? ' next' : ''}${left ? ' left' : ''}"${r.detail ? ` data-tip="${esc(r.detail)}"` : ''}><button type="button" class="row-main" data-action="open-worker" data-id="${esc(r.workerId ?? '')}">${mark}<span class="t"><b>${esc(name)}</b><small${left ? ' class="warn"' : ''}>${esc(line)}</small></span></button>${r.again ? act('mq-again', t('mq.again'), 's-refresh') : ''}${act('mq-remove', t(left ? 'mq.clear' : 'mq.remove'), 's-x')}</div>`;
-  };
-  return `<div class="mq" role="group" aria-label="${esc(t('mq.title'))}"><div class="lst-h">${t('mq.title')}${chips}</div>${rows.length ? `<div class="q-line">${rows.map(row).join('')}</div>` : ''}</div>`;
-}
-
 /** The size at which this Worker is compacted in the middle of its task; null when the app has none to name. */
 function contextLimit(w: Worker) {
   const own = S!.accounts.find((a) => a.id === w.accountId);
@@ -203,7 +174,7 @@ export function renderWorkerList() {
       return;
     }
     root.innerHTML = `${viewHead('Worker', `<small>${esc(countsText())}</small>`)}
-    ${lst}${mergeQueueHtml()}${active.map(li).join('')}${arch.length ? `<div class="lst-h">${t('st.archived')}</div>${archLis}` : ''}</div>`;
+    ${lst}${active.map(li).join('')}${arch.length ? `<div class="lst-h">${t('st.archived')}</div>${archLis}` : ''}</div>`;
   });
 }
 

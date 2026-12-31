@@ -80,6 +80,9 @@ export function queuedPrs(queue: readonly MergeQueueEntry[]): Set<string> {
   return new Set(queue.filter((e) => active(e) && e.prUrl).map((e) => key(e.prUrl)));
 }
 
+/** The PRs (lower-cased URLs) the queue's list shows: the ones in line and the ones that left. */
+export const queuedOrLeft = (queue: readonly MergeQueueEntry[]): Set<string> => new Set(queue.filter((e) => e.prUrl).map((e) => key(e.prUrl)));
+
 /**
  * A PR's place in the queue, from 1; null when it is not in line (T-0546). Only the entries still in it count, and
  * not one held by its Worker's turn ahead of it, which the queue passes over (headEntry).
@@ -359,7 +362,10 @@ export function inPhase(entry: MergeQueueEntry, phase: MergeQueuePhase, now: str
 
 type RowTask = Pick<Task, 'id' | 'title' | 'repo' | 'workerId' | 'prUrl' | 'prState' | 'status'> & { prChecks?: PrChecks | null; mergeCommit?: string | null };
 
-/** One line of the queue as the Workers view shows it. */
+/** Whether its screens will be compared, noted on the entry; the same entry comes back when it said so already. */
+export const withScreens = (entry: MergeQueueEntry, screens: boolean): MergeQueueEntry => (!!entry.screens === screens ? entry : { ...entry, screens });
+
+/** One line of the queue as the sidebar shows it. */
 export interface QueueRow {
   taskId: string;
   prUrl: string;
@@ -375,6 +381,12 @@ export interface QueueRow {
   state: MergeQueuePhase | 'left';
   why: MergeQueueLeft | null;
   detail: string | null;
+  /** When its phase began; in line, when it joined. */
+  since: string;
+  /** When it left. */
+  leftAt: string | null;
+  /** Its PR gets its screens compared. */
+  screens: boolean;
   /** It left, and can be merged again now: it can be put back. */
   again: boolean;
 }
@@ -390,7 +402,7 @@ export function queueRows(queue: readonly MergeQueueEntry[], tasks: readonly Row
     const left = e.left ?? null;
     rows.push({
       taskId: e.taskId, prUrl: e.prUrl, num: e.prUrl.match(/\/pull\/(\d+)/)?.[1] ?? '', branch: e.branch ?? null, title: task.title, repo: task.repo ?? null, workerId: task.workerId ?? null,
-      pos: left ? null : ++pos, state: left ? 'left' : e.phase, why: left?.why ?? null, detail: left?.detail ?? null,
+      pos: left ? null : ++pos, state: left ? 'left' : e.phase, why: left?.why ?? null, detail: left?.detail ?? null, since: e.since, leftAt: left?.at ?? null, screens: !!e.screens,
       again: !!left && mayQueue(task, busy, !!e.branch),
     });
   }
