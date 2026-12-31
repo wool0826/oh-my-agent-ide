@@ -214,6 +214,8 @@ for (const theme of ['dark', 'light']) {
     // The pane is drawn again as its lists load, which closes the script list: opened until the script is picked.
     await app.until(`if (document.querySelector('#repo-am')?.dataset.state === 'need') return true; const it = document.querySelector('.menu.pop [data-v="${sid}"]'); if (it) it.click(); else document.querySelector('#repo-am [data-action="am-pick"]')?.click(); return false;`, 'the script picked from the list');
     await app.until("document.querySelector('#repo-am')?.dataset.state === 'need'", 'the picked script waiting for the approval');
+    // The rows that stand in for a list still being read are taller than an empty list, and move what is above them.
+    await app.until("!document.querySelector('#repo-ins .skel')", "the repository's lists read");
     await app.evaluate("document.querySelector('#repo-am').scrollIntoView({ block: 'start' }); return 1;");
     await app.hover({ x: 3, y: 3 });
     await shot('after-merge', '#repo-ins');
