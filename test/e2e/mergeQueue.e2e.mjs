@@ -144,6 +144,7 @@ flow('a PR taken out of the queue in the sidebar is not merged', {
 });
 
 flow('a queue that was at work when the app quit goes on at the next start', {
+  own: true,
   repos: ['demo'], gh: { prs: { [pr(1)]: open(), [pr(2)]: open({ afterUpdate: { checks: check() } }) } },
 }, async (app) => {
   await queueAll(app, 2);
@@ -161,6 +162,7 @@ flow('a queue that was at work when the app quit goes on at the next start', {
 });
 
 flow('a conflict notice that waits for a slot outlives a restart: it reaches its Worker once, and one that is over is dropped (T-0674)', {
+  own: true,
   repos: ['demo'], settings: { maxWorkers: 1 },
   gh: { prs: { [pr(1)]: open(), [pr(2)]: open({ conflictOnUpdate: true }), [pr(3)]: open({ conflictOnUpdate: true }) } },
 }, async (app) => {
@@ -195,6 +197,7 @@ flow('a conflict notice that waits for a slot outlives a restart: it reaches its
 });
 
 flow('merges in a local-only repository, by the queue and by hand, are told like merged PRs, once each and not again after a restart (T-0641)', {
+  own: true,
   repos: ['demo'], local: ['demo'],
 }, async (app) => {
   await app.evaluate("await window.ide.call('auto:add', 'After a merge\\n@fake say The automation ran.', { kind: 'merged' }); return 1;");
@@ -522,6 +525,7 @@ flow('the e2e files of what a PR changes run on what would merge: a failing flow
 });
 
 flow('a PR put back with the same content does not run its tests again, also after a restart, and its step says so (T-0880)', {
+  own: true,
   repos: ['demo'], gh: { prs: { [pr(1)]: open({ head: 'reuse-1', files: ['src/app.css'] }) } },
 }, async (app) => {
   const at = (name) => JSON.stringify(path.join(app.dir, name));
@@ -585,6 +589,7 @@ flow('build only: a PR merges without its tests and e2e files, a failing build s
 });
 
 flow('a test run that does not end is tried once more, then a card names it and asks, and "Try again" merges the PR (T-0674)', {
+  own: true,
   repos: ['demo'], env: { OMA_CHECK_LIMIT_MS: '5000' },
   gh: { prs: { [pr(1)]: open({ head: 'slow-1', files: ['a.txt'] }), [pr(2)]: open({ head: 'slow-2', files: ['b.txt'] }) } },
 }, async (app) => {
@@ -621,6 +626,7 @@ flow('a test run that does not end is tried once more, then a card names it and 
 });
 
 flow('after a build-only merge the full tests run once by themselves: cut off by a quit they run again, and a failure makes one repair task (T-0675)', {
+  own: true,
   repos: ['demo'], env: { OMA_FULL_RUN_QUIET_MS: '0' },
   gh: { prs: { [pr(1)]: open({ head: 'fr-1', files: ['a.txt'] }) } },
 }, async (app) => {

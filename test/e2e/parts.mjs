@@ -3,10 +3,10 @@
 // or file system here; test/e2eParts.test.ts covers it.
 
 /**
- * How many average flows a part aims at: about 15 s on a quiet 16-thread PC. Shorter ones cost more starts of Node than
- * they gain. Not a time: all of them are longer on a busy PC, which would then cut the files smaller and smaller.
+ * How many average flows a part aims at: about 20 s on a quiet 16-thread PC. Shorter ones cost more starts of Node and of
+ * the app than they gain, longer ones leave slots empty at the end. Not a time: all of them are longer on a busy PC, which would then cut the files smaller and smaller.
  */
-export const PART_FLOWS = 3.5;
+export const PART_FLOWS = 5;
 /** The average time of a flow on record; it stands for one with no time of its own. */
 export function meanTime(times) {
   const all = Object.values(times).flatMap((t) => Object.values(t));
@@ -47,6 +47,14 @@ export function partOrder(files) {
   const long = (x) => x.cut.ms.reduce((n, ms) => n + ms, 0);
   return [...files].sort((a, b) => long(b) - long(a) || a.f.localeCompare(b.f)).flatMap((x) => x.cut.ms.map((_, i) => ({ f: x.f, i, of: x.cut.parts })));
 }
+
+/**
+ * Which part of the list starts next, by its place there: the first whose file has fewer than FILE_PARTS running (`running`:
+ * file name to number), or the first of all when there is none. A file's flows need the same things: eight and more
+ * parts of the merge queue's, which start git and gh hundreds of times, held each other up until one ran out of time (T-0897).
+ */
+export const FILE_PARTS = 4;
+export const nextPart = (order, running) => Math.max(0, order.findIndex((p) => (running[p.f] ?? 0) < FILE_PARTS));
 
 /** The times on record (`{ file: { flow: ms } }`), or none when the record is missing or broken. */
 export function readTimes(text) {

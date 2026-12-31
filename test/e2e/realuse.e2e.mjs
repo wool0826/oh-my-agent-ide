@@ -239,7 +239,7 @@ flow('row 9.7: two files dropped on the quick message box go to the chat with th
 });
 
 // 9.8: an allowance for a task outlives a restart of the app, still listed and still applied.
-flow('row 9.8: an "Allow for this task" outlives a restart of the app, listed under the task and still applied', {}, async (app) => {
+flow('row 9.8: an "Allow for this task" outlives a restart of the app, listed under the task and still applied', { own: true }, async (app) => {
   await app.say('@fake task - Install across a restart\n@@fake permission npm install a\n@@fake wait 60000\n@@fake result Installed.');
   await app.until(`!!document.querySelector('${answer('allow-task')}')`, 'the permission card');
   await app.click(answer('allow-task'));

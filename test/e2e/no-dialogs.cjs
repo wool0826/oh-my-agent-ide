@@ -10,14 +10,17 @@ if (process.type === 'browser') {
     if (ms > 2000) process.stderr.write(`e2e: the main thread stood still for ${ms} ms\n`);
     last = now;
   }, 250).unref();
-  // Electron's own module answers to the name only once the app's script starts.
-  setImmediate(() => {
+  // Whether the next window is the app's main one: the first of an app, and of each run of one that several flows use.
+  let first = true;
+  let ready = false;
+  const prepare = () => {
+    if (ready) return;
+    ready = true;
     const { dialog } = require('electron');
     dialog.showErrorBox = (title, content) => { process.stderr.write(`e2e: error box suppressed: ${title}\n${content}\n`); };
     // Nor a window: the tests drive the pages through the debugging port. One the app shows (the quick box, the
     // window a Telegram press or a second launch brings up, one a test shows to maximize it) is fully transparent, so
     // clicks go through it, has no taskbar button and never takes the focus.
-    let first = true;
     require('electron').app.on('browser-window-created', (_e, win) => {
       win.setOpacity(0);
       win.setSkipTaskbar(true);
@@ -36,5 +39,9 @@ if (process.type === 'browser') {
         if (!win.isVisible()) win.showInactive();
       });
     });
-  });
+  };
+  // Electron's own module answers to the name only once the app's script starts. An app that several flows use says itself
+  // when a run begins (sharedApp.cjs): what is put in here must be there before it notes what is not the app's.
+  setImmediate(prepare);
+  process.on('e2e-run', () => { prepare(); first = true; });
 }

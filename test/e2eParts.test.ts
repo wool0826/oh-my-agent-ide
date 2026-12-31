@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error -- a plain script of the e2e runner, no types
-import { PART_FLOWS, cut, inPart, meanTime, partOrder, readFlows, readTimes } from './e2e/parts.mjs';
+import { FILE_PARTS, PART_FLOWS, cut, inPart, meanTime, nextPart, partOrder, readFlows, readTimes } from './e2e/parts.mjs';
 
 /** Which part runs each flow, by asking every part as the harness does. */
 const runs = (c: { parts: number }, names: string[]) => {
@@ -41,4 +41,13 @@ test('e2e parts: a missing or broken record of times is none', () => {
   for (const text of ['', '{', 'null', '[]', '3']) assert.deepEqual(readTimes(text), {}, text);
   assert.deepEqual(readTimes('{"a":{"x":5,"y":"no","z":-1},"b":7}'), { a: { x: 5 } });
   assert.deepEqual(readFlows('{"name":"x","ok":true,"ms":5}\n{"na'), [{ name: 'x', ok: true, ms: 5 }]);
+});
+
+test('e2e parts: a few parts of one file run at once, then the next file has its turn (T-0897)', () => {
+  const order = [{ f: 'a', i: 4 }, { f: 'a', i: 5 }, { f: 'b', i: 0 }];
+  assert.equal(nextPart(order, {}), 0);
+  assert.equal(nextPart(order, { a: FILE_PARTS - 1 }), 0);
+  assert.equal(nextPart(order, { a: FILE_PARTS }), 2);
+  // Nothing else is left: a free slot is not kept empty.
+  assert.equal(nextPart(order, { a: FILE_PARTS, b: FILE_PARTS }), 0);
 });

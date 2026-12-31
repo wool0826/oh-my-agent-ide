@@ -10,7 +10,7 @@ const rows = `[...document.querySelectorAll('${T} .sugs')].map((r) => [...r.chil
 const users = "(await window.ide.call('state')).chat.filter((c) => c.kind === 'user')";
 const draft = (text) => `const i = document.querySelector('#chat-input'); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input', { bubbles: true })); return 1;`;
 
-flow('a press on a suggested reply sends it once as the reply to its message, and leaves the draft and the other buttons (T-0871)', {}, async (app) => {
+flow('a press on a suggested reply sends it once as the reply to its message, and leaves the draft and the other buttons (T-0871)', { own: true }, async (app) => {
   await app.say('@fake suggest Logged in\n@fake say The login ran out. Please log in and tell me.');
   await app.until(`${rows} === 'Logged in'`, 'the button under the message');
   await app.say('@fake suggest Docs | Speed ## Make the totals faster\n@fake say What next?');

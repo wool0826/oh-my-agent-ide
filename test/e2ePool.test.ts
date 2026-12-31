@@ -14,11 +14,11 @@ test('e2e pool: the number of parts at a time comes from --jobs, then the enviro
   assert.equal(jobCount([], {}, 2), 2);
   assert.equal(jobCount(['--jobs=1'], { OMA_E2E_JOBS: '4' }), 1);
   // An option it does not know stops the run, so a mistyped one never runs with the default.
-  assert.deepEqual(badOptions(['--jobs', '2', '--jobs=3', '--times', 'chat']), []);
+  assert.deepEqual(badOptions(['--jobs', '2', '--jobs=3', '--times', '--reverse', 'chat']), []);
   assert.deepEqual(badOptions(['--job', '1', '--jobs=x']), ['--job', '--jobs=x']);
   assert.deepEqual([jobsAsked([], {}), jobsAsked(['--jobs', '2'], {}), jobsAsked([], { OMA_E2E_JOBS: '3' })], [null, 2, 3]);
-  // Half of the machine's threads, between one and eight.
-  assert.deepEqual([1, 4, 8, 12, 16, 64, 0].map(defaultJobs), [1, 2, 4, 6, 8, 8, 1]);
+  // Three quarters of the machine's threads, between one and twelve.
+  assert.deepEqual([1, 4, 8, 12, 16, 64, 0].map(defaultJobs), [1, 3, 6, 9, 12, 12, 1]);
 });
 
 test('e2e pool: a full run takes every flow file but the screen comparison; named files run alone', () => {

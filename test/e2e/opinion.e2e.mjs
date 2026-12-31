@@ -189,7 +189,7 @@ flow('an option pressed out of a half-composed syllable is marked at the first p
   await app.until(`document.querySelector('${opt('Now')}')?.getAttribute('aria-pressed') === 'true' && document.querySelector('${F}').value === '한'`, 'both on the card');
 });
 
-flow('words and the mark outlive another view, a fold, an update of the card and a restart', {}, async (app) => {
+flow('words and the mark outlive another view, a fold, an update of the card and a restart', { own: true }, async (app) => {
   await app.say('@fake ask Merge it? | Now | Later');
   await app.until(`!!document.querySelector('${F}')`, 'the card');
   await type(app, 'after the build');

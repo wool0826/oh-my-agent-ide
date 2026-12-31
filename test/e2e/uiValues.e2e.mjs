@@ -18,7 +18,7 @@ async function openEditor(app) {
 const type = (app, id, text) => app.evaluate(`const f = document.getElementById('uv-${id}'); f.focus(); f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);
 const press = (app, action, v) => app.click(`#uv [data-uv="${action}"]${v ? `[data-v="${v}"]` : ''}`);
 
-flow('a UI value is changed in the example first, applied to the app, kept over a restart and reset', {}, async (app) => {
+flow('a UI value is changed in the example first, applied to the app, kept over a restart and reset', { own: true }, async (app) => {
   await openEditor(app);
   assert.equal(await app.evaluate(`return ${inExample('--read-max')}`), '720px');
 

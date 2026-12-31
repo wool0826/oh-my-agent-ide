@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { flow } from './harness.mjs';
+import { flow, waitFor } from './harness.mjs';
 
 flow('the window comes back with the same state after its page dies', {}, async (app) => {
   const marker = JSON.parse(fs.readFileSync(path.join(app.home, 'data', 'running.json'), 'utf8'));
@@ -46,4 +46,36 @@ flow('an app whose page hangs at start is ended and started once more (T-0857)',
   const first = Number(fs.readFileSync(held, 'utf8'));
   assert.notEqual(JSON.parse(fs.readFileSync(path.join(app.home, 'data', 'running.json'), 'utf8')).pid, first);
   assert.throws(() => process.kill(first, 0), { code: 'ESRCH' }, 'the first app is gone');
+});
+
+flow('an app that a flow used is as new for the next one: chat, settings, page storage and programs are gone, its window where it was (T-0897)', { repos: ['demo'] }, async (app) => {
+  const pid = (a) => JSON.parse(fs.readFileSync(path.join(a.home, 'data', 'running.json'), 'utf8')).pid;
+  const alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
+  const place = (a) => a.evaluate("const w = await window.ide.call('e2e:window', {}); return [w.shown, w.bounds, devicePixelRatio];");
+  const window1 = await place(app);
+  // A program that runs on, and what the page and the app keep.
+  fs.writeFileSync(path.join(app.home, 'left.cjs'), "require('fs').writeFileSync('left.txt', String(process.pid)); setInterval(() => {}, 1000);");
+  await app.evaluate("const i = document.querySelector('#chat-input'); i.focus(); i.value = '!node left.cjs'; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#chat-form').requestSubmit(); return 1;");
+  const file = path.join(app.home, 'left.txt');
+  await waitFor(() => fs.existsSync(file) && fs.readFileSync(file, 'utf8'), 'the program');
+  const program = Number(fs.readFileSync(file, 'utf8'));
+  await app.evaluate("localStorage.setItem('left', '1'); await window.ide.call('settings:save', { theme: 'light' }); return 1;");
+  const first = pid(app);
+
+  const next = await app.next();
+  try {
+    if (process.env.OMA_E2E_SHARE !== '0' && !process.env.OMA_E2E_APP) assert.equal(pid(next), first, 'the same process');
+    const st = await next.state();
+    assert.deepEqual([st.repos.length, st.tasks.length, st.settings.theme], [0, 0, 'dark']);
+    assert.equal(await next.evaluate("document.querySelector('#chat-thread').innerText.includes('left.cjs')"), false);
+    assert.deepEqual(await next.evaluate("return localStorage.getItem('left');"), null);
+    // Drawn off the screen as the first one, not hidden (or it would draw a frame a second).
+    assert.deepEqual(await place(next), window1);
+    await waitFor(() => !alive(program), 'the program gone');
+    assert.equal(await next.evaluate("return await window.ide.call('crash:lastRun');"), null);
+    // The app drives on: a turn from the chat to its answer.
+    await next.say('@fake say As new.');
+    await next.until("document.querySelector('#chat-thread').innerText.includes('As new.')", 'the answer');
+    assert.equal(fs.existsSync(path.join(next.home, 'data', 'crash.log')), false);
+  } finally { await next.stop(); }
 });

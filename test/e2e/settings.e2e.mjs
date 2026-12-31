@@ -1184,7 +1184,7 @@ flow('Settings shows its thirteen panes and headings whole at the smallest windo
     await app.click(`.acc-card .menu [data-action="acc-permit"][data-v="${v}"]`);
     await app.until(`window.ide.call('state').then((s) => s.accounts[0].ollamaPermit === '${v}')`, `the setting ${v}`);
   };
-  flow('an Ollama server permission setting is picked in its card menu, shows on the card and is kept after a restart', { settings: { accounts: [server] } }, async (app) => {
+  flow('an Ollama server permission setting is picked in its card menu, shows on the card and is kept after a restart', { own: true, settings: { accounts: [server] } }, async (app) => {
     assert.equal((await app.state()).accounts[0].ollamaPermit, 'ask');
     await app.click('[data-action="open-settings"]');
     await app.click('[data-action="pane"][data-id="ollama"]');

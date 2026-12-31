@@ -163,7 +163,7 @@ flow('a waiting run ends with Ctrl+C in its field, and Stop ends it with all it 
   assert.deepEqual([r.stopped, r.sent, r.code], [true, 'off', null]);
 });
 
-flow('quitting the app ends a waiting run with all it started, and the next start shows it as stopped', {}, async (app) => {
+flow('quitting the app ends a waiting run with all it started, and the next start shows it as stopped', { own: true }, async (app) => {
   await run(app, program(app, 'tree.cjs', `const c = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
     require('fs').writeFileSync('pids.txt', process.pid + ' ' + c.pid); ${ASK} ask('Go on? ');`));
   await asks(app, 'Go on? ');

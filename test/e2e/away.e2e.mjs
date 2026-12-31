@@ -177,7 +177,7 @@ flow('Away takes a card held by a usage limit once it lifts, and offers to turn 
   await app.until("!!document.querySelector('#sec-awm')", 'the return digest');
 });
 
-flow('Away keeps its length and rule choices, holds over a restart, and ends when its time is up', {}, async (app) => {
+flow('Away keeps its length and rule choices, holds over a restart, and ends when its time is up', { own: true }, async (app) => {
   await app.click('#away-btn');
   await app.until("!!document.querySelector('#away-pop [data-action=\"away-hours\"]')", 'the Away popover');
   await app.click('#away-pop [data-action="away-hours"][data-v="1"]');

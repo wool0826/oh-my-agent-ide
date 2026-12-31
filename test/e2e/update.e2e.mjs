@@ -99,7 +99,7 @@ flow('a main build that fails leaves the version as it is, with its log and Upda
   assert.equal(await app.evaluate("return await window.ide.call('e2e:updateApplied');"), null);
 });
 
-flow('a second launch from the installer makes the running app quit cleanly, so the next start finds no crash', {}, async (app) => {
+flow('a second launch from the installer makes the running app quit cleanly, so the next start finds no crash', { own: true }, async (app) => {
   await app.say('@fake say Before the update.');
   await app.until("document.querySelector('#chat-thread')?.innerText.includes('Before the update.')", 'the reply');
   const marker = path.join(app.home, 'data', 'running.json');

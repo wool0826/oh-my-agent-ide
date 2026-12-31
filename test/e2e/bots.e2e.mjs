@@ -809,7 +809,7 @@ flow('a bot proposal installs only the files its card showed: a changed staged c
   assert.match(s.decisions.find((x) => x.source === 'bot').bot.error, /changed after the card was made/);
 });
 
-flow('a bot proposal outlasts a restart, scripts share two slots with Run now, and a removed bot\'s name starts again at v1', { repos: ['demo'] }, async (app) => {
+flow('a bot proposal outlasts a restart, scripts share two slots with Run now, and a removed bot\'s name starts again at v1', { own: true, repos: ['demo'] }, async (app) => {
   const call = (ch, ...args) => app.evaluate(`return await window.ide.call(${[ch, ...args].map((x) => JSON.stringify(x)).join(', ')});`);
   const dir = packIn(app, 'draft', { script: 'collect.js', every: 15 }, "console.log('a');\n");
   assert.match(await call('e2e:botPropose', dir, { name: 'keep', repo: 'demo', job: 'Watch.' }), /^Proposed keep v1 /);
