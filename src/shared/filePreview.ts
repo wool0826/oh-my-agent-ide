@@ -181,7 +181,7 @@ export function csvRows(head: string, whole: boolean): string[][] | null {
  * gets a new picture and the old one is left to be pruned. A picture wider than a tile's is another one. Main hashes this
  * for the file name.
  */
-export const cacheKey = (p: string, mtimeMs: number, size: number, width: number = PREVIEW.thumb) => `v1|${p}|${Math.floor(mtimeMs)}|${size}${width === PREVIEW.thumb ? '' : `|w${width}`}`;
+export const cacheKey = (p: string, mtimeMs: number, size: number, width: number = PREVIEW.thumb) => `v2|${p}|${Math.floor(mtimeMs)}|${size}${width === PREVIEW.thumb ? '' : `|w${width}`}`;
 
 export interface CachedFile { name: string; size: number; /** When it was last used, ms. */ at: number }
 

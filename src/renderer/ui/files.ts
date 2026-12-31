@@ -127,6 +127,8 @@ let seen: IntersectionObserver | null = null;
 /** The box the tiles scroll in, which `seen` watches them against: it is made anew when the tab is. */
 let seenIn: Element | null = null;
 let watching = 0;
+/** The files of the tiles watched now. */
+let watched = new Set<string>();
 
 /** Watches the tiles that still need a preview: each is asked about while it is on screen, or close to it. */
 function watchTiles() {
@@ -147,7 +149,12 @@ function watchTiles() {
     }
     seen.disconnect();
     // By what the feed still lacks, not by a mark on the tile: a redraw gives a tile's element to another file (T-0878).
-    for (const tile of document.querySelectorAll<HTMLElement>('#chat-ins .ftile:not(.gone)')) if (previews.wants(tile.dataset.path ?? '')) seen.observe(tile);
+    const tiles = [...document.querySelectorAll<HTMLElement>('#chat-ins .ftile:not(.gone)')].filter((x) => previews.wants(x.dataset.path ?? ''));
+    for (const tile of tiles) seen.observe(tile);
+    // Out of the list (a search, a folded day) before its turn: not made ahead of what is there now.
+    const now = new Set(tiles.map((x) => x.dataset.path ?? ''));
+    for (const p of watched) if (!now.has(p)) previews.leave(p);
+    watched = now;
   });
 }
 

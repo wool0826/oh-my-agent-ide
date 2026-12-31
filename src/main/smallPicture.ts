@@ -56,22 +56,33 @@ const script = (name: string, max: number) => `(async () => {
   return new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
 })()`;
 
-/** The picture as a PNG at most `max` wide; null when it cannot be read as one. */
+/** The page went away under a picture: another one made at once took too long or too much memory. */
+class Gone extends Error { constructor() { super('the page is gone'); } }
+
+/** The picture as a PNG at most `max` wide; it fails when it cannot be read as one. */
 export async function smallPicture(source: Buffer, max: number): Promise<Buffer | null> {
+  try { return await make(source, max); } catch (e) {
+    // Once more in a new page, as this picture may not be the one at fault.
+    if (e instanceof Gone) return make(source, max);
+    throw e;
+  }
+}
+
+async function make(source: Buffer, max: number): Promise<Buffer | null> {
   clearTimeout(closing);
+  const mine = (page ??= openPage());
   const name = String(++count);
   sources.set(name, source);
   let late: NodeJS.Timeout | undefined;
   let gone = () => {};
-  const mine = (page ??= openPage());
   try {
     const png = await Promise.race([
       mine.ready.then(() => mine.wc.executeJavaScript(script(name, max)) as Promise<Uint8Array>),
       // A page that is gone answers nothing: its end is an answer too.
       new Promise<never>((_, no) => {
-        gone = () => no(new Error('the page is gone'));
+        gone = () => no(new Gone());
         mine.wc.once('destroyed', gone);
-        late = setTimeout(() => { close(mine); no(new Error('the picture took too long')); }, WAIT_MS);
+        late = setTimeout(() => { no(new Error('the picture took too long')); close(mine); }, WAIT_MS);
       }),
     ]);
     return png.length ? Buffer.from(png) : null;

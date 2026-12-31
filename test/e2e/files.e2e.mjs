@@ -598,6 +598,39 @@ flow('every tile on screen gets its preview when the list changes its order whil
   await app.until(`const box = document.querySelector('#chat-ins .ins-body').getBoundingClientRect(); return [...document.querySelectorAll('${ROWS}')].filter((x) => x.getBoundingClientRect().top < box.bottom).every((x) => x.querySelector('.pv.pic img')?.naturalWidth > 0);`, 'a picture on every tile on screen');
 });
 
+flow('tiles scrolled past before their turn are not made, and are when they are back; a turned photo stands upright (T-0878)', {}, async (app) => {
+  const dir = path.join(app.home, 'out');
+  fs.mkdirSync(dir);
+  // Pages that take a while each, so most still wait when the list is scrolled.
+  const names = Array.from({ length: 40 }, (_, i) => `p${String(i).padStart(2, '0')}.html`);
+  for (const n of names) fs.writeFileSync(path.join(dir, n), '<!doctype html><body style="background:#0a7">');
+  // A JPEG 60 wide and 30 high whose Exif says to turn it a quarter: 30 by 60 as seen.
+  const jpeg = Buffer.from(await app.evaluate("const c = new OffscreenCanvas(60, 30); c.getContext('2d').fillRect(0, 0, 60, 30); const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg' })).arrayBuffer()); return btoa(String.fromCharCode(...b));"), 'base64');
+  const exif = Buffer.from('ffe100224578696600004d4d002a000000080001011200030000000100060000000000000000'.slice(0, 72), 'hex');
+  const turned = path.join(dir, 'turned.jpg');
+  fs.writeFileSync(turned, Buffer.concat([jpeg.subarray(0, 2), exif, jpeg.subarray(2)]));
+  await app.say(['@fake task - Many pages', '@@fake result Done.', ...[...names.map((n) => path.join(dir, n)), turned].map((p) => `@@fake file ${p}`)].join('\n'));
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
+  const url = await app.evaluate(`return (await window.ide.call('files:preview', ${JSON.stringify(turned)}, 'tile')).url;`);
+  const png = fs.readFileSync(path.join(app.home, 'data', 'previews', url.split('/').pop()));
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [30, 60]);
+
+  await app.click('#ins-tab-files');
+  await app.until(`document.querySelectorAll('${ROWS}').length === 41`, 'the tiles');
+  await app.until(`!!document.querySelector('${ROWS} .pv.pic.page')`, 'the first pages');
+  const to = (end) => app.evaluate(`const b = document.querySelector('#chat-ins .ins-body'); b.scrollTop = ${end ? 'b.scrollHeight' : '0'}; return 1;`);
+  // The ones in view, by whether each has its picture; a picture of the window makes the frame that a hidden one skips.
+  const drawn = `(() => { const b = document.querySelector('#chat-ins .ins-body').getBoundingClientRect(); return [...document.querySelectorAll('${ROWS}')].filter((x) => { const r = x.getBoundingClientRect(); return r.bottom > b.top && r.top < b.bottom; }).every((x) => x.querySelector('.pv.pic img')?.naturalWidth > 0); })()`;
+  await to(true);
+  await app.capture();
+  await app.until(`return ${drawn};`, 'the last tiles drawn');
+  const waiting = await app.evaluate(`document.querySelectorAll('${ROWS} .pv.load').length`);
+  assert.ok(waiting > 0, 'the tiles in the middle are not made');
+  await app.evaluate(`document.querySelector('${ROWS} .pv.load').scrollIntoView({ block: 'center' })`);
+  await app.capture();
+  await app.until(`return ${drawn};`, 'the tiles in the middle drawn once in view');
+});
+
 flow('an HTML page shows the image files it names beside it, by any path, and no image from outside its folders (T-0564)', {}, async (app) => {
   // Report/T-1/page.html with its pictures in T-1/img, Report/shots and one in the IDE home, outside Report.
   const top = path.join(app.home, 'Report'), dir = path.join(top, 'T-1'), img = path.join(dir, 'img'), shots = path.join(top, 'shots');
