@@ -13,6 +13,8 @@
      in the chat or a notification's button. On the phone its button comes only under the whole command.
    - It does nothing when what it replaces changed after it was posted, or when words came with the press (T-0682).
    - One card holds all commands of a call: all of them or none.
+   - It is the usual question card, but its details start open and keep their line breaks: folded, Save could be pressed
+     without the command being seen. The `run_script` card is left as it was, with its command behind the chevron.
 3. **A turn the user did not start needs their quoted words, as for loops (`wordRefusal`).**
 4. **A command that seems to hold a secret, characters that do not show, or long gaps is refused.**
    - The card goes to the phone and the command to the Dispatcher's conversation. The user writes such a command in the

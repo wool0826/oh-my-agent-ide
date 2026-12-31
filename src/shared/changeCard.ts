@@ -22,15 +22,16 @@ type Say = (key: Key, vars?: Record<string, string | number>) => string;
 export const REPO_CMD_MAX = 4000;
 
 /** Characters that make a command read as another than it is: controls but tab and newline, and marks with no width or that turn the text around. */
-const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u{2800}]/u;
 
 /** Why a command cannot be put on a card, or null. */
 export function commandRefusal(cmd: string, max = REPO_CMD_MAX): string | null {
   if (cmd.length > max) return `The command is longer than ${max} characters; put it in a file of the repository and call that.`;
-  if (redactCommand(cmd) !== cmd) return 'The command seems to hold a password, a token or a key (or the *** that stands for one). Those never go through this tool: the user writes such a command in the app window themselves.';
+  // `***`: taken from a list that hides the secret, it would be stored over the real one.
+  if (cmd.includes('***') || redactCommand(cmd) !== cmd) return 'The command seems to hold a password, a token or a key (or the *** that stands for one). Those never go through this tool: the user writes such a command in the app window themselves.';
   if (HIDDEN.test(cmd.replace(/[\t\n]/g, ''))) return 'The command holds characters that do not show (control or zero-width ones); write it without them.';
   // Off the card's edge, or far below what is seen at first.
-  if (/[ \t]{40,}\S/.test(cmd) || /\n\s*\n\s*\n\s*\n/.test(cmd)) return 'The command holds long gaps that could push a part of it out of sight; write it without them.';
+  if (/[^\S\n]{40,}\S/.test(cmd) || /\n\s*\n\s*\n\s*\n/.test(cmd)) return 'The command holds long gaps that could push a part of it out of sight; write it without them.';
   return null;
 }
 

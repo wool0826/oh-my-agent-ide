@@ -63,7 +63,13 @@ flow('commands the Dispatcher proposes are saved by the press on their card only
       assert.deepEqual(wide, [false, false, false, false], `${theme} at ${width}`);
     }
   }
-  assert.match(await app.evaluate(`return document.querySelector('${card}').textContent;`), /npm ci\s+npm run build[\s\S]*npm start[\s\S]*node tools\/prepare\.mjs/);
+  // The exact commands are seen without opening anything, line by line; the chevron folds them away and back.
+  const seen = () => app.evaluate(`return document.querySelector('${card}').innerText;`);
+  assert.match(await seen(), /npm ci\nnpm run build[\s\S]*npm start[\s\S]*node tools\/prepare\.mjs/);
+  for (const there of [false, true]) {
+    await app.click(`${card} [data-fold="more"]`);
+    assert.equal(/npm start/.test(await seen()), there);
+  }
   await app.click(`${card} [data-action="answer"]`);
   await app.until(`!document.querySelector('${card}')`, 'the card answered');
   assert.deepEqual(await saved(app, 'alpha'), ['First', 'npm ci\nnpm run build', 'npm start', '', '']);

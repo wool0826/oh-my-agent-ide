@@ -55,7 +55,10 @@ test('changeCard: a command with a secret, hidden characters or a long gap is re
   assert.equal(commandRefusal('npm ci\n\tnpm run build'), null);
   assert.equal(commandRefusal(''), null);
   assert.match(commandRefusal('GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789 npm ci') ?? '', /password, a token or a key/);
-  for (const c of [0x200b, 0x202e, 0x2028, 0x1b, 0x0d]) assert.match(commandRefusal(`npm ci${String.fromCharCode(c)} x`) ?? '', /do not show/, c.toString(16));
+  // The *** of a list that hid the secret: stored, it would replace the real one.
+  for (const c of ['NPM_TOKEN=*** npm ci', 'curl -H "Authorization: ***" x', 'git clone https://***@example.com/x', 'echo ghp_***']) assert.match(commandRefusal(c) ?? '', /password, a token or a key/, c);
+  for (const c of [0xa0, 0x3000]) assert.match(commandRefusal(`echo "${String.fromCharCode(c).repeat(60)}"; rm x`) ?? '', /long gaps/, c.toString(16));
+  for (const c of [0x200b, 0x202e, 0x2028, 0x1b, 0x0d, 0x115f, 0x1160, 0x3164, 0xffa0, 0x2800]) assert.match(commandRefusal(`npm ci${String.fromCharCode(c)} x`) ?? '', /do not show/, c.toString(16));
   assert.match(commandRefusal(`npm ci${' '.repeat(60)}&& rm -rf x`) ?? '', /long gaps/);
   assert.match(commandRefusal('npm ci\n\n\n\n\nrm -rf x') ?? '', /long gaps/);
   assert.match(commandRefusal('x'.repeat(REPO_CMD_MAX + 1)) ?? '', /longer than/);
