@@ -129,3 +129,43 @@ flow('Ctrl+Alt+0 puts every value back and keeps the saved themes, and the chang
   await app.evaluate("[...document.querySelectorAll('.toast button')].find((b) => b.textContent.trim() === 'Undo').click(); return 1;");
   await app.until(`${cssVar('--read-max')} === '900px'`, 'the values before the reset');
 });
+
+// Each row with all it can hold at once: the change dot, the reset button and a badge or a warning (T-0873).
+const FULL_ROWS = `[...document.querySelectorAll('.uv-row')].map((r) => {
+  const lim = r.querySelector('.uv-lim'), was = lim.innerHTML, ch = r.classList.contains('ch'), h = r.offsetHeight;
+  r.classList.add('ch');
+  lim.innerHTML = r.querySelector('.step') ? '<span class="pill" data-tone="warning">Actual 1602</span>' : '<span class="uv-warn"><svg></svg>12.5</span><button type="button" class="btn btn-icon"></button>';
+  const row = r.getBoundingClientRect(), field = r.querySelector('.step, .te-hex').getBoundingClientRect(), undo = r.querySelector('.uv-undo').getBoundingClientRect();
+  const texts = [...r.querySelectorAll('.lbl, .uv-lim > *')].map((x) => x.getBoundingClientRect());
+  const out = { id: r.dataset.id, gap: Math.round(row.right - field.right), clear: texts.every((x) => x.right <= undo.left + 1 && x.left >= row.left) && undo.right <= field.left, grew: r.offsetHeight - h };
+  lim.innerHTML = was;
+  r.classList.toggle('ch', ch);
+  return out;
+})`;
+
+flow('the field of every row stays inside it and in line, with a badge, the dot and the reset button shown', {}, async (app) => {
+  await app.size(900, 700);
+  await openEditor(app);
+  // In the app's font and in a wider one, as on a Mac.
+  for (const font of ['#uv { font-family: Verdana, "DejaVu Sans"; letter-spacing: .02em; }', '']) {
+    await app.evaluate(`const s = document.getElementById('wide') ?? document.head.appendChild(Object.assign(document.createElement('style'), { id: 'wide' })); s.textContent = ${JSON.stringify(font)}; return 1;`);
+    for (const tab of ['width', 'size', 'text', 'color']) {
+      await press(app, 'tab', tab);
+      const rows = await app.evaluate(`return ${FULL_ROWS}`);
+      assert.ok(rows.length > 1, tab);
+      assert.deepEqual(rows.filter((r) => r.gap !== 12 || !r.clear), [], `${tab}${font && ', wide font'}`);
+      if (!font) assert.deepEqual(rows.filter((r) => r.grew), [], `${tab}: a row grows`);
+    }
+  }
+
+  const place = "(() => { const r = document.querySelector('.uv-row[data-id=\"chatMax\"]'); return [r, ...r.querySelectorAll('.lbl, .step, .slider')].map((x) => { const b = x.getBoundingClientRect(); return [x.className.split(' ')[0], b.x, b.y, b.width, b.height].join(' '); }); })()";
+  const badge = "(() => { const p = document.querySelector('.uv-row[data-id=\"chatMax\"] .uv-lim .pill'); return !!p && getComputedStyle(p).visibility === 'visible'; })()";
+  await press(app, 'tab', 'width');
+  // The badge comes and goes with the value, and nothing in the row moves.
+  await type(app, 'chatMax', '1600');
+  await app.until(`return ${badge}`, 'the badge with the width that is reached');
+  const shown = await app.evaluate(`return ${place}`);
+  await type(app, 'chatMax', '480');
+  await app.until(`return !${badge}`, 'no badge for a width that is reached');
+  assert.deepEqual(await app.evaluate(`return ${place}`), shown);
+});
