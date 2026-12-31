@@ -899,6 +899,47 @@ flow('sleep when done is armed from the toolbar, counts down once no work is lef
     }
     assert.equal(await app.evaluate("document.querySelector('.spanes').scrollTop"), 0, 'the pane scrolled to its top');
   });
+
+  // A state update draws the open sheet again. It took the focus out of what lay over it to the list of panes (T-0896).
+  flow('Settings drawn again leaves the focus in what lies over it: a colour picker, the palette, the UI values', { settings: { accounts: [acc('a', 'Team A'), acc('b', 'Team B')] } }, async (app) => {
+    const inside = (sel) => `!!document.activeElement?.closest('${sel}')`;
+    let on = false;
+    const redraw = async () => {
+      await app.evaluate("window.__sheet = document.querySelector('#sheet .snav-i'); return 1;");
+      await app.evaluate(`await window.ide.call('account:assign', 'b', '${on ? 'on' : 'off'}'); return 1;`);
+      on = !on;
+      await app.until('!window.__sheet.isConnected', 'Settings drawn again');
+    };
+    await app.click('[data-action="open-settings"]');
+    await app.until(inside('#sheet .snav-i'), 'Settings open, the keyboard on its panes');
+    await redraw();
+    assert.equal(await app.evaluate(inside('#sheet .snav-i')), true, 'the keyboard still on the panes');
+
+    await app.click('[data-action="pane"][data-id="display"]');
+    await app.click('#tc-group [data-te="new"]');
+    await app.click('#te [data-te="from"][data-id="ocean"]');
+    await app.until("document.querySelector('#te-name')?.value === 'Ocean'", 'a theme started from Ocean');
+    await app.click('#te [data-te="color"][data-tok="accent"]');
+    await app.until(inside('.cpick'), 'the keyboard in the colour picker');
+    await redraw();
+    assert.equal(await app.evaluate(inside('.cpick')), true, 'the keyboard still in the colour picker');
+    await app.key('Escape', 'Escape', 27);
+    await app.until("!document.querySelector('.cpick')", 'the picker closed');
+
+    await app.key('KeyK', 'k', 75, process.platform === 'darwin' ? 4 : 2);
+    await app.until(inside('#cmdk'), 'the keyboard in the palette');
+    await redraw();
+    assert.equal(await app.evaluate(inside('#cmdk')), true, 'the keyboard still in the palette');
+    await app.key('Escape', 'Escape', 27);
+    await app.until("document.querySelector('#cmdk').hidden", 'the palette closed');
+
+    await app.click('#te [data-te="back"]');
+    await app.click('.uv-entry [data-uv="open"]');
+    await app.until("!!document.getElementById('uv-q')", 'the UI values');
+    await app.evaluate("document.getElementById('uv-q').focus(); return 1;");
+    await redraw();
+    assert.equal(await app.evaluate("document.activeElement?.id"), 'uv-q', 'the keyboard still in the UI values');
+  });
 }
 
 // T-0368: thirteen flat panes under sidebar headings; a setting keeps its id and its saved key, only its pane changed.

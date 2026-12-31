@@ -50,6 +50,12 @@ export function focusFirst(...sels: string[]): boolean {
 /** The focus is nowhere: the control that had it is gone. */
 export const focusLost = () => !document.activeElement || document.activeElement === document.body;
 
+/** The focus is in something that lies over `root`: a menu, a colour picker, a dialog. What is behind it is all in #win. */
+export function focusOver(root: HTMLElement): boolean {
+  const at = document.activeElement;
+  return !focusLost() && at instanceof HTMLElement && shown(at) && !root.contains(at) && !document.getElementById('win')?.contains(at);
+}
+
 /** Moves the focus into a layer that has just been drawn, unless it is in there already. */
 export function layerFocus(root: HTMLElement, first: HTMLElement | null | undefined) {
   if (root.contains(document.activeElement) && document.activeElement !== root) return;

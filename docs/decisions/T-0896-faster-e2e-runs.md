@@ -33,6 +33,8 @@ run eight, lint in several threads, unit tests longest first. The choices below 
    - A full e2e run beside the merge queue's `npm test` pushed six of its files over their 120 s (PR #635).
    - `npm test` leaves the same marker as the merge queue's own e2e run (T-0699), so the runners of older branches make way too.
      The parts already running end by themselves.
+   - One `npm test` after the other could hold a run back for ever: it waits for them five minutes in all, then goes on
+     beside them. A marker of an `npm test` that was killed counts no more, as its process is gone.
    - Rejected: a lower priority for the test apps (their flows then run out of time instead), and a longer limit.
 
 6. **The app takes its DevTools port itself and the harness reads it from the app's log.**
@@ -44,3 +46,9 @@ run eight, lint in several threads, unit tests longest first. The choices below 
    - Found by a full run with the app's animations at a third of their speed, and by runs beside other work.
 
 8. **Unit test files start in the order of their last times, kept in the temp folder too; lint uses up to four threads.**
+
+9. **Settings drawn again by a state update leaves the focus in what lies over it (a colour picker, the palette, the UI values).**
+   - It moved the focus to the list of panes, which an e2e flow failed on now and then on a busy PC. The Dispatcher widened
+     the task for it.
+   - One rule for all of them, `focusOver` in `ui/layer.ts`: whatever has the focus outside the sheet and outside the main
+     window lies over the sheet. Opening Settings, or a pane by name, still puts the focus on the list.
