@@ -670,6 +670,11 @@ test('store: chat older than memory holds is read from the file, for a page and 
   assert.deepEqual([oldest.items.length, oldest.items[0].id, oldest.more], [40, 'c0', false]);
   const full = await store.chatPage('c350', 50);
   assert.deepEqual([full.items[0].id, full.more], ['c300', true], 'memory ends there, the chat does not');
+  // The chat since a time (T-0875): from the file on into memory, each item once and in order; a late time needs no file.
+  const from = Date.parse(across.items[0].ts);
+  const since = ids(await store.chatSince(from));
+  assert.deepEqual([since.length, since[0], since.at(-1), new Set(since).size], [2300 - 270, 'c270', 'c2299', 2300 - 270]);
+  assert.deepEqual(ids(await store.chatSince(Date.parse(store.data.chat.at(-2)!.ts))), ['c2298', 'c2299']);
   // Search goes on into the file when memory has too few hits.
   assert.deepEqual((await store.searchText('zebra crossing')).map((h) => [h.where, h.id]), [['chat', 'c10']]);
   // The same after a restart.

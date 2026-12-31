@@ -15,6 +15,7 @@ import { AgentSession } from '../src/main/agents/session';
 import { store } from '../src/main/store';
 import { checkDeadlines } from '../src/main/decisionDeadlines';
 import { stepDecision } from '../src/main/decisions';
+import { userAnswer } from '../src/main/ipc/decisions';
 import { partsAnswer, partsNote } from '../src/shared/decisionParts';
 import { loadSettings } from '../src/main/settings';
 import type { Task, Worker } from '../src/shared/types';
@@ -694,6 +695,51 @@ test('a card keeps the messages of the turn that posted it, before and after it,
   dispatcher.send('Ok');
   turn('Waiting for you.');
   assert.deepEqual(d.msgs, [before, after]);
+});
+
+test('a command of the app comes with its rules before the message, which the chat shows as sent; an automation runs none (T-0877)', () => {
+  dispatcher.send('/memory-tidy only ui');
+  assert.match(sent.at(-1)!, /^[\s\S]*\[IDE command \/memory-tidy\][\s\S]*\[End of IDE command\]\n\n\/memory-tidy only ui/);
+  assert.equal(store.data.chat.filter((c) => c.kind === 'user').at(-1)!.text, '/memory-tidy only ui');
+  turn('Looking.');
+  dispatcher.send('/memory-tidy', [], null, 'auto', null, { id: 'a-1', title: 'Weekly', at: '10:00', iso: new Date().toISOString() });
+  assert.ok(sent.at(-1)!.includes('/memory-tidy'));
+  assert.ok(!sent.at(-1)!.includes('[IDE command'));
+});
+
+test('a command sent from the phone in reply to a card\'s message answers no card and joins no thread (T-0877)', () => {
+  store.data.decisions = [];
+  dispatcher.send('Ship it?');
+  speak('One question first.');
+  const d = dispatcher.postDecision({ question: 'Split the PR?', options: ['Split', 'Keep'] });
+  turn('It is in the inbox.');
+  dispatcher.send('/status', [], d.msgs![0], 'telegram');
+  assert.equal(d.status, 'pending');
+  assert.equal(store.data.chat.filter((c) => c.kind === 'user').at(-1)!.replyTo ?? null, null);
+  assert.match(sent.at(-1)!, /- Open decisions: 1\n {2}- Dispatcher, dispatcher: Split the PR\?\n- Merge queue: empty/);
+});
+
+test('when memory cannot be copied, a command throws and leaves nothing in the chat or the session (T-0877)', (t) => {
+  t.mock.method(fs, 'mkdirSync', () => { throw new Error('disk full'); });
+  assert.throws(() => dispatcher.send('/memory-compact'), /could not be backed up/);
+  t.mock.restoreAll();
+  assert.deepEqual([store.data.chat.length, sent.length], [0, 0]);
+});
+
+test('a command\'s card is only the user\'s to answer, and its answer brings the rules and the card\'s context again (T-0877)', () => {
+  store.data.decisions = [];
+  dispatcher.send('/memory-tidy');
+  const d = dispatcher.postDecision({ question: 'Tidy 3 entries?', options: ['All', 'None'], context: '- Old rule -> remove', needs_user: false, ide_command: 'memory-tidy' });
+  assert.equal(d.userOnly, true);
+  assert.ok(sent.at(-1)!.includes(d.ideCommand!.backup));
+  turn('It is in the inbox.');
+  // A new session, as on the next day.
+  dispatcher.close();
+  userAnswer(d.id, 'All');
+  const heard = sent.at(-1)!;
+  assert.match(heard, /\[Decision answer\] Question: Tidy 3 entries\?\nAnswer: All/);
+  assert.match(heard, /\[IDE command \/memory-tidy\]/);
+  assert.ok(heard.includes(d.ideCommand!.backup) && heard.includes('- Old rule -> remove'));
 });
 
 test('a card waits for the user unless the Dispatcher says needs_user false (T-0335)', () => {

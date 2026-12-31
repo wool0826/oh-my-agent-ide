@@ -55,7 +55,7 @@ export function sampleState(language: AppState['settings']['language'], platform
       task(4, x.w3, 'W-03', 'done', [x.w3, x.li1], { summary: x.tests, finishedAt: at(8) }),
     ],
     openTasks: { 'W-02': 'T-0002' },
-    mergeQueue: [], mergePolicy: [], autoAnswers: [], memorySuggestions: [], automations: [], bots: [], scripts: [], afterMerge: {}, appBehind: null, runs: [],
+    mergeQueue: [], mergePolicy: [], autoAnswers: [], memorySuggestions: [], skillOffers: [], automations: [], bots: [], scripts: [], afterMerge: {}, appBehind: null, runs: [],
     decisions: [{
       id: 'ex-d', source: 'permission', workerId: 'W-02', taskId: 'T-0002', title: x.perm, detail: x.what, code: 'npm install --save-dev markdown-link-check',
       options: [{ label: ALLOW }, { label: ALLOW_TASK }, { label: DENY }],

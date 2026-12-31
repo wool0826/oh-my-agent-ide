@@ -1,10 +1,11 @@
 // The chat composer's "/" list (decision 275, T-0331): "/" at the start of a line lists the Dispatcher's commands and
 // the skills (shared/skills.ts).
+import { IDE_SKILL_NAMES } from './ideSkills';
 import { skillKey, type SkillInfo } from './skills';
 import { closestFirst } from './slashRank';
 
-/** The commands the "/" list has. */
-export const BUILTIN_COMMANDS = ['compact', 'new'] as const;
+/** The commands the "/" list has: the conversation's own, then those for work on the IDE (shared/ideSkills.ts). */
+export const BUILTIN_COMMANDS = ['compact', 'new', ...IDE_SKILL_NAMES] as const;
 export type BuiltinCommand = (typeof BUILTIN_COMMANDS)[number];
 
 /**

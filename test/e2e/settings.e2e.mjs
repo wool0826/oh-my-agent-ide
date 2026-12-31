@@ -905,7 +905,7 @@ flow('Settings lists thirteen panes under four headings, every setting sits in o
     display: ['set-theme', 'set-font', 'set-fsize'],
     alerts: ['set-noti', 'set-nres', 'set-qfrom', 'set-sound', 'set-dsound', 'set-vol'],
     voice: ['set-von'],
-    memory: ['set-mem', 'set-msug', 'set-crules', 'set-cmem', 'set-cdir'],
+    memory: ['set-mem', 'set-msug', 'set-sksug', 'set-crules', 'set-cmem', 'set-cdir'],
     integrations: ['set-gh', 'set-jurl', 'set-jmail', 'set-jtok', 'tg-on', 'set-cconn', 'set-creply'],
     about: ['pre-rows', 'set-ver-v', 'set-upd', 'set-diag'],
   };
