@@ -227,7 +227,7 @@ export class Dispatcher {
     if (asked) answerInChat(asked.id, words);
     const mockup = asked ? [mockupNote(asked, words, store.data.tasks), pickNote(asked.id, automations.loops())].filter(Boolean).join('\n') : '';
     // A reply to a message with reply buttons is its answer (T-0871); any other message leaves them, and lists them.
-    if (via !== 'auto') replies.repliedTo(replyTo);
+    if (user) this.repliedTo(replyTo);
     const cards = user ? [openCardsNote(store.data.decisions), replies.repliesNote()].filter(Boolean).join('\n\n') : '';
     // A short or pointing request comes with what it most likely means (T-0423); a reply to a card is about that card.
     const target = user && !asked ? scopeNote({ text: fakeMode() ? withoutFakeScript(text) : text, files: attached, tasks: store.data.tasks, screen, now: Date.now(), reply: replyTo ? store.task(replyTo) ?? null : null }) : '';
@@ -283,6 +283,7 @@ export class Dispatcher {
 
   // ./dispatcher/replies.ts
   answered(...a: Rest<typeof replies.answered>) { replies.answered(this, ...a); }
+  repliedTo(id: string | null) { replies.repliedTo(this, id); }
   turnReplied(ok: boolean) { replies.turnReplied(this, ok); }
   suggestReplies(...a: Rest<typeof replies.suggestReplies>) { return replies.suggestReplies(this, ...a); }
   closeReplies(...a: Rest<typeof replies.closeReplies>) { return replies.closeReplies(this, ...a); }

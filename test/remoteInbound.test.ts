@@ -33,7 +33,7 @@ function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: b
       return { held: !!o.held };
     },
     // Chat item c-1 has one press left, as the app takes the buttons off with it.
-    pressReply: (id, n, m) => { if (id !== 'c-1' || log.suggested.length) return false; log.suggested.push([id, n, m]); return true; },
+    pressReply: (id, n, m) => { if (id !== 'c-1' || log.suggested.length) return null; log.suggested.push([id, n, m]); return { held: !!o.held }; },
     files: () => o.files ?? true,
     fetchFile: async (file) => {
       if (o.fetchFail) throw new Error('network');
@@ -140,6 +140,9 @@ test('remoteInbound: a suggested reply is sent once and its buttons go; with req
   assert.deepEqual(log.suggested, [['c-1', 0, 70]]);
   assert.deepEqual(log.acks.map(([, text]) => text), [undefined, 'tg.r.handled']);
   assert.deepEqual(log.cleared, [70, 70]);
+  const limited = setup({ held: true });
+  await limited.inbound.handle(press(button.data!, 70));
+  assert.equal(limited.log.acks[0][1], 'tg.r.held', 'it waits for a usage limit, and says so');
   const off = setup({ requests: false });
   await off.inbound.handle(press(button.data!, 70));
   assert.deepEqual([off.log.suggested, off.log.cleared], [[], []]);

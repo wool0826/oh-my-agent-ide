@@ -14,6 +14,8 @@ export class TurnReplies {
   wanted: SuggestedReply[] | null = null;
   last: ChatItem | null = null;
   phone: ChatItem | null = null;
+  /** Messages the user replied to meanwhile: answered before their buttons came. */
+  answered = new Set<string>();
 }
 
 /** Takes the buttons off a message, here and on the phone. */
@@ -51,9 +53,9 @@ const toPhone = (c: ChatItem) => tellRemote({ type: 'reply', id: c.id, text: c.t
 
 /** The turn is over: its last answer gets the buttons, unless it was cut off or a card of it asks already. */
 export function turnReplied(disp: Dispatcher, ok: boolean) {
-  const { wanted, last, phone } = disp.replies;
+  const { wanted, last, phone, answered: early } = disp.replies;
   disp.replies = new TurnReplies();
-  if (ok && wanted && last && !disp.turnCards.length) {
+  if (ok && wanted && last && !disp.turnCards.length && !early.has(last.id)) {
     last.replies = wanted;
     tidyReplies();
     store.changed();
@@ -62,7 +64,8 @@ export function turnReplied(disp: Dispatcher, ok: boolean) {
 }
 
 /** The user replied to message `id`: that answers it. */
-export function repliedTo(id: string | null) {
+export function repliedTo(disp: Dispatcher, id: string | null) {
+  if (id) disp.replies.answered.add(id);
   const c = id ? store.data.chat.find((x) => x.id === id) : null;
   if (c?.replies) close(c);
 }
@@ -74,7 +77,8 @@ export function pressReply(disp: Dispatcher, id: string, n: number, via: 'deskto
   const r = c && repliesOpen(c, Date.now()) ? c.replies![n] : undefined;
   if (!c || !r) return false;
   disp.send(withReply({ who: 'Dispatcher', quote: c.text }, replyWords(r)), [], c.id, via);
-  return true;
+  // With no account nothing reads it, so it answered nothing and the buttons are still there.
+  return !c.replies;
 }
 
 /** The open buttons, as a user message tells the Dispatcher of them. */

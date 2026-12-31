@@ -25,8 +25,8 @@ export interface InboundDeps {
    * `msg`: the phone's message, which the answer replies to.
    */
   toDispatcher(text: string, replyTo: string | null, files: string[], msg?: number): { held: boolean };
-  /** Sends suggested reply `n` of the Dispatcher's message `id`; false when it can no longer be pressed. */
-  pressReply(id: string, n: number, msg?: number): boolean;
+  /** Sends suggested reply `n` of the Dispatcher's message `id` (`held` as in toDispatcher); null when it can no longer be pressed. */
+  pressReply(id: string, n: number, msg?: number): { held: boolean } | null;
   /** Photos and files from the phone are taken. */
   files(): boolean;
   /** Downloads a file the owner sent and writes it on the computer; its path there. */
@@ -222,7 +222,8 @@ export class Inbound {
       // A suggested reply (T-0871): sent as the owner's reply to that answer, once; answered already, only its buttons go.
       if (!this.d.requests()) note = say('tg.r.locked');
       else {
-        note = this.d.pressReply(p.id, p.n, msg) ? undefined : say('tg.r.handled');
+        const sent = this.d.pressReply(p.id, p.n, msg);
+        note = !sent ? say('tg.r.handled') : sent.held ? say('tg.r.held') : undefined;
         if (msg !== undefined) this.d.clearButtons(msg);
       }
     } else if (p?.kind === 'show') {

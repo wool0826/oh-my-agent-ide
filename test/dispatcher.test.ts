@@ -901,6 +901,48 @@ test('reply buttons go under the turn\'s last message, and under none of a turn 
   assert.equal(store.data.chat.filter((c) => c.replies).length, 0, 'a cleared conversation leaves none');
 });
 
+test('reply buttons of a turn that never ended go nowhere, and what it said still reaches the phone (T-0871)', () => {
+  store.data.decisions = [];
+  store.data.chat = [];
+  const s = () => dispatcher.session as unknown as { busy: boolean; handle(m: unknown): void; ev: { onStatus(st: string, text: string): void; onLimited(): void } };
+  const says = (text: string) => s().handle({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text }] } });
+  const half = (text: string) => { dispatcher.send('Go', [], null, 'telegram'); dispatcher.suggestReplies([{ label: 'Done' }]); says(text); };
+  half('Cut off.');
+  assert.deepEqual(phone, [], 'it waits for the buttons');
+  s().busy = false;
+  s().ev.onStatus('idle', '');
+  s().ev.onLimited();
+  assert.deepEqual(phone, ['Cut off.']);
+  dispatcher.cutOff = false;
+  // The process died: idle, with no end of the turn.
+  half('Died.');
+  s().busy = false;
+  s().ev.onStatus('idle', '');
+  dispatcher.send('Something else', [], null, 'telegram');
+  turn('Sure.');
+  assert.deepEqual(phone, ['Cut off.', 'Died.', 'Sure.']);
+  assert.equal(store.data.chat.filter((c) => c.replies).length, 0);
+});
+
+test('a reply sent before the buttons came answers the message, so none are put on; with no account nothing is answered (T-0871)', () => {
+  store.data.decisions = [];
+  store.data.chat = [];
+  dispatcher.send('Go');
+  dispatcher.suggestReplies([{ label: 'Done' }]);
+  (dispatcher.session as unknown as { handle(m: unknown): void }).handle({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Tell me when.' }] } });
+  dispatcher.send('It is done', [], lastSaid().id);
+  (dispatcher.session as unknown as { ev: { onTurnEnd(r: { queued: boolean }): void } }).ev.onTurnEnd({ queued: true });
+  assert.equal(lastSaid().replies, undefined);
+  turn('Good.');
+  const login = asks('Log in, please.', 'Logged in');
+  const accs = loadSettings().accounts;
+  loadSettings().accounts = [];
+  dispatcher.close();
+  assert.equal(dispatcher.pressReply(login.id, 0), false);
+  assert.equal(login.replies?.length, 1);
+  loadSettings().accounts = accs;
+});
+
 /** A second Claude account for the tests that pin a task to one (T-0334); removed again by `drop`. */
 function teamB(extra: Record<string, unknown> = {}) {
   loadSettings().accounts.push({ id: 'acc-b', label: 'TEAM-B', kind: 'login', plan: 'team', provider: 'claude', fiveHour: { utilization: null, resetsAt: null }, sevenDay: { utilization: null, resetsAt: null }, limitedUntil: null, ...extra } as never);

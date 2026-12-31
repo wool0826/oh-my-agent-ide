@@ -45,7 +45,7 @@ export function wireRemote() {
       outbox.replyHint = msg;
       const sent = dispatcher.pressReply(id, n, 'telegram');
       if (!sent) outbox.replyHint = was;
-      return sent;
+      return sent ? { held: dispatcher.holding } : null;
     },
     stop: async () => {
       const was = dispatcher.busy;

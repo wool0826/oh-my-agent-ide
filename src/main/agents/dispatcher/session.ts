@@ -143,6 +143,8 @@ export function sessionEvents(disp: Dispatcher): SessionEvents {
     },
     onLimited: () => {
       disp.cutOff = true;
+      // What it said already does not wait for the reset to reach the phone.
+      disp.turnReplied(false);
       store.event(t('ev.limitPaused', { time: limitResetText(accounts.nextFreeAt(disp.provider)) }), { k: 'limitPaused', note: limitResetText(accounts.nextFreeAt(disp.provider)) });
     },
   };
