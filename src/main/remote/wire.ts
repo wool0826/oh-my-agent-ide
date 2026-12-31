@@ -15,7 +15,7 @@ import { telegram } from './telegramLink';
 import { onDecisionEdited, onDecisionSettled, stepDecision } from '../decisions';
 import { sendParts, userAnswer } from '../ipc/decisions';
 import { remoteChoices, shownAnswer } from '../../shared/remoteDecision';
-import { rerunTask } from '../ipc/workers';
+import { rerunTask } from '../rerun';
 import { openOnScreen } from '../notify';
 import { automations } from '../automations';
 import { bots } from '../bots';

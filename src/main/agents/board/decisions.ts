@@ -10,7 +10,11 @@ import { BRIEF_MAX } from '../../../shared/brief';
 import { recommendedOf } from '../../../shared/recommend';
 import { KEY_MAX, PARTS_MAX } from '../../../shared/decisionParts';
 import { mockupNote } from '../../../shared/mockupPick';
+import { commandRefusal } from '../../../shared/changeCard';
+import { redactCommand } from '../../../shared/diagnostics';
+import { SCRIPT_CMD_MAX, SCRIPT_NAME_MAX, cleanScript, sameScript, sortScripts } from '../../../shared/scripts';
 import { ok, fail } from './reply';
+import { cardSaid, needsWord, noRepo, userSaid } from './word';
 import { deadlineFields, CardError, deadlineSaid } from '../dispatcher/cards';
 import type { Dispatcher } from '../dispatcher';
 
@@ -91,7 +95,33 @@ export function decisionsTools(d: Dispatcher) {
       const left = notSentNote(r.skipped);
       return ok(r.phone ? `Shown in the chat and sent to the phone.${left ? ` ${left}` : ''}` : 'Shown in the chat; Telegram is not connected, so it did not go to the phone.');
     }),
-    tool('run_script', 'Ask to run one of the user\'s saved scripts (the Scripts tab, the ones they run themselves as [Shell run]), such as "deploy" or "release". It never runs at once: a card in the inbox and on the phone shows the exact command, and only the user\'s own approval runs it, never an answer on their behalf, also while they are away. Once it has run, its output comes to you as a [Shell run]; a "[Decision answer]" means it was not run (declined, or the user wrote words with their yes: follow those, and ask again if it should still run). Only a saved script by its name; no other command.', {
+    tool('saved_scripts', 'List the user\'s saved scripts with their commands, save one (new, or a new command for the one of that name and place), or remove one. Saving and removing wait for the user\'s own press on a card that shows the exact command. Only when the user asks. To run one, use run_script.', {
+      action: z.enum(['list', 'save', 'remove']),
+      name: z.string().optional(),
+      command: z.string().optional().describe('With save: the whole command.'),
+      repo: z.string().optional().describe('Where it runs: a repository name; left out, the IDE home.'),
+      why: z.string().optional().describe(`For the card, one line in ${langName()}, a phrase.`),
+      user_said: userSaid,
+    }, async (a) => {
+      const all = store.data.scripts ?? [];
+      if (a.action === 'list') return ok(sortScripts(all).map((s) => `- "${s.name}" (${s.repo || 'IDE home'})\n${redactCommand(s.cmd).split('\n').map((l) => `    ${l}`).join('\n')}`).join('\n') || 'No saved scripts.');
+      const no = needsWord(d, a.user_said, `a saved script's ${a.action === 'save' ? 'command' : 'removal'}`);
+      if (no) return fail(no);
+      const repo = a.repo?.trim() ? store.repo(a.repo.trim())?.name : '';
+      if (repo === undefined) return fail(noRepo(a.repo!));
+      const name = (a.name ?? '').replace(/\s+/g, ' ').trim();
+      const has = all.find((s) => sameScript(s, { name, repo }));
+      if (a.action === 'remove') {
+        if (!has) return fail(`No saved script "${name}" in ${repo || 'the IDE home'}.`);
+        return ok(cardSaid(d.askChange({ items: [{ kind: 'script', id: has.id, name: has.name, repo: has.repo, from: has.cmd, to: null }] }, a.why), `remove the script "${has.name}"`));
+      }
+      const bad = name.length > SCRIPT_NAME_MAX ? `The name is longer than ${SCRIPT_NAME_MAX} characters.` : commandRefusal((a.command ?? '').replace(/\r\n?/g, '\n'), SCRIPT_CMD_MAX);
+      const v = cleanScript({ name, cmd: a.command, repo });
+      if (bad || !v.ok) return fail(`Nothing was posted. ${bad ?? 'save needs a name and a command.'}`);
+      if (has?.cmd === v.value.cmd) return ok(`"${has.name}" has that command already.`);
+      return ok(cardSaid(d.askChange({ items: [{ kind: 'script', id: has?.id ?? null, name: has?.name ?? v.value.name, repo, from: has?.cmd ?? null, to: v.value.cmd }] }, a.why), `save the script "${has?.name ?? v.value.name}"`));
+    }),
+    tool('run_script','Ask to run one of the user\'s saved scripts (the Scripts tab, the ones they run themselves as [Shell run]), such as "deploy" or "release". It never runs at once: a card in the inbox and on the phone shows the exact command, and only the user\'s own approval runs it, never an answer on their behalf, also while they are away. Once it has run, its output comes to you as a [Shell run]; a "[Decision answer]" means it was not run (declined, or the user wrote words with their yes: follow those, and ask again if it should still run). Only a saved script by its name; no other command.', {
       script_name: z.string().describe('The saved script\'s name.'),
       repo: z.string().optional().describe('Where it runs: a repository name, or "" for the IDE home. Needed only when scripts in several places share the name.'),
       why: z.string().optional().describe(`One line in ${langName()}, a phrase: why it should run now.`),

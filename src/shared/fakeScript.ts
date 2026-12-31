@@ -63,6 +63,8 @@ export type FakeStep =
   | { do: 'mcp'; tool: string }
   /** Dispatcher only: sleep_when_done with on (`@fake sleep on`) or off; the turn says its answer. */
   | { do: 'sleep'; on: boolean }
+  /** Dispatcher only: one of its board tools called with JSON arguments (`@fake board repo_settings {…}`); the turn says its answer. */
+  | { do: 'board'; tool: string; args: Record<string, unknown> }
   /** The turn ends in an error. */
   | { do: 'fail'; message: string };
 
@@ -182,12 +184,16 @@ export function parseFakeScript(text: string): FakeStep[] {
       case 'servers': out.push({ do: 'servers' }); break;
       case 'mcp': if (head) out.push({ do: 'mcp', tool: head }); break;
       case 'sleep': if (arg === 'on' || arg === 'off') out.push({ do: 'sleep', on: arg === 'on' }); break;
+      case 'board':
       case 'bot': {
-        // "@fake bot dry-run|propose {json}"
-        if (head !== 'dry-run' && head !== 'propose') break;
+        // "@fake bot dry-run|propose {json}", "@fake board <tool> {json}"
+        const board = m[1].toLowerCase() === 'board';
+        if (!head) break;
         let args: unknown;
         try { args = tail ? JSON.parse(tail) : {}; } catch { break; }
-        if (args && typeof args === 'object' && !Array.isArray(args)) out.push({ do: 'bot', tool: head, args: args as Record<string, unknown> });
+        if (!args || typeof args !== 'object' || Array.isArray(args)) break;
+        if (board) out.push({ do: 'board', tool: head, args: args as Record<string, unknown> });
+        else if (head === 'dry-run' || head === 'propose') out.push({ do: 'bot', tool: head, args: args as Record<string, unknown> });
         break;
       }
       default: break;

@@ -3,19 +3,13 @@ import path from 'node:path';
 import { ASSIGN_MODES, type AssignMode } from '../../shared/accountPause';
 import { app, clipboard, dialog } from 'electron';
 import { handle, type IpcContext } from './handle';
-import { loadSettings, updateSettings } from '../settings';
-import { paths } from '../paths';
+import { initSettingsSave, saveSettingsPatch } from '../settingsSave';
 import { accounts } from '../accounts';
-import { syncMemory } from '../memory';
 import { dispatcher } from '../agents/dispatcher';
-import { workers } from '../agents/workers';
 import { uiValues } from '../uiValues';
 import { soundData, SOUND_EXTS } from '../notify';
 import { claudeHome, ruleFiles } from '../claudeContext';
 import { listModels } from '../models';
-import { checkUpdate, followSource, followUpdateSetting, sourceInUse } from '../update';
-import { sourcePick } from '../../shared/update';
-import { syncQuickKey } from '../quick';
 import { runPreflight } from '../preflight';
 import { exportDiagnostics } from '../diagnostics';
 import { fakeMode } from '../fake';
@@ -36,49 +30,9 @@ export function registerSettingsIpc(ctx: IpcContext) {
   handle('clipboard:write', async (text: string) => { await clipboard.writeText(String(text)); });
   // Cut, copy or paste in the field with the focus, for a field's right-click menu (shared/editMenu.ts).
   handle('edit:do', (cmd: EditCmd) => { if (EDIT_CMDS.includes(cmd)) ctx.win()?.webContents[cmd](); });
-  handle('settings:save', (patch: Partial<SettingsView>) => {
-    const before = loadSettings();
-    // Compared with the folder in use: changing it and back again needs no restart.
-    const homeChanged = !!patch.home && patch.home !== paths().home;
-    const langChanged = (!!patch.language && patch.language !== before.language)
-      || (patch.claudeRules !== undefined && patch.claudeRules !== before.claudeRules)
-      || (patch.claudeMemory !== undefined && patch.claudeMemory !== before.claudeMemory)
-      || (patch.claudeConnectors !== undefined && patch.claudeConnectors !== before.claudeConnectors)
-      || (patch.artifactAutoReply !== undefined && patch.artifactAutoReply !== before.artifactAutoReply)
-      || (!!patch.dispatcherEffort && patch.dispatcherEffort !== before.dispatcherEffort)
-      || (!!patch.dispatcherModel && patch.dispatcherModel !== before.dispatcherModel)
-      || (patch.effortPerTask !== undefined && patch.effortPerTask !== before.effortPerTask);
-    const moreWorkers = patch.maxWorkers !== undefined && patch.maxWorkers > before.maxWorkers;
-    const remoteChanged = patch.memoryRemote !== undefined && patch.memoryRemote.trim() !== before.memoryRemote.trim();
-    const checkOn = patch.updateCheck === true && !before.updateCheck;
-    // The window sends the source it shows with every save: only a different one is the user's pick (T-0519).
-    const picked = sourcePick(patch.updateSource, sourceInUse());
-    delete patch.updateSource;
-    delete patch.updateSourcePicked;
-    if (picked) Object.assign(patch, { updateSource: picked, updateSourcePicked: true });
-    const sourceChanged = picked !== null;
-    const usageEvery = patch.usageRefreshMins !== undefined && patch.usageRefreshMins !== before.usageRefreshMins;
-    updateSettings(patch);
-    if (patch.updateCheck !== undefined) followUpdateSetting();
-    if (sourceChanged) followSource();
-    else if (checkOn) void checkUpdate();
-    // The next round counts from now at the new interval (or there is none when it is only by hand).
-    if (usageEvery) accounts.arm();
-    // The hold near the usage limit switched off, or its level moved: held tasks are looked at again (T-0579).
-    if (patch.usageHold !== undefined || patch.usageHoldAt !== undefined) workers.sweepNear();
-    const quickKeyOk = syncQuickKey(ctx.here);
-    if (patch.theme !== undefined || patch.themeLight !== undefined || patch.themeDark !== undefined || patch.customThemes !== undefined) ctx.applyTheme();
-    ctx.syncTray();
-    ctx.syncLoginItem();
-    ctx.syncAwake();
-    if (langChanged) dispatcher.refreshContext();
-    // A new address is tried at once, so a wrong one shows its error here and not at the next memory write.
-    if (remoteChanged) void syncMemory();
-    // A higher limit starts tasks waiting for a slot now; a lower one stops nothing that runs.
-    if (moreWorkers) workers.fillSlots();
-    ctx.pushState(); // apply changed settings (language, font) right away
-    return { restart: homeChanged, quickKeyOk };
-  });
+  // Saved, and what follows from it done, as for the Dispatcher's app_settings (main/settingsSave.ts).
+  initSettingsSave({ ...ctx, refreshContext: () => dispatcher.refreshContext() });
+  handle('settings:save', (patch: Partial<SettingsView>) => saveSettingsPatch(patch));
   // The UI values (T-0760): a draft with the page's panel widths, the change on trial kept, the last change undone, all reset.
   handle('ui:apply', (draft: unknown, widths: { side: number; ins: number }) => uiValues.apply(draft, { side: Number(widths?.side), ins: Number(widths?.ins) }));
   handle('ui:keep', () => uiValues.keep());

@@ -6,6 +6,7 @@ import type { PaceSamples } from './usagePace';
 import type { TryView } from './tryBranch';
 import type { UpdateView } from './update';
 import type { UpdateAsk } from './updateApp';
+import type { ChangeAsk } from './changeCard';
 import type { SettingsView } from './settingsTable';
 import type { ChatEv } from './chatEvents';
 import type { SuggestedReply } from './suggestedReplies';
@@ -651,6 +652,8 @@ export interface Decision {
   fullRun?: { repo: string; commit: string } | null;
   /** dispatcher: the start card of a loop (T-0687, shared/loopStart.ts); it starts on the user's own press only, as the card then reads. */
   loopStart?: LoopStart | null;
+  /** dispatcher: a command to keep, a removal or a guarded setting it proposes (T-0881, shared/changeCard.ts); in place on the user's own press only, as shown here. */
+  change?: ChangeAsk | null;
   /** dispatcher: the questions of a card that asks several, answered one at a time (T-0500); `options` is then empty. */
   parts?: DecisionPart[];
   /** parts: the step the card shows, 0…parts.length - 1 a question, parts.length the summary before sending. */

@@ -8,7 +8,7 @@ import { AgentSession } from '../src/main/agents/session';
 import { workers } from '../src/main/agents/workers';
 import { automations } from '../src/main/automations';
 import { answer, createDecision } from '../src/main/decisions';
-import { rerunTask } from '../src/main/ipc/workers';
+import { rerunTask } from '../src/main/rerun';
 import { loops } from '../src/main/loops';
 import { store } from '../src/main/store';
 import { roundOf, usersPick } from '../src/shared/loops';

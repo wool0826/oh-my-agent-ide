@@ -61,10 +61,11 @@ export function answersByReply(d: Pick<Decision, 'source'> & Partial<Pick<Decisi
 
 /**
  * Would these words, in reply to a saved script's card, run it (T-0605)? They do not from the phone: the message they
- * reply to may have shown only part of the script, so it runs from its own Run button, under the whole of it.
+ * reply to may have shown only part of the script, so it runs from its own Run button, under the whole of it. The same
+ * for a change the Dispatcher proposes (T-0881).
  */
-export function wordsRunScript(d: Partial<Pick<Decision, 'script'>> & Pick<Decision, 'options'>, text: string): boolean {
-  return !!d.script && text.trim() === d.options[0]?.label.trim();
+export function wordsRunScript(d: Partial<Pick<Decision, 'script' | 'change'>> & Pick<Decision, 'options'>, text: string): boolean {
+  return !!(d.script || d.change) && text.trim() === d.options[0]?.label.trim();
 }
 
 /** The held messages' buttons (remote/inbound.ts): send them, or drop them. */

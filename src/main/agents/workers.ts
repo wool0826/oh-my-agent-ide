@@ -537,7 +537,7 @@ export class WorkerManager {
   sweepWaiting(now?: number) { return queue.sweepWaiting(this, now); }
   /** Tasks held near the usage limit start when their hold is over (T-0579). */
   sweepNear(now?: number) { return queue.sweepNear(this, now); }
-  startNow(id: string) { return queue.startNow(this, id); }
+  startNow(id: string, by?: 'user' | 'dispatcher') { return queue.startNow(this, id, by); }
   usageHoldFor(task: Task, model: string) { return queue.usageHoldFor(task, model); }
   sweepStalled(now?: number) { return queue.sweepStalled(this, now); }
   compactIdle(now?: number) { return queue.compactIdle(this, now); }

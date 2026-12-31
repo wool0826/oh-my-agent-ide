@@ -430,20 +430,21 @@ export class SendQueue {
  * A decision as news: its options with their descriptions and the recommended mark, its one-line fields, and the
  * pages its refs name (T-0461). A file on the computer is not linked: the phone cannot open it.
  */
-export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 'title' | 'detail' | 'options' | 'code'> & Partial<Pick<Decision, 'brief' | 'refs' | 'script' | 'parts' | 'step' | 'deadline'>> & { taskId?: string | null }, choices: Choice[] = [], repo: string | null = null): RemoteNews {
+export function decisionNews(d: Pick<Decision, 'id' | 'source' | 'workerId' | 'title' | 'detail' | 'options' | 'code'> & Partial<Pick<Decision, 'brief' | 'refs' | 'script' | 'change' | 'parts' | 'step' | 'deadline'>> & { taskId?: string | null }, choices: Choice[] = [], repo: string | null = null): RemoteNews {
   const links = [...new Set((d.refs ?? []).map((r) => r.url).filter((u): u is string => !!u))];
   // Its images on this computer go after the card as photos (T-0492).
   const files = refImages(d.refs);
   // What a permission (T-0548) or a saved script (run_script, T-0486) would run: whole, every line as it is, or not at
-  // all, and then it has no buttons (offersAnswers).
-  const command = (d.source === 'permission' || d.script) && d.code?.trim() && d.code.length <= PHONE_COMMAND_MAX ? d.code : null;
+  // all, and then it has no buttons (offersAnswers). A change the Dispatcher proposes (T-0881) goes as a script does.
+  const script = d.script || d.change;
+  const command = (d.source === 'permission' || script) && d.code?.trim() && d.code.length <= PHONE_COMMAND_MAX ? d.code : null;
   // A script too long for that shows how it begins; it is run on the computer (T-0605).
-  const detail = d.script && d.code && !command ? [d.detail, d.code].filter(Boolean).join('\n\n') : d.detail;
+  const detail = script && d.code && !command ? [d.detail, d.code].filter(Boolean).join('\n\n') : d.detail;
   return {
     type: 'decision', id: d.id, source: d.source, who: d.workerId, title: d.title, detail,
     options: d.options.map((o) => ({ label: o.label, ...(o.description ? { description: o.description } : {}), ...(o.recommended ? { recommended: true } : {}) })),
     choices, plan: d.source === 'plan' ? d.code ?? undefined : undefined, task: d.taskId ?? null, repo,
-    ...(d.brief ? { brief: d.brief } : {}), ...(links.length ? { links } : {}), ...(d.script ? { script: true } : {}),
+    ...(d.brief ? { brief: d.brief } : {}), ...(links.length ? { links } : {}), ...(script ? { script: true } : {}),
     ...(files.length ? { files } : {}),
     ...(d.parts?.length ? { parts: d.parts, step: d.step ?? 0 } : {}),
     ...(d.deadline && !d.deadline.hit ? { deadline: { at: d.deadline.at, option: deadlineOption(d) } } : {}),

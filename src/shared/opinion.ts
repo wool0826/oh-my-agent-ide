@@ -76,8 +76,8 @@ export function toldAnswer(options: Decision['options'], ans: string, heard: str
   return own ? `${alone ? heard.replace(ans, () => NO_PICK) : heard}\n${own}` : heard;
 }
 
-/** Cards with options that make the app itself act: run a script, update the app or start a loop (the first one), settle a held merge or a full run that did not finish. */
-type Acting = Pick<Decision, 'options'> & Partial<Pick<Decision, 'script' | 'appUpdate' | 'loopStart' | 'mergeHold' | 'fullRun'>>;
+/** Cards with options that make the app itself act: run a script, update the app, start a loop or put a proposed change in place (the first one), settle a held merge or a full run that did not finish. */
+type Acting = Pick<Decision, 'options'> & Partial<Pick<Decision, 'script' | 'appUpdate' | 'loopStart' | 'change' | 'mergeHold' | 'fullRun'>>;
 /**
  * Whether the app holds back what the option would make it do: words came with it, and only the Dispatcher can tell
  * whether they change it ("Run", "but after lunch").
@@ -86,7 +86,7 @@ export function heldByWords(d: Acting, ans: string, words: string): boolean {
   if (!words.trim()) return false;
   if (d.mergeHold) return !!holdActOf(d.mergeHold, ans, d.options.map((o) => o.label));
   if (d.fullRun) return d.options.some((o) => o.label === ans);
-  return !!(d.script || d.appUpdate || d.loopStart) && ans === d.options[0]?.label;
+  return !!(d.script || d.appUpdate || d.loopStart || d.change) && ans === d.options[0]?.label;
 }
 /** What stands after the option the Dispatcher hears then. */
 export const HELD_BACK = '(not done yet: the user wrote words with it, so the app did nothing; follow the words, and ask again if it should still be done)';

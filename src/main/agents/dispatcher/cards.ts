@@ -8,6 +8,7 @@ import { notifyPhone } from '../../remote/bridge';
 import type { Skipped } from '../../../shared/tgAttach';
 import { DEADLINE_MAX_MIN, DEADLINE_MIN_MIN, RECOMMENDED, deadlineClock, deadlineFrom, deadlineOption, defaultAnswer, type DeadlineAsk } from '../../../shared/decisionDeadline';
 import { cardRefusal, closeRefusal, editedCard, findScript, keepNotes, noteKey, noteMessage, noteText, notifyVerdict, type CardEdit } from '../../../shared/boardAsks';
+import { askCode, askDetail, askWords, sameAsk, type ChangeAsk } from '../../../shared/changeCard';
 import { t } from '../../i18n';
 import { oneLine } from '../../util';
 import { type Decision } from '../../../shared/types';
@@ -149,6 +150,23 @@ export async function askUpdate(disp: Dispatcher, a: { why?: string }): Promise<
   });
   disp.linkTurn(null, card.id);
   return { id: card.id, wait };
+}
+
+/**
+ * A change that waits for the user's own press (T-0881): the card shows exactly what would be stored or removed, and
+ * main/changeCard.ts puts it in place on its first option only.
+ */
+export function askChange(disp: Dispatcher, ask: ChangeAsk, why?: string): { id: string; again?: boolean } {
+  const open = store.data.decisions.find((x) => x.status === 'pending' && x.change && sameAsk(x.change, ask));
+  if (open) return { id: open.id, again: true };
+  const w = askWords(t, ask);
+  const card = createDecision({
+    source: 'dispatcher', workerId: null, taskId: null, title: w.title, detail: askDetail(t, ask), code: askCode(t, ask),
+    options: [{ label: w.yes }, { label: w.no }], questionKey: null,
+    reason: dispatcherReason(t, why), brief: dispatcherBrief({ why }), msgs: [...disp.turnMsgs], userOnly: true, change: ask,
+  });
+  disp.linkTurn(null, card.id);
+  return { id: card.id };
 }
 
 /** A message or a card of the turn in progress: each card of the turn keeps the ids of the turn's messages. */
