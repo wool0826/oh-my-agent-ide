@@ -478,8 +478,8 @@ flow('"/" at the start of a line lists the commands, narrows as typed and sends 
   const rows = () => app.evaluate("return [...document.querySelectorAll('#cpop-chat .cpop-it')].map((r) => (r.classList.contains('on') ? '*' : '') + r.querySelector('span').textContent)");
   // The commands, under their heading, the first chosen; no saved prompts and no "save" row (T-0331).
   await set('/');
-  await app.until("document.querySelectorAll('#cpop-chat .cpop-it').length === 2", 'the commands');
-  assert.deepEqual(await rows(), ['*Compact conversation', 'New session']);
+  await app.until("document.querySelectorAll('#cpop-chat .cpop-it').length === 5", 'the commands');
+  assert.deepEqual(await rows(), ['*Compact conversation', 'New session', 'Tidy memory', 'Compact records', 'Work status']);
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#cpop-chat .cpop-h')].map((h) => h.textContent)"), ['Commands']);
   // "/n" narrows; "a /n" opens nothing.
   await set('/n');

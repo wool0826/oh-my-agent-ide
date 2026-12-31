@@ -654,6 +654,8 @@ export interface Decision {
   loopStart?: LoopStart | null;
   /** dispatcher: a command to keep, a removal or a guarded setting it proposes (T-0881, shared/changeCard.ts); in place on the user's own press only, as shown here. */
   change?: ChangeAsk | null;
+  /** dispatcher: the app's command the card is from (T-0877, shared/ideSkills.ts) and its copy of memory, told again with the answer. */
+  ideCommand?: { name: string; backup: string } | null;
   /** dispatcher: the questions of a card that asks several, answered one at a time (T-0500); `options` is then empty. */
   parts?: DecisionPart[];
   /** parts: the step the card shows, 0…parts.length - 1 a question, parts.length the summary before sending. */
@@ -867,6 +869,27 @@ export interface MemorySuggestion {
   /** The saved entry most like it (shared/memoryEdit.ts nearEntry), which Replace takes the place of (T-0393). */
   near?: string;
 }
+
+/** A "Save as a skill?" card (T-0875, shared/skillSuggest.ts), kept once answered so its kind of work is not offered again. */
+export interface SkillOffer {
+  id: string;
+  /** The skill's name; with `use`, that of the one there is already. */
+  name: string;
+  /** What it does, in one line. */
+  desc: string;
+  /** An existing skill does this work: the card only names it. */
+  use?: boolean;
+  /** The draft SKILL.md; '' once answered. */
+  md: string;
+  /** The messages it comes from, and what they asked for (newest first; none once answered). */
+  msgs: string[];
+  asks: { at: string; text: string }[];
+  status: 'pending' | 'saved' | 'dismissed';
+  createdAt: string;
+}
+
+/** The checks for repeated requests and their cards. */
+export interface SkillSuggestState { checks: { at: string; msgs: string[] }[]; offers: SkillOffer[] }
 
 export type ChatKind ='user' | 'dispatcher' | 'event' | 'result' | 'auto' | 'decision' | 'error' | 'shell';
 
@@ -1317,6 +1340,7 @@ export interface AppState {
   autoAnswers: AutoAnswer[];
   /** Pending only. */
   memorySuggestions: MemorySuggestion[];
+  skillOffers: SkillOffer[];
   /** The last CHAT_SNAPSHOT (shared/paging) chat items; older ones come from `chat:page`. */
   chat: ChatItem[];
   /** Task outcomes not cleared from the inspector (results, and errors of a task), oldest first. */

@@ -26,7 +26,7 @@ export const ACCESS: Record<SettingKey, Access> = {
   jiraUrl: 'window', jiraEmail: 'window', jiraTokenSet: 'window',
   theme: 'now', themeLight: 'now', themeDark: 'now', fontFamily: 'now', fontSize: 'now', customThemes: 'window', uiValues: 'window',
   mascot: 'now', mascotPack: 'window', mascotWander: 'now', mascotSize: 'now', mascotMotion: 'now',
-  claudeRules: 'window', claudeMemory: 'window', claudeConnectors: 'window', artifactAutoReply: 'window', memorySuggest: 'now',
+  claudeRules: 'window', claudeMemory: 'window', claudeConnectors: 'window', artifactAutoReply: 'window', memorySuggest: 'now', skillSuggest: 'now',
   shellAsk: 'card', shellProfile: 'card', shellRelay: 'card',
   background: 'now', openAtLogin: 'now', quickKey: 'now', keepAwake: 'now',
   editor: 'now', editorCmd: 'window', terminal: 'now',

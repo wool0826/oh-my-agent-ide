@@ -7,6 +7,7 @@ import { HELD_BACK, heldByWords, toldAnswer, type DraftAct } from '../../shared/
 import { dispatcher } from '../agents/dispatcher';
 import { workers } from '../agents/workers';
 import { dismissSuggestion, saveSuggestion, suggestFromCorrection, suggestFromDecision } from '../agents/memorySuggest';
+import { ideCardNote } from '../ideSkills';
 import { t } from '../i18n';
 import { nowIso, oneLine } from '../util';
 import { worthRemembering } from '../../shared/decisionMemory';
@@ -56,7 +57,7 @@ export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = f
   const change = d.change && !back ? answerChangeCard(d, ans) : null;
   const heard = change ? change : hold ? hold.heard : full ? full.heard : d.loopStart ? `${ans} (the loop "${d.loopStart.title}" on ${d.loopStart.repo} did not start; to ask with what they want changed, call start_loop again)` : back ? `${ans} ${HELD_BACK}` : update ? update.heard : run === 'changed' ? `${ans} (it did not run: the saved script was changed or removed after the card was posted; call run_script again to ask with the command as it is now)` : ans;
   // A mock-up's card (T-0520) tells the Dispatcher the mock-up task and the chosen option's link too.
-  if (d.source === 'dispatcher' && !inChat && run !== 'run') dispatcher.decisionAnswered(d.title, toldAnswer(d.options, ans, heard, say), via === 'telegram', partsNote(d.parts, ans) !== null, [mockupNote(d, ans, store.data.tasks), pickNote(d.id, automations.loops())].filter(Boolean).join('\n'), cardRequest(d));
+  if (d.source === 'dispatcher' && !inChat && run !== 'run') dispatcher.decisionAnswered(d.title, toldAnswer(d.options, ans, heard, say), via === 'telegram', partsNote(d.parts, ans) !== null, [mockupNote(d, ans, store.data.tasks), pickNote(d.id, automations.loops()), ideCardNote(d)].filter(Boolean).join('\n'), cardRequest(d));
   update?.start();
   // Permissions, plans approved as they were and other bare yes-or-no answers stay out of memory (decisionMemory.ts).
   if (worthRemembering(d)) remember('decision', `${d.workerId ?? 'Dispatcher'}: ${oneLine(d.title, 160)} → ${shown}`);

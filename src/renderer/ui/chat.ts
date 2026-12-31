@@ -88,6 +88,7 @@ import { botCardHtml } from './botCard';
 import { loopStartHtml } from './loopCard';
 import { loopOfDecision } from '../../shared/loopCard';
 import { syncWords, wordsAttrs, wordsOn } from './opinion';
+import { skillOffersHtml } from './skillSuggest';
 
 export const CI_BADGE: Record<string, [string, Key]> = { passing: ['ok', 'pr.ciPassing'], failing: ['bad', 'pr.ciFailing'], pending: ['run', 'pr.ciPending'] };
 
@@ -1420,6 +1421,7 @@ export function renderChatInspector() {
     let html = awayBackHtml() || awayHtml();
     html += comparisonsHtml();
     if (s.memorySuggestions.length) html += `<div class="sect"><div class="ins-h"><b>${t('ins.remember')}</b></div><div class="group">${s.memorySuggestions.map(sugHtml).join('')}</div></div>`;
+    html += skillOffersHtml(s.skillOffers);
     if (results.items.length) {
       html += `<div class="sect"><div class="ins-h"><b role="heading" aria-level="2">${t('ins.results')}</b><span class="gap"></span>${clearAllHtml('result')}</div><div class="group">${results.items.map((c) => {
         const x = task(c.ref);

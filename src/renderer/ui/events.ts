@@ -21,6 +21,7 @@ import { telegramChange } from './telegram';
 import { setSeen } from './diffView';
 import { exportPartChanged } from './exportMd';
 import { skillNameTyped, skillPicked } from './skillPr';
+import { draftTyped } from './skillSuggest';
 import { endSure } from './sure';
 import { renderDiff } from './workers';
 import { act } from './act';
@@ -102,6 +103,7 @@ export function windowInput(e: Event) {
   const el = e.target as HTMLInputElement;
   if (el.id === 'cmdk-q') { renderPalette(el.value); return; }
   if (el.id === 'skill-name') { skillNameTyped(el.value); return; }
+  if (el.id === 'sks-name' || el.id === 'sks-md') { draftTyped(el.id, el.value); return; }
   if (el.id === 'set-qkey') markBad(el, normalizeQuickKey(el.value) === null);
   if (el.id === 'repo-port') syncPorts();
   if (el.id === 'set-qfrom' || el.id === 'set-qto') markBad(el, !!el.value.trim() && !cleanTime(el.value));

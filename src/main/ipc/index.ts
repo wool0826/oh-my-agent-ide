@@ -10,6 +10,7 @@ import { registerAppIpc } from './app';
 import { registerTelegramIpc } from './telegram';
 import { registerBotIpc } from './bots';
 import { registerLoopIpc } from './loops';
+import { registerSkillSuggestIpc } from './skillSuggest';
 
 export type { IpcContext } from './handle';
 export { userAnswer } from './decisions';
@@ -29,4 +30,5 @@ export function registerIpc(ctx: IpcContext) {
   registerTelegramIpc();
   registerBotIpc();
   registerLoopIpc();
+  registerSkillSuggestIpc();
 }

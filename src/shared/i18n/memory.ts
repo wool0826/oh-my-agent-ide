@@ -24,6 +24,7 @@ export const en = {
   'mem.notesTitle': 'Notes',
   'mem.corrected': 'corrected',
   'mem.err.outside': 'Only files inside the memory folder can be opened.',
+  'mem.err.backup': 'Memory could not be backed up, so nothing was started ({msg})',
 };
 
 export const ko: Record<keyof typeof en, string> = {
@@ -49,4 +50,5 @@ export const ko: Record<keyof typeof en, string> = {
   'mem.notesTitle': '메모',
   'mem.corrected': '정정',
   'mem.err.outside': '메모리 폴더 안의 파일만 열 수 있어요.',
+  'mem.err.backup': '메모리를 백업하지 못해 시작하지 않았어요 ({msg})',
 };

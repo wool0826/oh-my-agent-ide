@@ -330,6 +330,11 @@ export const SETTINGS = {
     default: true,
     row: { control: 'switch', id: 'set-msug', section: 'memory.ide', label: 'set.memSuggest' },
   }),
+  /** Offer to keep a kind of work the user asked for several times as a skill (T-0875). */
+  skillSuggest: setting<boolean>({
+    default: true,
+    row: { control: 'switch', id: 'set-sksug', section: 'memory.ide', label: 'set.skillSuggest' },
+  }),
   /** A "!" run or a saved script the user ran hands its result to the Dispatcher, which takes a turn for it. */
   shellAsk: setting<boolean>({ default: true }),
   /** "!" lines, saved scripts and the side terminal run in an interactive shell with the user's rc files or PowerShell profile (shared/shell.ts shellArgs). */

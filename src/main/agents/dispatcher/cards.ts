@@ -9,6 +9,7 @@ import type { Skipped } from '../../../shared/tgAttach';
 import { DEADLINE_MAX_MIN, DEADLINE_MIN_MIN, RECOMMENDED, deadlineClock, deadlineFrom, deadlineOption, defaultAnswer, type DeadlineAsk } from '../../../shared/decisionDeadline';
 import { cardRefusal, closeRefusal, editedCard, findScript, keepNotes, noteKey, noteMessage, noteText, notifyVerdict, type CardEdit } from '../../../shared/boardAsks';
 import { askCode, askDetail, askWords, sameAsk, type ChangeAsk } from '../../../shared/changeCard';
+import { ideCardOf } from '../../ideSkills';
 import { t } from '../../i18n';
 import { oneLine } from '../../util';
 import { type Decision } from '../../../shared/types';
@@ -42,7 +43,10 @@ export function deadlineSaid(d: Decision): string {
 }
 
 /** request_decision: the card goes to the inbox, tied to this turn's messages (shared/chatAnswer.ts). */
-export function postDecision(disp: Dispatcher, a: { question: string; options?: string[]; recommended?: string; questions?: PartAsk[]; context?: string; what?: string; why?: string; risk?: string; outcome?: string; needs_user?: boolean; refs?: { link: string; name?: string; option?: string; question?: string }[]; mockup_task_id?: string } & DeadlineAsk): Decision {
+export function postDecision(disp: Dispatcher, a: { question: string; options?: string[]; recommended?: string; questions?: PartAsk[]; context?: string; what?: string; why?: string; risk?: string; outcome?: string; needs_user?: boolean; refs?: { link: string; name?: string; option?: string; question?: string }[]; mockup_task_id?: string; ide_command?: string } & DeadlineAsk): Decision {
+  // A card of the app's command (T-0877) is the user's own to answer, whatever needs_user says.
+  const ideCommand = ideCardOf(a.ide_command);
+  const userOnly = a.needs_user !== false || !!ideCommand;
   // The refs it gave, then the links its question and context name (T-0366).
   const given = (a.refs ?? []).flatMap((r) => { const ref = toRef(r.link, r.name, r.option?.trim()); return ref ? [{ ref, question: r.question }] : []; });
   // Several questions (T-0500): each keeps its own options and refs, answered one step at a time.
@@ -51,7 +55,7 @@ export function postDecision(disp: Dispatcher, a: { question: string; options?: 
   const options = parts ? [] : rankOptions((a.options ?? []).map((o) => ({ label: o })), a.recommended);
   const refs = decisionRefs({ given: multi ? multi.refs : given.map((g) => g.ref), options, texts: [a.question, a.context] });
   // A deadline (T-0513) is checked before the card is posted: Away may settle it the moment it is.
-  const dl = deadlineFrom(a, { options, ...(parts ? { parts } : {}), userOnly: a.needs_user !== false }, Date.now());
+  const dl = deadlineFrom(a, { options, ...(parts ? { parts } : {}), userOnly }, Date.now());
   if ('error' in dl) throw new CardError(dl.error);
   // The mock-up task its options come from (T-0520): named, or the one whose report named one of its refs.
   const mockup = mockupTaskOf(a.mockup_task_id, [...refs, ...(parts ?? []).flatMap((p) => ('refs' in p ? p.refs : []))], store.data.tasks);
@@ -61,11 +65,12 @@ export function postDecision(disp: Dispatcher, a: { question: string; options?: 
   const card = createDecision({
     source: 'dispatcher', workerId: null, taskId: null, title: a.question, detail: a.context ?? '', code: null,
     options, questionKey: null, reason: dispatcherReason(t, a.why),
-    brief: dispatcherBrief(a), msgs: [...disp.turnMsgs], userOnly: a.needs_user !== false,
+    brief: dispatcherBrief(a), msgs: [...disp.turnMsgs], userOnly,
     ...(refs.length ? { refs } : {}),
     ...(parts ? { parts, step: 0 } : {}),
     ...('deadline' in dl ? { deadline: dl.deadline } : {}),
     ...(mockup ? { mockupTask: mockup } : {}),
+    ...(ideCommand ? { ideCommand } : {}),
     ...(request ? { request } : {}),
   });
   disp.linkTurn(null, card.id);

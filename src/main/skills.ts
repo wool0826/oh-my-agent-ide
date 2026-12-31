@@ -25,7 +25,7 @@ function readHead(file: string): string {
   }
 }
 
-function readDir(dir: string, from: Pick<SkillInfo, 'source' | 'repo'>): SkillInfo[] {
+export function readDir(dir: string, from: Pick<SkillInfo, 'source' | 'repo'>): SkillInfo[] {
   let names: string[];
   try {
     names = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() || d.isSymbolicLink()).map((d) => d.name).sort();
@@ -49,7 +49,7 @@ function readDir(dir: string, from: Pick<SkillInfo, 'source' | 'repo'>): SkillIn
  * The user's own skills folder. Under fake agents (e2e) only one CLAUDE_CONFIG_DIR names, so a test never lists what
  * is on the machine.
  */
-function personalDir(): string | null {
+export function personalDir(): string | null {
   if (fakeMode()) return process.env.CLAUDE_CONFIG_DIR?.trim() ? path.join(process.env.CLAUDE_CONFIG_DIR.trim(), 'skills') : null;
   return path.join(claudeHome(), 'skills');
 }
