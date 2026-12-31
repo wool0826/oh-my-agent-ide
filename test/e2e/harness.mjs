@@ -68,6 +68,8 @@ export async function waitFor(check, what, ms = 20_000) {
     await sleep(100);
   }
 }
+/** How long an ended app may take to be gone before another start on its profile (T-0895: up to 16 s on a full PC). */
+const GONE_MS = 40_000;
 /** A promise that gives up after `ms`, so a window that no longer answers cannot hold a test. */
 const within = (p, ms, what) => {
   let timer;
@@ -137,6 +139,13 @@ const freePort = () => new Promise((resolve, reject) => {
   const s = net.createServer();
   s.once('error', reject);
   s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
+});
+
+/** Whether nothing listens on the port any more. */
+const portFree = (port) => new Promise((resolve) => {
+  const s = net.createServer();
+  s.once('error', () => resolve(false));
+  s.listen(port, '127.0.0.1', () => s.close(() => resolve(true)));
 });
 
 function git(cwd, ...args) {
@@ -212,7 +221,7 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
     });
   };
   let child = startApp();
-  /** Ends the app and waits until it is gone; a quit that hangs is ended for good. */
+  /** Ends the app and waits until it is gone, for a few seconds at most; a quit that hangs is ended for good. */
   const endApp = () => new Promise((r) => {
     // This app, not whichever one `child` names by the time the timer fires (restart() starts the next at once).
     const c = child;
@@ -224,6 +233,17 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
     // A gh stand-in ends with the app that ran it; one ended in the middle of a call leaves its lock (T-0674).
     fs.rmSync(`${ghFile}.lock`, { recursive: true, force: true });
   });
+  /**
+   * Ends the app for another start on its profile and port. A killed app and its processes can take many seconds to
+   * end on a busy PC, and one started before that gets neither the port nor the profile's lock (T-0895).
+   */
+  const endForNext = async () => {
+    await endApp();
+    const c = child;
+    await waitFor(async () => (c.exitCode !== null || c.signalCode !== null) && !fs.existsSync(path.join(data, 'lockfile')) && await portFree(port), 'The ended app gone, with its port and its profile free', GONE_MS);
+    // A gh stand-in it left behind may have made its lock again meanwhile.
+    fs.rmSync(`${ghFile}.lock`, { recursive: true, force: true });
+  };
 
   let ws;
   /** Ends an app that did not come up, and the error that says why; `hung` on it asks for one more start. */
@@ -669,7 +689,7 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
     async restart() {
       try { quick?.close(); } catch { /* closed */ }
       quick = null;
-      await endApp();
+      await endForNext();
       child = startApp();
       try {
         await app.reconnect(undefined, 40_000);
@@ -689,7 +709,7 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
       if (!beside) {
         try { quick?.close(); } catch { /* closed */ }
         quick = null;
-        await endApp();
+        await endForNext();
       }
       const c = startApp(more);
       return new Promise((done, fail) => {
