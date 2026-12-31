@@ -844,26 +844,54 @@ export function keepFocus(root: HTMLElement, draw: () => void) {
   }
 }
 
-/* ---------- IME composition ---------- */
+/* ---------- draws that wait: IME composition, a press on a decision card ---------- */
 
 /** The field a composition (Korean, Japanese) is going on in, from compositionstart to compositionend. */
 let composing: Element | null = null;
-/** Draws put off until that composition ends: the latest one per panel. */
+/** Draws put off until that composition or a press ends: the latest one per panel. */
 const held = new Map<Element, () => void>();
-/** The composition is over: the draws held for it run, each through its own check again (a new one may have begun). */
+/** Runs the draws held, each through its own checks again: what it waits for may go on or have begun anew. */
+function drawHeld() {
+  for (const [root, draw] of [...held]) {
+    // One before it may have drawn this root already.
+    if (held.get(root) !== draw) continue;
+    held.delete(root);
+    draw();
+  }
+}
+/** The composition is over. */
 function release() {
   composing = null;
   // After the input event that carries the finished syllable.
-  setTimeout(() => {
-    const due = [...held.values()];
-    held.clear();
-    due.forEach((draw) => draw());
-  }, 0);
+  setTimeout(drawHeld, 0);
 }
 document.addEventListener('compositionstart', (e) => { composing = e.target as Element; }, true);
 document.addEventListener('compositionend', release, true);
 // A field left mid-syllable does not always say compositionend.
 document.addEventListener('focusout', (e) => { if (e.target === composing) release(); }, true);
+
+/** What the mouse is held down on in a decision card, from the press to its click. */
+let pressed: Element | null = null;
+const letGo = () => { if (pressed) { pressed = null; setTimeout(drawHeld, 0); } };
+document.addEventListener('pointerdown', (e) => {
+  const on = e.button === 0 && e.target instanceof Element ? e.target : null;
+  if (on?.closest('.dec')) pressed = on; else letGo();
+}, true);
+// The click comes right after the button goes up; what its handler draws itself is not held.
+window.addEventListener('click', letGo, true);
+for (const n of ['pointerup', 'pointercancel']) window.addEventListener(n, () => { setTimeout(letGo, 0); }, true);
+window.addEventListener('blur', letGo);
+
+/**
+ * A draw between the mouse going down and up on a decision card's button replaces or moves the button, and no click
+ * comes (T-0850). True while the mouse is down on a card inside `root`; `draw` then runs after the click, and the
+ * caller draws nothing now.
+ */
+export function holdWhilePressed(root: Element, draw: () => void): boolean {
+  if (!pressed || !root.contains(pressed)) return false;
+  held.set(root, draw);
+  return true;
+}
 
 /**
  * Drawing a panel again replaces its fields. Replacing the one being composed in ends the composition: the IME
@@ -871,6 +899,8 @@ document.addEventListener('focusout', (e) => { if (e.target === composing) relea
  * True when a composition is going on inside `root`; `draw` then runs once it ends, and the caller draws nothing now.
  */
 export function holdWhileComposing(root: Element, draw: () => void, replaced = '[data-keep]'): boolean {
+  // Leaving the field by a press on the card ends the composition: its held draw waits for the click too.
+  if (holdWhilePressed(root, draw)) return true;
   if (composing && !composing.isConnected) release();
   // Only a field the draw replaces: a composition elsewhere in the root does not hold it.
   if (!composing || !root.contains(composing) || !composing.matches(replaced)) {

@@ -16,7 +16,7 @@ import { phaseGlyph, taskPhase } from '../../shared/taskPhase';
 import type { Decision, Task } from '../../shared/types';
 import type { Key } from '../../shared/i18n';
 import { refChip, refsHtml } from './taskRef';
-import { ddTrigger, esc, ic, iconButton, locale, patchInto, S, spinner, sym, t, taskStatus, tryCall, ui, when } from './core';
+import { ddTrigger, esc, holdWhilePressed, ic, iconButton, locale, patchInto, S, spinner, sym, t, taskStatus, tryCall, ui, when } from './core';
 import { openPop } from './controls';
 import { loopsHtml, pickedHtml, roundChip, toggleLoop } from './todayLoops';
 import { decisionHtml, tickDecisions } from './chat';
@@ -55,7 +55,7 @@ const dayLabel = (day: string) => dayDate(day).toLocaleDateString(locale(), { we
 
 export function renderToday() {
   const el = document.getElementById('today-main');
-  if (!el || !S || ui.view !== 'today') return;
+  if (!el || !S || ui.view !== 'today' || holdWhilePressed(el, renderToday)) return;
   // The Dispatcher edited a summary (T-0512): the days are read again.
   if ((S.todayEdited ?? null) !== edited) {
     edited = S.todayEdited ?? null;

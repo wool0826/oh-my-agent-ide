@@ -35,7 +35,7 @@ import { linkUrl, linkify, reportLinks, shortUrls } from '../../shared/linkify';
 import { openPop } from './controls';
 import { sentFiles, shotsOf } from './shotview';
 import { refLine, refsHtml } from './taskRef';
-import { $, closeBtn, spinner, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, hhmm, holdTop, holdWhileComposing, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask, pauseButton } from './core';
+import { $, closeBtn, spinner, acctLabel, agoHtml, patchInto, revealView, scrollQuietly, base, call, errText, esc, hhmm, holdTop, holdWhileComposing, holdWhilePressed, ic, ide, inline, k, keepInputs, keepScroll, lang, markLoading, md, modelLabel, NEW_FROM, olderBtn, oneLine, paged, pillTone, markReplyTarget, prNum, queuedLabel, renderReply, replyable, ring, S, sentMentions, setThread, threadView, sym, t, task, taskLabel, toast, ui, unmarkLoading, userText, watchTop, worker, workerTask, pauseButton } from './core';
 import { closeTab } from './xterm';
 import { go } from './history';
 import { closeDlg, dlgHead, dlgOpen, drawDlg, openDlg, tile } from './popup';
@@ -584,6 +584,7 @@ export const forgetWsTray = () => { wsTrayDrawn = ''; };
  */
 export function renderComposerDecision() {
   const el = $('#ws-tray');
+  if (holdWhilePressed(el, renderComposerDecision)) return;
   const inp = $<HTMLTextAreaElement>('#ws-input');
   const w = worker(ui.wSel);
   const pending = new Set(S!.decisions.filter((d) => d.status === 'pending').map((d) => d.id));

@@ -63,7 +63,7 @@ import { hourMinute } from '../../shared/clockText';
 import { drawnLines } from '../../shared/chatRecords';
 import { taskName } from '../../shared/taskLine';
 import { answeredHtml, evIcon, evName, evTime, layTaskLines, mergedHtml, startedHtml, taskLineKey, titleTip } from './taskLine';
-import { $, iconButton, spinner, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, msgPiece, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, threadView, toEnd, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
+import { $, holdWhilePressed, iconButton, spinner, ago, announce, base, call, esc, hhmm, ic, ide, inline, k, keepInputs, lang, locale, markLoading, md, modelLabel, nameHtml, NEW_FROM, markReplyTarget, msgPiece, olderBtn, oneLine, paged, pillTone, prNum, replyable, ring, S, sentMentions, setThread, threadView, toEnd, stoppedTask, sym, t, task, taskLabel, taskStatus, toast, tryCall, ui, unmarkLoading, userText, watchTop, when, worker, workerTask } from './core';
 import { jumpAfterDraw, jumpHasFocus } from './jump';
 import { setTip } from './tip';
 import { segc, syncSegs } from './segments';
@@ -1155,6 +1155,7 @@ export const forgetChatTray = () => { chatTrayDrawn = ''; };
  */
 export function renderChatTray() {
   const el = $('#chat-tray');
+  if (holdWhilePressed(el, renderChatTray)) return;
   const pending = chatTrayDecisions(S!.decisions);
   const was = document.activeElement as HTMLElement | null;
   const card = was && el.contains(was) ? was.closest<HTMLElement>('[data-dec]') : null;
