@@ -237,10 +237,14 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
    * Ends the app for another start on its profile and port. A killed app and its processes can take many seconds to
    * end on a busy PC, and one started before that gets neither the port nor the profile's lock (T-0895).
    */
+  let stopped = false;
   const endForNext = async () => {
     await endApp();
     const c = child;
-    await waitFor(async () => (c.exitCode !== null || c.signalCode !== null) && !fs.existsSync(path.join(data, 'lockfile')) && await portFree(port), 'The ended app gone, with its port and its profile free', GONE_MS);
+    asked.set('gone', 'the ended app to be gone');
+    await waitFor(async () => (c.exitCode !== null || c.signalCode !== null) && !fs.existsSync(path.join(data, 'lockfile')) && await portFree(port), 'The ended app gone, with its port and its profile free', GONE_MS).finally(() => asked.delete('gone'));
+    // The flow ran out of time meanwhile: nothing would end an app started now.
+    if (stopped) throw new Error('The flow is over.');
     // A gh stand-in it left behind may have made its lock again meanwhile.
     fs.rmSync(`${ghFile}.lock`, { recursive: true, force: true });
   };
@@ -474,8 +478,11 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
     waitingFor: () => [...asked.values()],
     /** Says something to the Dispatcher, as typing in the chat does. */
     say: (text) => evaluate(`await window.ide.call('chat:send', ${JSON.stringify(text)}, []); return 1;`),
-    /** A click; one that answers a decision once its card takes answers (its first half second takes none, T-0629). */
-    click: async (selector) => { await pressReady(selector); return evaluate(`const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('No element: ' + ${JSON.stringify(selector)}); el.click(); return 1;`); },
+    /**
+     * A click; one that answers a decision once its card takes answers (its first half second takes none, T-0629). Looked
+     * at and clicked in one call: a card shown between two would drop the click (T-0895).
+     */
+    click: (selector) => until(`const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('No element: ' + ${JSON.stringify(selector)}); if (el.closest('${ANSWERS}')?.closest('[data-fresh]')) return 0; el.click(); return 1;`, 'the decision card taking answers'),
     state: () => evaluate("return await window.ide.call('state');"),
     capture,
     /** A raw DevTools protocol call (IME composition, for one). */
@@ -718,6 +725,7 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
       });
     },
     async stop() {
+      stopped = true;
       try { quick?.close(); } catch { /* closed */ }
       try { ws.close(); } catch { /* closed */ }
       // A quit that hangs is ended for good, so nothing outlives the test.

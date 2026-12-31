@@ -12,4 +12,7 @@ be repaired. The choices below were not the user's.
      start (the profile's lock would still be held).
 2. **What is waited for is what the new app needs, for at most 40 s, and a failure says so.**
    - A child process that keeps the port for good (T-0675) now fails with those words, not with a missing window.
-3. **The end of a flow keeps its short wait.** Nothing starts on that profile again.
+3. **`app.click` looks whether a decision card takes answers and clicks it in one call.**
+   - Found while checking: a card uncovered between the two calls (Settings closing) dropped the click, and the update flow
+     failed once. Rejected: a second click when nothing happens (it could answer the next card).
+4. **The end of a flow keeps its short wait.** Nothing starts on that profile again.
