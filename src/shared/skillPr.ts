@@ -73,28 +73,23 @@ export function skillDescription(repo: string, lessons: readonly Pick<Lesson, 't
 /** The task id in a lesson's source, for the line in the skill: "T-0196". */
 const taskOf = (source: string) => /\bT-\d+\b/.exec(source)?.[0] ?? '';
 
-/**
- * SKILL.md: front matter (name, description; JSON strings are valid YAML double-quoted scalars) and the lessons as
- * a list, each with the task it came from.
- */
+/** A SKILL.md: front matter (name, description; JSON strings are valid YAML double-quoted scalars), then the body. */
+export const skillFile = (name: string, description: string, body: string): string =>
+  ['---', `name: ${name}`, `description: ${JSON.stringify(description)}`, '---', '', body.trim(), ''].join('\n');
+
+/** The SKILL.md of a repository's lessons: a list, each with the task it came from. */
 export function skillMd(name: string, repo: string, lessons: readonly Lesson[]): string {
   const items = lessons.map((l) => {
     const from = [taskOf(l.source), l.date].filter(Boolean).join(', ');
     return `- ${oneLine(l.text)}${from ? ` _(${from})_` : ''}`;
   });
-  return [
-    '---',
-    `name: ${name}`,
-    `description: ${JSON.stringify(skillDescription(repo, lessons))}`,
-    '---',
-    '',
+  return skillFile(name, skillDescription(repo, lessons), [
     `# ${name}`,
     '',
     `Lessons learned in ${repo} when a task got stuck. Apply the ones that match the step at hand.`,
     '',
     ...items,
-    '',
-  ].join('\n');
+  ].join('\n'));
 }
 
 /** The Worker's task: add the file in the repository by PR, as the CLAUDE.md one does. */
@@ -105,6 +100,17 @@ export function skillPrPrompt(repo: string, name: string, md: string): string {
     `- Keep \`name: ${name}\` equal to its directory name. The description must keep saying when to use the skill; you may tighten it (at most ${SKILL_DESC_MAX} characters).`,
     '- A skill loads only when it is asked for. A lesson that must hold on every task is an always-on rule: leave it out of the skill and list it in the PR body as one for CLAUDE.md instead.',
     `- If \`${path}\` already exists, add only the lessons it does not have yet. Leave out what CLAUDE.md already says. Change nothing else.`,
+    '',
+    md,
+  ].join('\n');
+}
+
+/** The Worker's task for a skill the user saved from their repeated requests (T-0875): the file as they left it, by PR. */
+export function madeSkillPrompt(repo: string, name: string, md: string): string {
+  const path = skillPath(name);
+  return [
+    `Open a PR in the ${repo} repository that adds the skill below as \`${path}\` (Agent Skills format). The user read and edited this text: add it as it is and change nothing else.`,
+    `- If \`${path}\` already exists, do not overwrite it: stop and say so.`,
     '',
     md,
   ].join('\n');

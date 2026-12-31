@@ -40,6 +40,7 @@ import * as loopCards from './dispatcher/loopCards';
 import * as memory from './dispatcher/memory';
 import * as news from './dispatcher/news';
 import * as replies from './dispatcher/replies';
+import { noteRequest } from './skillSuggest';
 import * as sessions from './dispatcher/session';
 import * as turns from './dispatcher/turns';
 
@@ -222,6 +223,7 @@ export class Dispatcher {
     // An automation's message is not the user's, and with no account nothing reads it: neither answers a card.
     const user = via !== 'auto' && (!!s || accounts.list().length > 0);
     const words = user ? chatWords(full) : '';
+    if (user) noteRequest(item);
     const card = user ? cardForReply(store.data.decisions, replyTo, full) : null;
     const asked = card ? store.data.decisions.find((x) => x.id === card) : null;
     if (asked) answerInChat(asked.id, words);

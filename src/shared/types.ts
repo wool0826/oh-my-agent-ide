@@ -865,6 +865,27 @@ export interface MemorySuggestion {
   near?: string;
 }
 
+/** A "Save as a skill?" card (T-0875, shared/skillSuggest.ts), kept once answered so its kind of work is not offered again. */
+export interface SkillOffer {
+  id: string;
+  /** The skill's name; with `use`, that of the one there is already. */
+  name: string;
+  /** What it does, in one line. */
+  desc: string;
+  /** An existing skill does this work: the card only names it. */
+  use?: boolean;
+  /** The draft SKILL.md; '' once answered. */
+  md: string;
+  /** The messages it comes from, and what they asked for (newest first; none once answered). */
+  msgs: string[];
+  asks: { at: string; text: string }[];
+  status: 'pending' | 'saved' | 'dismissed';
+  createdAt: string;
+}
+
+/** The checks for repeated requests and their cards. */
+export interface SkillSuggestState { checks: { at: string; msgs: string[] }[]; offers: SkillOffer[] }
+
 export type ChatKind ='user' | 'dispatcher' | 'event' | 'result' | 'auto' | 'decision' | 'error' | 'shell';
 
 /**
@@ -1314,6 +1335,7 @@ export interface AppState {
   autoAnswers: AutoAnswer[];
   /** Pending only. */
   memorySuggestions: MemorySuggestion[];
+  skillOffers: SkillOffer[];
   /** The last CHAT_SNAPSHOT (shared/paging) chat items; older ones come from `chat:page`. */
   chat: ChatItem[];
   /** Task outcomes not cleared from the inspector (results, and errors of a task), oldest first. */
