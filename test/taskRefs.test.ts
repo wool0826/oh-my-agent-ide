@@ -38,6 +38,8 @@ test('taskRefs: a kept chip is one piece with the brackets, marks and particle a
   assert.equal(kept('(T-0999)가, agent/T-0482)'), '(T-0999)가, agent/T-0482)', 'no chip, no piece');
   // Letters without a space between them may still break after the particle's room.
   assert.equal(kept('T-0482가나다라마바사'), `<span class="ref-k">${c}가나다라마</span>바사`);
+  // So may a long row of marks.
+  assert.equal(kept(`T-0482${'!'.repeat(12)}`), `<span class="ref-k">${c}${'!'.repeat(8)}</span>${'!'.repeat(4)}`);
 });
 
 test('taskRefs: a second pass changes nothing', () => {

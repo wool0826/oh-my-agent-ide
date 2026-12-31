@@ -132,13 +132,22 @@ const parted = (widths) => `
         const box = chip.getBoundingClientRect();
         const block = chip.closest('p, li, td, .bub');
         const at = nodes.findIndex((n) => chip.contains(n));
-        const [a, b] = [nodes[at - 1], nodes[at + 1]].map((n) => (n && block.contains(n) ? n : null));
-        const before = a && '([{"“‘'.includes(a.data.at(-1)) ? a.data.at(-1) : '';
-        const after = b && b.data[0].trim();
-        const apart = (n, i) => { const y = line(n, i); return y < box.top || y > box.bottom; };
+        const a = nodes[at - 1];
+        const before = a && block.contains(a) && '([{"“‘'.includes(a.data.at(-1)) ? a.data.at(-1) : '';
+        // Every letter behind it up to the next space or chip, in the next elements too: marks and particle.
+        const behind = [];
+        for (const n of nodes.slice(at + 1)) {
+          // The mark after a list's title is not drawn where the titles have a column.
+          if (!block.contains(n) || n.parentElement.closest('.tref') || getComputedStyle(n.parentElement).fontSize === '0px') break;
+          const end = [...n.data].findIndex((x) => !x.trim());
+          for (let i = 0; i < (end < 0 ? n.length : end); i++) behind.push([n, i]);
+          if (end >= 0) break;
+        }
+        const after = behind.map(([n, i]) => n.data[i]).join('');
+        const apart = ([n, i]) => { const y = line(n, i); return y < box.top || y > box.bottom; };
         const name = [before, chip.textContent, after].join('|');
         seen.add(name);
-        if (chip.getClientRects().length !== 1 || (before && apart(a, a.length - 1)) || (after && apart(b, 0))) bad.add(name + ' in ' + block.tagName + ' at ' + w);
+        if (chip.getClientRects().length !== 1 || (before && apart([a, a.length - 1])) || behind.some(apart)) bad.add(name + ' in ' + block.tagName + ' at ' + w);
         if (!chip.closest('table') && box.right > right) bad.add(name + ' out of its bubble at ' + w);
       }
     }
@@ -153,7 +162,7 @@ flow('a chip stays on the line of its brackets and of what is right behind it, a
   for (const [w, h] of [[1320, 900], [900, 800]]) {
     await app.size(w, h);
     const { bad, seen } = await app.evaluate(parted([0, ...range]));
-    for (const x of ['(|T-0005|)', '(|W-04|)', '"|T-0002|"', '(|T-0003|,', '|W-04|가']) assert.ok(seen.includes(x), `${x} among the measured: ${seen.join(' ')}`);
+    for (const x of ['(|T-0005|)가', '(|W-04|)에서는', '"|T-0002|")는', '(|T-0003|,', '|W-04|가', '(|W-04|),']) assert.ok(seen.includes(x), `${x} among the measured: ${seen.join(' ')}`);
     assert.deepEqual(bad, []);
   }
   // A short title with a chip stands on one line beside its text.

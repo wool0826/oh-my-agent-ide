@@ -6,9 +6,12 @@ export const NO_LINK: ReadonlySet<string> = new Set(['code', 'pre', 'a', 'button
 /** Elements with no end tag. */
 const VOID = new Set(['br', 'hr', 'img', 'input', 'wbr', 'col', 'area', 'base', 'link', 'meta', 'source', 'track', 'embed', 'param']);
 
-/** What opens right before a name, and what stands right behind it: closing marks and a Korean particle (at most 5 letters). */
-const OPENS = /(?:[([{<「『“‘"']|&lt;|&quot;|&#39;)*/.source;
-const CLOSES = /(?:[)\]}>」』”’"'.,:;!?…]|&gt;|&quot;|&#39;)*/.source;
+/**
+ * What opens right before a name, and what stands right behind it: closing marks and a Korean particle (at most 5
+ * letters). At most 4 marks each, so the piece stays short and a long row of marks costs nothing.
+ */
+const OPENS = /(?:[([{<「『“‘"']|&lt;|&quot;|&#39;){0,4}/.source;
+const CLOSES = /(?:[)\]}>」』”’"'.,:;!?…]|&gt;|&quot;|&#39;){0,4}/.source;
 const BEHIND = `${CLOSES}[가-힣]{0,5}${CLOSES}`;
 
 /**

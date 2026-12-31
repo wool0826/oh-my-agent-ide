@@ -47,7 +47,7 @@
 .bub.me .tref { background: transparent; color: inherit; box-shadow: inset 0 0 0 1px currentColor; }
 .tref:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
 /* In a row of parts the chip is as high as its line. */
-:is(.tref-w, .ref-text, .tdy-links) .tref { padding-block: 0; }
+:is(.tref-w, .ref-text, .tdy-links, .rev-l) .tref { padding-block: 0; }
 /* A chip with the brackets, marks and Korean particle around it (T-0851, chipNames): they go to the next line together. */
 .ref-k { white-space: nowrap; }/* A Worker named in an answer (T-0688): its button in the colours of the state of the task the answer was about. The
    step is drawn from an attribute, so it is not part of the text that is selected, copied or searched. The icon is out

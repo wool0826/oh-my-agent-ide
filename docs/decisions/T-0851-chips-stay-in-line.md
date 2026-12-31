@@ -8,8 +8,9 @@ an icon that is one. A selection over such a box also copied a line break around
    - Size and colours stay as they were.
 2. **A chip and what touches it are one piece that does not break (`chipNames` in `src/shared/htmlText.ts`).**
    - For the case where a word is wider than its line or table column: the break then comes before the bracket.
-   - At most 5 Korean letters behind the chip belong to it, so a long word cannot make a narrow window overflow.
-   - One rule for task and Worker chips in all running text. Status lines that give the title after the id keep theirs.
+   - At most 5 Korean letters and 4 marks in a row belong to it, so a long word cannot make a narrow window overflow.
+   - One rule for task and Worker chips in messages, results and events. Not in status lines that give the title after
+     the id, nor in Today's note, which makes its parts itself: those have point 1 only.
    - Rejected: a word joiner character around the chip, as it would be copied and searched.
 3. **The title column of a titled list is 14em wide instead of 9.5em when a title in that list has a chip.**
    - Room for a short title with "(T-0837)" or a Worker with its step. Other lists stay as they were.
