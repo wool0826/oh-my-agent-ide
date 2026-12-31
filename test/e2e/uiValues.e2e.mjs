@@ -143,7 +143,7 @@ const FULL_ROWS = `[...document.querySelectorAll('.uv-row')].map((r) => {
   return out;
 })`;
 
-flow('the field of every row stays inside it and in line, with a badge, the dot and the reset button shown', {}, async (app) => {
+for (const language of ['en', 'ko']) flow(`the field of every row stays inside it and in line, with a badge, the dot and the reset button shown (${language})`, { settings: { language } }, async (app) => {
   await app.size(900, 700);
   await openEditor(app);
   // In the app's font and in a wider one, as on a Mac.
@@ -165,7 +165,9 @@ flow('the field of every row stays inside it and in line, with a badge, the dot 
   await type(app, 'chatMax', '1600');
   await app.until(`return ${badge}`, 'the badge with the width that is reached');
   const shown = await app.evaluate(`return ${place}`);
-  await type(app, 'chatMax', '480');
-  await app.until(`return !${badge}`, 'no badge for a width that is reached');
-  assert.deepEqual(await app.evaluate(`return ${place}`), shown);
+  for (const n of ['1000', '990', '480']) {
+    await type(app, 'chatMax', n);
+    if (n === '480') await app.until(`return !${badge}`, 'no badge for a width that is reached');
+    assert.deepEqual(await app.evaluate(`return ${place}`), shown, n);
+  }
 });

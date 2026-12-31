@@ -18,6 +18,8 @@
 .uv-foot > .sp, .uv-bar > .sp { flex: 1; }
 .uv-lim { display: inline-flex; line-height: 1; align-items: center; gap: var(--space-6); }
 .uv-lim:empty, .uv-err:empty, .uv-row:has(.step.bad) .uv-lim { display: none; }
+/* A line of its own: beside a short name it would change lines with the number of its digits. */
+.uv-lim:has(> .pill) { flex-basis: 100%; }
 .uv-lim > .off { visibility: hidden; }
 .uv-lim > .btn { margin-block: calc(-1 * var(--space-6)); }
 .uv-dot { flex: none; width: 7px; height: 7px; margin: 0 var(--space-6) 0 calc(-1 * var(--space-4)); border-radius: var(--radius-full); background: var(--accent); vertical-align: middle; display: none; }

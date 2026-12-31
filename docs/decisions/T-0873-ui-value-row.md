@@ -8,8 +8,9 @@
 2. **A second line fits into the height of one row.**
    - The part reaches into the row's padding, so a badge under the name does not make the row taller. Only a name that
      needs two lines itself (a large or wide font) can.
-3. **"Actual" keeps its room while it is hidden.**
-   - As the reset button does. Nothing in the row moves when it comes and goes under a drag; in English the name of that
-     one row stands a little higher than the others.
+3. **"Actual" has a line of its own under the name, and keeps it while it is hidden.**
+   - As the reset button does. Nothing in the row moves when it comes and goes under a drag; the name of that one row
+     stands a little higher than the others.
+   - Rejected: beside the name where it fits. In Korean it just about fits, so it would change lines with its digits.
    - A colour's contrast warning gets no such room: most names have it beside them, and the field stays in place anyway.
 4. **While a typed number is out of range, the range stands in the badge's place.**
