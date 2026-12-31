@@ -1,0 +1,24 @@
+/* The merge queue in the left sidebar (T-0839): the merge under way in a running Worker's card, then the queue's rows. */
+.mq-head .rg-h .n { max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.mq-head > .row.split, .mq-row { padding-right: var(--space-4); }
+.mq-head > .row.split { align-items: flex-start; }
+.mq-head > .row.split .row-act { margin-top: var(--space-4); }
+.mq-then { display: flex; align-items: flex-start; gap: var(--space-4); min-width: 0; font-size: var(--fs-caption2); line-height: var(--lh-ui); color: var(--warning-text); }
+.mq-then .ic { margin-top: 1px; }
+.mq-then .ic, .mq-then .ic svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.mq-then > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.mq-head > .mq-then { margin: 0 var(--space-8) var(--space-6) calc(var(--icon-lg) + var(--space-16)); }
+:is(.mq-row, .mq-done) time { flex: none; margin-right: var(--space-4); font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+/* The time gives way to the row's buttons. */
+.mq-row:is(:hover, :focus-within) time { display: none; }
+.mq-row.left small.warn { white-space: normal; }
+/* The last merges: a fold in the look of a row. */
+:is(.mq-fold, .mq-done) { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: start; }
+.mq-ok { color: var(--state-done); }
+.mq-ok svg { width: var(--icon-md); height: var(--icon-md); }
+/* A CI waiver of the merge policy (T-0424). */
+.mq-pols { display: flex; flex-wrap: wrap; gap: var(--space-6); padding: 0 var(--space-8) var(--space-6); }
+.mq-pol { max-width: 100%; padding-right: var(--space-2); }
+.mq-pol > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The rail's mark is blue while something is merged, but holds still: a turning branch reads as a tilted icon. */
+.side-rail .rail-btn[data-v="merge"] .ic svg { animation: none; }

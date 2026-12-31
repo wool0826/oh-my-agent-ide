@@ -18,8 +18,12 @@ const task = (state, title) => state.tasks.find((x) => x.title === title);
 
 /** One round of the queue's runner now, not at its next tick. */
 const RUN = "await window.ide.call('mq:run');";
-/** The queue's rows in the Workers view, each as one line of text. */
-const ROWS = "[...document.querySelectorAll('#wk-list .mq-row')].map((r) => r.innerText.replace(/\\s+/g, ' ').trim())";
+/** The sidebar's queue: the rows behind the merge under way and the ones that left, each as one line of text. */
+const ROWS = "[...document.querySelectorAll('#side-sec-merge .mq-row')].map((r) => r.innerText.replace(/\\s+/g, ' ').trim())";
+/** The merge under way there: its repository and place, title and steps. */
+const HEAD = "(document.querySelector('#side-sec-merge .mq-head')?.innerText ?? '').replace(/\\s+/g, ' ').trim()";
+/** Nothing in the queue: no merge under way and no row. */
+const NO_QUEUE = "!document.querySelector('#side-sec-merge :is(.mq-head, .mq-row)')";
 /** The tasks in the chat's request card, each with its state. */
 const CARD = "[...document.querySelectorAll('#chat-thread .hand .hrow')].map((r) => r.querySelector('.t > b').textContent + ': ' + r.querySelector('.pill').textContent)";
 /** What the queue asked of GitHub, in order: "merge 1", "update 2". */
@@ -30,12 +34,11 @@ const asked = (app) => app.gh().calls.map((c) => {
 }).filter(Boolean);
 const mergedCount = (n) => `${RUN} return (await window.ide.call('state')).tasks.filter((x) => x.prState === 'MERGED').length === ${n};`;
 
-/** Opens n PRs (Change 1..n), shows the Workers view, and puts them all in the queue with "Merge n". */
+/** Opens n PRs (Change 1..n) and puts them all in the queue with "Merge n". */
 async function queueAll(app, n) {
   await app.say(Array.from({ length: n }, (_, i) => one(i + 1)).join('\n'));
   await app.until(`return (await window.ide.call('state')).tasks.filter((x) => x.status === 'pr_open').length === ${n};`, `${n} PRs open`);
   await app.until(`await window.ide.call('pr:check'); return document.querySelector('[data-action="pr-merge-all"]')?.textContent === 'Merge ${n}';`, `"Merge ${n}" in the sidebar`);
-  await app.click('#views button[data-v="worker"]');
   await app.click('[data-action="pr-merge-all"]');
   await app.click('[data-action="pr-merge-all"]');
 }
@@ -45,19 +48,23 @@ flow('two PRs merge in order, the second on the base the first one left', {
 }, async (app) => {
   await queueAll(app, 2);
   // The first is merged, which leaves the second behind: the base goes into its branch and it waits for the new checks.
-  await app.until(`${RUN} return ${ROWS}.some((r) => /#2 Change 2 demo · Waiting for checks/.test(r));`, 'the second PR waiting for its checks in the Workers view');
+  await app.until(`${RUN} return /^demo PR #2 Change 2 Take in main CI · .+ Merge$/.test(${HEAD});`, 'the second PR waiting for its checks in the sidebar');
   assert.equal(app.gh().prs[pr(1)].state, 'MERGED');
   assert.equal(app.gh().prs[pr(2)].state, 'OPEN');
   assert.deepEqual(asked(app), ['merge 1', 'update 2']);
-  // In line, its own Merge button says so and does nothing; the sidebar opens the queue.
-  assert.equal(await app.evaluate("document.querySelector('#side .h-act[data-action=\"worker-filter\"]')?.textContent"), 'Merge queue 1');
+  // In the queue's section only: not among the PRs in review, and no list in the Worker view.
+  assert.equal(await app.evaluate("document.querySelectorAll('#side-sec-pr .row').length"), 0);
+  assert.equal(await app.evaluate("document.querySelector('#side-tabs [data-v=\"merge\"] .n')?.textContent"), '1');
   // The checks of the new head pass: it is merged, at the commit they ran on.
   await app.ghPr(pr(2), { checks: check('SUCCESS') });
   await app.until(mergedCount(2), 'both PRs merged');
   assert.deepEqual(asked(app), ['merge 1', 'update 2', 'merge 2']);
   const head = app.gh().prs[pr(2)].headOid;
   assert.ok(app.gh().calls.includes(`pr merge ${pr(2)} --squash --match-head-commit ${head}`), 'merged at the updated head');
-  await app.until("!document.querySelector('#wk-list .mq')", 'the queue gone from the Workers view');
+  // What is left is the last merges, folded: opened, both by their numbers, the newest first.
+  await app.until(NO_QUEUE, 'the queue gone from the sidebar');
+  await app.click('#side [data-action="mq-recent"]');
+  await app.until("[...document.querySelectorAll('#side-sec-merge .mq-done small')].map((x) => x.textContent).join() === 'demo · #2,demo · #1'", 'the last merges');
 });
 
 flow('a PR whose checks fail after the update leaves the queue, and the next one is merged', {
@@ -70,15 +77,14 @@ flow('a PR whose checks fail after the update leaves the queue, and the next one
   assert.equal(app.gh().prs[pr(2)].state, 'OPEN');
   assert.deepEqual(asked(app), ['merge 1', 'update 2', 'update 3', 'merge 3']);
   // It stays listed with the reason, and its Worker gets the failure to fix.
-  await app.until(`return ${ROWS}.length === 1 && /#2 Change 2 demo · Left: checks failed/.test(${ROWS}[0]);`, 'the second PR listed as left');
+  await app.until(`return ${ROWS}.length === 1 && /^Change 2 checks failed/.test(${ROWS}[0]);`, 'the second PR listed as left');
   const wid = task(s, 'Change 2').workerId;
   await app.until(`return (await window.ide.call('worker:log', ${JSON.stringify(wid)})).items.some((x) => x.text.includes('CI checks failed'));`, 'the CI failure with its Worker');
   // Once its checks pass it can go back in, at the back.
   await app.ghPr(pr(2), { checks: check('SUCCESS') });
-  await app.until(`await window.ide.call('pr:check'); return !!document.querySelector('#wk-list .mq-row [data-action="mq-again"]');`, 'the button that puts it back');
-  await app.click('#wk-list .mq-row [data-action="mq-again"]');
+  await app.until(`await window.ide.call('pr:check'); return !!document.querySelector('#side .mq-row [data-action="mq-again"]');`, 'the button that puts it back');
+  await app.click('#side .mq-row [data-action="mq-again"]');
   await app.until(mergedCount(3), 'the second PR merged too');
-  await app.click('#views button[data-v="chat"]');
   // The request's card tells the merges (T-0695), folded once all are in. Leaving the queue was the Worker's to fix: no
   // line (T-0694), and nothing of it is left in the task's row.
   await app.until(`document.querySelector('#chat-thread .hand-h[aria-expanded="false"] .rq-n')?.textContent === '3/3 finished'`, 'the request finished in the chat');
@@ -96,7 +102,7 @@ flow('a PR that conflicts with the new base leaves the queue and goes to its Wor
   const s = await app.state();
   assert.equal(task(s, 'Change 2').prState, 'OPEN');
   assert.deepEqual(asked(app), ['merge 1', 'update 2', 'update 3', 'merge 3']);
-  await app.until(`return ${ROWS}.some((r) => /#2 Change 2 demo · Left: conflict, sent to its Worker/.test(r));`, 'the second PR listed as left');
+  await app.until(`return ${ROWS}.some((r) => /^Change 2 conflict, sent to its Worker/.test(r));`, 'the second PR listed as left');
   const wid = task(s, 'Change 2').workerId;
   await app.until(`return (await window.ide.call('worker:log', ${JSON.stringify(wid)})).items.some((x) => x.text.includes('The PR conflicts with its base'));`, 'the conflict with its Worker');
   // The PR watch sees the same conflict at its next round and does not send it a second time.
@@ -105,13 +111,13 @@ flow('a PR that conflicts with the new base leaves the queue and goes to its Wor
   assert.equal(log.split('The PR conflicts with its base').length - 1, 1);
 });
 
-flow('a PR taken out of the queue in the Workers view is not merged', {
+flow('a PR taken out of the queue in the sidebar is not merged', {
   repos: ['demo'], gh: { prs: { [pr(1)]: open(), [pr(2)]: open({ afterUpdate: { checks: check() } }) } },
 }, async (app) => {
   await queueAll(app, 2);
-  await app.until(`${RUN} return ${ROWS}.some((r) => /#2 Change 2 demo · Waiting for checks/.test(r));`, 'the second PR waiting for its checks');
-  await app.click('#wk-list .mq-row [data-action="mq-remove"]');
-  await app.until("!document.querySelector('#wk-list .mq')", 'the queue empty');
+  await app.until(`${RUN} return / CI · /.test(${HEAD});`, 'the second PR waiting for its checks');
+  await app.click('#side .mq-head [data-action="mq-remove"]');
+  await app.until(NO_QUEUE, 'the queue empty');
   // Its checks pass after that: nothing merges it.
   await app.ghPr(pr(2), { checks: check('SUCCESS') });
   await app.evaluate(`${RUN} await window.ide.call('pr:check'); ${RUN} return 1;`);
@@ -213,6 +219,51 @@ flow('merges in a local-only repository, by the queue and by hand, are told like
   assert.deepEqual(await app.evaluate(told), [1, 1, 2]);
 });
 
+const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();
+const seedTask = (n, more = {}) => ({ id: `T-000${n}`, title: `Change ${n}`, prompt: 'Do it.', kind: 'code', repo: 'demo', workerId: 'W-01', status: 'done', branch: `agent/t-000${n}`, prUrl: null, prState: null, summary: 'Did it.', files: [], createdAt: ago(30), updatedAt: ago(20), finishedAt: ago(20), reviewSyncedAt: null, seenCommentIds: [], afterTaskId: null, ...more });
+
+/** Before the app starts, as it reads at once which finished branches are not merged: two branches, on a main whose tests hold until `tests-go` is there. */
+function holdingBranches(dir) {
+  const repo = path.join(dir, 'repos', 'demo'), go = path.join(dir, 'tests-go');
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.invalid', ...args], { cwd: repo, stdio: 'pipe' });
+  const commit = (file, text) => { fs.writeFileSync(path.join(repo, file), text); git('add', '-A'); git('commit', '-q', '-m', `Add ${file}`); };
+  // Its tests hold until the flow lets them end.
+  fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'demo', scripts: { test: 'node hold.js' } }));
+  commit('hold.js', `const fs = require('fs'); const t = setInterval(() => { if (fs.existsSync(${JSON.stringify(go)})) clearInterval(t); }, 50);\n`);
+  for (const n of [1, 2]) { git('checkout', '-q', '-b', `agent/t-000${n}`, 'main'); commit(`file${n}.txt`, 'x\n'); }
+  git('checkout', '-q', 'main');
+}
+
+flow('the sidebar shows a local-only merge from every view: its step, the line behind it and the task that starts after it (T-0839)', {
+  repos: ['demo'], local: ['demo'],
+  files: { 'data/state.json': (home) => holdingBranches(path.dirname(home)) ?? JSON.stringify({
+    version: 1, counters: { task: 3, worker: 1 },
+    repos: [{ name: 'demo', url: '', path: path.join(home, '..', 'repos', 'demo'), description: 'e2e', defaultBranch: 'main', addedAt: ago(90), local: true }],
+    workers: [{ id: 'W-01', title: 'Change 1', model: 'opus', accountId: null, sessionId: null, cwd: os.tmpdir(), repo: 'demo', status: 'idle', statusText: '', contextTokens: 0, taskIds: ['T-0001', 'T-0002'], createdAt: ago(60), lastActiveAt: ago(5), knowledge: '' }],
+    tasks: [seedTask(1, { toMerge: true }), seedTask(2, { toMerge: true }), seedTask(3, { title: 'After it', workerId: null, status: 'blocked', branch: null, afterTaskId: 'T-0001', finishedAt: null, summary: null })],
+  }) },
+}, async (app) => {
+  const go = path.join(app.dir, 'tests-go');
+  await app.evaluate("for (const id of ['T-0001', 'T-0002']) await window.ide.call('mq:add', [id]); return 1;");
+  for (const v of ['worker', 'chat']) {
+    await app.click(`#views button[data-v="${v}"]`);
+    await app.until(`return /^demo \\S+ Change 1 Tests · .+ Merge Starts next · After it$/.test(${HEAD}) && ${ROWS}.length === 1 && /^2 Change 2 demo · /.test(${ROWS}[0]);`, `the merge and its line in the ${v} view`);
+  }
+  assert.equal(await app.evaluate("document.querySelector('#side-sec-merge').nextElementSibling.id"), 'side-sec-queue');
+  assert.equal(await app.evaluate("document.querySelectorAll('#wk-list .mq-row').length"), 0);
+  // A narrow window keeps the rail's icon and count; a press opens the panel at the section.
+  await app.size(900, 760);
+  const shown = "document.querySelector('#side-sec-merge')?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true && document.querySelector('#side-sec-merge').getBoundingClientRect().width > 100";
+  await app.until(`!(${shown})`, 'the panel put away in a narrow window');
+  assert.equal(await app.evaluate("document.querySelector('#side-tabs [data-v=\"merge\"] .n')?.textContent"), '2');
+  await app.click('#side-tabs [data-v="merge"]');
+  await app.until(shown, 'the section opened from its icon');
+  assert.equal(await app.evaluate("[...document.querySelectorAll('#side-sec-merge, #side-sec-merge *')].every((e) => e.getBoundingClientRect().right <= document.querySelector('#side').getBoundingClientRect().right + 1)"), true, 'nothing past the panel');
+  fs.writeFileSync(go, '');
+  await app.until(`${RUN} return (await window.ide.call('state')).tasks.filter((x) => x.mergeCommit).length === 2;`, 'both branches merged');
+  await app.until(NO_QUEUE, 'the queue empty');
+});
+
 // CI against main's own (T-0424): main's CI fails the "dots" flow in its last two runs.
 const RUNS = (id) => `https://github.com/o/demo/actions/runs/${id}/job/1`;
 const job = (name) => ({ name, conclusion: 'failure', steps: [{ name: 'End-to-end flows', conclusion: 'failure' }] });
@@ -260,10 +311,9 @@ flow('a PR failing only where main fails can merge; a new failure holds it; main
   await app.evaluate("await window.ide.call('e2e:waive', 'today'); return 1;");
   await app.until(`${BADGES}.includes('CI waived')`, 'the waived badge');
   await app.until("!!document.querySelector('#chat-ins .prmerge:not(.wait)')", 'the Merge button open again');
-  await app.click('#views button[data-v="worker"]');
-  await app.until("/^CI waived · today until 23:59$/.test(document.querySelector('#wk-list .mq .mq-pol')?.innerText.trim() ?? '')", 'the waiver on the queue line');
-  await app.click('#wk-list .mq-pol [data-action="mq-unwaive"]');
-  await app.until("!document.querySelector('#wk-list .mq')", 'the queue line gone with the waiver');
+  await app.until("/^CI waived · today until 23:59$/.test(document.querySelector('#side-sec-merge .mq-pol')?.innerText.trim() ?? '')", 'the waiver on the queue line');
+  await app.click('#side-sec-merge .mq-pol [data-action="mq-unwaive"]');
+  await app.until("!document.querySelector('#side-sec-merge')", 'the queue section gone with the waiver');
   assert.deepEqual((await app.evaluate("return (await window.ide.call('state')).mergePolicy")), []);
 });
 
@@ -305,14 +355,17 @@ flow('a PR is compared on its base before it merges, and stops when a screen it 
   // The queue checks the very commit GitHub names as the PR's head.
   await app.ghPr(pr(1), { headOid: visualBranch(app, 'vis-1', { 'src/app.css': 'a { }\n' }) });
   await app.ghPr(pr(2), { headOid: visualBranch(app, 'vis-2', { 'src/app.css': 'b { }\n', 'test/e2e/visual/board-dark.png': 'x' }) });
+  fs.writeFileSync(path.join(app.dir, 'repos', 'demo', 'package.json'), JSON.stringify({ name: 'demo', scripts: { 'e2e:visual': 'node visual.js' } }));
   await queueAll(app, 3);
   await app.until(mergedCount(2), 'the second and third PRs merged');
   const q = (await app.evaluate("return (await window.ide.call('state')).mergeQueue")).find((e) => e.prUrl === pr(1));
   assert.equal(q.left?.why, 'visual');
   assert.equal(q.left?.detail, 'board');
+  // Known before the check ran, from the script in the repository's checkout (T-0839).
+  assert.equal(q.screens, true);
   assert.equal(app.gh().prs[pr(1)].state, 'OPEN');
   assert.deepEqual(asked(app).filter((x) => x.startsWith('merge')), ['merge 2', 'merge 3']);
-  await app.until(`${ROWS}.some((r) => /#1 Change 1 demo · Left: other screens changed/.test(r))`, 'the reason on its row');
+  await app.until(`${ROWS}.some((r) => /^Change 1 other screens changed/.test(r))`, 'the reason on its row');
   // Each check ran in a worktree of its own, removed after it.
   const left = execFileSync('git', ['worktree', 'list'], { cwd: path.join(app.dir, 'repos', 'demo') }).toString();
   assert.doesNotMatch(left, /oma-visual/);
@@ -359,7 +412,7 @@ flow('a PR whose screens could not be compared is checked twice, then held for t
     assert.equal(left(2)?.why, 'visualError');
     assert.equal(left(2)?.detail, 'package.json could not be read');
     assert.deepEqual(asked(app).filter((x) => x.startsWith('merge')), ['merge 3', 'merge 4']);
-    await app.until(`${ROWS}.some((r) => /#1 Change 1 demo · Left: screens not compared/.test(r))`, 'the reason on its row');
+    await app.until(`${ROWS}.some((r) => /^Change 1 screens not compared/.test(r))`, 'the reason on its row');
     // One card each, the user's own to answer; Away leaves them open.
     const cards = () => s.decisions.filter((d) => d.status === 'pending' && d.mergeHold);
     assert.deepEqual(cards().map((d) => d.title).sort(), ['Screens of #1 "Change 1" could not be compared. Merge anyway?', 'Screens of #2 "Change 2" could not be compared. Merge anyway?']);
@@ -420,7 +473,7 @@ flow('the e2e files of what a PR changes run on what would merge: a failing flow
   // A run that could not start: held, with one card that only the user answers.
   assert.equal(left(2)?.why, 'e2eError');
   assert.match(left(2)?.detail, /could not run its files \(exit 3\): e2e:affected could not run: the build failed/);
-  await app.until(`${ROWS}.some((r) => /#2 Change 2 demo · Left: e2e could not run/.test(r))`, 'the reason on its row');
+  await app.until(`${ROWS}.some((r) => /^Change 2 e2e could not run/.test(r))`, 'the reason on its row');
   const cards = () => s.decisions.filter((d) => d.status === 'pending' && d.mergeHold);
   assert.deepEqual(cards().map((d) => [d.title, d.mergeHold.kind, d.userOnly, d.options.map((o) => o.label)]), [['The e2e files of #2 "Change 2" could not be run. Merge anyway?', 'e2e', true, ['Merge anyway', 'Keep held']]]);
   assert.deepEqual(asked(app).filter((x) => x.startsWith('merge')), ['merge 3']);

@@ -108,7 +108,7 @@ The original 45 rows, the 6 Telegram rows and the side terminal's row (9.11) wit
 | 2.2 | Make a PR conflict with its base (merge another change to the same lines). | The Worker is told, merges the base in, resolves it and pushes. No rebase, no force-push. | real | C4 |
 | 2.3 | Make CI fail on a PR. | The Worker gets the end of the failed log and pushes a fix, up to three times. | real | C2 |
 | 2.4 | Comment on a PR line in GitHub. | The Worker applies the comment and reports. | real | C3 |
-| 2.5 | Have two PRs ready at once. | "Merge 2" on the sidebar's heading puts both in the merge queue. The second takes the new base into its branch, waits for its checks and is merged; the queue shows at the top of the Worker list meanwhile. | e2e | `prs`: ""Merge N" merges every ready PR from the sidebar"; `mergeQueue`: "two PRs merge in order, the second on the base the first one left" |
+| 2.5 | Have two PRs ready at once. | "Merge 2" on the sidebar's heading puts both in the merge queue. The second takes the new base into its branch, waits for its checks and is merged; the queue shows in the left sidebar meanwhile. | e2e | `prs`: ""Merge N" merges every ready PR from the sidebar"; `mergeQueue`: "two PRs merge in order, the second on the base the first one left" |
 | 2.6 | On the company GitHub host (Settings → Integrations). | 1.1 and 2.1 work there too. | real | C5 |
 
 ### 3. Working while you are away

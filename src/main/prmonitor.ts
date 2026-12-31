@@ -23,7 +23,7 @@ import { commentRef, reviewBody, sortComments, type PrComment } from '../shared/
 import { ranCheck } from '../shared/checkResult';
 import { adoptSeen, isBot, keepAfterSettle, parsePages, prBusy, prsToWatch, type PrWatch } from '../shared/prs';
 import { branchTip, workSince } from './gitwork';
-import { MERGE_QUEUE, enqueue, headEntry, releaseHeld, handBackBody, inPhase, keptOutput, leave, leftDetail, leftKey, leftNote, localStep, merged, newlyLeft, nextStep, prune, removeEntry, requestEntry, runMode, testPhase, tickAfter, turnOn, updateRefused, updating, type MergeRequest, type QueueStep } from '../shared/mergeQueue';
+import { MERGE_QUEUE, enqueue, headEntry, releaseHeld, handBackBody, inPhase, keptOutput, leave, leftDetail, leftKey, leftNote, localStep, merged, newlyLeft, nextStep, prune, removeEntry, requestEntry, runMode, testPhase, tickAfter, turnOn, updateRefused, updating, type MergeRequest, type QueueStep, withPlan } from '../shared/mergeQueue';
 import { ciReason } from '../shared/askWhy';
 import { evAbout } from '../shared/chatEvents';
 import { busyPrs, conflictBody, mayQueue, mergeMethod, planConflictFix } from '../shared/prMerge';
@@ -32,7 +32,7 @@ import { extraPrs, extrasToAsk, keepPrStates, nextMisses, type PrSt } from '../s
 import { appsPr, eventWatches, freshEvents, needsLogin, parseEvents, watchArgs, watchKey } from '../shared/automations';
 import { ghRepoRef } from '../shared/issues';
 import { applyWaivers, buildOnly, checkMainRed, withMainCompare } from './ciGate';
-import { startVisual, visualError, visualFacts, visualForget, visualFresh, visualOutside } from './visualCheck';
+import { startVisual, visualError, visualFacts, visualForget, visualFresh, visualOutside, visualPlanned } from './visualCheck';
 import { holdAnswer, holdHeard, mergeAnyway, mergedNote, staleHolds, tryAgain } from '../shared/mergeHold';
 import { triedAgain, triesOver, unfinishedBody, unfinishedIn, unfinishedNote, unfinishedText, unfinishedWhy } from '../shared/mergeRetry';
 import { askHold, askStuck } from './mergeHoldCard';
@@ -491,10 +491,10 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
     else log.warn('merge queue: compare failed', url, c.stderr.trim().slice(0, 200));
   }
   // Taken out while gh ran: nothing is done to it.
-  const cur = queue().find((e) => e.taskId === entry.taskId && !e.left);
-  if (!cur) return null;
+  const found = queue().find((e) => e.taskId === entry.taskId && !e.left);
+  if (!found) return null;
   // Its Worker's next turn began while gh ran: it keeps its place and the next one goes first (T-0537).
-  const turn = turnOn(cur, store.data.tasks);
+  const turn = turnOn(found, store.data.tasks);
   if (turn === 'held') return null;
   const busy = turn === 'busy';
   // Its screens on the base, before it merges (T-0427).
@@ -502,12 +502,14 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
   const repo = task.repo ? store.repo(task.repo) ?? null : null;
   // Without the tests, the e2e files and the screen comparison while the merge policy is build only (T-0659).
   const build = buildOnly(task.repo);
-  const mode = runMode(cur, build);
+  const mode = runMode(found, build);
   const visual = j.state === 'OPEN' && !build ? visualFacts(repo, url, head, files) : null;
   // The repository's tests and build on that head (T-0522).
   const testKey = prTestKey(url, head, mode);
-  const found = j.state === 'OPEN' && head ? testFacts(repo, testKey, mode) : null;
-  const tests = found && { ...found, buildOnly: build };
+  const ran = j.state === 'OPEN' && head ? testFacts(repo, testKey, mode) : null;
+  const tests = ran && { ...ran, buildOnly: build };
+  // What will run is on the entry from its first read, so the sidebar's steps are right (T-0839).
+  const cur = withPlan(found, { screens: !build && !found.noVisual && visualPlanned(repo, url, head, files), runs: !ran ? 'none' : build ? 'build' : undefined });
   const step = nextStep(cur, { state: j.state, headSha: head, behind, mergeable: j.mergeable ?? 'UNKNOWN', checks, names, busy, visual, tests }, Date.now());
   if (retryOrAsk(task, cur, step, testKey, base)) return null;
   // The task the PR watch hands a conflict to, so the same conflict is not sent a second time by it.
@@ -663,13 +665,14 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
   if (!sha || !baseSha) { leaveQueue(task, 'mergeFailed', !sha ? `${branch} not found` : `${base} not found`); return null; }
   const count = await git(['rev-list', '--count', `${baseSha}..${sha}`, '--']);
   const ahead = count.code === 0 && /^\d+$/.test(count.stdout.trim()) ? Number(count.stdout.trim()) : null;
-  const cur = queue().find((e) => e.taskId === entry.taskId && !e.left);
-  if (!cur) return null;
-  const turn = turnOn(cur, store.data.tasks);
+  const inLine = queue().find((e) => e.taskId === entry.taskId && !e.left);
+  if (!inLine) return null;
+  const turn = turnOn(inLine, store.data.tasks);
   if (turn === 'held') return null;
   const busy = turn === 'busy';
   // Read with nothing awaited before the step below: a policy just set holds for this very step (T-0659).
   const build = buildOnly(repo.name);
+  const cur = withPlan(inLine, { runs: build ? 'build' : undefined });
   const mode = runMode(cur, build);
   const key = localTestKey(repo.name, branch, sha, baseSha, mode);
   const ran = testResult(key);

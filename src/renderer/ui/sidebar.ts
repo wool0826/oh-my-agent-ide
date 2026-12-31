@@ -1,4 +1,4 @@
-// The left sidebar: what waits for the user, what runs, PRs in review, the queue, then Today and the archive.
+// The left sidebar: what waits for the user, what runs, PRs in review, the merge queue, the queue, then Today and the archive.
 import { sureCls } from '../../shared/controlSize';
 import { otherTitle, taskName } from '../../shared/taskLine';
 import { CURRENT } from '../../shared/taskStatus';
@@ -22,7 +22,8 @@ import { activeOf, allPaused } from '../../shared/accountPause';
 import { accountWarning, chipWarning, forecastLines, winName, type EarlyState } from '../../shared/usageForecast';
 import { isUsageHeld } from '../../shared/usageHold';
 import { clockText, fullClockText } from '../../shared/clockText';
-import { prMark, queuedPrs, readyToQueue, type PrMark } from '../../shared/mergeQueue';
+import { prMark, readyToQueue, type PrMark } from '../../shared/mergeQueue';
+import { prsOutsideQueue } from '../../shared/mergeSide';
 import { groupByRepo } from '../../shared/sidebar';
 import { type WorkerFilter } from '../../shared/history';
 import { applyWidths } from './resize';
@@ -50,6 +51,7 @@ import { skillTags } from './skills';
 import { botsRail, botsSideHtml } from './bots';
 import { cardTasks, loopsRail, shownLoops } from '../../shared/loopCard';
 import { loopMark, loopsSideHtml } from './loops';
+import { mergeRailView, mergeSideHtml, mergeTitle } from './mergeSide';
 import { SIDE_GLYPH, SIDE_RAIL, railBadge, railOpensView, secShown, type SideSec } from '../../shared/sideRail';
 import { previewTitle } from '../../shared/tryBranch';
 
@@ -115,7 +117,8 @@ export function renderSidebar() {
   const failed = s.workers.filter((w) => lastFailed(w, workerTask(w)) && ownRow(w));
   // One row per PR, even when a follow-up task recorded the same PR.
   const allPrs = prsInReview(s.tasks);
-  const prs = allPrs.filter((x) => !inCard.has(x.id));
+  // One in the merge queue is in that section only (T-0839).
+  const prs = prsOutsideQueue(allPrs, s.mergeQueue).filter((x) => !inCard.has(x.id));
   const queued = s.tasks.filter(isQueued);
   // The Today row counts as the view's foot does.
   const doneToday = dayDigest(s.tasks, dayKey(new Date()), new Date()).done;
@@ -173,6 +176,7 @@ export function renderSidebar() {
     `<div class="rg"><div class="rg-h">${ic('repo', 'box')}<b>${esc(g.repo ?? t('general'))}</b><span class="n">${g.items.length}</span></div>${g.items.map((w) => workerRow(w, true)).join('')}</div>`).join('');
   const errRows = failed.map((w) => workerRow(w)).join('');
   const prRows = prs.map((x) => prRow(x)).join('');
+  const mergeRows = mergeSideHtml(selCls);
   // The queue as a line: the tasks waiting for a slot in the order they start, each with its place; then the ones
   // something else holds (a merge, a usage limit). The second line says what starts each (shared/queueWhy.ts).
   const qctx = queueCtx();
@@ -203,14 +207,11 @@ export function renderSidebar() {
   const inLine = qAll.filter((r) => r.pos !== null).sort((a, b) => a.pos! - b.pos!).map((r) => r.html).join('');
   const held = qAll.filter((r) => r.pos === null).map((r) => r.html).join('');
   const qRows = `${inLine ? `<div class="q-line">${inLine}</div>` : ''}${held && inLine ? `<div class="q-held">${t('side.queueHeld')}</div>` : ''}${held}`;
-  // Two or more PRs ready at once: one button puts them in the merge queue, asked once. With nothing to add and
-  // the queue at work, the button opens the Worker list, where the queue is shown.
+  // Two or more PRs ready at once: one button puts them in the merge queue, asked once.
   const ready = readyToQueue(s.tasks, s.mergeQueue);
-  const inQueue = queuedPrs(s.mergeQueue).size;
   const allSure = ui.mergeAsk === '*';
   const prAct = ready.length > 1
-    ? `<button type="button" class="btn btn-sm btn-ghost h-act go ${sureCls(allSure, 'go')}" data-action="pr-merge-all">${t(allSure ? 'pr.mergeAllSure' : 'pr.mergeAll', { n: ready.length })}</button>`
-    : inQueue ? `<button type="button" class="btn btn-sm btn-ghost h-act" data-action="worker-filter" data-v="">${t('pr.queueOpen', { n: inQueue })}</button>` : '';
+    ? `<button type="button" class="btn btn-sm btn-ghost h-act go ${sureCls(allSure, 'go')}" data-action="pr-merge-all">${t(allSure ? 'pr.mergeAllSure' : 'pr.mergeAll', { n: ready.length })}</button>` : '';
   const prTitle = `${t('side.prs')}${prAct}`;
   // How many slots are taken, once in the heading: a dot per slot and the count.
   const used = Math.min(slotsUsed(s.tasks), s.settings.maxWorkers);
@@ -233,7 +234,7 @@ export function renderSidebar() {
   const first = running.find((w) => workerTask(w));
   const firstTask = first ? workerTask(first) : null;
   if (first && firstTask) cards.set('rail:run', runCardHtml(runCard(firstTask, first, lastFailed(first, firstTask) ? plainStatus(first.statusText || firstTask.summary) : '')));
-  const counts: Record<SideSec, number> = { bots: (s.bots ?? []).length, dec: pending.length, loop: shownLoops(s.loops ?? []).length, run: running.length, pr: prs.length, queue: queued.length, err: failed.length, done: doneToday, arch: archived };
+  const counts: Record<SideSec, number> = { bots: (s.bots ?? []).length, dec: pending.length, loop: shownLoops(s.loops ?? []).length, run: running.length, pr: prs.length, merge: mergeRailView().n, queue: queued.length, err: failed.length, done: doneToday, arch: archived };
   Object.assign(sideCounts, counts);
   // Forget the plans of tasks that are gone.
   for (const id of seen.keys()) if (!s.tasks.some((x) => x.id === id)) seen.delete(id);
@@ -241,13 +242,13 @@ export function renderSidebar() {
   // The bots on top (T-0317): what they do runs on its own, so it is looked at first. Drawn on its own too (a bot's
   // runs arriving, the minute's tick), so the focused row keeps the focus (T-0323).
   const side = $('#side');
-  keepFocus(side, () => { side.innerHTML = botsSideHtml(renderSidebar) + sec('dec', t('side.decisions'), decRows, `sec-dec${blink}`) + sec('loop', t('side.loops'), loopRows) + sec('run', t('side.running'), runRows) + sec('pr', prTitle, prRows, '', !!prAct) + sec('queue', qTitle, qRows) + sec('err', t('side.errors'), errRows) + misc; });
+  keepFocus(side, () => { side.innerHTML = botsSideHtml(renderSidebar) + sec('dec', t('side.decisions'), decRows, `sec-dec${blink}`) + sec('loop', t('side.loops'), loopRows) + sec('run', t('side.running'), runRows) + sec('pr', prTitle, prRows, '', !!prAct) + sec('merge', mergeTitle(), mergeRows) + sec('queue', qTitle, qRows) + sec('err', t('side.errors'), errRows) + misc; });
   tickDecisions($('#side'));
   afterQueueDrawn();
   renderRail(counts, firstTask ? 'rail:run' : '');
 }
 
-const SEC_LABEL: Record<SideSec, Key> = { bots: 'nav.bots', dec: 'side.decisions', loop: 'side.loops', run: 'side.running', pr: 'side.prs', queue: 'side.queue', err: 'side.errors', done: 'today.title', arch: 'side.archived' };
+const SEC_LABEL: Record<SideSec, Key> = { bots: 'nav.bots', dec: 'side.decisions', loop: 'side.loops', run: 'side.running', pr: 'side.prs', merge: 'mq.title', queue: 'side.queue', err: 'side.errors', done: 'today.title', arch: 'side.archived' };
 
 /** The section a rail button last scrolled the panel to, until the user scrolls it: pressed again, it puts the panel away. */
 let jumped: SideSec | null = null;
@@ -266,18 +267,20 @@ function renderRail(counts: Record<SideSec, number>, runCardKey: string) {
   const bots = botsRail();
   // The loops' button (T-0687): their mark in the state's colour, with the round of the one under way.
   const loops = loopsRail(S!.loops ?? []);
+  // The merge queue's (T-0839): blue while something is merged, and what left it before its count in line.
+  const merge = mergeRailView();
   const item = (sec: SideSec) => {
     const n = counts[sec];
     const shown = sec === 'bots' ? bots.badge?.n ?? 0 : sec === 'loop' ? loops.n : n;
-    const badge = sec === 'bots' ? bots.badge?.tone ?? null : railBadge(sec, shown);
+    const badge = sec === 'bots' ? bots.badge?.tone ?? null : sec === 'merge' ? merge.badge : railBadge(sec, shown);
     // The Bots badge counts the bots that need the user, not the button's own number: it is read out too (T-0321).
-    const label = `${t(SEC_LABEL[sec])} ${n}${sec === 'bots' && shown ? `, ${t('bot.st.needs')} ${shown}` : ''}`;
+    const label = sec === 'merge' ? merge.label : `${t(SEC_LABEL[sec])} ${n}${sec === 'bots' && shown ? `, ${t('bot.st.needs')} ${shown}` : ''}`;
     const cls = `${n ? '' : ' zero'}${sec === 'dec' && blink && n ? ' blink' : ''}`;
     // A section the panel does not show (T-0388) has nowhere to go: the button stays in its place, named, and inert.
     const off = $('#side').querySelector(`[data-sec="${sec}"]`) ? '' : ' aria-disabled="true"';
     const tip = sec === 'run' && n && runCardKey ? `data-tip-card="${runCardKey}"` : sec === 'bots' && n ? 'data-tip-card="rail:bots"' : `data-tip="${esc(label)}"`;
     const count = badge ? `<span class="n${badge === 'plain' ? '' : ` ${badge}`}" aria-hidden="true">${shown}</span>` : '';
-    const glyph = sec === 'bots' ? `<span class="ic k-${bots.kind}" aria-hidden="true">${sym('s-bot')}</span>` : sec === 'loop' ? loopMark(loops.tone) : ic(SIDE_GLYPH[sec]);
+    const glyph = sec === 'bots' ? `<span class="ic k-${bots.kind}" aria-hidden="true">${sym('s-bot')}</span>` : sec === 'loop' ? loopMark(loops.tone) : sec === 'merge' ? merge.glyph : ic(SIDE_GLYPH[sec]);
     // Today's button opens its view (T-0444); the others scroll to their section.
     return `<button type="button" class="rail-btn${cls}" data-action="${railOpensView(sec) ? 'open-today' : 'side-jump'}" data-v="${sec}" ${tip} aria-label="${esc(label)}" aria-controls="side"${off}${railOpensView(sec) && onToday ? ' aria-current="page"' : ''}>${glyph}${count}</button>`;
   };

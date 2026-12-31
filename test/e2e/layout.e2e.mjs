@@ -93,7 +93,7 @@ flow('the left rail lists every section in its state colour, jumps to one and op
   await app.say('@fake task - Update the changelog\n@@fake permission npm install left-pad\n@fake task - Second\n@fake task - Third\n@fake task - Fourth');
   await app.until("document.querySelector('#side-tabs [data-v=\"dec\"] .n.ask')?.textContent === '1' && document.querySelectorAll('#side .q-row').length === 3", 'the decision counted in orange on the rail, three tasks in the queue');
   const rail = JSON.parse(await app.evaluate(`return JSON.stringify([...document.querySelectorAll('#side-tabs .rail-btn')].map((b) => ({ v: b.dataset.v, zero: b.classList.contains('zero'), off: b.getAttribute('aria-disabled') === 'true', glyph: b.querySelector('.ic').className, label: b.getAttribute('aria-label'), tip: b.dataset.tip ?? b.dataset.tipCard })));`));
-  assert.deepEqual(rail.map((b) => b.v), ['bots', 'dec', 'loop', 'run', 'pr', 'queue', 'err', 'done', 'arch']);
+  assert.deepEqual(rail.map((b) => b.v), ['bots', 'dec', 'loop', 'run', 'pr', 'merge', 'queue', 'err', 'done', 'arch']);
   assert.equal(rail.filter((b) => !b.label || !b.tip).length, 0, 'every button is named and has a tooltip');
   const by = Object.fromEntries(rail.map((b) => [b.v, b]));
   assert.match(by.dec.glyph, /k-ask/);
@@ -102,7 +102,7 @@ flow('the left rail lists every section in its state colour, jumps to one and op
   assert.equal(by.run.tip, 'rail:run', 'Running shows the card of its first task');
   // An empty section is not drawn, heading and all; its button stays, dimmed and inert. The bots keep their line, for
   // New bot, and Today its row, which opens its view (T-0444).
-  assert.deepEqual(rail.filter((b) => b.off).map((b) => b.v), ['loop', 'pr', 'err', 'arch']);
+  assert.deepEqual(rail.filter((b) => b.off).map((b) => b.v), ['loop', 'pr', 'merge', 'err', 'arch']);
   assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#side [data-sec]')].map((x) => x.dataset.sec);"), ['bots', 'dec', 'run', 'queue', 'done']);
   assert.deepEqual(await app.evaluate("return [document.querySelectorAll('#side .sec-n').length, !!document.querySelector('#side-sec-bots h4 [data-action=\"bot-new\"]'), document.querySelectorAll('#side .side-sec').length];"), [0, true, 5]);
   // The chat is open, which no button of the rail opens: none is ringed (T-0646).
@@ -148,7 +148,7 @@ flow('the left rail lists every section in its state colour, jumps to one and op
   await app.until("[...document.querySelectorAll('#chat-thread .said .tl-body')].some((x) => [...x.children].map((c) => c.textContent).join('|') === '$ npm install left-pad|Allow|Update the changelog')", 'the command in the record');
   await app.until("return [...document.querySelectorAll('#side [data-sec]')].map((x) => x.dataset.sec).join() === 'bots,done' && document.querySelector('#side-sec-done .badge')?.textContent === '4';", 'only the bots and Today with four done today');
   assert.equal(await app.evaluate("return document.querySelector('#side-sec-bots') === window.e2eBots;"), true, 'the bots section is the same element');
-  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#side-tabs .rail-btn[aria-disabled]')].map((b) => b.dataset.v);"), ['dec', 'loop', 'run', 'pr', 'queue', 'err', 'arch']);
+  assert.deepEqual(await app.evaluate("return [...document.querySelectorAll('#side-tabs .rail-btn[aria-disabled]')].map((b) => b.dataset.v);"), ['dec', 'loop', 'run', 'pr', 'merge', 'queue', 'err', 'arch']);
 });
 
 flow('the sidebar is one column at any width: the selected memo opens in place, and a draft keeps its text and caret', {}, async (app) => {

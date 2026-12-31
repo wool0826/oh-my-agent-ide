@@ -32,6 +32,16 @@ export function visualFacts(repo: Repo | null, url: string, head: string, files:
   return { state: r.state };
 }
 
+/**
+ * Whether a PR head's screens will be compared, before its check starts: by what it changes and the script in the
+ * repository's checkout, then by what the check itself found in the merged tree.
+ */
+export function visualPlanned(repo: Repo | null, url: string, head: string, files: readonly string[]): boolean {
+  if (!repo || !visualRelevant(files)) return false;
+  const r = results.get(keyOf(url, head));
+  return r ? r.state !== 'skip' : hasScript(repo.path) !== 'no';
+}
+
 /** Forget a head's result, so that the PR put back in the queue is compared again (on the base it then has). */
 export function visualForget(url: string, head: string) {
   const key = keyOf(url, head);
