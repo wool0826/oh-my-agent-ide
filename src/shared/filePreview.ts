@@ -53,9 +53,12 @@ export function previewHow(p: string): PreviewHow {
 }
 
 export const PREVIEW = {
+  /** Pictures made at once, and pages drawn at once, each in a session of its own (T-0878). */
+  images: 2,
+  pages: 3,
   /** A picture larger than this is not opened for a preview. */
   imageBytes: 20 * 1024 * 1024,
-  /** A picture with more pixels than this is not decoded: decoding runs on the main process. */
+  /** A picture with more pixels than this is not decoded: each takes four bytes of memory a pixel. */
   imagePixels: 24_000_000,
   /** A picture of a kind main cannot make small (GIF, WebP…) is shown as it is, so its limit is lower. */
   rawImageBytes: 4 * 1024 * 1024,

@@ -16,6 +16,15 @@ const days = (app) => app.evaluate(`return ${DAYS};`);
 const DAYS = "[...document.querySelectorAll('#chat-ins .fday-b')].map((b) => [b.querySelector('b').textContent, b.querySelector('small').textContent, b.getAttribute('aria-expanded') === 'true' ? 'open' : 'folded'].join(' '))";
 const names = (app) => app.evaluate(`[...document.querySelectorAll('${ROWS} .tn b')].map((b) => b.textContent)`);
 
+const manyName = (i) => `f${String(i).padStart(2, '0')}.png`;
+/** Twelve pictures of one task, and so many older files that reading when each was made takes a while. */
+function manyFiles(home) {
+  const at = (min) => new Date(Date.now() - min * 60_000).toISOString();
+  const task = (n, files, min) => ({ id: `T-${String(n).padStart(4, '0')}`, title: `Work ${n}`, prompt: 'Do it.', kind: 'code', repo: null, workerId: null, status: 'done', steps: [], branch: null, prUrl: null, prState: null, summary: 'Done.', files, createdAt: at(min), startedAt: at(min), updatedAt: at(min), finishedAt: at(min), reviewSyncedAt: null, seenComments: [], ciNotifiedSha: null });
+  const old = Array.from({ length: 300 }, (_, i) => task(i + 1, Array.from({ length: 8 }, (_x, j) => path.join(home, 'gone', `${i}-${j}.md`)), 5000 + i * 60));
+  return JSON.stringify({ version: 1, counters: { task: 400, worker: 0 }, tasks: [...old, task(400, Array.from({ length: 12 }, (_, i) => path.join(home, 'out', manyName(i))), 1)], chat: [], workers: [] });
+}
+
 flow('the Files tab lists the files Workers reported in a group a task, searches them, and opens one', {}, async (app) => {
   const dir = path.join(app.home, 'out');
   fs.mkdirSync(dir);
@@ -577,6 +586,16 @@ flow('the Files tab shows a preview a kind of file, made only for the tiles on s
   await app.until("document.querySelector('#chat-ins .fv iframe.fv-page')?.getAttribute('sandbox') === 'allow-scripts'", 'the page in the viewer');
   await app.until("window.__fv?.fv === 'Drawn' && window.__fv.origin === 'null'", 'the page script run in an opaque origin');
   assert.match(await app.evaluate("document.querySelector('#chat-ins .fv-page').src"), /^oma-view:\/\/page\/[^?]*page\.html\?v=\d+$/);
+});
+
+flow('every tile on screen gets its preview when the list changes its order while they come (T-0878)', { files: { 'data/state.json': (home) => manyFiles(home) } }, async (app) => {
+  // Newest first is the other way round than by name, which is the order until the creation times are read.
+  const png = Buffer.from((await app.capture()).result.data, 'base64');
+  for (let i = 11; i >= 0; i--) { fs.mkdirSync(path.join(app.home, 'out'), { recursive: true }); fs.writeFileSync(path.join(app.home, 'out', manyName(11 - i)), png); const at = Date.now(); await waitFor(() => Date.now() > at + 5, 'a later creation time'); }
+  await app.click('#ins-tab-files');
+  await app.until(`document.querySelectorAll('${ROWS}').length === 12`, 'the tiles');
+  await app.until(`document.querySelector('${ROWS}').dataset.path.endsWith(${JSON.stringify(manyName(11))})`, 'the newest first');
+  await app.until(`const box = document.querySelector('#chat-ins .ins-body').getBoundingClientRect(); return [...document.querySelectorAll('${ROWS}')].filter((x) => x.getBoundingClientRect().top < box.bottom).every((x) => x.querySelector('.pv.pic img')?.naturalWidth > 0);`, 'a picture on every tile on screen');
 });
 
 flow('an HTML page shows the image files it names beside it, by any path, and no image from outside its folders (T-0564)', {}, async (app) => {

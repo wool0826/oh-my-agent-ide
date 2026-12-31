@@ -71,7 +71,7 @@ function redrawTiles(p: string) {
   if (!f) return;
   for (const box of document.querySelectorAll<HTMLElement>('#chat-ins .ftile > .pv')) {
     const tile = box.parentElement!;
-    if (tile.dataset.path === p) { box.outerHTML = pvHtml(f, tile.classList.contains('gone')); tile.removeAttribute('data-pv'); }
+    if (tile.dataset.path === p) box.outerHTML = pvHtml(f, tile.classList.contains('gone'));
   }
 }
 
@@ -120,8 +120,7 @@ function tileHtml(f: FileEntry, task: string[]) {
   const acts = `<span class="facts">${gone ? `<i class="pill">${t('files.gone')}</i>` : `<button type="button" class="btn btn-icon btn-sm f-act" data-action="reveal" data-path="${esc(f.path)}" data-tip="${esc(revealLabel())}" aria-label="${esc(revealLabel())}">${sym('s-folder')}</button>`}${copyBtnHtml('file-copy', `file:${f.path}`, t('open.copyPath'), 'btn btn-icon btn-sm f-act', ` data-path="${esc(f.path)}"`)}</span>`;
   // A file that is there says itself on its card; one that is gone keeps its path as a line.
   const tip = gone ? ` aria-disabled="true" data-tip="${esc(f.path)}"` : ` data-tip-card="file:${esc(f.path)}"`;
-  const ask = !gone && previews.wants(f.path) ? ' data-pv' : '';
-  return `<div class="ftile${gone ? ' gone' : ''}" role="button" tabindex="-1"${open} data-path="${esc(f.path)}" data-task="${esc(f.taskId)}" data-worker="${esc(f.workerId ?? '')}" data-ctx="file" data-nav="file:${esc(f.path)}" data-focus="file-${esc(f.path)}"${tip}${ask}>${pvHtml(f, gone)}<div class="tn"><b class="nm">${nameHtml(f.name)}</b><span>${sym(KIND_ICON[fileKind(f.path)])}<span>${esc([f.workerId ?? '', when(f.at)].filter(Boolean).join(' · '))}</span></span></div>${acts}</div>`;
+  return `<div class="ftile${gone ? ' gone' : ''}" role="button" tabindex="-1"${open} data-path="${esc(f.path)}" data-task="${esc(f.taskId)}" data-worker="${esc(f.workerId ?? '')}" data-ctx="file" data-nav="file:${esc(f.path)}" data-focus="file-${esc(f.path)}"${tip}>${pvHtml(f, gone)}<div class="tn"><b class="nm">${nameHtml(f.name)}</b><span>${sym(KIND_ICON[fileKind(f.path)])}<span>${esc([f.workerId ?? '', when(f.at)].filter(Boolean).join(' · '))}</span></span></div>${acts}</div>`;
 }
 
 let seen: IntersectionObserver | null = null;
@@ -129,7 +128,7 @@ let seen: IntersectionObserver | null = null;
 let seenIn: Element | null = null;
 let watching = 0;
 
-/** Watches the tiles that still need a preview: each is asked about once it is on screen, or close to it. */
+/** Watches the tiles that still need a preview: each is asked about while it is on screen, or close to it. */
 function watchTiles() {
   cancelAnimationFrame(watching);
   watching = requestAnimationFrame(() => {
@@ -140,14 +139,15 @@ function watchTiles() {
       // A row past the fold is asked about too, so scrolling on does not show it loading.
       seen = new IntersectionObserver((entries) => {
         for (const e of entries) {
-          if (!e.isIntersecting) continue;
-          seen?.unobserve(e.target);
-          previews.ask((e.target as HTMLElement).dataset.path ?? '');
+          const p = (e.target as HTMLElement).dataset.path ?? '';
+          // Scrolled past before its turn: what is on screen goes first.
+          if (e.isIntersecting) previews.ask(p); else previews.leave(p);
         }
       }, { root: box, rootMargin: '160px 0px' });
     }
     seen.disconnect();
-    for (const tile of document.querySelectorAll('#chat-ins .ftile[data-pv]')) seen.observe(tile);
+    // By what the feed still lacks, not by a mark on the tile: a redraw gives a tile's element to another file (T-0878).
+    for (const tile of document.querySelectorAll<HTMLElement>('#chat-ins .ftile:not(.gone)')) if (previews.wants(tile.dataset.path ?? '')) seen.observe(tile);
   });
 }
 

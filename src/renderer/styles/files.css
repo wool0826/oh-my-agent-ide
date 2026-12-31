@@ -162,7 +162,8 @@
 .fv-json summary::marker { color: var(--text-tertiary); }
 .fv-json details[open] > summary .j-more { display: none; }
 .fv-json .j-more { color: var(--text-tertiary); }
-.fv-json .j-line + .j-line { border-top: .5px solid var(--border-subtle); }
+.fv-json .j-g { content-visibility: auto; contain-intrinsic-block-size: auto calc(var(--n, 1) * 1lh); }
+.fv-json .j-line + .j-line, .fv-json .j-g + .j-g > .j-line:first-child { border-top: .5px solid var(--border-subtle); }
 .fv-diff { padding: 0; }
 .fv-diff .df-b { max-height: none; overflow: visible; border-top: 0; background: none; }
 .fv-diff .dr { white-space: pre-wrap; min-width: 0; }
