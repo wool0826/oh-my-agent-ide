@@ -79,18 +79,20 @@ function rowHtml(v: UiValue, low = lowContrast(theme(), colors())): string {
   const e = ed!, id = `uv-${v.id}`, name = esc(label(v)), text = shown(v);
   const def = isNumber(v) ? `${showNumber(v, v.def)}${v.unit}` : defaultColor(theme(), colors(), v);
   const undo = btn('undo', 's-undo', t('uv.reset', { v: def }), 'uv-undo');
-  const head = (unit = '') => `<i class="uv-dot"></i><label class="lbl" for="${id}" data-tip="${esc(`${v.token} · ${def}`)}">${name}${unit ? ` <small>${unit}</small>` : ''}</label>`;
+  // The name with what the row says about it: this part wraps, the field after it keeps its place (T-0873).
+  const head = (notes: string, unit = '') => `<div class="uv-name"><label class="lbl" for="${id}" data-tip="${esc(`${v.token} · ${def}`)}"><i class="uv-dot"></i>${name}${unit ? `&nbsp;<small>${unit}</small>` : ''}</label>${notes}</div>`;
   const open = `<div class="uv-row${changed(v) ? ' ch' : ''}${e.on === v.id ? ' on' : ''}" data-id="${v.id}"><div class="uv-l">`;
   if (!isNumber(v)) {
     const ratio = low[v.id]?.toFixed(1);
     const warn = ratio ? `<span class="uv-warn" role="img" aria-label="${esc(t('uv.low', { n: ratio }))}" data-tip="${esc(t('uv.low', { n: ratio }))}">${sym('s-alert')}${ratio}</span>${btn('fix', 's-sparkle', t('theme.fix'))}` : '';
     const pick = esc(t('uv.pick', { name: label(v) }));
-    return `${open}${head()}<span class="sp"></span><span class="uv-lim">${warn}</span>${undo}<span class="te-hex"><button type="button" class="te-sw" data-uv="pick" data-te="uv" data-tok="${v.id}" style="background:${esc(text)}" aria-label="${pick}" data-tip="${pick}"></button><input class="mono uv-in" id="${id}" value="${esc(text)}" spellcheck="false" autocomplete="off"></span></div></div>`;
+    return `${open}${head(`<span class="uv-lim">${warn}</span>`)}${undo}<span class="te-hex"><button type="button" class="te-sw" data-uv="pick" data-te="uv" data-tok="${v.id}" style="background:${esc(text)}" aria-label="${pick}" data-tip="${pick}"></button><input class="mono uv-in" id="${id}" value="${esc(text)}" spellcheck="false" autocomplete="off"></span></div></div>`;
   }
   const n = numberOf(e.draft, v.id), real = v.id === 'chatMax' ? reachedWidth(e.draft, e.room) : 0;
-  const pill = real ? `<span class="pill" data-tone="warning" data-tip="${esc(`${t('uv.win')} ${e.win}px`)}">${t('uv.real', { n: real })}</span>` : '';
+  // Its room is kept while it is hidden, so nothing moves when it comes and goes under a drag.
+  const pill = v.id === 'chatMax' ? `<span class="pill${real ? '' : ' off'}" data-tone="warning" data-tip="${esc(`${t('uv.win')} ${e.win}px`)}">${t('uv.real', { n: real || n })}</span>` : '';
   const at = Math.max(0, Math.min(100, (n - v.min) / (v.max - v.min) * 100));
-  return `${open}${head(v.unit)}<span class="uv-lim">${pill}</span><span class="sp"></span><span class="uv-err" role="alert"></span>${undo}<span class="step" role="group" aria-label="${name}"><button type="button" data-uv="less" aria-label="${t('uv.less')}" data-tip="${t('uv.less')}">${sym('s-minus')}</button><input class="step-v uv-in" id="${id}" inputmode="decimal" value="${text}" autocomplete="off"><button type="button" data-uv="more" aria-label="${t('uv.more')}" data-tip="${t('uv.more')}">${sym('s-plus')}</button></span></div><span class="slider-wrap"><input class="slider" type="range" min="${v.min}" max="${v.max}" step="${v.step}" value="${n}" style="--val:${at}%" aria-label="${name}"></span></div>`;
+  return `${open}${head(`<span class="uv-lim">${pill}</span><span class="uv-err" role="alert"></span>`, v.unit)}${undo}<span class="step" role="group" aria-label="${name}"><button type="button" data-uv="less" aria-label="${t('uv.less')}" data-tip="${t('uv.less')}">${sym('s-minus')}</button><input class="step-v uv-in" id="${id}" inputmode="decimal" value="${text}" autocomplete="off"><button type="button" data-uv="more" aria-label="${t('uv.more')}" data-tip="${t('uv.more')}">${sym('s-plus')}</button></span></div><span class="slider-wrap"><input class="slider" type="range" min="${v.min}" max="${v.max}" step="${v.step}" value="${n}" style="--val:${at}%" aria-label="${name}"></span></div>`;
 }
 
 const groupName = (g: UiGroup) => t(`uv.g.${g}`);

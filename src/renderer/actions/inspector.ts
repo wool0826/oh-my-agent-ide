@@ -9,13 +9,12 @@ import { addMemo, askMemoDel, removeMemo, renderChatInspector, saveSug, visibleA
 import { copyRequest, rerun, rerunInComposer } from '../ui/rerun';
 import { startTry, stopTry } from '../ui/tryBranch';
 import { revertAsk } from '../ui/revert';
-import { $, call, S, shownOf, swapIn, t, toast, tryCall, ui } from '../ui/core';
+import { $, call, S, shownOf, t, toast, tryCall, ui } from '../ui/core';
 import { go } from '../ui/history';
 import { focusFirst } from '../ui/layer';
-import { recheckFiles } from '../ui/files';
 import { openMark, removeMark, toggleMark } from '../ui/marks';
 import { scrollMotion } from '../ui/motion';
-import { togglePanel } from '../ui/sidebar';
+import { pressRail } from '../ui/railPress';
 import { copyText } from '../ui/copy';
 import { dropDraft } from '../ui/fieldDrafts';
 import { cancelScriptEdit, editScript, pickScriptFolder, runScript, saveScript } from '../ui/scripts';
@@ -90,8 +89,8 @@ export async function inspectorAct(a: string, el: HTMLElement, e: Event, pass: (
   switch (a) {
     // An item on the rail opens on one press, with the panel put away too (T-0229).
     // The open item's button again puts the sidebar away; another item's switches to it, open (T-0256).
-    case 'ins-tab': if (!ui.insMin && ui.insTab === insTabOf(el.dataset.v)) { togglePanel('ins'); break; }
-      ui.insTab = insTabOf(el.dataset.v); if (ui.insTab === 'files') recheckFiles(); ui.memoDel = null; if (ui.insMin) togglePanel('ins'); renderChatInspector(); swapIn($('#chat-ins')); break;
+    // A double press on Files goes back to its list (T-0874).
+    case 'ins-tab': pressRail(insTabOf(el.dataset.v), e.timeStamp); break;
     case 'form-err-x': if (id === 'memo' || id === 'script') { ui.formErr[id] = ''; renderChatInspector(); } break;
     case 'memo-add': await addMemo(); break;
     case 'pick': await pick(el, e); break;
