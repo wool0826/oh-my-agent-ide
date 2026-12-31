@@ -7,6 +7,26 @@ export const NO_LINK: ReadonlySet<string> = new Set(['code', 'pre', 'a', 'button
 const VOID = new Set(['br', 'hr', 'img', 'input', 'wbr', 'col', 'area', 'base', 'link', 'meta', 'source', 'track', 'embed', 'param']);
 
 /**
+ * What opens right before a name, and what stands right behind it: closing marks and a Korean particle (at most 5
+ * letters). At most 4 marks each, so the piece stays short and a long row of marks costs nothing.
+ */
+const OPENS = /(?:[([{<「『“‘"']|&lt;|&quot;|&#39;){0,4}/.source;
+const CLOSES = /(?:[)\]}>」』”’"'.,:;!?…]|&gt;|&quot;|&#39;){0,4}/.source;
+const BEHIND = `${CLOSES}[가-힣]{0,5}${CLOSES}`;
+
+/**
+ * Escaped text with each `name` in it given to `chip`; one `chip` answers null for stays text. With `keep`, a chip and
+ * the marks and particle around it are one piece (`ref-k`, styles/runcard.css) that a line break does not part (T-0851).
+ */
+export function chipNames(text: string, name: RegExp, chip: (id: string) => string | null, keep: boolean): string {
+  if (!keep) return text.replace(name, (id) => chip(id) ?? id);
+  return text.replace(new RegExp(`(${OPENS})(${name.source})(${BEHIND})`, 'g'), (all, open: string, id: string, behind: string) => {
+    const c = chip(id);
+    return c === null ? all : open || behind ? `<span class="ref-k">${open}${c}${behind}</span>` : c;
+  });
+}
+
+/**
  * HTML with each run of its text given to `fn`, but not the text inside an element named in `skip` or one marked
  * `data-tref` (a chip), so a second pass changes nothing.
  */

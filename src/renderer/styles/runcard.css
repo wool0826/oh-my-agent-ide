@@ -40,15 +40,20 @@
 .rc-chip.pr .sym { color: var(--pr-open); }
 
 /* Task id chip (T-0487): a task named in text; its card (the run card's parts) says what it is, a press goes to it. */
-.tref { display: inline-flex; align-items: center; padding: 0 var(--space-4); border-radius: var(--radius-xs); background: var(--accent-soft); color: var(--accent-text); font-size: .92em; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+/* Inline, not a box of its own: a line may break on either side of a box, brackets or not, and a selection over one
+   copies a line break (T-0851). */
+.tref { display: inline; padding: 1px var(--space-4); border-radius: var(--radius-xs); background: var(--accent-soft); color: var(--accent-text); font-size: .92em; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
 .tref:hover { box-shadow: inset 0 0 0 1px var(--accent); }
 .bub.me .tref { background: transparent; color: inherit; box-shadow: inset 0 0 0 1px currentColor; }
 .tref:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
-/* A Worker named in an answer (T-0688): its button in the colours of the state of the task the answer was about. The
-   step is drawn from an attribute, so it is not part of the text that is selected, copied or searched. */
-/* Inline, not a flex box: a selection over a flex box copies a line break before it. */
-.wref { display: inline; padding: 1px var(--space-6); vertical-align: baseline; white-space: nowrap; }
-.wref > .ic { display: inline-block; margin-right: var(--space-4); vertical-align: -.12em; line-height: 1; }
+/* In a row of parts the chip is as high as its line. */
+:is(.tref-w, .ref-text, .tdy-links, .rev-l) .tref { padding-block: 0; }
+/* A chip with the brackets, marks and Korean particle around it (T-0851, chipNames): they go to the next line together. */
+.ref-k { white-space: nowrap; }/* A Worker named in an answer (T-0688): its button in the colours of the state of the task the answer was about. The
+   step is drawn from an attribute, so it is not part of the text that is selected, copied or searched. The icon is out
+   of the line, in the padding: in it, a line could break between a bracket and the icon. */
+.wref { position: relative; padding: 1px var(--space-6) 1px calc(var(--space-6) + 1em + var(--space-4)); }
+.wref > .ic { position: absolute; top: calc(50% - .5em); left: var(--space-6); line-height: 1; }
 .wref > .ic, .wref > .ic svg { width: 1em; height: 1em; }
 .wref > .ic svg { display: block; }
 .wref[data-note]::after { content: attr(data-note); margin-left: var(--space-4); font-size: .92em; font-weight: 500; opacity: .85; }

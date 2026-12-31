@@ -1,9 +1,9 @@
 // End-to-end flows: the scope of a task in its hand-out row, Workers named in answers, and lists with titles (T-0688).
 import assert from 'node:assert/strict';
 import { flow } from './harness.mjs';
-import { richState } from './richChatState.mjs';
+import { CHIP_LINES, richState } from './richChatState.mjs';
 
-const seeded = (filler = 0, quoted = null) => ({ files: { get 'data/state.json'() { return JSON.stringify(richState(filler, quoted)); } } });
+const seeded = (filler = 0, quoted = null, more = []) => ({ files: { get 'data/state.json'() { return JSON.stringify(richState(filler, quoted, more)); } } });
 const T = '#chat-thread';
 const texts = (sel) => `[...document.querySelectorAll('${sel}')].map((x) => x.textContent)`;
 /** The buttons of the answer that starts with `text`: Worker, state, note and task. */
@@ -110,4 +110,64 @@ flow('a list with bold titles has two columns, and is the plain list where the w
   assert.equal(await app.evaluate(`return getComputedStyle(document.querySelector('${T} ul.tl')).listStyleType;`), 'disc');
   assert.equal(await app.evaluate(`return ${copy};`), wide);
   assert.equal(await app.evaluate(`return ${fits};`), true);
+});
+
+/**
+ * The chips that a line break parts from the opening bracket or quote before them or from what is right behind them (a
+ * bracket, a mark, a Korean particle), as "a|chip|b" with the thread's width; and what runs out of its bubble.
+ */
+const parted = (widths) => `
+  const th = document.querySelector('${T}');
+  const bad = new Set();
+  const seen = new Set();
+  const line = (node, i) => { const r = document.createRange(); r.setStart(node, i); r.setEnd(node, i + 1); const b = r.getBoundingClientRect(); return b.top + b.height / 2; };
+  for (const w of ${JSON.stringify(widths)}) {
+    th.style.maxWidth = w ? w + 'px' : '';
+    if (th.scrollWidth > th.clientWidth) bad.add('sideways at ' + w);
+    for (const bub of th.querySelectorAll('.bub')) {
+      const right = bub.getBoundingClientRect().right;
+      const nodes = [];
+      for (const k = document.createTreeWalker(bub, NodeFilter.SHOW_TEXT); k.nextNode(); ) nodes.push(k.currentNode);
+      for (const chip of bub.querySelectorAll('.tref')) {
+        const box = chip.getBoundingClientRect();
+        const block = chip.closest('p, li, td, .bub');
+        const at = nodes.findIndex((n) => chip.contains(n));
+        const a = nodes[at - 1];
+        const before = a && block.contains(a) && '([{"“‘'.includes(a.data.at(-1)) ? a.data.at(-1) : '';
+        // Every letter behind it up to the next space or chip, in the next elements too: marks and particle.
+        const behind = [];
+        for (const n of nodes.slice(at + 1)) {
+          // The mark after a list's title is not drawn where the titles have a column.
+          if (!block.contains(n) || n.parentElement.closest('.tref') || getComputedStyle(n.parentElement).fontSize === '0px') break;
+          const end = [...n.data].findIndex((x) => !x.trim());
+          for (let i = 0; i < (end < 0 ? n.length : end); i++) behind.push([n, i]);
+          if (end >= 0) break;
+        }
+        const after = behind.map(([n, i]) => n.data[i]).join('');
+        const apart = ([n, i]) => { const y = line(n, i); return y < box.top || y > box.bottom; };
+        const name = [before, chip.textContent, after].join('|');
+        seen.add(name);
+        if (chip.getClientRects().length !== 1 || (before && apart([a, a.length - 1])) || behind.some(apart)) bad.add(name + ' in ' + block.tagName + ' at ' + w);
+        if (!chip.closest('table') && box.right > right) bad.add(name + ' out of its bubble at ' + w);
+      }
+    }
+  }
+  th.style.maxWidth = '';
+  return { bad: [...bad], seen: [...seen] };`;
+
+flow('a chip stays on the line of its brackets and of what is right behind it, at every width (T-0851)', seeded(0, null, CHIP_LINES), async (app) => {
+  await app.size(1320, 900);
+  await app.until(`document.querySelectorAll('${T} .wref[data-note="2/4"]').length > 5`, 'the Worker buttons with their step');
+  const range = Array.from({ length: 80 }, (_, i) => 320 + i * 7);
+  for (const [w, h] of [[1320, 900], [900, 800]]) {
+    await app.size(w, h);
+    const { bad, seen } = await app.evaluate(parted([0, ...range]));
+    for (const x of ['(|T-0005|)가', '(|W-04|)에서는', '"|T-0002|")는', '(|T-0003|,', '|W-04|가', '(|W-04|),']) assert.ok(seen.includes(x), `${x} among the measured: ${seen.join(' ')}`);
+    assert.deepEqual(bad, []);
+  }
+  // A short title with a chip stands on one line beside its text.
+  await app.size(1320, 900);
+  assert.deepEqual(await app.evaluate(`return [...document.querySelectorAll('${T} .tl-t:has(.tref)')].map((x) => { const r = document.createRange(); r.selectNodeContents(x); const tops = [...r.getClientRects()].map((b) => b.top + b.height / 2); return Math.max(...tops) - Math.min(...tops) < 6; });`), [true, true, true]);
+  // Copied text has no line break around a chip.
+  assert.match(await app.evaluate(`const b = [...document.querySelectorAll('${T} .bub.ai')].find((x) => x.textContent.startsWith('나머지 규칙')); const s = getSelection(); s.selectAllChildren(b); const t = s.toString(); s.removeAllRanges(); return t;`), /^나머지 규칙\(T-0001\)은 .*전체 마무리\(T-0005\)가 .*\n+어떤 task \(W-04\) 그리고 /);
 });

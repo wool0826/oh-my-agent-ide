@@ -4,8 +4,22 @@ import os from 'node:os';
 
 const LONG = 'Moves the figure beside the clock and keeps the rest of the bar as it is today. ';
 
-/** `filler`: how many plain messages stand before the rest. `quoted`: how many stand between it and a reply to a scope. */
-export function richState(filler = 0, quoted = null) {
+/**
+ * Messages with chips beside brackets, marks and Korean particles (T-0851): in a sentence, bold, a list, a titled list,
+ * a table and the user's own bubble. W-04 has its step beside it.
+ */
+export const CHIP_LINES = [
+  ['dispatcher', '나머지 규칙(T-0001)은 13:29에 끝났고, 지금 앱이 main에 합치기 전에 시험을 돌리고 있어요. 이게 통과해서 병합되면 전체 마무리(T-0005)가 저절로 시작돼요. 스토리 소재("T-0002")는 그다음이에요, 지금은 W-04가 하는 플레이 점검과 마무리(T-0003, 6단계 중 4단계 완료)를 기다려요.\n\n어떤 task (W-04) 그리고 맡은 Worker(W-04)에서는 **굵은 글(W-04)**, (**W-04**), (**T-0001**).'],
+  ['dispatcher', '두 작업을 큐에 다시 넣었어요.\n\n- **전체 마무리(T-0005)**: 나머지 규칙(T-0001)이 병합되면 시작해요. 캐릭터 화면 작업에서 남은 것도 함께 넣었어요\n- **스토리 소재 6개 제안(T-0002)**: 전체 마무리가 병합되면 시작해요\n- **플레이 점검(W-04)**: 하는 중'],
+  ['dispatcher', '- 목록 안의 작업(T-0001), 그리고 이어서 하는 Worker(W-04)를 함께 적은 긴 항목이에요\n- 짧은 항목(W-04).\n\n| 작업 | 맡은 Worker | 설명 |\n|---|---|---|\n| 전체마무리작업(T-0005) | 플레이점검담당(W-04)이 | 나머지 규칙(T-0001)이 병합되면 시작하고, 캐릭터 화면 작업에서 남은 것도 함께 넣었어요 |'],
+  ['user', '전체 마무리(T-0005)랑 스토리 작업(T-0002)을 큐에 다시 넣어 주세요'],
+];
+
+/**
+ * `filler`: how many plain messages stand before the rest. `quoted`: how many stand between it and a reply to a scope.
+ * `more`: messages after the rest, as [kind, text].
+ */
+export function richState(filler = 0, quoted = null, more = []) {
   const at = (min) => new Date(Date.now() - min * 60_000).toISOString();
   const worker = (id, title, taskIds, status = 'idle') => ({ id, title, model: 'opus', accountId: null, sessionId: null, cwd: os.tmpdir(), repo: 'demo', status, statusText: '', contextTokens: 0, taskIds, createdAt: at(300), lastActiveAt: at(5), knowledge: '' });
   const steps = (done, all) => Array.from({ length: all }, (_, i) => ({ title: `Part ${i + 1}`, doneAt: i < done ? at(30) : null }));
@@ -41,6 +55,7 @@ export function richState(filler = 0, quoted = null) {
     c('dispatcher', 48, 'In order:\n\n3. **First:** the spacing\n4. **Second:** the notes'),
     c('dispatcher', 47, '- **Chip:** has a title\n- this one has none\n  - **Inner:** a\n  - **Other:** b'),
   ];
+  for (const [kind, text] of more) chat.push(c(kind, 46, text));
   if (quoted !== null) chat.push(...Array.from({ length: quoted }, (_, i) => c('dispatcher', 46, `Note ${i}. ${LONG}`)), c('user', 45, `[Reply to Dispatcher]
 > ${of(2)}
 
