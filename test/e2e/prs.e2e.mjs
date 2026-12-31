@@ -114,17 +114,17 @@ flow("a PR's line keeps the height of its chip in every state of its merge (T-08
   const ready = { reviewDecision: 'APPROVED', mergeable: 'MERGEABLE', checks: check('SUCCESS') };
   // Every part of a line as high as the chip, in the chat's cards and the inbox's rows; in the chat, where all fit on
   // one line, also on the chip's centre, and the line no higher than the chip.
-  const same = async (state) => assert.deepEqual(await app.evaluate(`const box = (e) => { const b = e.getBoundingClientRect(); return [b.height, (b.top + b.bottom) / 2]; };
+  const same = async (state, oneLine = true) => assert.deepEqual(await app.evaluate(`const box = (e) => { const b = e.getBoundingClientRect(); return [b.height, (b.top + b.bottom) / 2]; };
     const off = (a, b) => Math.abs(a - b) > .5;
     return [...document.querySelectorAll('.rsec-prs .prs')].flatMap((r) => {
-      const [h, mid] = box(r.querySelector('.prchip')), chat = !!r.closest('#chat-thread');
+      const [h, mid] = box(r.querySelector('.prchip')), chat = ${oneLine} && !!r.closest('#chat-thread');
       return [...r.querySelectorAll('.prst > *'), ...(chat ? [r] : [])].filter((e) => off(box(e)[0], h) || (chat && off(box(e)[1], mid))).map((e) => e.className + ' "' + e.textContent + '" ' + box(e) + ' beside ' + [h, mid]);
     });`), [], state);
   for (const n of [1, 2, 3]) await app.ghPr(pr(n), { ...ready, ...(n === 2 ? { afterUpdate: { checks: check() } } : {}) });
   await app.say([1, 2, 3].map((n) => `@fake task demo Change ${n}\n@@fake write file${n}.txt ${n}\n@@fake commit Change ${n}\n@@fake pr ${pr(n)}\n@@fake result Changed ${n}.`).join('\n'));
   await app.until("await window.ide.call('pr:check'); return document.querySelectorAll('#chat-thread .prmerge:not(.wait)').length === 3;", 'the three Merge buttons');
   await same('ready');
-  await app.press('#chat-thread .prmerge');
+  await app.click('#chat-thread .prmerge');
   await app.until("!!document.querySelector('#chat-thread .prmerge.sure')", 'the question before merging');
   await same('asked');
   await app.ghPr(pr(1), { reviewDecision: 'REVIEW_REQUIRED' });
@@ -139,6 +139,10 @@ flow("a PR's line keeps the height of its chip in every state of its merge (T-08
   await app.click('[data-action="pr-merge-all"]');
   await app.until("await window.ide.call('mq:run'); return document.querySelector('#chat-thread .prmerge.going + .mwait')?.textContent === '#2 in line' && document.querySelectorAll('#chat-thread .prmerge').length === 2;", 'one merged, one at its checks, one in line');
   await same('merged, checks and in line');
+  // The largest text, where the lines may wrap: still one height.
+  await app.evaluate("await window.ide.call('settings:save', { fontSize: 20 }); return 1;");
+  await app.until("parseFloat(getComputedStyle(document.querySelector('#chat-thread .prchip')).fontSize) > 16", 'the largest text');
+  await same('the largest text', false);
 });
 
 flow('"Merge N" merges every ready PR from the sidebar', { repos: ['demo'] }, async (app) => {
