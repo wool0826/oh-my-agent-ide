@@ -71,6 +71,15 @@ test('mergeTests: a failing test is the result, and nothing moves', async () => 
   assert.equal(git(dir, 'rev-parse', 'main'), before);
 });
 
+test('mergeTests: a failing test is named though the last lines do not hold it (T-0857)', async () => {
+  const { repo, dir } = makeRepo({ test: 'node t.js' });
+  const sha = branch(dir, 'agent/t-2', 't.js', "console.log('\\u2716 a: b (test/a.test.ts:3)\\n' + 'more\\n'.repeat(3000)); process.exitCode = 1;\n");
+  const { key } = await squash(repo, 'agent/t-2', sha);
+  const r = testResult(key);
+  assert.ok(r?.state === 'fail' && !r.tail.includes('a: b'));
+  assert.deepEqual(r.tests, ['a: b']);
+});
+
 test('mergeTests: a branch that conflicts with main names the files', async () => {
   const { repo, dir } = makeRepo({});
   const sha = branch(dir, 'agent/t-3', 'a.txt', 'branch\n');

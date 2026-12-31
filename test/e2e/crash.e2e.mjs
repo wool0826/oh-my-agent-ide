@@ -2,7 +2,9 @@
 // leaves for the next start. Run with `npm run e2e`.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { flow } from './harness.mjs';
 
 flow('the window comes back with the same state after its page dies', {}, async (app) => {
@@ -34,4 +36,14 @@ flow('a run that did not quit is reported once at the next start, with the crash
   assert.notEqual(JSON.parse(fs.readFileSync(path.join(app.home, 'data', 'running.json'), 'utf8')).pid, 1);
   const report = await app.evaluate("return await window.ide.call('diag:text');");
   assert.match(report, /\[crashes\]\n2026-11-24T10:05:00\.000Z exception Error: boom\n {4}at explode/);
+});
+
+const held = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'oma-hold-')), 'pid');
+flow('an app whose page hangs at start is ended and started once more (T-0857)', {
+  startMs: 5000,
+  env: { OMA_E2E_HOLD: held, NODE_OPTIONS: `--require "${fileURLToPath(new URL('hold-page.cjs', import.meta.url)).replaceAll('\\', '/')}"` },
+}, async (app) => {
+  const first = Number(fs.readFileSync(held, 'utf8'));
+  assert.notEqual(JSON.parse(fs.readFileSync(path.join(app.home, 'data', 'running.json'), 'utf8')).pid, first);
+  assert.throws(() => process.kill(first, 0), { code: 'ESRCH' }, 'the first app is gone');
 });
