@@ -76,16 +76,6 @@ window.addEventListener('pagehide', saveWords);
 
 /* ---------- an option pressed while words are being written ---------- */
 
-/** The option being pressed out of its card's field: the press itself takes the focus from there before the click. */
-let fromField = '';
-const optionOf = (el: HTMLElement) => `${el.dataset.id}:${el.dataset.q ?? ''}:${el.dataset.val}`;
-document.addEventListener('pointerdown', (e) => {
-  const opt = (e.target as HTMLElement).closest?.<HTMLElement>('[data-action="answer"], [data-action="dec-pick"]');
-  const at = document.activeElement;
-  fromField = opt && at?.matches('[data-opinion]') && at.closest('.dec') === opt.closest('.dec') ? optionOf(opt) : '';
-}, true);
-document.addEventListener('keydown', () => { fromField = ''; }, true);
-
 /** What a press on an option's button does (shared/opinion.ts optionPress). */
 export function pressOf(el: HTMLElement, e: Event) {
   const { id = '', q, val } = el.dataset;
@@ -94,7 +84,7 @@ export function pressOf(el: HTMLElement, e: Event) {
   // In its Worker's panel the words are the composer's while it answers this card.
   const composer = ui.decShown?.id === id && el.closest('#ws-tray') ? document.querySelector<HTMLTextAreaElement>('#ws-input')?.value ?? '' : '';
   const picked = q === undefined ? d.pick : d.parts?.[Number(q)] && partPick(d.parts[Number(q)]!);
-  return optionPress({ inUse: !!(wordsOn(id, q) + composer).trim() || fromField === optionOf(el), picked: picked === val, clicks: e instanceof MouseEvent ? e.detail : 0 });
+  return optionPress({ words: wordsOn(id, q) + composer, picked: picked === val, clicks: e instanceof MouseEvent ? e.detail : 0 });
 }
 
 /** Whether Enter on the card itself sends what is on it: words, or an option marked on its one question. */
