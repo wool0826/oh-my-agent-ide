@@ -17,6 +17,7 @@ import { answerInChat } from '../decisions';
 import { answeredNote, cardForReply, chatWords, openCardsNote } from '../../shared/chatAnswer';
 import { loadSettings } from '../settings';
 import { attachmentBlock, registerAttachments } from '../attachments';
+import { startIdeSkill } from '../ideSkills';
 import { tellRemote } from '../remote/bridge';
 import { type SentNote } from '../../shared/boardAsks';
 import { limitResetText, t } from '../i18n';
@@ -199,6 +200,8 @@ export class Dispatcher {
    * `note`: what the model hears before the message and the chat does not show (a bot's job and memory, T-0317).
    */
   send(text: string, files: string[] = [], replyTo: string | null = null, via: 'desktop' | 'telegram' | 'auto' = 'desktop', preset: MessagePreset | null = null, auto: Omit<AutoRun, 'run'> | null = null, note = '', screen: OpenScreen | null = null): string {
+    // A command of the app (T-0877), run by the user's own message only. First: its copy of the memory folder failing, nothing is sent.
+    const command = auto ? '' : startIdeSkill(text);
     const attached = registerAttachments(files);
     const full = text + attachmentBlock(attached);
     // Behind a bot's turn the chips wait with the message, so the bot's tasks do not take them.
@@ -219,10 +222,10 @@ export class Dispatcher {
     this.userHere = via === 'desktop';
     const s = this.open();
     // A reply to the message a card was posted with answers that card, without a turn of its own (T-0237).
-    // An automation's message is not the user's, and with no account nothing reads it: neither answers a card.
+    // An automation's message is not the user's, and with no account nothing reads it: neither answers a card, nor does a command.
     const user = via !== 'auto' && (!!s || accounts.list().length > 0);
     const words = user ? chatWords(full) : '';
-    const card = user ? cardForReply(store.data.decisions, replyTo, full) : null;
+    const card = user && !command ? cardForReply(store.data.decisions, replyTo, full) : null;
     const asked = card ? store.data.decisions.find((x) => x.id === card) : null;
     if (asked) answerInChat(asked.id, words);
     const mockup = asked ? [mockupNote(asked, words, store.data.tasks), pickNote(asked.id, automations.loops())].filter(Boolean).join('\n') : '';
@@ -230,9 +233,9 @@ export class Dispatcher {
     if (user) this.repliedTo(replyTo);
     const cards = user ? [openCardsNote(store.data.decisions), replies.repliesNote()].filter(Boolean).join('\n\n') : '';
     // A short or pointing request comes with what it most likely means (T-0423); a reply to a card is about that card.
-    const target = user && !asked ? scopeNote({ text: fakeMode() ? withoutFakeScript(text) : text, files: attached, tasks: store.data.tasks, screen, now: Date.now(), reply: replyTo ? store.task(replyTo) ?? null : null }) : '';
+    const target = user && !asked && !command ? scopeNote({ text: fakeMode() ? withoutFakeScript(text) : text, files: attached, tasks: store.data.tasks, screen, now: Date.now(), reply: replyTo ? store.task(replyTo) ?? null : null }) : '';
     // The model hears where the words came from; the chat shows them as they were sent.
-    const said = (note ? `${note}\n\n` : '') + (via === 'telegram' ? `[From Telegram]\n${full}` : full) + (preset ? `\n\n${presetNote(preset)}` : '')
+    const said = (note ? `${note}\n\n` : '') + (command ? `${command}\n\n` : '') + (via === 'telegram' ? `[From Telegram]\n${full}` : full) + (preset ? `\n\n${presetNote(preset)}` : '')
       + (asked ? `\n\n${answeredNote(asked)}${mockup ? `\n${mockup}` : ''}` : '') + (cards ? `\n\n${cards}` : '') + (target ? `\n\n${target}` : '');
     if (auto && ownTurn(auto)) {
       if (!s && !accounts.list().length) { store.event(t('err.noAccount'), { k: 'noAccount' }, { kind: 'error' }); return item.id; }
