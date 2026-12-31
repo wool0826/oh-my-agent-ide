@@ -88,16 +88,34 @@ function parseJson(s: string): JNode {
 export const JSON_OPEN_DEPTH = 3;
 export const JSON_OPEN_ITEMS = 100;
 
-function nodeHtml(n: JNode, key: string | undefined, tail: string, depth: number, ids: { n: number }): string {
+/** Items of a long list in one group: a group far from the screen is neither styled nor laid out (T-0878). */
+export const JSON_GROUP = 25;
+
+/** A drawn value and the lines it takes as it starts, folded or not. */
+interface Drawn { html: string; rows: number }
+
+/** The parts one after another; more than JSON_GROUP of them in groups, each with its lines for its height until it is drawn. */
+function grouped(parts: readonly Drawn[]): string {
+  if (parts.length <= JSON_GROUP) return parts.map((p) => p.html).join('');
+  let out = '';
+  for (let i = 0; i < parts.length; i += JSON_GROUP) {
+    const g = parts.slice(i, i + JSON_GROUP);
+    out += `<div class="j-g" style="--n: ${g.reduce((n, p) => n + p.rows, 0)}">${g.map((p) => p.html).join('')}</div>`;
+  }
+  return out;
+}
+
+function nodeHtml(n: JNode, key: string | undefined, tail: string, depth: number, ids: { n: number }): Drawn {
   const k = key === undefined ? '' : `<span class="hl-fn">${escHtml(key)}</span>: `;
-  if (n.t === 'v') return `<div class="j-r">${k}<span class="${n.cls}">${escHtml(n.raw)}</span>${tail}</div>`;
+  if (n.t === 'v') return { html: `<div class="j-r">${k}<span class="${n.cls}">${escHtml(n.raw)}</span>${tail}</div>`, rows: 1 };
   const [o, c] = n.t === 'o' ? ['{', '}'] : ['[', ']'];
-  if (!n.items.length) return `<div class="j-r">${k}${o}${c}${tail}</div>`;
+  if (!n.items.length) return { html: `<div class="j-r">${k}${o}${c}${tail}</div>`, rows: 1 };
   const open = depth === 0 || (depth < JSON_OPEN_DEPTH && n.items.length <= JSON_OPEN_ITEMS);
   const last = n.items.length - 1;
   const id = ids.n++;
-  const kids = n.items.map((it, i) => nodeHtml(it.v, it.key, i < last ? ',' : '', depth + 1, ids)).join('');
-  return `<details class="j-r" data-j="${id}"${open ? ' open' : ''}><summary>${k}${o}<span class="j-more">…${n.items.length}${c}${tail}</span></summary><div class="j-in">${kids}</div><div class="j-end">${c}${tail}</div></details>`;
+  const kids = n.items.map((it, i) => nodeHtml(it.v, it.key, i < last ? ',' : '', depth + 1, ids));
+  const html = `<details class="j-r" data-j="${id}"${open ? ' open' : ''}><summary>${k}${o}<span class="j-more">…${n.items.length}${c}${tail}</span></summary><div class="j-in">${grouped(kids)}</div><div class="j-end">${c}${tail}</div></details>`;
+  return { html, rows: open ? kids.reduce((x, p) => x + p.rows, 2) : 1 };
 }
 
 function lineCol(s: string, at: number, line0 = 0): JsonError {
@@ -120,17 +138,17 @@ export function jsonHtml(text: string, lines = false): { html: string } | { erro
     throw e;
   };
   if (!lines) {
-    try { return { html: nodeHtml(parseJson(src), undefined, '', 0, ids) }; }
+    try { return { html: nodeHtml(parseJson(src), undefined, '', 0, ids).html }; }
     catch (e) { return fail(e, src); }
   }
-  const out: string[] = [];
+  const out: Drawn[] = [];
   const rows = src.split('\n');
   for (let r = 0; r < rows.length; r++) {
     if (!rows[r].trim()) continue;
-    try { out.push(`<div class="j-line">${nodeHtml(parseJson(rows[r]), undefined, '', 1, ids)}</div>`); }
+    try { const v = nodeHtml(parseJson(rows[r]), undefined, '', 1, ids); out.push({ html: `<div class="j-line">${v.html}</div>`, rows: v.rows }); }
     catch (e) { return fail(e, rows[r], r); }
   }
-  return { html: out.join('') };
+  return { html: grouped(out) };
 }
 
 /**

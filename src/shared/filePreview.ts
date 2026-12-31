@@ -53,9 +53,12 @@ export function previewHow(p: string): PreviewHow {
 }
 
 export const PREVIEW = {
+  /** Pictures made at once, and pages drawn at once, each in a session of its own (T-0878). */
+  images: 2,
+  pages: 3,
   /** A picture larger than this is not opened for a preview. */
   imageBytes: 20 * 1024 * 1024,
-  /** A picture with more pixels than this is not decoded: decoding runs on the main process. */
+  /** A picture with more pixels than this is not decoded: each takes four bytes of memory a pixel. */
   imagePixels: 24_000_000,
   /** A picture of a kind main cannot make small (GIF, WebP…) is shown as it is, so its limit is lower. */
   rawImageBytes: 4 * 1024 * 1024,
@@ -178,7 +181,7 @@ export function csvRows(head: string, whole: boolean): string[][] | null {
  * gets a new picture and the old one is left to be pruned. A picture wider than a tile's is another one. Main hashes this
  * for the file name.
  */
-export const cacheKey = (p: string, mtimeMs: number, size: number, width: number = PREVIEW.thumb) => `v1|${p}|${Math.floor(mtimeMs)}|${size}${width === PREVIEW.thumb ? '' : `|w${width}`}`;
+export const cacheKey = (p: string, mtimeMs: number, size: number, width: number = PREVIEW.thumb) => `v2|${p}|${Math.floor(mtimeMs)}|${size}${width === PREVIEW.thumb ? '' : `|w${width}`}`;
 
 export interface CachedFile { name: string; size: number; /** When it was last used, ms. */ at: number }
 

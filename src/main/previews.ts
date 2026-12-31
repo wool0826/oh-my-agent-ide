@@ -4,10 +4,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { BrowserWindow, nativeImage, protocol, session, type NativeImage, type Session } from 'electron';
+import { BrowserWindow, protocol, session, type NativeImage, type Session } from 'electron';
 import { log } from './log';
 import { paths } from './paths';
+import { smallPicture } from './smallPicture';
 import { PREVIEW, cacheKey, csvRows, imageSize, previewHow, pruneList, textLines, thumbName, thumbUrl, thumbable, tooBig, tooManyPixels, type Preview } from '../shared/filePreview';
+import { Lane } from '../shared/lane';
 import { holdsSecret, isSecretFile } from '../shared/secretFiles';
 import { isLocalPath, shotUrl } from '../shared/shots';
 import { DIFF_LIMITS, isDiffPath, parseDiffText, type DiffRead } from '../shared/diffText';
@@ -22,42 +24,48 @@ import { textOf } from '../shared/multiRead';
 
 const dir = () => path.join(paths().data, 'previews');
 
-/** One picture is made at a time: decoding and the hidden page are the heavy parts, and nothing waits on them. */
-let chain: Promise<unknown> = Promise.resolve();
-function queued<T>(fn: () => Promise<T>): Promise<T> {
-  const next = chain.then(fn, fn);
-  chain = next.catch(() => undefined);
-  return next;
-}
+/** Pictures wait apart from pages: a page takes half a second and up to PAGE_WAIT (T-0878). */
+const lanes = { image: new Lane(PREVIEW.images), page: new Lane(PREVIEW.pages) };
+/** The pictures on their way, by name: the same one asked for twice is made once. */
+const making = new Map<string, Promise<string | null>>();
 
 const PAGE_W = 960, PAGE_H = 600, PAGE_WAIT = 6000, PAGE_SETTLE = 350;
 
-let closed: Session | null = null;
+/**
+ * A session a hidden page runs in, one page at a time: kept in memory only, and it reaches nothing but files beside
+ * the page. Pages drawn at once have one each, so neither reads the other's folder nor shares anything with it.
+ */
+interface Closed {
+  session: Session;
+  /**
+   * The folder the hidden page may read now (the folder of the file being drawn), as a path ending in a separator.
+   * Addresses are turned back into paths to be compared: a file: address may spell a path its own way (a short
+   * Windows name's `~` as `%7E`).
+   */
+  root: string;
+}
+/** The sessions no page runs in now, and how many were made: PREVIEW.pages at most, as the lane lets no more run. */
+const idle: Closed[] = [];
+let made = 0;
 
-/** The session the hidden page runs in: kept in memory only, and it reaches nothing but files beside the page. */
-function closedSession(): Session {
-  if (closed) return closed;
-  const s = session.fromPartition('oma-preview');
+function closedSession(): Closed {
+  const s = session.fromPartition(`oma-preview-${made++}`);
+  const c: Closed = { session: s, root: '' };
   s.setPermissionRequestHandler((_wc, _perm, done) => done(false));
   s.setPermissionCheckHandler(() => false);
   s.on('will-download', (e) => e.preventDefault());
-  return (closed = s);
+  s.webRequest.onBeforeRequest((d, done) => done({ cancel: !allowed(d.url, c.root) }));
+  return c;
 }
 
-/**
- * The folder the hidden page may read now (the folder of the file being drawn), as a path ending in a separator.
- * Addresses are turned back into paths to be compared: a file: address may spell a path its own way (a short
- * Windows name's `~` as `%7E`).
- */
-let pageRoot = '';
 /** Paths are compared without case on Windows only, where the file system ignores it. */
 const fold = (u: string) => (process.platform === 'win32' ? u.toLowerCase() : u);
 
-function allowed(url: string): boolean {
+function allowed(url: string, root: string): boolean {
   if (url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('about:')) return true;
-  if (!pageRoot || !url.startsWith('file:')) return false;
+  if (!root || !url.startsWith('file:')) return false;
   // A page may show what is beside it, but not a file that keeps secrets.
-  try { const f = path.normalize(fileURLToPath(url)); return fold(f).startsWith(pageRoot) && !isSecretFile(f); } catch { return false; }
+  try { const f = path.normalize(fileURLToPath(url)); return fold(f).startsWith(root) && !isSecretFile(f); } catch { return false; }
 }
 
 /**
@@ -68,12 +76,11 @@ function allowed(url: string): boolean {
 async function drawPage(file: string): Promise<NativeImage> {
   // A page at a drive's root would have the whole drive as its own folder: not drawn.
   if (path.dirname(file) === path.parse(file).root) throw new Error('a page at the root of a drive is not drawn');
-  const s = closedSession();
-  pageRoot = fold(path.join(path.dirname(file), path.sep));
-  s.webRequest.onBeforeRequest((d, done) => done({ cancel: !allowed(d.url) }));
+  const c = idle.pop() ?? closedSession();
+  c.root = fold(path.join(path.dirname(file), path.sep));
   const win = new BrowserWindow({
     show: false, width: PAGE_W, height: PAGE_H, skipTaskbar: true, focusable: false,
-    webPreferences: { offscreen: true, session: s, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, backgroundThrottling: false },
+    webPreferences: { offscreen: true, session: c.session, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, backgroundThrottling: false },
   });
   let last: NativeImage | null = null;
   let timer: NodeJS.Timeout | undefined;
@@ -95,20 +102,16 @@ async function drawPage(file: string): Promise<NativeImage> {
     return img;
   } finally {
     clearTimeout(timer);
-    pageRoot = '';
+    c.root = '';
     if (!win.isDestroyed()) win.destroy();
+    idle.push(c);
   }
 }
 
-/**
- * A PNG or JPEG file as a picture: null when it cannot be read as one, or has too many pixels. The size is read from
- * the header first, since decoding is synchronous on the main process and a large picture would hold the window up.
- */
-async function readImage(file: string): Promise<NativeImage | null> {
+/** A PNG or JPEG file made small: null when it has too many pixels, by its header's size, or cannot be read as one. */
+async function smallImage(file: string, max: number): Promise<Buffer | null> {
   const buf = await fs.promises.readFile(file);
-  if (tooManyPixels(imageSize(buf))) return null;
-  const img = nativeImage.createFromBuffer(buf);
-  return img.isEmpty() ? null : img;
+  return tooManyPixels(imageSize(buf)) ? null : smallPicture(buf, max);
 }
 
 function small(img: NativeImage, max: number): Buffer {
@@ -141,17 +144,17 @@ async function picture(file: string, how: 'image' | 'page', st: fs.Stats, width:
     await fs.promises.utimes(kept, now, now);
     return thumbUrl(name);
   } catch { /* not kept yet */ }
-  return queued(async () => {
+  const going = making.get(name);
+  if (going) return going;
+  const next = lanes[how].run(async () => {
     // Let what is waiting on the main process (the window's other calls) go first.
     await new Promise((ok) => setImmediate(ok));
     try {
-      // The same file asked twice while the first waited: made once.
-      if (await fs.promises.access(kept).then(() => true, () => false)) return thumbUrl(name);
-      const img = how === 'image' ? await readImage(file) : await drawPage(file);
-      if (!img) return null;
+      const png = how === 'image' ? await smallImage(file, width) : small(await drawPage(file), width);
+      if (!png) return null;
       await fs.promises.mkdir(dir(), { recursive: true });
       // Written beside and renamed, so a picture half written is never served.
-      await fs.promises.writeFile(`${kept}.tmp`, small(img, width));
+      await fs.promises.writeFile(`${kept}.tmp`, png);
       await fs.promises.rename(`${kept}.tmp`, kept);
       void prune();
       return thumbUrl(name);
@@ -159,7 +162,9 @@ async function picture(file: string, how: 'image' | 'page', st: fs.Stats, width:
       log.warn(`previews: ${path.basename(file)}: ${(e as Error).message}`);
       return null;
     }
-  });
+  }).finally(() => making.delete(name));
+  making.set(name, next);
+  return next;
 }
 
 /** A file's bytes as text, by its byte-order mark (T-0608); with none, one that looks binary is read as UTF-8 too. */

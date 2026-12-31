@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { jsonFolds, jsonHtml, jsonLinesHtml, yamlBlockAfter, yamlHtml, yamlLinesHtml } from '../src/shared/codeView';
+import { JSON_GROUP, jsonFolds, jsonHtml, jsonLinesHtml, yamlBlockAfter, yamlHtml, yamlLinesHtml } from '../src/shared/codeView';
 import { parseDiffText } from '../src/shared/diffText';
 import { numberedLines } from '../src/shared/diffView';
 import { escHtml } from '../src/shared/markdown';
@@ -31,6 +31,16 @@ test('codeView: a JSON tree folds past three levels or a hundred items, the top 
   assert.deepEqual(opens(html(jsonHtml(many))), [true, false]);
   assert.deepEqual(opens(html(jsonHtml(JSON.stringify(Array.from({ length: 500 }, () => 0))))), [true]);
   assert.match(html(jsonHtml('{"e":{},"f":[]}')), /\{\},.*\[\]/);
+});
+
+test('codeView: a long JSON list is in groups that know their height, a short one is not (T-0878)', () => {
+  const list = (n: number) => html(jsonHtml(JSON.stringify(Array.from({ length: n }, () => ({ a: 1, b: [1] })))));
+  assert.doesNotMatch(list(JSON_GROUP), /j-g/);
+  const h = list(JSON_GROUP + 2);
+  // Each object is open: its two ends, a, and b with its two ends and its item.
+  assert.deepEqual([...h.matchAll(/<div class="j-g" style="--n: (\d+)">/g)].map((m) => Number(m[1])), [JSON_GROUP * 6, 2 * 6]);
+  const lines = html(jsonHtml(Array.from({ length: JSON_GROUP + 1 }, () => '{}').join('\n'), true));
+  assert.deepEqual([...lines.matchAll(/--n: (\d+)/g)].map((m) => Number(m[1])), [JSON_GROUP, 1]);
 });
 
 test('codeView: invalid JSON says the line and column where it stops', () => {

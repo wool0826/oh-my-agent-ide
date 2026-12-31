@@ -1,16 +1,16 @@
-// The window's side of the file previews (T-0300, T-0689): asks main for one file's preview at a time, keeps the answer
+// The window's side of the file previews (T-0300, T-0689): asks main for a few files' previews at a time, keeps the answer
 // until the file changes, and draws its text. The Files tab's tiles (ui/files.ts) and the result cards
 // (ui/resultPreview.ts) each have a feed, whose pictures differ in size.
 import { jsonLinesHtml, yamlLinesHtml } from '../../shared/codeView';
-import { PreviewStore, previewHow, thumbName, type Preview } from '../../shared/filePreview';
+import { PREVIEW, PreviewStore, previewHow, thumbName, type Preview } from '../../shared/filePreview';
 import { viewKind } from '../../shared/fileView';
+import { Lane } from '../../shared/lane';
 import { call, esc } from './core';
 
 export class PreviewFeed {
   private readonly store = new PreviewStore();
-  /** Pictures wait their turn, the newest file on screen last. */
-  private queue: string[] = [];
-  private drawing = false;
+  /** Pictures and pages wait their turn, apart from each other: a page takes far longer. */
+  private readonly lanes = { image: new Lane(PREVIEW.images), page: new Lane(PREVIEW.pages) };
   /** The kept pictures that failed and were asked for again: a second failure is "no preview", not another ask. */
   private readonly reasked = new Set<string>();
 
@@ -24,15 +24,14 @@ export class PreviewFeed {
   stale(p?: string) { this.store.stale(p); }
 
   ask(p: string) {
-    if (!this.store.wants(p) || this.queue.includes(p)) return;
+    if (!this.store.wants(p)) return;
     const how = previewHow(p);
-    if (how === 'text' || how === 'table') { void this.read(p); return; }
-    this.queue.push(p);
-    void this.draw();
+    if (how !== 'image' && how !== 'page') { void this.read(p); return; }
+    if (!this.lanes[how].has(p)) void this.lanes[how].run(() => this.read(p), p);
   }
 
   /** The file left the screen before its picture's turn came: it is not made. */
-  leave(p: string) { this.queue = this.queue.filter((x) => x !== p); }
+  leave(p: string) { this.lanes.image.drop(p); this.lanes.page.drop(p); }
 
   /** A picture did not load: its kept file is gone (pruned, or the folder was emptied), so it is asked for again. */
   failed(p: string) {
@@ -43,13 +42,6 @@ export class PreviewFeed {
     if (lost) { this.reasked.add(had.url); this.store.drop(p); } else this.store.set(p, { state: 'na', size: had.size });
     this.changed(p);
     if (lost) this.ask(p);
-  }
-
-  private async draw() {
-    if (this.drawing) return;
-    this.drawing = true;
-    for (let p = this.queue.shift(); p !== undefined; p = this.queue.shift()) await this.read(p);
-    this.drawing = false;
   }
 
   private async read(p: string) {

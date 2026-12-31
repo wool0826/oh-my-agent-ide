@@ -104,6 +104,35 @@ flow('an HTML file is a picture of its first screen beside its artifact link, wi
   } finally { out.close(); }
 });
 
+flow('pages drawn at once each show the files beside them only, and a slow page holds up no picture (T-0878)', {}, async (app) => {
+  const png = Buffer.from((await app.capture()).result.data, 'base64');
+  const out = path.join(app.home, 'out');
+  // Green only when its own picture came and the other page's did not.
+  const page = (other) => `<!doctype html><body style="margin:0;background:#00f"><script>
+    const got = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(true); i.onerror = () => ok(false); i.src = src; });
+    Promise.all([got('own.png'), got('../${other}/own.png')]).then(([a, b]) => { document.body.style.background = a && !b ? '#00aa77' : '#ff0000'; });
+  </script>`;
+  const files = [['one', 'two'], ['two', 'one']].map(([d, other]) => {
+    fs.mkdirSync(path.join(out, d), { recursive: true });
+    fs.writeFileSync(path.join(out, d, 'own.png'), png);
+    fs.writeFileSync(path.join(out, d, `${d}.html`), page(other));
+    return path.join(out, d, `${d}.html`);
+  });
+  await app.say(said('Two pages', files));
+  await app.until(`document.querySelectorAll('${T} .rpv-b > img').length === 2 && ${settled}`, 'the two pages');
+  for (const n of ['one.html', 'two.html']) assert.deepEqual((await colourOf(app, n)).slice(1), [0, 0xaa, 0x77], n);
+
+  // The Files tab: the picture is there while the slow page is still being drawn.
+  const slow = path.join(out, 'a-slow.html'), shot = path.join(out, 'b-shot.png');
+  fs.writeFileSync(slow, '<!doctype html><script>const t = Date.now(); while (Date.now() - t < 4000);</script>');
+  fs.writeFileSync(shot, png);
+  const ask = (p) => `window.ide.call('files:preview', ${JSON.stringify(p)}, 'tile')`;
+  await app.say(said('Slow', [shot, slow]));
+  await app.until("window.ide.call('state').then((s) => s.tasks.filter((t) => t.status === 'done').length === 2)", 'the second task done');
+  const first = await app.evaluate(`return await Promise.race([${ask(slow)}.then(() => 'page'), ${ask(shot)}.then((v) => v.state + ' ' + v.how)]);`);
+  assert.equal(first, 'ok image');
+});
+
 flow('files with no preview keep their chips, and a gone page leaves its link (T-0689)', {}, async (app) => {
   const { f, put } = folder(app);
   const files = [put('data.txt', Buffer.from([0x50, 0x4b, 3, 4, 0, 0, 0])), put('huge.html', Buffer.alloc(5 * 1024 * 1024, 32)), put('key.txt', '-----BEGIN RSA PRIVATE KEY-----\nMIIabc')];

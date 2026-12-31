@@ -13,6 +13,7 @@ export const safeStorage = {
 };
 
 export class BrowserWindow {}
+export class WebContentsView {}
 
 export class Notification {
   static isSupported() { return false; }
