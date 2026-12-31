@@ -10,19 +10,31 @@ if (process.type === 'browser') {
     if (ms > 2000) process.stderr.write(`e2e: the main thread stood still for ${ms} ms\n`);
     last = now;
   }, 250).unref();
-  // Electron's own module answers to the name only once the app's script starts (see still.cjs).
+  // Electron's own module answers to the name only once the app's script starts.
   setImmediate(() => {
     const { dialog } = require('electron');
     dialog.showErrorBox = (title, content) => { process.stderr.write(`e2e: error box suppressed: ${title}\n${content}\n`); };
     // Nor a window: the tests drive the pages through the debugging port. One the app shows (the quick box, the
     // window a Telegram press or a second launch brings up, one a test shows to maximize it) is fully transparent, so
-    // clicks go through it, has no taskbar button and never takes the focus. The screen comparison keeps its window
-    // drawn as it is, off the screen (still.cjs).
+    // clicks go through it, has no taskbar button and never takes the focus.
+    let first = true;
     require('electron').app.on('browser-window-created', (_e, win) => {
-      if (!process.env.OMA_E2E_OFFSCREEN) win.setOpacity(0);
+      win.setOpacity(0);
       win.setSkipTaskbar(true);
       win.focus = () => {};
       win.show = () => win.showInactive();
+      const main = first;
+      first = false;
+      if (!main || !process.env.OMA_E2E_PARKED) return;
+      // The app's main window is parked: shown far off the screen, where it draws every frame (T-0896). Not one that
+      // Windows may make the active one when the user closes theirs, or list under Alt+Tab.
+      win.setFocusable(false);
+      // After the app has put the new window where the last run left it (windowPlace.ts), which is on the screen.
+      setImmediate(() => {
+        if (win.isDestroyed()) return;
+        win.setPosition(-20000, 0);
+        if (!win.isVisible()) win.showInactive();
+      });
     });
   });
 }

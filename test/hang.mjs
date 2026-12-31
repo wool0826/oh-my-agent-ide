@@ -34,11 +34,13 @@ export function endTree(pid) {
   for (const id of tree) try { process.kill(id, 'SIGKILL'); } catch { /* gone */ }
 }
 
-/** Watch the test files the runner starts. Returns the lines about those that did not end, filled as it happens. */
-export function watchFiles() {
+/** Watch the test files the runner starts; `took(file, ms)` is told of each that ends. Returns the lines about those that did not end, filled as it happens. */
+export function watchFiles(took = () => {}) {
   const said = [];
   const say = (line) => { said.push(line); process.stderr.write(`${line}\n`); };
   onChild((p) => {
+    const from = Date.now();
+    p.on('close', () => took(path.basename(p.spawnargs?.at(-1) ?? ''), Date.now() - from));
     // Counted in ticks, so a PC that slept meanwhile does not end a file that is fine.
     let ms = 0;
     let last = Date.now();

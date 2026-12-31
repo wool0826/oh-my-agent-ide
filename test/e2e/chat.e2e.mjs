@@ -127,7 +127,8 @@ flow('starting a new conversation asks first, and the context menu opens only wi
   // No context and nothing spent: the meter has no menu to open.
   assert.equal(await app.evaluate("document.querySelector('#chat-ctx').disabled"), true);
   await app.say('Remember the pineapple rule\n@fake tokens 60000\n@fake say Noted.');
-  await app.until("!document.querySelector('#chat-ctx').disabled", 'the meter with a context');
+  // The answer is over and the row the meter stands in has come to rest: the menu is placed once, as it opens.
+  await app.until("const b = document.querySelector('#chat-ctx'), at = b.getBoundingClientRect().right, was = window.__meter; window.__meter = at; return !b.disabled && document.querySelector('#chat-dstat').hidden && document.querySelector('#chat-thread').innerText.includes('Noted.') && at === was;", 'the meter with a context, at rest');
   const openMenu = async () => {
     await app.click('#chat-ctx');
     await app.until("!document.querySelector('#ctxmenu').hidden", 'the context menu');

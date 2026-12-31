@@ -2,7 +2,7 @@
 // at start. The page's script never comes in the first app: OMA_E2E_HOLD names the file that app writes its pid to.
 if (process.type === 'browser') {
   const fs = require('node:fs');
-  // Electron's own module answers to the name only once the app's script starts (see still.cjs).
+  // Electron's own module answers to the name only once the app's script starts.
   setImmediate(() => {
     require('electron').app.on('browser-window-created', (_e, win) => {
       // Settled as the window is made: a first app too slow to ask for the script must not leave the hold to the second.

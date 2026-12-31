@@ -12,7 +12,7 @@ async function openEditor(app) {
   await app.click('[data-action="open-settings"]');
   await app.until("!!document.querySelector('.uv-entry [data-uv=\"open\"]') || (document.querySelector('[data-action=\"set-tab\"][data-id=\"display\"], .snav [data-tab=\"display\"]')?.click(), false)", 'the row in Settings › Display');
   await app.click('.uv-entry [data-uv="open"]');
-  await app.until(`return (() => { ${FRAME} return !!d?.querySelector('#chat-thread .bub'); })()`, 'the example is drawn');
+  await app.until(`return (() => { ${FRAME} return !!d?.querySelector('#chat-thread .bub') && !document.getAnimations().some((a) => a.effect?.target?.contains(f)); })()`, 'the example is drawn, the editor in its place');
 }
 /** Types a value as the keyboard does: the whole text, in place of the old one. */
 const type = (app, id, text) => app.evaluate(`const f = document.getElementById('uv-${id}'); f.focus(); f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event('input', { bubbles: true })); return 1;`);

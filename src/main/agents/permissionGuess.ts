@@ -1,6 +1,7 @@
 // A permission card whose Worker gave no reason (no two-part description, no words before it asked) gets one guess
 // from the small model: why the call is needed and what it changes. The card shows first; the guess fills it in when
 // it comes, marked as the model's (decision 318).
+import fs from 'node:fs';
 import { fakeMode } from '../fake';
 import { langName } from '../i18n';
 import { helperQuery, type HelperAsk } from '../helperQuery';
@@ -53,10 +54,12 @@ async function ask(input: GuessInput, model: HelperAsk | undefined, limitMs: num
 
 /**
  * e2e: a fixed guess at once, so the window's first look at the card already has it and no flow sees the card change
- * height under it. "slowguess" in the call waits 300 ms (a test sees the card wait first); "noguess" gets none.
+ * height under it. "slowguess <file>" in the call waits until the file is there (a test sees the card wait first, however
+ * slow the PC is); "noguess" gets none.
  */
 async function fake(input: GuessInput): Promise<Guess | null> {
-  if (/slowguess/.test(input.call)) await new Promise((r) => setTimeout(r, 300));
+  const go = /slowguess (\S+)/.exec(input.call)?.[1];
+  while (go && !fs.existsSync(go)) await new Promise((r) => setTimeout(r, 50));
   if (/noguess/.test(input.call)) return null;
   return { why: 'Guessed: the step needs this call', out: 'Guessed: changes files in the worktree' };
 }

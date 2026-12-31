@@ -103,13 +103,11 @@ for (const theme of ['dark', 'light']) {
     settings: { theme },
     // A repository for the bot's picture (T-0317).
     repos: ['demo'],
-    // The main process's clock almost stopped, and its window shown off the screen (test/e2e/still.cjs).
-    env: { NODE_OPTIONS: `--require "${path.join(here, 'still.cjs').replaceAll('\\', '/')}"`, OMA_E2E_CLOCK: MADE_AT, OMA_E2E_OFFSCREEN: '1', TZ: 'UTC' },
+    // The main process's clock almost stopped (test/e2e/still.cjs).
+    env: { NODE_OPTIONS: `--require "${path.join(here, 'still.cjs').replaceAll('\\', '/')}"`, OMA_E2E_CLOCK: MADE_AT, TZ: 'UTC' },
     // Grey text smoothing, one pixel per point and drawing without the graphics card (whose rounded edges differ from
-    // machine to machine), whatever the screen's own settings are, and a window off the screen that is drawn as if it
-    // were in view.
-    args: ['--disable-lcd-text', '--force-device-scale-factor=1', '--disable-gpu', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
-      '--disable-background-timer-throttling', '--disable-features=CalculateNativeWinOcclusion'],
+    // machine to machine), whatever the screen's own settings are.
+    args: ['--disable-lcd-text', '--force-device-scale-factor=1', '--disable-gpu'],
   };
   // A run that stops before its last screen says nothing of the ones after it (T-0569).
   const mark = (end) => path.join(OUT_DIR, `${theme}.${end}`);

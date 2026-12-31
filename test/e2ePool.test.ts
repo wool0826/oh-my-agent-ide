@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error -- a plain script of the e2e runner, no types
-import { CARRY_MS, FIRST_MS, MAX_JOBS, STALE_MS, badOptions, carriedOver, carryFile, carryRecord, defaultJobs, givesWay, lockName, markerLive, markerPid, passedWhole, queueFlags, standsBack, flowCount, freeSlot, holderLive, jobCount, slotCount, pickFiles, readSummary, startOrder, total, withoutSummary } from './e2e/pool.mjs';
+import { BUSY, CARRY_MS, FIRST_MS, MAX_JOBS, STALE_MS, badOptions, busyShare, carriedOver, carryFile, carryRecord, defaultJobs, givesWay, hasRoom, lockName, markerLive, markerPid, passedWhole, queueFlags, standsBack, flowCount, freeSlot, holderLive, jobCount, jobsAsked, slotCount, pickFiles, readSummary, total, withoutSummary } from './e2e/pool.mjs';
 
 const ALL = ['chat.e2e.mjs', 'mergeQueue.e2e.mjs', 'visual.e2e.mjs', 'harness.mjs', 'pool.mjs'];
 
-test('e2e pool: the number of files at a time comes from --jobs, then the environment, then the default', () => {
+test('e2e pool: the number of parts at a time comes from --jobs, then the environment, then the default', () => {
   assert.equal(jobCount([], {}), MAX_JOBS);
   assert.equal(jobCount(['--jobs', '1'], { OMA_E2E_JOBS: '4' }), 1);
   assert.equal(jobCount(['chat'], { OMA_E2E_JOBS: '4' }), 4);
@@ -16,8 +16,9 @@ test('e2e pool: the number of files at a time comes from --jobs, then the enviro
   // An option it does not know stops the run, so a mistyped one never runs with the default.
   assert.deepEqual(badOptions(['--jobs', '2', '--jobs=3', '--times', 'chat']), []);
   assert.deepEqual(badOptions(['--job', '1', '--jobs=x']), ['--job', '--jobs=x']);
-  // A quarter of the machine's threads, between one and four.
-  assert.deepEqual([1, 4, 8, 12, 16, 64, 0].map(defaultJobs), [1, 1, 2, 3, 4, 4, 1]);
+  assert.deepEqual([jobsAsked([], {}), jobsAsked(['--jobs', '2'], {}), jobsAsked([], { OMA_E2E_JOBS: '3' })], [null, 2, 3]);
+  // Half of the machine's threads, between one and eight.
+  assert.deepEqual([1, 4, 8, 12, 16, 64, 0].map(defaultJobs), [1, 2, 4, 6, 8, 8, 1]);
 });
 
 test('e2e pool: a full run takes every flow file but the screen comparison; named files run alone', () => {
@@ -29,9 +30,21 @@ test('e2e pool: a full run takes every flow file but the screen comparison; name
   assert.deepEqual(pickFiles(ALL, ['chat', 'chta']), { files: ['chat.e2e.mjs'], unknown: ['chta.e2e.mjs'] });
 });
 
-test('e2e pool: the files with the most flows start first', () => {
+test('e2e pool: on a busy PC a run takes a quarter of the slots, on one with room all of them (T-0896)', () => {
+  const room = (held: number, busy: number | null, asked = false) => hasRoom({ held, total: 8, busy, asked });
+  assert.deepEqual([room(1, 1), room(2, 1), room(2, BUSY), room(2, 0.5), room(7, 0.5)], [true, false, false, true, true]);
+  // Not known yet, at the start of a run: as on a busy one.
+  assert.deepEqual([room(1, null), room(2, null)], [true, false]);
+  // A number the user asked for is taken as said, and a PC with one slot always has it.
+  assert.equal(room(7, 1, true), true);
+  assert.equal(hasRoom({ held: 0, total: 1, busy: 1, asked: false }), true);
+  const cpu = (user: number, idle: number) => ({ times: { user, nice: 0, sys: 0, idle, irq: 0 } });
+  assert.equal(busyShare([cpu(100, 100), cpu(0, 0)], [cpu(150, 150), cpu(100, 0)]), 0.75);
+  assert.equal(busyShare([cpu(1, 1)], [cpu(1, 1)]), null);
+});
+
+test('e2e pool: the flows of a file are counted from its text', () => {
   assert.equal(flowCount("flow('a', {}, async () => {});\n  flow('b', {}, fn);\n// flow('c')\nconst flowX = 1;"), 2);
-  assert.deepEqual(startOrder([{ f: 'b', flows: 3 }, { f: 'c', flows: 9 }, { f: 'a', flows: 3 }]), ['c', 'a', 'b']);
 });
 
 test('e2e pool: runs on one PC share its slots, and a slot whose run ended is free again', () => {
@@ -57,12 +70,14 @@ test('e2e pool: the run ends with one summary line over all files', () => {
   assert.equal(readSummary('node: bad option'), null);
   assert.equal(withoutSummary(bad), '✖ a flow (test/e2e/chat.e2e.mjs:3)\n    Error: no');
   const r = (f: string, out: string, code: number) => ({ f, code, out, summary: readSummary(out) });
-  assert.deepEqual(total([r('a', ok, 0), r('b', ok, 0)], 41_000, 3), { ok: true, line: '✔ 16/16 passed, 0 failed in 41.0s (2 files, 3 at a time)' });
-  assert.deepEqual(total([r('a', ok, 0), r('b', bad, 1)], 41_000, 2), { ok: false, line: '✖ 12/14 passed, 2 failed, 1 skipped in 41.0s (2 files, 2 at a time)' });
+  assert.deepEqual(total([r('a', ok, 0), r('b', ok, 0)], 41_000, 3), { ok: true, line: '✔ 16/16 passed, 0 failed in 41.0s (2 files in 2 parts, 3 at a time)' });
+  assert.deepEqual(total([r('a', ok, 0), r('b', bad, 1)], 41_000, 2), { ok: false, line: '✖ 12/14 passed, 2 failed, 1 skipped in 41.0s (2 files in 2 parts, 2 at a time)' });
   // A file that ended badly and said nothing is a failure, not a pass of zero flows.
-  assert.deepEqual(total([r('a', ok, 0), r('c.e2e.mjs', 'node: bad option', 9)], 1000, 2), { ok: false, line: '✖ 8/9 passed, 1 failed; no result from c.e2e.mjs in 1.0s (2 files, 2 at a time)' });
+  assert.deepEqual(total([r('a', ok, 0), r('c.e2e.mjs', 'node: bad option', 9)], 1000, 2), { ok: false, line: '✖ 8/9 passed, 1 failed; no result from c.e2e.mjs in 1.0s (2 files in 2 parts, 2 at a time)' });
+  // Two parts of a file are one file.
+  assert.match(total([r('a', ok, 0), r('a', ok, 0)], 1000, 2).line, /16\/16 passed.*\(1 files in 2 parts/);
   // Nor is one that said nothing and ended well: its flows are not known to have run.
-  assert.deepEqual(total([r('a', ok, 0), r('c.e2e.mjs', '', 0)], 1000, 2), { ok: false, line: '✖ 8/9 passed, 1 failed; no result from c.e2e.mjs in 1.0s (2 files, 2 at a time)' });
+  assert.deepEqual(total([r('a', ok, 0), r('c.e2e.mjs', '', 0)], 1000, 2), { ok: false, line: '✖ 8/9 passed, 1 failed; no result from c.e2e.mjs in 1.0s (2 files in 2 parts, 2 at a time)' });
   // A summary of passes with a bad exit code is not a pass either.
   assert.equal(total([r('a', ok, 1)], 1000, 1).ok, false);
 });

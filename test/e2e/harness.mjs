@@ -2,7 +2,6 @@
 // the Chrome DevTools Protocol. Nothing here uses an account, a model or the network.
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -10,6 +9,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { packagedApps } from '../../scripts/packaged.mjs';
 import { ownTemp } from '../ownTemp.mjs';
+import { inPart } from './parts.mjs';
 import { PAGE_STATE, hangReport, hungAtStart, pcLoad, startTwice } from './hungStart.mjs';
 
 // Before any folder is made: the flows' own and those of the apps they start are all in the run's (T-0788).
@@ -45,6 +45,12 @@ export function builtApp(dir = root) {
 }
 /** NODE_OPTIONS for an app the tests start: no error box on the desktop (no-dialogs.cjs), plus a launch's own. */
 const nodeOptions = (more = process.env.NODE_OPTIONS ?? '') => `--require "${path.join(here, 'no-dialogs.cjs').replaceAll('\\', '/')}" ${more}`.trim();
+/**
+ * A window that is never shown draws about one frame a second, which a hover, a drag or an animation then waits for.
+ * On Windows the tests' window is shown where nobody sees it (no-dialogs.cjs), and these keep it drawing there (T-0896).
+ */
+const PARKS = process.platform === 'win32';
+const DRAWN = ['--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling', '--disable-features=CalculateNativeWinOcclusion'];
 // Only for the pause between two looks at a condition, or between the moves of a gesture: never as the wait itself.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** How long an input (Input.*) waits for the page's answer before the flow goes on without it. */
@@ -101,12 +107,21 @@ function copyLogs(dir, home, out) {
   }
 }
 
+/** The part of the file this process runs, which the runner names (T-0896), and where it writes what each flow took. */
+const PART = JSON.parse(process.env.OMA_E2E_PART || 'null');
+const mine = PART ? inPart(JSON.parse(fs.readFileSync(PART.cut, 'utf8')), PART.i) : () => true;
+// An app has no use for it, nor a run that a flow starts.
+delete process.env.OMA_E2E_PART;
+
 /**
  * Runs a flow against a fresh app and always stops it. When it fails, a picture of the window, the page's DOM and
  * the app's logs are saved under failuresDir/<flow name>, and the test output says where.
  */
 export function flow(name, opts, fn) {
+  if (!mine(name)) return;
   test(name, { timeout: TEST_MS }, async () => {
+    const from = performance.now();
+    let ok = false;
     let app;
     try {
       app = await launch(opts);
@@ -125,28 +140,17 @@ export function flow(name, opts, fn) {
       await Promise.race([fn(app), new Promise((_, reject) => {
         late = setTimeout(() => reject(new Error(`The flow ran for ${FLOW_MS / 1000} s. Still waiting for: ${app.waitingFor().join(' | ') || 'no DevTools call'}`)), FLOW_MS);
       })]);
+      ok = true;
     } catch (e) {
       await app.keep(path.join(failuresDir, slug(name)), e).then((out) => console.error(`e2e: what "${name}" showed is in ${out}`), (x) => console.error(`e2e: could not keep what "${name}" showed: ${x.message}`));
       throw e;
     } finally {
       clearTimeout(late);
       await app.stop();
+      if (PART) fs.appendFileSync(PART.done, `${JSON.stringify({ name, ok, ms: Math.round(performance.now() - from) })}\n`);
     }
   });
 }
-
-const freePort = () => new Promise((resolve, reject) => {
-  const s = net.createServer();
-  s.once('error', reject);
-  s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
-});
-
-/** Whether nothing listens on the port any more. */
-const portFree = (port) => new Promise((resolve) => {
-  const s = net.createServer();
-  s.once('error', () => resolve(false));
-  s.listen(port, '127.0.0.1', () => s.close(() => resolve(true)));
-});
 
 function git(cwd, ...args) {
   return execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
@@ -171,12 +175,13 @@ function makeRepo(dir) {
 /**
  * Launches the app. `settings` is merged over the test defaults; `repos` names repositories to create and register
  * (each at https://github.com/o/<name>), `local` the ones of them with no remote (local-only); `gh` seeds the stand-in's file (prs, issues); `env` adds to the app's environment;
- * `args` adds to Electron's command line (Chromium switches); `startMs` is how long the main window may take in
+ * `args` adds to Electron's command line (Chromium switches); `place: 'own'` leaves the window hidden where the app puts it,
+ * for a flow about that place (else it is drawn off the screen, no-dialogs.cjs); `startMs` is how long the main window may take in
  * the first start (the flow of a hung one makes it short). A start that hangs is ended, told and tried once more on a new profile (hungStart.mjs, T-0857).
  */
 export const launch = (opts) => startTwice((n) => startOnce(n === 1 ? opts : { ...opts, startMs: START_MS }), (line) => console.log(line));
 
-async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files = {}, env = {}, args = [], startMs = START_MS } = {}) {
+async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files = {}, env = {}, args = [], place = 'parked', startMs = START_MS } = {}) {
   builtApp();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-e2e-'));
   const data = path.join(dir, 'data');
@@ -208,16 +213,26 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
     fs.writeFileSync(path.join(home, rel), typeof text === 'function' ? text(home) : text);
   }
 
-  const port = await freePort();
-  // The same profile and port each time, so restart() brings back the app a user would find after quitting it.
+  // The app takes a port itself and says which in its log. One chosen for it could be taken by another flow's app before it
+  // starts, and this flow would then drive that app (T-0896).
+  const appLog = path.join(dir, 'app.log');
+  let logFrom = 0;
+  const pageList = async (signal) => {
+    const port = fs.readFileSync(appLog).subarray(logFrom).toString().match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//)?.[1];
+    if (!port) throw new Error('The app has not said its DevTools port yet.');
+    return (await fetch(`http://127.0.0.1:${port}/json`, { signal })).json();
+  };
+  // The same profile each time, so restart() brings back the app a user would find after quitting it.
   const cmd = appCommand();
-  const startApp = (more = [`--remote-debugging-port=${port}`]) => {
-    const log = fs.openSync(path.join(dir, 'app.log'), 'a');
+  const startApp = (more = null) => {
+    const log = fs.openSync(appLog, 'a');
+    if (!more) logFrom = fs.fstatSync(log).size;
     // Chromium holds back the page of a hidden window as background work: on a busy PC it then hardly runs, and a
-    // start took several times as long (T-0857). Its timers and frames are as they were.
-    return spawn(cmd.file, [...cmd.args, ...more, '--hidden', '--disable-renderer-backgrounding', ...args], {
+    // start took several times as long (T-0857). A parked window draws only while Windows does not count it as covered
+    // (T-0896).
+    return spawn(cmd.file, [...cmd.args, ...(more ?? ['--remote-debugging-port=0']), '--hidden', '--disable-renderer-backgrounding', ...(PARKS && place === 'parked' ? DRAWN : []), ...args], {
       cwd: root, stdio: ['ignore', log, log],
-      env: { ...appEnv(), OMA_FAKE_AGENT: '1', OMA_DATA_DIR: data, OMA_GH_STUB: path.join(here, 'gh-stub.mjs'), OMA_E2E_GH: ghFile, ELECTRON_ENABLE_LOGGING: '1', ...env, NODE_OPTIONS: nodeOptions(env.NODE_OPTIONS) },
+      env: { ...appEnv(), OMA_FAKE_AGENT: '1', OMA_DATA_DIR: data, OMA_GH_STUB: path.join(here, 'gh-stub.mjs'), OMA_E2E_GH: ghFile, ELECTRON_ENABLE_LOGGING: '1', ...(PARKS && place === 'parked' ? { OMA_E2E_PARKED: '1' } : {}), ...env, NODE_OPTIONS: nodeOptions(env.NODE_OPTIONS) },
     });
   };
   let child = startApp();
@@ -234,15 +249,15 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
     fs.rmSync(`${ghFile}.lock`, { recursive: true, force: true });
   });
   /**
-   * Ends the app for another start on its profile and port. A killed app and its processes can take many seconds to
-   * end on a busy PC, and one started before that gets neither the port nor the profile's lock (T-0895).
+   * Ends the app for another start on its profile. A killed app and its processes can take many seconds to
+   * end on a busy PC, and one started before that does not get the profile's lock (T-0895).
    */
   let stopped = false;
   const endForNext = async () => {
     await endApp();
     const c = child;
     asked.set('gone', 'the ended app to be gone');
-    await waitFor(async () => (c.exitCode !== null || c.signalCode !== null) && !fs.existsSync(path.join(data, 'lockfile')) && await portFree(port), 'The ended app gone, with its port and its profile free', GONE_MS).finally(() => asked.delete('gone'));
+    await waitFor(async () => (c.exitCode !== null || c.signalCode !== null) && !fs.existsSync(path.join(data, 'lockfile')), 'The ended app gone, with its profile free', GONE_MS).finally(() => asked.delete('gone'));
     // The flow ran out of time meanwhile: nothing would end an app started now.
     if (stopped) throw new Error('The flow is over.');
     // A gh stand-in it left behind may have made its lock again meanwhile.
@@ -264,7 +279,7 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
   for (;;) {
     // Each step with a limit: an app whose main thread stands still takes the call and does not answer it.
     try {
-      const pages = await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(ANSWER_MS) })).json();
+      const pages = await pageList(AbortSignal.timeout(ANSWER_MS));
       const page = pages.find((p) => p.type === 'page' && p.url.endsWith('index.html'));
       if (page) {
         const next = ws = new WebSocket(page.webSocketDebuggerUrl);
@@ -499,7 +514,7 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
      * the window's key events never reach it, so the key goes to the frame's own DevTools target.
      */
     async frameKey(urlPart, code, key, vk, modifiers = 0) {
-      const t = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((p) => p.type === 'iframe' && p.url.includes(urlPart));
+      const t = (await pageList()).find((p) => p.type === 'iframe' && p.url.includes(urlPart));
       if (!t) throw new Error(`No frame at ${urlPart}`);
       const fws = new WebSocket(t.webSocketDebuggerUrl);
       await new Promise((r, j) => { fws.addEventListener('open', r); fws.addEventListener('error', j); });
@@ -654,7 +669,7 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
       await new Promise((r) => { second.once('exit', r); setTimeout(() => { second.kill('SIGKILL'); r(); }, 15_000); });
       const end = Date.now() + 15_000;
       for (;;) {
-        const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+        const pages = await pageList();
         const page = pages.find((p) => p.type === 'page' && p.url.endsWith('quick.html'));
         if (page) { quick = await attach(page.webSocketDebuggerUrl); break; }
         if (Date.now() > end) throw new Error('The quick message box did not open.');
@@ -674,7 +689,7 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
       const end = Date.now() + timeoutMs;
       for (;;) {
         try {
-          const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+          const pages = await pageList();
           const page = pages.find((p) => p.type === 'page' && p.url.endsWith('index.html'));
           if (page) {
             try { ws.close(); } catch { /* closed */ }

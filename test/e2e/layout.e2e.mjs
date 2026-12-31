@@ -131,8 +131,11 @@ flow('the left rail lists every section in its state colour, jumps to one and op
   await app.until("document.querySelector('#win').classList.contains('side-min')", 'the panel put away by the same button');
   await app.click('#side-tabs [data-v="dec"]');
   await app.until("!document.querySelector('#win').classList.contains('side-min')", 'the panel open on the decisions');
+  await app.evaluate('window.__jump = Date.now(); return 1;');
   await app.click('#side-tabs [data-v="run"]');
   assert.equal(await app.evaluate("return document.querySelector('#win').classList.contains('side-min');"), false, 'another button: the panel stays open');
+  // For 100 ms (motion reduced) a scroll counts as the jump's own, not the user's (jumpTo).
+  await app.until('Date.now() - window.__jump > 100', 'the jump over');
   // The user scrolls away: the button brings its section back rather than closing the panel (T-0646).
   await app.evaluate("const b = document.querySelector('#side'); const moved = new Promise((r) => b.addEventListener('scroll', () => setTimeout(r), { once: true })); b.scrollTop = b.scrollTop > 40 ? 0 : b.scrollHeight; await moved; return 1;");
   await app.click('#side-tabs [data-v="run"]');

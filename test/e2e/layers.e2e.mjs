@@ -23,7 +23,9 @@ const navKey = (app, dir) => app.evaluate(`const [code, key] = ${JSON.stringify(
   document.body.dispatchEvent(new KeyboardEvent('keydown', { code, key, ${MAC ? 'metaKey' : 'altKey'}: true, bubbles: true, cancelable: true })); return 1;`);
 
 flow('Ctrl/Cmd+W with the resource popover open closes it, not the panel behind it (T-0636)', {}, async (app) => {
-  await app.until("!document.getElementById('res-btn').hidden", 'the resource chip');
+  // Wide enough for the chip: one the strip has no room for closes its popover at its next reading.
+  await app.size(1500, 900);
+  await app.until("document.getElementById('res-btn').checkVisibility()", 'the resource chip');
   await app.key('KeyJ', 'j', 74, MOD);
   await app.until("!document.querySelector('#sq').hidden && document.activeElement?.id === 'sq-input'", 'the side question, focused');
   // Opened with the focus left in the panel: the key used to go to the panel.
