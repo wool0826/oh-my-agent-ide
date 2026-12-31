@@ -32,11 +32,13 @@ import { extraPrs, extrasToAsk, keepPrStates, nextMisses, type PrSt } from '../s
 import { appsPr, eventWatches, freshEvents, needsLogin, parseEvents, watchArgs, watchKey } from '../shared/automations';
 import { ghRepoRef } from '../shared/issues';
 import { applyWaivers, buildOnly, checkMainRed, withMainCompare } from './ciGate';
-import { startVisual, visualError, visualFacts, visualForget, visualFresh, visualOutside, visualPlanned } from './visualCheck';
+import { startVisual, visualError, visualFacts, visualForget, visualForgetPasses, visualFresh, visualOutside, visualPlanned, visualReused } from './visualCheck';
+import { checkedBy } from './queueRuns';
 import { holdAnswer, holdHeard, mergeAnyway, mergedNote, staleHolds, tryAgain } from '../shared/mergeHold';
 import { triedAgain, triesOver, unfinishedBody, unfinishedIn, unfinishedNote, unfinishedText, unfinishedWhy } from '../shared/mergeRetry';
 import { askHold, askStuck } from './mergeHoldCard';
-import { checksOn, endFullRun, localTestKey, moveDefault, prTestKey, runFacts, startLocalTests, startPrTests, startedMs, testFacts, testForget, testResult, undoMove } from './mergeTests';
+import { checksOn, endFullRun, localTestKey, moveDefault, prTestKey, runFacts, startLocalTests, startPrTests, startedMs, testFacts, testForget, testForgetPasses, testResult, undoMove } from './mergeTests';
+import { forgetPasses } from './checkReuse';
 import { SUBJECT_FORMAT, mergedBefore, squashMessage, squashTitle } from '../shared/localMergeMessage';
 import { RECOVER_FORMAT, RECOVER_LOG, movingEntry, queueCommitOf, recoverStep, recovered } from '../shared/queueRecovery';
 import { markLocalMerge } from '../shared/localMerge';
@@ -300,7 +302,7 @@ async function checkOne(watch: PrWatch<Task>) {
 function sendConflict(task: Task, conflicts: boolean, headSha: string, baseSha: string, base: string, requeue = false): boolean {
   if (!planConflictFix(task, conflicts, headSha, baseSha)) return false;
   store.event(t('ev.conflictFixing', { id: task.workerId ?? '', title: task.title }), { k: 'conflict', ...evPr(task) });
-  workers.sendReview(task, conflictBody(base || 'main', false, buildOnly(task.repo)) + (requeue ? `\n${REQUEUE}` : ''), 'conflict');
+  workers.sendReview(task, conflictBody(base || 'main', false, checkedBy(task.repo), requeue) + (requeue ? `\n${REQUEUE}` : ''), 'conflict');
   store.changed();
   return true;
 }
@@ -385,6 +387,13 @@ export function queueRequest(req: MergeRequest, by: 'worker' | 'user' = 'worker'
   return r.pos;
 }
 
+/** The user wants a repository's checks (or everyone's) run anew: no pass of an earlier run stands for the next (T-0880). */
+export function forgetChecks(repo: Parameters<typeof forgetPasses>[0]) {
+  forgetPasses(repo);
+  testForgetPasses();
+  visualForgetPasses();
+}
+
 /** How many are in line now. */
 export const queueLength = () => queue().filter((e) => !e.left).length;
 
@@ -455,7 +464,7 @@ export function answerHoldCard(d: Decision, answer: string, back = false): { hea
     setQueue(v === 'again' ? tryAgain(queue(), store.data.tasks, hold.taskId, nowIso()) : mergeAnyway(queue(), store.data.tasks, hold.taskId, nowIso(), hold.kind));
     void runMergeQueue();
   }
-  if (v === 'worker' && task && hold.stopped) handBack(task, unfinishedBody(hold.stopped, { base: hold.base ?? 'main', local: !!hold.branch, buildOnly: buildOnly(task.repo) }));
+  if (v === 'worker' && task && hold.stopped) handBack(task, unfinishedBody(hold.stopped, { base: hold.base ?? 'main', local: !!hold.branch, by: checkedBy(task.repo) }));
   return { heard: holdHeard(answer, v, hold.kind) };
 }
 
@@ -509,7 +518,7 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
   const ran = j.state === 'OPEN' && head ? testFacts(repo, testKey, mode) : null;
   const tests = ran && { ...ran, buildOnly: build };
   // What will run is on the entry from its first read, so the sidebar's steps are right (T-0839).
-  const cur = withPlan(found, { screens: !build && !found.noVisual && visualPlanned(repo, url, head, files), runs: !ran ? 'none' : build ? 'build' : undefined });
+  const cur = withPlan(found, { screens: !build && !found.noVisual && visualPlanned(repo, url, head, files), runs: !ran ? 'none' : build ? 'build' : undefined, reused: { tests: reusedTests(testKey), screens: !!visual && !!visualReused(url, head) } });
   const step = nextStep(cur, { state: j.state, headSha: head, behind, mergeable: j.mergeable ?? 'UNKNOWN', checks, names, busy, visual, tests }, Date.now());
   if (retryOrAsk(task, cur, step, testKey, base)) return null;
   // The task the PR watch hands a conflict to, so the same conflict is not sent a second time by it.
@@ -566,7 +575,7 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
       // Not on its build alone when the policy was set back to full meanwhile: it is looked at again, with its tests.
       const err = await mergeNow(url, env, p, head, () => queue().some((e) => e.taskId === task.id && !e.left) && (!build || buildOnly(task.repo)));
       if (err === false) return null;
-      if (err) { leaveQueue(task, 'mergeFailed', err.slice(0, 200)); return null; }
+      if (err) { leaveQueue(task, 'mergeFailed', err.slice(0, 200)); testForget(testKey); return null; }
       // Merged for certain: where the branch has GitHub's own merge queue, gh says yes when the PR only joined it.
       const landed = into && await prIsMerged(url, env);
       // Not known: it stays, and is read again.
@@ -594,10 +603,11 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
       if (step.why === 'e2eError') askHold(task, leftDetail(tested), 'e2e');
       if (step.why === 'conflict') conflict();
       if (tested) {
-        handBack(task, handBackBody(tested, { base, local: false, buildOnly: build }));
+        handBack(task, handBackBody(tested, { base, local: false, by: checkedBy(task.repo) }));
         tellKept(task, tested);
-        testForget(testKey);
       }
+      // Put back, it is looked at again: a pass comes from what is kept of the same content (T-0880).
+      testForget(testKey);
       // The PR is read in full at once: the task shows what stopped it, and failed checks go to the Worker by the
       // usual way, with their logs.
       void checkPrs({ full: true });
@@ -605,6 +615,9 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
     }
   }
 }
+
+/** The tests of that run were not run, as the same content had passed (T-0880). */
+const reusedTests = (testKey: string) => { const r = testResult(testKey); return r?.state === 'pass' && !!r.reused; };
 
 /** The phase of a wait: in line while the checks are on another commit (T-0675), so a restart then is no try of its own. */
 const waitPhase = (phase: MergeQueueEntry['phase'], testKey: string) => ((phase === 'testing' || phase === 'building') && !checksOn(testKey) ? 'waiting' : phase);
@@ -672,9 +685,9 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
   const busy = turn === 'busy';
   // Read with nothing awaited before the step below: a policy just set holds for this very step (T-0659).
   const build = buildOnly(repo.name);
-  const cur = withPlan(inLine, { runs: build ? 'build' : undefined });
-  const mode = runMode(cur, build);
+  const mode = runMode(inLine, build);
   const key = localTestKey(repo.name, branch, sha, baseSha, mode);
+  const cur = withPlan(inLine, { runs: build ? 'build' : undefined, reused: { tests: reusedTests(key) } });
   const ran = testResult(key);
   const step = localStep({ merged: !!task.mergeCommit || ahead === 0, busy, tests: { ...runFacts(key), buildOnly: build, detail: ran?.state === 'error' ? ran.detail : undefined } });
   if (retryOrAsk(task, cur, step, key, base)) return null;
@@ -731,7 +744,7 @@ async function stepLocal(entry: MergeQueueEntry): Promise<number | null> {
     case 'leave': {
       const r = testResult(key);
       leaveQueue(task, step.why, leftDetail(r));
-      handBack(task, handBackBody(r, { base, local: true, buildOnly: build }), r?.state === 'conflict');
+      handBack(task, handBackBody(r, { base, local: true, by: checkedBy(task.repo) }), r?.state === 'conflict');
       tellKept(task, r);
       testForget(key);
       return null;

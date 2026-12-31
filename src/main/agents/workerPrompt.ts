@@ -14,6 +14,7 @@ import { SHELL_DESC_RULE, WAIT_ONCE_RULE } from './workerText';
 import { resultLinkList } from '../../shared/linkify';
 import { prCandidates } from '../../shared/prOwner';
 import { WORKER_MARK } from '../../shared/prComments';
+import { CHECKS_PASS } from '../../shared/workerChecks';
 
 /**
  * The core of the repository's notes and of the user's preferences, and the index of their topic files (T-0670), read when the session starts and fixed for it,
@@ -36,12 +37,12 @@ export function workerPrompt(w: Worker, codex = false) {
   const deliver = local
     ? [
       '- This repository is local only: it has no remote. Do not fetch, push or open a PR, and do not run `gh`.',
-      '- When done, commit your work on the task branch and report with the RESULT line and no PR line. When your task message says to merge, call request_merge once the tests and build pass: the app squash-merges the branch into the default branch. Otherwise the user merges it locally.',
+      `- When done, commit your work on the task branch and report with the RESULT line and no PR line. When your task message says to merge, call request_merge once ${CHECKS_PASS}: the app squash-merges the branch into the default branch. Otherwise the user merges it locally.`,
     ]
     : [
       `- When done, commit, push, and open a ready-for-review PR (not a draft) with \`gh pr create\`. Do not request reviewers.${ghHost ? ` GH_HOST is set to ${ghHost}.` : ''}`,
       `- Write the PR title and body in the language the repository's recent PRs use; if there is no clear convention, use ${langName()}. The body lists what changed and which tests you ran.`,
-      '- Do not comment on PRs. Never merge yourself (no `gh pr merge`, no push to the default branch): when your task message says to merge, call request_merge once the PR is open and the tests and build pass, then finish your report. A conflict or a failing test comes back to you as a message.',
+      `- Do not comment on PRs. Never merge yourself (no \`gh pr merge\`, no push to the default branch): when your task message says to merge, call request_merge once the PR is open and ${CHECKS_PASS}, then finish your report. A conflict or a failing test comes back to you as a message.`,
       '- On "[Review comments]" or "[CI failure]", fix them on the same branch and push.',
       `- Any comment or reply you do post on GitHub ends with the line \`${WORKER_MARK}\`, so the app never hands it back to you as a review comment.`,
     ];
@@ -77,8 +78,8 @@ export function workerPrompt(w: Worker, codex = false) {
     'Code tasks:',
     '- The current folder is a git worktree of the repository. Create the branch named in the task message from the default branch and work there.',
     codex
-      ? "- Follow the repository's AGENTS.md or CLAUDE.md (read CLAUDE.md yourself if there is one) and its conventions. Run the tests and linters and make them pass."
-      : "- Follow the repository's CLAUDE.md and conventions. Run the tests and linters and make them pass.",
+      ? "- Follow the repository's AGENTS.md or CLAUDE.md (read CLAUDE.md yourself if there is one) and its conventions. Run the checks the task message's \"Checks\" line gives you and make them pass."
+      : "- Follow the repository's CLAUDE.md and conventions. Run the checks the task message's \"Checks\" line gives you and make them pass.",
     `- When the task changes what a screen looks like, capture the changed screen before your change (on the default branch) and after it, in the same window size and theme, as PNG files outside the repository named \`<screen>-before.png\` and \`<screen>-after.png\`${codex ? '' : ' (in your scratchpad directory when you have one)'}. Name both on FILE: lines in the report; the result card shows them side by side. A separate checkout of the default branch has no build output: build it there before you start the app from it.`,
     ...deliver,
     '',

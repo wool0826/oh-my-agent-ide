@@ -15,7 +15,7 @@ export const COMPARE_NOTE = [
 
 const PICK_MESSAGE = '[Picked] The user compared the two attempts and picked yours. Push the branch and open the PR as you would for any task, then report the PR.';
 /** The same in a local-only repository, which has no PR: the app's merge queue merges the branch (T-0601). */
-const PICK_MESSAGE_LOCAL = '[Picked] The user compared the two attempts and picked yours. This repository is local only: there is nothing to push and no PR. With your work committed on your branch and the tests and build passing, call request_merge, then report.';
+const PICK_MESSAGE_LOCAL = '[Picked] The user compared the two attempts and picked yours. This repository is local only: there is nothing to push and no PR. With your work committed on your branch, call request_merge once the checks your task message\'s "Checks" line gives you pass, then report.';
 
 /** What the picked attempt's Worker is told; `local`: its repository is local only. */
 export const pickMessage = (local: boolean) => (local ? PICK_MESSAGE_LOCAL : PICK_MESSAGE);

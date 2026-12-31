@@ -17,13 +17,14 @@ const STEP_KEY: Record<MergeStep, Key> = {
 /**
  * The steps of the merge under way, each done, current or to come. A PR takes its base in and waits for its CI first; a
  * local-only branch is squashed and tested at once. The screens are a step only for a PR that gets them compared, and
- * the tests only where there are some to run: the build alone while the merge policy says so.
+ * the tests only where there are some to run: the build alone while the merge policy says so. `reused`: done without a
+ * run, by an earlier pass of the same content (T-0880).
  */
-export function mergeSteps(r: Pick<QueueRow, 'num' | 'state' | 'screens' | 'runs'>): { step: MergeStep; key: Key; seg: 'done' | 'cur' | 'todo' }[] {
+export function mergeSteps(r: Pick<QueueRow, 'num' | 'state' | 'screens' | 'runs' | 'reused'>): { step: MergeStep; key: Key; seg: 'done' | 'cur' | 'todo'; reused: boolean }[] {
   const run = testPhase(r.state === 'building' || (r.runs === 'build' && r.state !== 'testing')) as MergeStep;
   const list: MergeStep[] = r.num ? ['updating', 'checks', ...(r.runs === 'none' && r.state !== run ? [] : [run]), ...(r.screens || r.state === 'visual' ? ['visual' as const] : []), 'merging'] : [run, 'merging'];
   const at = list.indexOf(r.state as MergeStep);
-  return list.map((step, i) => ({ step, key: STEP_KEY[step], seg: i < at ? 'done' : i === at ? 'cur' : 'todo' }));
+  return list.map((step, i) => ({ step, key: STEP_KEY[step], seg: i < at ? 'done' : i === at ? 'cur' : 'todo', reused: i < at && ((step === run && r.reused.tests) || (step === 'visual' && r.reused.screens)) }));
 }
 
 /**

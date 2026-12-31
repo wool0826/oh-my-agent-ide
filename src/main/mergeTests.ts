@@ -1,12 +1,13 @@
 // The merge queue's own test run (T-0522, rules in shared/mergeQueue.ts): the repository's tests and build on what
 // would merge, in a scratch worktree with the repository's node_modules linked. A PR is tested at the head the queue
 // read (its base already in it); a local-only branch is squashed onto its default branch there first, and that commit
-// is what the queue then moves the default branch to. One run at a time; results are kept in memory by head (and base),
-// so after a restart a head is tested again.
+// is what the queue then moves the default branch to. One run at a time; results are kept in memory by head (and base).
+// A pass is also kept on disk by its content (main/checkReuse.ts, T-0880), so the same content is not run twice.
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { passOnce } from './checkReuse';
 import { runLine } from './cmdLine';
 import { log } from './log';
 import { run } from './util';
@@ -19,11 +20,11 @@ import { unfinishedRun, unfinishedText } from '../shared/mergeRetry';
 import type { FullRunResult } from '../shared/fullRun';
 import type { Repo, UnfinishedCheck } from '../shared/types';
 
-/** `tests`: the failing tests by name. */
+/** `tests`: the failing tests by name. `reused`: not run, the same content passed then (T-0880). */
 type Result =
   | { state: 'running' }
   | { state: 'skip' }
-  | { state: 'pass'; commit?: string }
+  | { state: 'pass'; commit?: string; reused?: string }
   | { state: 'fail'; cmd: string; tail: string; tests?: string[] }
   | { state: 'conflict'; files: string[] }
   /**
@@ -82,7 +83,7 @@ export const fullRunKey = (repo: string, commit: string) => `full:${repo}#${comm
 export const localTestKey = (repo: string, branch: string, sha: string, base: string, mode: RunMode = 'full') => `local:${repo}/${branch}#${sha}:${base}${modeKey(mode)}`;
 
 /** The scripts in a checkout's package.json, or null. */
-function scriptsIn(dir: string): Record<string, unknown> | null {
+export function scriptsIn(dir: string): Record<string, unknown> | null {
   try {
     return (JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')) as { scripts?: Record<string, unknown> }).scripts ?? null;
   } catch { return null; }
@@ -113,6 +114,11 @@ export function testResult(key: string): Exclude<Result, { state: 'running' }> |
 /** Forget a result, so that the same head put back in the queue is tested again. */
 export function testForget(key: string) {
   if (running !== key) results.delete(key);
+}
+
+/** Forget every pass in memory: a head put to the queue is looked at again (the user asked for a new run, T-0880). */
+export function testForgetPasses() {
+  for (const [key, r] of results) if (r.state === 'pass') results.delete(key);
 }
 
 /**
@@ -214,6 +220,18 @@ async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: st
   return { state: 'pass' };
 }
 
+/**
+ * The queue's checks of what would merge, taken from a run of the same content when one passed (T-0880). A repository
+ * whose scripts install packages gets them anew each time, so nothing says that two runs had the same.
+ */
+async function checksOnce(repo: Repo, dir: string, mode: RunMode, e2e: { base: string; hold: boolean }, git: CheckGit, signal: AbortSignal): Promise<Result> {
+  const run = () => runChecks(repo, dir, mode, e2e, signal);
+  const scripts = scriptsIn(dir);
+  const cmds = checkCommands(scripts, mode);
+  if (!cmds.length || installsPackages(scripts, mode)) return run();
+  return passOnce<Result>(repo, dir, { kind: mode, cmds, base: e2e.base }, git, signal, run);
+}
+
 /** Run `body` in a new detached worktree at `at`; the worktree goes afterwards whatever happens. `keep`: endFullRun leaves it. */
 function start(repo: Repo, key: string, mode: RunMode, name: string, at: () => Promise<string | null>, body: (dir: string, git: CheckGit, signal: AbortSignal) => Promise<Result>, done: () => void, keep = false) {
   if (quitSignal.aborted || running || results.has(key)) return;
@@ -252,7 +270,7 @@ function start(repo: Repo, key: string, mode: RunMode, name: string, at: () => P
     results.set(key, r);
     while (results.size > MAX_KEPT) results.delete(results.keys().next().value!);
     running = null;
-    log.info('merge tests', key, r.state, r.state === 'fail' ? r.cmd : r.state === 'error' || r.state === 'e2eError' ? r.detail : '');
+    log.info('merge tests', key, r.state, r.state === 'fail' ? r.cmd : r.state === 'error' || r.state === 'e2eError' ? r.detail : r.state === 'pass' && r.reused ? `reused: the same content passed at ${r.reused}` : '');
     done();
     idle?.();
   });
@@ -287,7 +305,7 @@ export function startPrTests(repo: Repo, a: { url: string; head: string; num: nu
     // in would count as its own changes and call for e2e files it never touched. Not fetched: the older one serves.
     if (mode === 'full') await git(['fetch', '-q', 'origin', a.base]);
     return (await have()) ? a.head : null;
-  }, (dir, _git, signal) => runChecks(repo, dir, mode, { base: `origin/${a.base}`, hold: true }, signal), done);
+  }, (dir, git, signal) => checksOnce(repo, dir, mode, { base: `origin/${a.base}`, hold: true }, git, signal), done);
 }
 
 /**
@@ -305,13 +323,13 @@ export function startLocalTests(repo: Repo, a: { branch: string; sha: string; ba
     }
     if ((await git(['diff', '--cached', '--quiet'], dir)).code === 0) return { state: 'error', detail: `nothing to merge: its changes are on ${a.base} already` };
     // The squash is staged on the base's tip: the e2e files of what is staged. No card for a local branch.
-    const checked = await runChecks(repo, dir, mode, { base: a.baseSha, hold: false }, signal);
+    const checked = await checksOnce(repo, dir, mode, { base: a.baseSha, hold: false }, git, signal);
     if (checked.state !== 'pass' && checked.state !== 'skip') return checked;
     // Build output the checks wrote must not go into the commit: only what the squash staged does.
     const commit = await run('git', ['commit', '-q', '--no-verify', '-F', '-'], { cwd: dir, timeoutMs: 120_000, input: a.message });
     if (commit.code !== 0) return { state: 'error', detail: `commit failed: ${(commit.stderr || commit.stdout).trim().split('\n')[0]?.slice(0, 200)}` };
     const sha = (await git(['rev-parse', 'HEAD'], dir)).stdout.trim();
-    return sha ? { state: 'pass', commit: sha } : { state: 'error', detail: 'commit not read' };
+    return sha ? { state: 'pass', commit: sha, ...(checked.state === 'pass' && checked.reused ? { reused: checked.reused } : {}) } : { state: 'error', detail: 'commit not read' };
   }, done);
 }
 

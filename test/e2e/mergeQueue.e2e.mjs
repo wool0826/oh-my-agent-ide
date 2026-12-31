@@ -488,6 +488,34 @@ flow('the e2e files of what a PR changes run on what would merge: a failing flow
   assert.equal(app.gh().prs[pr(1)].state, 'OPEN');
 });
 
+flow('a PR put back with the same content does not run its tests again, also after a restart, and its step says so (T-0880)', {
+  repos: ['demo'], gh: { prs: { [pr(1)]: open({ head: 'reuse-1', files: ['src/app.css'] }) } },
+}, async (app) => {
+  const at = (name) => JSON.stringify(path.join(app.dir, name));
+  const pkg = JSON.stringify({ name: 'demo', scripts: { test: 'node t.js', 'e2e:visual': 'node visual.js' } });
+  fs.writeFileSync(path.join(app.dir, 'repos', 'demo', 'package.json'), pkg);
+  // The first comparison finds another screen changed; the next one passes once the flow lets it end.
+  const visual = `const fs = require('fs');
+if (!fs.existsSync(${at('second')})) { fs.mkdirSync('test-results/visual', { recursive: true }); fs.writeFileSync('test-results/visual/board-dark-actual.png', 'x'); process.exit(1); }
+const i = setInterval(() => { if (fs.existsSync(${at('go')})) clearInterval(i); }, 50);
+`;
+  await app.ghPr(pr(1), { headOid: visualBranch(app, 'reuse-1', { 'src/app.css': 'a { }\n', 'package.json': pkg, 't.js': `require('fs').appendFileSync(${at('runs.txt')}, 'x');\n`, 'visual.js': visual }) });
+  await app.say(one(1));
+  await app.until("return (await window.ide.call('state')).tasks.some((x) => x.status === 'pr_open')", 'the PR open');
+  const id = task(await app.state(), 'Change 1').id;
+  const inLine = (what) => app.until(`await window.ide.call('pr:check'); await window.ide.call('mq:add', ['${id}']); return (await window.ide.call('state')).mergeQueue.some((e) => e.taskId === '${id}' && !e.left);`, what);
+  await inLine('the PR in line');
+  await app.until("return (await window.ide.call('state')).mergeQueue.some((e) => e.left?.why === 'visual')", 'held by its screens, after its tests passed');
+  assert.equal(fs.readFileSync(path.join(app.dir, 'runs.txt'), 'utf8'), 'x');
+  await app.restart();
+  fs.writeFileSync(path.join(app.dir, 'second'), '');
+  await inLine('the PR back in line');
+  await app.until(`${RUN} return / Tests · reused Compare screens · /.test(${HEAD});`, 'the tests taken from the first run while its screens are compared');
+  fs.writeFileSync(path.join(app.dir, 'go'), '');
+  await app.until(mergedCount(1), 'the PR merged');
+  assert.equal(fs.readFileSync(path.join(app.dir, 'runs.txt'), 'utf8'), 'x', 'the tests did not run again');
+});
+
 flow('build only: a PR merges without its tests and e2e files, a failing build still goes to its Worker, and full runs the tests again', {
   repos: ['demo'],
   gh: { prs: { [pr(1)]: open({ head: 'bo-1', files: ['src/main/x.ts'] }), [pr(2)]: open({ head: 'bo-2', files: ['src/main/x.ts'] }) } },

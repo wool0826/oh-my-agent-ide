@@ -5,7 +5,7 @@ import type { Key } from './i18n';
 import { ACTIVE } from './taskStatus';
 import type { MergeQueueEntry, MergeQueueLeft, MergeQueuePhase, PrChecks, Repo, Task } from './types';
 import { baseRef } from './localRepo';
-import { busyPrs, conflictBody, gateCi, mayQueue, mergeWait, ownChecks, readyToMerge } from './prMerge';
+import { busyPrs, conflictBody, gateCi, mayQueue, mergeWait, ownChecks, readyToMerge, type CheckedBy } from './prMerge';
 import { prId } from './prOwner';
 import { protectedBranchWhy } from './taskBranch';
 import { stripAnsi } from './runOutput';
@@ -362,9 +362,10 @@ export function inPhase(entry: MergeQueueEntry, phase: MergeQueuePhase, now: str
 
 type RowTask = Pick<Task, 'id' | 'title' | 'repo' | 'workerId' | 'prUrl' | 'prState' | 'status'> & { prChecks?: PrChecks | null; mergeCommit?: string | null };
 
-/** What will run on it, noted on the entry (T-0839); the same entry comes back when it said so already. */
-export const withPlan = (entry: MergeQueueEntry, p: Pick<MergeQueueEntry, 'screens' | 'runs'>): MergeQueueEntry =>
-  (!!entry.screens === !!p.screens && entry.runs === p.runs ? entry : { ...entry, screens: !!p.screens, runs: p.runs });
+/** What will run on it, noted on the entry (T-0839), and what needed no run (T-0880); the same entry comes back when it said so already. */
+export const withPlan = (entry: MergeQueueEntry, p: Pick<MergeQueueEntry, 'screens' | 'runs' | 'reused'>): MergeQueueEntry =>
+  (!!entry.screens === !!p.screens && entry.runs === p.runs && !!entry.reused?.tests === !!p.reused?.tests && !!entry.reused?.screens === !!p.reused?.screens
+    ? entry : { ...entry, screens: !!p.screens, runs: p.runs, reused: p.reused });
 
 /** One line of the queue as the sidebar shows it. */
 export interface QueueRow {
@@ -390,6 +391,8 @@ export interface QueueRow {
   screens: boolean;
   /** What runs in place of its tests. */
   runs: 'build' | 'none' | null;
+  /** Its tests or its screens were not run: the same content had passed (T-0880). */
+  reused: { tests: boolean; screens: boolean };
   /** It left, and can be merged again now: it can be put back. */
   again: boolean;
 }
@@ -405,7 +408,7 @@ export function queueRows(queue: readonly MergeQueueEntry[], tasks: readonly Row
     const left = e.left ?? null;
     rows.push({
       taskId: e.taskId, prUrl: e.prUrl, num: e.prUrl.match(/\/pull\/(\d+)/)?.[1] ?? '', branch: e.branch ?? null, title: task.title, repo: task.repo ?? null, workerId: task.workerId ?? null,
-      pos: left ? null : ++pos, state: left ? 'left' : e.phase, why: left?.why ?? null, detail: left?.detail ?? null, since: e.since, leftAt: left?.at ?? null, screens: !!e.screens, runs: e.runs ?? null,
+      pos: left ? null : ++pos, state: left ? 'left' : e.phase, why: left?.why ?? null, detail: left?.detail ?? null, since: e.since, leftAt: left?.at ?? null, screens: !!e.screens, runs: e.runs ?? null, reused: { tests: !!e.reused?.tests, screens: !!e.reused?.screens },
       again: !!left && mayQueue(task, busy, !!e.branch),
     });
   }
@@ -546,8 +549,8 @@ export function outputTail(out: string, lines = 40): string {
 }
 
 /** The last line of what a Worker is sent about checks to fix before its merge is asked for again. */
-export function askAgain(a: { base: string; local: boolean; buildOnly?: boolean }): string {
-  return `Merge \`${baseRef({ local: a.local, defaultBranch: a.base })}\` into your branch, fix it, run ${ownChecks(a.buildOnly)}, ${a.local ? 'commit' : 'push'}, and call request_merge again.`;
+export function askAgain(a: { base: string; local: boolean; by?: CheckedBy }): string {
+  return `Merge \`${baseRef({ local: a.local, defaultBranch: a.base })}\` into your branch, fix it, run ${ownChecks(a.by)}, ${a.local ? 'commit' : 'push'}, and call request_merge again.`;
 }
 
 /** At most this many lines are listed by name. */
@@ -557,7 +560,7 @@ export const listed = (lines: readonly string[]): string[] => (lines.length > MA
 export const failingTests = (tests: readonly string[]): string[] => (tests.length ? ['Failing tests:', ...listed(tests.map((x) => `- ${x}`))] : []);
 
 /** What the Worker is sent when its merge left the queue because the tests or build failed on what would merge. */
-export function testsBody(a: { cmd: string; tail: string; tests?: readonly string[]; base: string; local: boolean; buildOnly?: boolean }): string {
+export function testsBody(a: { cmd: string; tail: string; tests?: readonly string[]; base: string; local: boolean; by?: CheckedBy }): string {
   return [
     `[Merge queue] \`${a.cmd}\` failed on your branch with ${a.base} taken in, so it was not merged.`,
     ...failingTests(a.tests ?? []),
@@ -605,9 +608,9 @@ export function keptOutput(task: Pick<Task, 'id' | 'workerId'>, r: Ended | null)
 }
 
 /** What its Worker is sent when the test run stopped the merge; null when that is nothing for the Worker to fix. */
-export function handBackBody(r: Ended | null, a: { base: string; local: boolean; buildOnly?: boolean }): string | null {
+export function handBackBody(r: Ended | null, a: { base: string; local: boolean; by?: CheckedBy }): string | null {
   if (r?.state === 'fail') return testsBody({ cmd: r.cmd ?? '', tail: r.tail ?? '', tests: r.tests, ...a });
-  return r?.state === 'conflict' ? conflictBody(a.base, a.local, a.buildOnly) : null;
+  return r?.state === 'conflict' ? conflictBody(a.base, a.local, a.by) : null;
 }
 
 /**
@@ -634,7 +637,7 @@ export function mergeRefusal(task: Pick<Task, 'kind' | 'branch'> & Partial<Pick<
  */
 export function selfMergeRefusal(task: Pick<Task, 'kind' | 'branch'> | null, repo: Pick<Repo, 'defaultBranch'> | null): string | null {
   if (mergeRefusal(task && { kind: task.kind, branch: task.branch }, repo)) return null;
-  return 'Refused: merges go through the app\'s merge queue, which runs its checks before it squash-merges. Do not run gh pr merge or the merge API: once the PR is open and the tests and build pass, call request_merge, then finish your report.';
+  return 'Refused: merges go through the app\'s merge queue, which runs its checks before it squash-merges. Do not run gh pr merge or the merge API: once the PR is open and your checks pass, call request_merge, then finish your report.';
 }
 
 /**
@@ -652,13 +655,14 @@ export function ownMergeTarget(target: string, branch: string, prUrl: string | n
 }
 
 /** request_merge's answer once the merge is in line. */
-export function requestedText(a: { pos: number; of: number; local: boolean; base: string; buildOnly?: boolean }): string {
-  const runs = a.buildOnly ? 'the repository\'s typecheck, lint and build (no tests: the merge policy is build only)' : 'the repository\'s tests and build';
+export function requestedText(a: { pos: number; of: number; local: boolean; base: string; runs: { by: CheckedBy; cmds: readonly string[] } }): string {
+  const cmds = a.runs.cmds.join(', ') || 'no checks (the repository has none it can run)';
+  const runs = a.runs.by === 'build' ? `${cmds} (no tests: the merge policy is build only)` : cmds;
   return [
     `Queued for merge: ${a.pos} of ${a.of} in line.`,
     a.local
       ? `After this turn, when its turn comes, the app squashes your branch onto ${a.base}, runs ${runs} there and moves ${a.base} to that commit.`
       : `After this turn, when its turn comes, the app takes ${a.base} into the PR if it is behind, runs ${runs} on it and squash-merges it.`,
-    `A conflict or a failing ${a.buildOnly ? 'check' : 'test'} comes back to you as a message. Do not merge yourself; finish your report now.`,
+    `A conflict or a failing check comes back to you as a message. Do not merge yourself; finish your report now.`,
   ].join(' ');
 }
