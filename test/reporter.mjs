@@ -1,8 +1,10 @@
 // node --test reporter for `npm test` and `npm run e2e` (T-0531): failures in full and one summary line, nothing for
 // a test that passed. The spec reporter printed a line per test (about 330K characters for the unit tests), which an
-// agent reads again on every later step. What a failing file printed is kept, its last lines, to debug it with.
+// agent reads again on every later step. What a failing file printed is kept, its last lines, to debug it with; of one
+// that passed, only that an app hung at start and was started again (T-0857).
 // `--test-reporter=spec` still gives the full listing.
 import path from 'node:path';
+import { againLines } from './e2e/hungStart.mjs';
 import { clearOldTemp, ownTemp } from './ownTemp.mjs';
 
 // Here because every run has this reporter, and it is loaded before the first test file starts: the files' temp folder
@@ -38,6 +40,7 @@ const indent = (s) => s.split('\n').map((l) => `    ${l}`).join('\n');
 export default async function* compact(source) {
   const output = new Map(); // file → its printed lines, the last OUTPUT_LINES of them
   const failed = new Set(); // files with a failure
+  const again = new Map(); // file → its lines about an app started again
   const summary = {};
   let fails = 0;
   for await (const ev of source) {
@@ -48,6 +51,8 @@ export default async function* compact(source) {
       const lines = output.get(file) ?? [];
       lines.push(...String(d.message).replace(/\n$/, '').split('\n'));
       output.set(file, lines.slice(-OUTPUT_LINES));
+      const said = againLines(String(d.message));
+      if (said.length) again.set(file, [...(again.get(file) ?? []), ...said]);
     } else if (ev.type === 'test:fail') {
       // A suite or file that failed only because its tests did is not told again; a hook or body that threw is.
       const err = d.details?.error;
@@ -66,6 +71,7 @@ export default async function* compact(source) {
     const lines = output.get(f);
     if (lines?.length) yield `--- last output of ${rel(f)} ---\n${lines.join('\n')}\n`;
   }
+  for (const [f, lines] of again) if (!failed.has(f)) yield `${lines.join('\n')}\n`;
   const n = (k) => summary[k] ?? '0';
   const extra = ['cancelled', 'skipped', 'todo'].filter((k) => n(k) !== '0').map((k) => `${n(k)} ${k}`);
   const secs = summary.duration_ms ? ` in ${(Number(summary.duration_ms) / 1000).toFixed(1)}s` : '';

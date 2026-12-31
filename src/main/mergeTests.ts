@@ -19,7 +19,7 @@ import { unfinishedRun, unfinishedText } from '../shared/mergeRetry';
 import type { FullRunResult } from '../shared/fullRun';
 import type { Repo, UnfinishedCheck } from '../shared/types';
 
-/** `tests`: the failing tests by name, of a full run by itself only (startFullRun). */
+/** `tests`: the failing tests by name. */
 type Result =
   | { state: 'running' }
   | { state: 'skip' }
@@ -163,27 +163,27 @@ function lock(dir: string): string | null {
 /**
  * A command that failed: the branch's failure, with its output, or an error when its dependencies differ from those of
  * the main checkout. The linked node_modules is that checkout's, so the failure may be the link's, not the branch's: it
- * is not handed to the Worker, and the output is kept for the Dispatcher (T-0659). `all`: the output of a full run by
- * itself, as far as it is kept: more of it is handed on, with the failing tests by name.
+ * is not handed to the Worker, and the output is kept for the Dispatcher (T-0659). `all`: its output as far as it is
+ * kept, for the failing tests by name; `lines`: that many last lines of it are handed on, not only those of `out`.
  */
-function failed(repo: Repo, dir: string, cmd: string, out: string, all?: string): Extract<Result, { state: 'fail' }> | { state: 'error'; detail: string; cmd: string; tail: string; tests?: string[] } {
-  const more = all === undefined ? {} : { tests: failedTests(all).get('') ?? [] };
-  const tail = all === undefined ? outputTail(out) : outputTail(all, FULL_TAIL);
+function failed(repo: Repo, dir: string, cmd: string, out: string, all: string, lines?: number): Extract<Result, { state: 'fail' }> | { state: 'error'; detail: string; cmd: string; tail: string; tests?: string[] } {
+  const more = { tests: failedTests(all).get('') ?? [] };
+  const tail = lines === undefined ? outputTail(out) : outputTail(all, lines);
   if (lock(dir) === lock(repo.path)) return { state: 'fail', cmd, tail, ...more };
   return { state: 'error', detail: `${cmd} failed, and its dependencies differ from the main checkout's node_modules`, cmd, tail, ...more };
 }
 
-/** What a full run by itself keeps of a command's output, in characters, and hands on of it, in lines. */
-const FULL_OUT = 200_000;
+/** What is kept of a command's output, in characters, and what a full run by itself hands on of it, in lines. */
+const KEPT_OUT = 200_000;
 const FULL_TAIL = 100;
 
 /**
  * The checkout's tests and build, one command after another until one fails; last, the e2e files of what it changes
  * since `e2e.base` (T-0570, with a time limit of its own). `e2e.hold`: a run of them that could not happen is told
- * apart (`e2eError`: a card asks the user); without it, it is an error like any other. `e2e.byName`: a failure names
- * its tests (`failed`). `mode`: which of them run.
+ * apart (`e2eError`: a card asks the user); without it, it is an error like any other. `e2e.lines`: how
+ * much of a failure's output is handed on (`failed`). `mode`: which of them run.
  */
-async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: string; hold: boolean; byName?: boolean }, signal: AbortSignal): Promise<Result> {
+async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: string; hold: boolean; lines?: number }, signal: AbortSignal): Promise<Result> {
   const scripts = scriptsIn(dir);
   const cmds = checkCommands(scripts, mode);
   if (!cmds.length) return { state: 'skip' };
@@ -192,15 +192,15 @@ async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: st
   if (!installsPackages(scripts, mode) && fs.existsSync(modules) && !fs.existsSync(path.join(dir, 'node_modules'))) fs.symlinkSync(modules, path.join(dir, 'node_modules'), 'junction');
   for (const cmd of cmds) {
     if (signal.aborted) return { state: 'error', detail: 'stopped' };
-    let all: string | undefined = e2e.byName ? '' : undefined;
-    const out = e2e.byName ? (s: string) => { all = `${all}${s}`.slice(-FULL_OUT); } : undefined;
+    let all = '';
+    const out = (s: string) => { all = `${all}${s}`.slice(-KEPT_OUT); };
     if (cmd === E2E_COMMAND) {
       const r = await runLine(cmd, dir, limitMs(E2E_MS), { out, env: { CI: '1', OMA_E2E_BASE: e2e.base }, signal, atQuit: quitSignal });
       const end = e2eEnd(r);
       if (end === 'pass') continue;
       const error = e2e.hold ? 'e2eError' : 'error';
       if (end === 'fail') {
-        const f = failed(repo, dir, cmd, r.out, all);
+        const f = failed(repo, dir, cmd, r.out, all, e2e.lines);
         return f.state === 'fail' ? f : { ...f, state: error };
       }
       if (r.timedOut || outsideExit(r.code)) return { state: error, ...unfinished(cmd, r, limitMs(E2E_MS)) };
@@ -209,7 +209,7 @@ async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: st
     }
     const r = await runLine(cmd, dir, limitMs(COMMAND_MS), { out, signal, atQuit: quitSignal });
     if (r.timedOut || outsideExit(r.code)) return { state: 'error', ...unfinished(cmd, r, limitMs(COMMAND_MS)) };
-    if (r.code !== 0) return failed(repo, dir, cmd, r.out, all);
+    if (r.code !== 0) return failed(repo, dir, cmd, r.out, all, e2e.lines);
   }
   return { state: 'pass' };
 }
@@ -268,7 +268,7 @@ export function startFullRun(repo: Repo, a: { commit: string; base: string; extr
   const key = fullRunKey(repo.name, a.commit);
   results.delete(key);
   start(repo, key, 'full', 'full', async () => a.commit, async (dir, git, signal) => {
-    const r = await runChecks(repo, dir, 'full', { base: a.base, hold: false, byName: true }, signal);
+    const r = await runChecks(repo, dir, 'full', { base: a.base, hold: false, lines: FULL_TAIL }, signal);
     if (r.state !== 'pass' && r.state !== 'skip') return r;
     return (await a.extra?.(dir, git, signal)) ?? r;
   }, done, true);

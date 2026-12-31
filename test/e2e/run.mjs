@@ -16,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BEAT_MS, CARRY_MS, badOptions, carriedOver, carryFile, carryRecord, defaultJobs, flowCount, freeSlot, givesWay, holderLive, jobCount, lockName, markerLive, markerPid, passedWhole, pickFiles, readSummary, slotCount, standsBack, startOrder, total, withoutSummary } from './pool.mjs';
+import { againLines } from './hungStart.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -158,6 +159,7 @@ async function worker() {
     if (CARRY && passedWhole(r)) { passed.push(r.f); mark(CARRY, carryRecord(passed, Date.now())); }
     const said = withoutSummary(r.out);
     if (r.code !== 0 || !r.summary || r.summary.fail) console.log(`${said}\n`);
+    else for (const l of againLines(said)) console.log(`${f}: ${l}`);
     if (argv.includes('--times')) console.log(`  ${f}: ${(r.ms / 1000).toFixed(0)}s, ${r.summary ? `${r.summary.pass}/${r.summary.tests}` : 'no result'}`);
     // A run that waits gets the slot just given back: without this the run that holds the slots would take it again
     // before the other one looks, and two runs would go one after the other instead of sharing.

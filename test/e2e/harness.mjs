@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { packagedApps } from '../../scripts/packaged.mjs';
 import { ownTemp } from '../ownTemp.mjs';
+import { PAGE_STATE, hangReport, hungAtStart, pcLoad, startTwice } from './hungStart.mjs';
 
 // Before any folder is made: the flows' own and those of the apps they start are all in the run's (T-0788).
 ownTemp();
@@ -48,8 +49,15 @@ const nodeOptions = (more = process.env.NODE_OPTIONS ?? '') => `--require "${pat
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** How long an input (Input.*) waits for the page's answer before the flow goes on without it. */
 const INPUT_ANSWER_MS = 5000;
-/** A flow's own limit, under the test's 120 s, so a flow that hangs still keeps what the window showed. */
+/** A flow's own limit, so a flow that hangs still keeps what the window showed. */
 const FLOW_MS = 100_000;
+/** How long the app may take to open its page, and the page to draw the main window. */
+const OPEN_MS = 40_000;
+const START_MS = 20_000;
+/** An answer the page still owes when the wait for the main window is over gets this long. */
+const ANSWER_MS = 5000;
+/** The test's limit: two starts (a hung one is tried once more, T-0857), then the flow and its end. */
+const TEST_MS = 2 * (OPEN_MS + START_MS + 2 * ANSWER_MS) + FLOW_MS + 20_000;
 /** Waits in this process until `check()` is true (a file on disk, a stand-in's calls), or throws after `ms`. */
 export async function waitFor(check, what, ms = 20_000) {
   for (const end = Date.now() + ms; !(await check());) {
@@ -93,7 +101,7 @@ function copyLogs(dir, home, out) {
  * the app's logs are saved under failuresDir/<flow name>, and the test output says where.
  */
 export function flow(name, opts, fn) {
-  test(name, { timeout: 120_000 }, async () => {
+  test(name, { timeout: TEST_MS }, async () => {
     let app;
     try {
       app = await launch(opts);
@@ -151,9 +159,12 @@ function makeRepo(dir) {
 /**
  * Launches the app. `settings` is merged over the test defaults; `repos` names repositories to create and register
  * (each at https://github.com/o/<name>), `local` the ones of them with no remote (local-only); `gh` seeds the stand-in's file (prs, issues); `env` adds to the app's environment;
- * `args` adds to Electron's command line (Chromium switches).
+ * `args` adds to Electron's command line (Chromium switches); `startMs` is how long the main window may take.
+ * A start that hangs is ended, told and tried once more on a new profile (hungStart.mjs, T-0857).
  */
-export async function launch({ settings = {}, repos = [], local = [], gh = {}, files = {}, env = {}, args = [] } = {}) {
+export const launch = (opts) => startTwice(() => startOnce(opts), (line) => console.log(line));
+
+async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files = {}, env = {}, args = [], startMs = START_MS } = {}) {
   builtApp();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-e2e-'));
   const data = path.join(dir, 'data');
@@ -190,7 +201,9 @@ export async function launch({ settings = {}, repos = [], local = [], gh = {}, f
   const cmd = appCommand();
   const startApp = (more = [`--remote-debugging-port=${port}`]) => {
     const log = fs.openSync(path.join(dir, 'app.log'), 'a');
-    return spawn(cmd.file, [...cmd.args, ...more, '--hidden', ...args], {
+    // Chromium holds back the page of a hidden window as background work: on a busy PC it then hardly runs, and a
+    // start took several times as long (T-0857). Its timers and frames are as they were.
+    return spawn(cmd.file, [...cmd.args, ...more, '--hidden', '--disable-renderer-backgrounding', ...args], {
       cwd: root, stdio: ['ignore', log, log],
       env: { ...appEnv(), OMA_FAKE_AGENT: '1', OMA_DATA_DIR: data, OMA_GH_STUB: path.join(here, 'gh-stub.mjs'), OMA_E2E_GH: ghFile, ELECTRON_ENABLE_LOGGING: '1', ...env, NODE_OPTIONS: nodeOptions(env.NODE_OPTIONS) },
     });
@@ -210,14 +223,29 @@ export async function launch({ settings = {}, repos = [], local = [], gh = {}, f
   });
 
   let ws;
-  const deadline = Date.now() + 40_000;
+  /** Ends an app that did not come up, and the error that says why; `hung` on it asks for one more start. */
+  const gaveUp = async (what, page, slowest) => {
+    const hung = hungAtStart({ ended: child.exitCode !== null || child.signalCode !== null, page });
+    const report = hangReport({ page, slowest, load: await pcLoad() });
+    try { ws?.close(); } catch { /* closed */ }
+    child.kill('SIGKILL');
+    await endApp();
+    const log = fs.readFileSync(path.join(dir, 'app.log'), 'utf8').trim();
+    return Object.assign(new Error(`${what}\n${report}\nApp log: ${log.slice(-3000)}`), { dir, home, ...(hung ? { hung: `${report}\nApp log: ${log.slice(-600)}` } : {}) });
+  };
+  const deadline = Date.now() + OPEN_MS;
   for (;;) {
+    // Each step with a limit: an app whose main thread stands still takes the call and does not answer it.
     try {
-      const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+      const pages = await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(ANSWER_MS) })).json();
       const page = pages.find((p) => p.type === 'page' && p.url.endsWith('index.html'));
-      if (page) { ws = new WebSocket(page.webSocketDebuggerUrl); await new Promise((r, j) => { ws.addEventListener('open', r); ws.addEventListener('error', j); }); break; }
-    } catch { /* not up yet */ }
-    if (Date.now() > deadline) { child.kill(); throw Object.assign(new Error(`The app did not start. Log: ${fs.readFileSync(path.join(dir, 'app.log'), 'utf8').slice(-2000)}`), { dir, home }); }
+      if (page) {
+        const next = ws = new WebSocket(page.webSocketDebuggerUrl);
+        await within(new Promise((r, j) => { next.addEventListener('open', r); next.addEventListener('error', j); }), ANSWER_MS, 'the page');
+        break;
+      }
+    } catch { try { ws?.close(); } catch { /* closed */ } /* not up yet */ }
+    if (Date.now() > deadline) throw await gaveUp(`The app did not open its page in ${OPEN_MS} ms.`, null, null);
     await sleep(250);
   }
   let id = 0;
@@ -319,13 +347,17 @@ export async function launch({ settings = {}, repos = [], local = [], gh = {}, f
 
   // The first state has arrived and the window is drawn. If it never is, the app must not be left running:
   // a child still alive keeps the test process from ending.
+  let slowest = null;
+  const drawn = async () => {
+    const from = performance.now();
+    const v = await evaluate("!!document.querySelector('#ins-tab-inbox')");
+    slowest = Math.max(slowest ?? 0, Math.round(performance.now() - from));
+    return v;
+  };
   try {
-    await until("!!document.querySelector('#ins-tab-inbox')", 'the main window');
+    await within(waitFor(drawn, 'the main window', startMs), startMs + ANSWER_MS, 'the main window');
   } catch (e) {
-    const page = await evaluate("document.readyState + ' | ' + location.href + ' | ide=' + typeof window.ide + ' | body=' + document.body.innerText.slice(0, 300)").catch((x) => String(x));
-    try { ws.close(); } catch { /* closed */ }
-    child.kill('SIGKILL');
-    throw Object.assign(new Error(`${e.message}\nPage: ${page}\nApp log: ${fs.readFileSync(path.join(dir, 'app.log'), 'utf8').slice(-3000)}`), { dir, home });
+    throw await gaveUp(e.message, await within(evaluate(PAGE_STATE), ANSWER_MS, 'the page').catch(() => null), slowest);
   }
   // On a screen too small for the window's default size (a CI screen narrower than 1100), the page is made as wide
   // as that size, or the right sidebar would start as a closed drawer (I1). A wide screen keeps the real width.

@@ -5,6 +5,7 @@
 // them out, and what a run that did not finish means is shared/mergeRetry.ts.
 
 import { baseRef, isLocalRepo } from './localRepo';
+import { failingTests, listed } from './mergeQueue';
 import { triesOver } from './mergeRetry';
 import { ACTIVE, QUEUED, isMerged } from './taskStatus';
 import type { FullRun, FullRunFailure, MergeQueueEntry, Repo, Task, UnfinishedCheck, UntestedMerge } from './types';
@@ -164,10 +165,6 @@ export interface RepairInput {
   output?: string;
 }
 
-/** At most this many failing tests and merges are listed by name. */
-const MAX_LISTED = 40;
-const listed = (lines: string[]) => (lines.length > MAX_LISTED ? [...lines.slice(0, MAX_LISTED), `- and ${lines.length - MAX_LISTED} more`] : lines);
-
 /** The repair task's instructions for its Worker. */
 export function repairPrompt(a: RepairInput): string {
   const ref = baseRef(a.repo);
@@ -177,7 +174,7 @@ export function repairPrompt(a: RepairInput): string {
     '',
     ...(a.cmd ? [`Command: ${a.cmd}`] : []),
     ...(a.detail ? [`What happened: ${a.detail}`] : []),
-    ...(a.tests.length ? ['Failing tests:', ...listed(a.tests.map((x) => `- ${x}`))] : []),
+    ...failingTests(a.tests),
     ...(a.output?.trim() ? ['Last lines of the output:', '```', a.output.trim(), '```'] : []),
     '',
     `Merges since the last full run (${shortSha(a.from)}..${shortSha(a.commit)}):`,

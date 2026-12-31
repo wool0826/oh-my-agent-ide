@@ -2,6 +2,14 @@
 // An error box is a native window on the desktop of whoever runs the tests, and it holds the main process until
 // someone clicks it: here its title and text go to stderr (the launch's electron.log) instead.
 if (process.type === 'browser') {
+  // How long the app's main thread stood still, in the launch's log: for a start that hangs (T-0857, hungStart.mjs).
+  let last = process.hrtime.bigint();
+  setInterval(() => {
+    const now = process.hrtime.bigint();
+    const ms = Number((now - last) / 1_000_000n);
+    if (ms > 2000) process.stderr.write(`e2e: the main thread stood still for ${ms} ms\n`);
+    last = now;
+  }, 250).unref();
   // Electron's own module answers to the name only once the app's script starts (see still.cjs).
   setImmediate(() => {
     const { dialog } = require('electron');
