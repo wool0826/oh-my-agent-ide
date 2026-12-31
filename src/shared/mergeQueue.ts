@@ -550,10 +550,18 @@ export function askAgain(a: { base: string; local: boolean; buildOnly?: boolean 
   return `Merge \`${baseRef({ local: a.local, defaultBranch: a.base })}\` into your branch, fix it, run ${ownChecks(a.buildOnly)}, ${a.local ? 'commit' : 'push'}, and call request_merge again.`;
 }
 
+/** At most this many lines are listed by name. */
+const MAX_LISTED = 40;
+export const listed = (lines: readonly string[]): string[] => (lines.length > MAX_LISTED ? [...lines.slice(0, MAX_LISTED), `- and ${lines.length - MAX_LISTED} more`] : [...lines]);
+/** The failing tests by name, for a Worker to read (T-0675, T-0857); no line when none is known. */
+export const failingTests = (tests: readonly string[]): string[] => (tests.length ? ['Failing tests:', ...listed(tests.map((x) => `- ${x}`))] : []);
+
 /** What the Worker is sent when its merge left the queue because the tests or build failed on what would merge. */
-export function testsBody(a: { cmd: string; tail: string; base: string; local: boolean; buildOnly?: boolean }): string {
+export function testsBody(a: { cmd: string; tail: string; tests?: readonly string[]; base: string; local: boolean; buildOnly?: boolean }): string {
   return [
-    `[Merge queue] \`${a.cmd}\` failed on your branch with ${a.base} taken in, so it was not merged. Last lines of its output:`,
+    `[Merge queue] \`${a.cmd}\` failed on your branch with ${a.base} taken in, so it was not merged.`,
+    ...failingTests(a.tests ?? []),
+    'Last lines of its output:',
     '```', a.tail, '```',
     askAgain(a),
   ].join('\n');
@@ -578,7 +586,7 @@ export function putBackNote(queue: readonly MergeQueueEntry[], tasks: readonly P
 }
 
 /** How a finished test run ended (main/mergeTests.ts), as far as a merge that leaves the queue is told of it. */
-type Ended = { state: string; cmd?: string; tail?: string; detail?: string; files?: string[] };
+type Ended = { state: string; cmd?: string; tail?: string; tests?: string[]; detail?: string; files?: string[] };
 
 /** What stopped a merge in its test run, shown with why it left: the command, git's or the runner's words, the files. */
 export function leftDetail(r: Ended | null): string {
@@ -598,7 +606,7 @@ export function keptOutput(task: Pick<Task, 'id' | 'workerId'>, r: Ended | null)
 
 /** What its Worker is sent when the test run stopped the merge; null when that is nothing for the Worker to fix. */
 export function handBackBody(r: Ended | null, a: { base: string; local: boolean; buildOnly?: boolean }): string | null {
-  if (r?.state === 'fail') return testsBody({ cmd: r.cmd ?? '', tail: r.tail ?? '', ...a });
+  if (r?.state === 'fail') return testsBody({ cmd: r.cmd ?? '', tail: r.tail ?? '', tests: r.tests, ...a });
   return r?.state === 'conflict' ? conflictBody(a.base, a.local, a.buildOnly) : null;
 }
 

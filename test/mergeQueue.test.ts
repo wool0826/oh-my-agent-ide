@@ -449,6 +449,9 @@ test('mergeQueue: a conflict or failing test goes back to the Worker with what t
   assert.match(conflict, /call request_merge again/);
   assert.doesNotMatch(conflict, /push|origin/);
   assert.equal(handBackBody({ state: 'fail', cmd: 'npm test', tail: 'not ok 3 - x' }, { base: 'main', local: false }), tests);
+  // The failing tests by name, which the last lines may not hold (T-0857).
+  assert.match(handBackBody({ state: 'fail', cmd: 'npm test', tail: 'x', tests: ['a: b', 'c: d'] }, { base: 'main', local: false })!, /not merged\.\nFailing tests:\n- a: b\n- c: d\nLast lines of its output:\n```\nx/);
+  assert.doesNotMatch(tests, /Failing tests/);
   // Nothing for the Worker to fix: git or the runner failed, or no test ran.
   for (const r of [{ state: 'error', detail: 'no disk' }, { state: 'e2eError', detail: 'no Electron' }, null]) assert.equal(handBackBody(r, { base: 'main', local: false }), null);
 });
