@@ -32,7 +32,8 @@ export function registerSettingsIpc(ctx: IpcContext) {
   handle('edit:do', (cmd: EditCmd) => { if (EDIT_CMDS.includes(cmd)) ctx.win()?.webContents[cmd](); });
   // Saved, and what follows from it done, as for the Dispatcher's app_settings (main/settingsSave.ts).
   initSettingsSave({ ...ctx, refreshContext: () => dispatcher.refreshContext() });
-  handle('settings:save', (patch: Partial<SettingsView>) => saveSettingsPatch(patch));
+  // With the number of the last state sent: the ones after it have what was saved (shared/settingsSaves.ts).
+  handle('settings:save', (patch: Partial<SettingsView>) => ({ ...saveSettingsPatch(patch), seq: ctx.sender.last }));
   // The UI values (T-0760): a draft with the page's panel widths, the change on trial kept, the last change undone, all reset.
   handle('ui:apply', (draft: unknown, widths: { side: number; ins: number }) => uiValues.apply(draft, { side: Number(widths?.side), ins: Number(widths?.ins) }));
   handle('ui:keep', () => uiValues.keep());

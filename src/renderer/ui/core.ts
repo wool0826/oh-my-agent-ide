@@ -34,6 +34,7 @@ import { type NavDir, type View, type WorkerFilter } from '../../shared/history'
 import { ms } from './sidebar';
 import { refsHtml } from './taskRef';
 import { keepThreadFocus } from './thread';
+import { SettingsSaves } from '../../shared/settingsSaves';
 import { countsAsAct, receive, type Held, type Part, type StateMsg } from '../../shared/stateSync';
 import { INS_TABS, type InsTab } from '../../shared/insRail';
 import { focusSelectors } from '../../shared/focusKey';
@@ -96,6 +97,8 @@ export function setS(v: AppState | null) { S = v; }
 
 /** The numbered state last taken from the main process (shared/stateSync.ts). */
 let taken: Held | null = null;
+/** The settings this window is saving: an older state that arrives meanwhile does not take them back (T-0898). */
+const saves = new SettingsSaves();
 let reread: ((msg: StateMsg) => void) | null = null;
 let asking = false;
 /** The newest message missed while the whole state was on its way. */
@@ -110,8 +113,8 @@ export function readState(msg: StateMsg, again: (msg: StateMsg) => void): { stat
   const r = receive(taken, msg);
   if (r.step === 'resync') { behind = Math.max(behind, msg.seq); askWholeState(); }
   if (r.step !== 'take') return null;
-  taken = r.held;
-  return { state: r.held.state, parts: r.parts };
+  taken = { seq: r.held.seq, state: saves.over(r.held.state, r.held.seq) };
+  return { state: taken.state, parts: r.parts };
 }
 
 /**
@@ -819,9 +822,13 @@ export async function call<T = any>(ch: string, ...args: unknown[]): Promise<T |
 
 /** Like call(), but the caller shows the error where it belongs (L8): next to the text that was not sent. */
 export async function tryCall<T = any>(ch: string, ...args: unknown[]): Promise<{ ok: true; v: T } | { ok: false; error: string }> {
+  const save = ch === 'settings:save' ? saves.begin(args[0] as Partial<AppState['settings']>) : null;
   try {
-    return { ok: true, v: await ide.call<T>(ch, ...args) };
+    const v = await ide.call<T>(ch, ...args);
+    if (save) saves.saved(save, (v as { seq: number }).seq);
+    return { ok: true, v };
   } catch (e) {
+    if (save) saves.failed(save);
     askWholeState();
     return { ok: false, error: errText(e) };
   }

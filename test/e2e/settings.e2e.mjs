@@ -240,9 +240,7 @@ flow('a VS Code theme file is imported, checked, fixed, saved, applied, renamed,
   await app.click('#te [data-te="save"]');
   await app.until("return (async () => (await window.ide.call('state')).settings.customThemes[0].name === 'Night Renamed')()", 'the new name saved');
   await app.click('#te [data-te="back"]');
-  // The window's copy can be a state behind the saved one for a moment (an earlier push): the list is drawn again from
-  // it until it shows the new name, so the export below reads the renamed theme.
-  await app.until(`const ok = /Night Renamed/.test(document.querySelector('#tc-group .tc-row[data-id="${id}"]')?.textContent ?? ''); if (!ok) { const b = document.createElement('span'); b.dataset.action = 'acc-dismiss'; document.getElementById('sheet').append(b); b.dispatchEvent(new MouseEvent('click', { bubbles: true })); } return ok;`, 'the list showing the new name');
+  await app.until(`/Night Renamed/.test(document.querySelector('#tc-group .tc-row[data-id="${id}"]')?.textContent ?? '')`, 'the list showing the new name');
   // Exported as a VS Code theme file.
   await app.click(`#tc-group [data-te="export"][data-id="${id}"]`);
   await app.until("return (async () => (await window.ide.call('e2e:opened')).some(([c, f]) => c === 'theme:export' && f === 'Night-Renamed-color-theme.json'))()", 'the theme file written');
@@ -271,6 +269,32 @@ flow('a VS Code theme file is imported, checked, fixed, saved, applied, renamed,
   await app.click(`#tc-group [data-te="del-yes"][data-id="${id}"]`);
   await app.until("return (async () => { const s = (await window.ide.call('state')).settings; return !s.customThemes.length && s.theme === 'dark'; })()", 'the theme gone and Dark in effect');
   await app.until("!document.documentElement.dataset.palette && document.documentElement.dataset.theme === 'dark'", 'Dark on the page');
+});
+
+flow('a state from before a save that arrives during it leaves Settings on the saved theme, applied, renamed or picked (T-0898)', {}, async (app) => {
+  const stale = () => app.evaluate("await window.ide.call('e2e:pushFirst', 'settings:save'); return 1;");
+  const picker = "document.querySelector('[data-dd=\"set-theme-dd\"]').textContent";
+  await app.click('[data-action="open-settings"]');
+  await app.click('[data-action="pane"][data-id="display"]');
+  await app.click('#tc-group [data-te="new"]');
+  await app.click('#te [data-te="from"][data-id="ocean"]');
+  await typeInto(app, '#te-name', 'Mine');
+  await stale();
+  await app.click('#te [data-te="apply"]');
+  await app.until("return /^c-/.test((await window.ide.call('state')).settings.theme);", 'the theme saved');
+  const id = (await settingsNow(app)).theme;
+  await app.until(`!!document.querySelector('#tc-group .tc-row.on[data-id="${id}"]') && /Mine/.test(${picker})`, 'the new theme in the list and the picker', 10_000, `document.getElementById('tc-group').textContent + ' | ' + ${picker}`);
+  // Renamed, and back to the list.
+  await app.click(`#tc-group [data-te="edit"][data-id="${id}"]`);
+  await typeInto(app, '#te-name', 'Yours');
+  await stale();
+  await app.click('#te [data-te="apply"]');
+  await app.until(`/Yours/.test(document.querySelector('#tc-group .tc-row.on[data-id="${id}"]')?.textContent ?? '') && /Yours/.test(${picker})`, 'the new name in the list and the picker');
+  // The form's own save: a pick from the list.
+  await stale();
+  await pickTheme(app, 'set-theme-dd', 'sand');
+  await app.until(`/Sand/.test(${picker}) && !document.querySelector('#tc-group .tc-row.on')`, 'the picked theme in the picker');
+  assert.equal((await settingsNow(app)).theme, 'sand');
 });
 
 flow('a custom theme starts from a built-in one, and a colour picked by hand shows at once and resets per token', {}, async (app) => {

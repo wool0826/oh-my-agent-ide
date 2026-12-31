@@ -93,6 +93,7 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   only: whether the Dispatcher may change it (`now`, on a `card`, or not at all: `window`; T-0881). The markup is in
   `src/renderer/ui/settingsRows.ts`; a pane adds by hand only what is special (`sectionRows(section, st, { key: … })`).
   Settings are saved through `src/main/settingsSave.ts`, which also does what follows from a change.
+  In the window, what is being saved wins over an older state that arrives meanwhile (`src/shared/settingsSaves.ts`, T-0898).
 - **IPC.** A channel the window calls goes into its area file under `src/main/ipc/` (chat, decisions, workers, repos,
   memory, settings, tools, app; e2e hooks in `e2e.ts`) through `handle()`; `src/main/index.ts` only wires them up.
 - **Workers.** `src/main/agents/workers.ts` holds the Workers' state, their sessions and the public methods; what they
