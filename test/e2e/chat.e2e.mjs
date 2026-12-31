@@ -260,7 +260,10 @@ flow('many attachments stay in one row that scrolls sideways by wheel, keys and 
   const chooser = app.nextEvent('Page.fileChooserOpened', 'the file dialog');
   await app.cdp('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
   await app.cdp('Input.dispatchKeyEvent', { type: 'keyUp', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13 });
-  await app.cdp('DOM.setFileInputFiles', { files, backendNodeId: (await chooser).backendNodeId });
+  const { backendNodeId } = await chooser;
+  // The side columns still slide in as the window opens: the row would end short of its end in a narrower composer.
+  await app.until("!document.querySelector('#win').getAnimations({ subtree: true }).some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity)", 'the columns settled');
+  await app.cdp('DOM.setFileInputFiles', { files, backendNodeId });
   await app.until(`document.querySelectorAll('${TRACK} > .fchip').length === ${files.length}`, 'every file in the composer');
   await app.until(`document.querySelector('#chat-files .hs').hasAttribute('data-l')`, 'the row scrolled to its end');
   let r = await row(TRACK);
