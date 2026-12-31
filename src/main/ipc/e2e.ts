@@ -61,7 +61,8 @@ export function registerE2eIpc(awake: { readonly held: boolean }, pushWhole: () 
   // The next `times` calls of a channel fail, so a flow sees what the window does with an error (T-0323).
   handle('e2e:failNext', (channel: string, times = 1) => { failNext.set(String(channel), Math.max(1, Number(times) || 1)); });
   // The window's next question for the whole state is answered after a pushed one, as at a start where that is first (T-0607).
-  handle('e2e:pushFirst', () => { beforeNext.set('state:full', pushWhole); });
+  // For another channel, the state from before that call reaches the window while it waits for the answer (T-0898).
+  handle('e2e:pushFirst', (channel = 'state:full') => { beforeNext.set(String(channel), pushWhole); });
   handle('pr:check', () => checkPrs({ full: true }));
   // The merge policy's CI waiver, as the Dispatcher's set_merge_policy sets it (T-0424).
   handle('e2e:waive', (scope: string, taskId?: string) => waiveCi(scope === 'task' ? 'task' : 'today', taskId ? String(taskId) : undefined, 'dispatcher'));
