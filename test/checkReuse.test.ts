@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_PASSES, PASS_MS, modulesPrint, passId, passedAt, withPass, withoutPasses, type CheckFacts, type KeptPass } from '../src/shared/checkReuse';
+import { MAX_PASSES, PASS_MS, modulesPrint, passId, passedAt, withPass, withoutPasses, askedMark, type CheckFacts, type KeptPass } from '../src/shared/checkReuse';
 
 const NOW = Date.parse('2026-12-31T10:00:00.000Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -33,8 +33,13 @@ test('checkReuse: the newest passes are kept, each once, without the old ones', 
 
 test('checkReuse: one repository\'s passes are forgotten, or all', () => {
   const kept = [pass('a'), pass('b', ago(0), '/s')];
-  assert.deepEqual(withoutPasses(kept, '/r').map((p) => p.id), ['b']);
-  assert.deepEqual(withoutPasses(kept, null), []);
+  const one = withoutPasses(kept, '/r', NOW), all = withoutPasses(kept, null, NOW);
+  assert.deepEqual([passedAt(one, 'a', NOW), passedAt(one, 'b', NOW), passedAt(all, 'b', NOW)], [null, ago(0), null]);
+  // Each asking is told apart, for the repository it is about.
+  assert.notEqual(askedMark(one, '/r'), askedMark(kept, '/r'));
+  assert.equal(askedMark(one, '/s'), askedMark(kept, '/s'));
+  assert.notEqual(askedMark(all, '/s'), askedMark(kept, '/s'));
+  assert.notEqual(askedMark(withoutPasses(one, '/r', NOW + 1), '/r'), askedMark(one, '/r'));
 });
 
 test('checkReuse: the installed packages are known by npm\'s record and each folder, and unknown with a link or another manager', () => {

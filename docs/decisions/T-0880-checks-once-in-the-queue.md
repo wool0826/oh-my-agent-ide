@@ -23,9 +23,13 @@ The user asked that the full checks run only in the merge queue, and that the qu
 4. **Kept for three days, 200 at most, in `data/check-passes.jsonl`.**
    - The limit is for what the app cannot read, such as another compiler or the system's fonts. Using a pass does not renew it.
    - Only passes of the queue's own runs are kept. A failure, an error and a cut-off run are always run again.
+   - A PR that left the queue is looked at anew when it comes back, so also in one session its pass counts only for the same
+     content and packages. Where those cannot be told, its checks run again.
+   - What an unfinished e2e run carries on (T-0699) hangs on all of the same facts now, not on the tree alone; else files that
+     passed with other packages would have become part of a kept pass.
    - The full run after build-only merges (T-0675) neither takes nor leaves a pass.
 5. **The user gets a new run through the Dispatcher: `set_merge_policy` with `recheck`.**
-   - It forgets the repository's passes. Rejected: a button on the queue's row, as no new screen elements were wanted.
+   - It forgets the repository's passes and what e2e runs carry on; a run going on at that time is not kept. Rejected: a button on the queue's row, as no new screen elements were wanted.
 6. **A change of files that "cannot matter" is not skipped.**
    - No list of such files is safe for every repository: here `docs/decisions/` is read by a unit test, and what a test
      or a build reads cannot be known from outside. So any other content is checked.

@@ -187,9 +187,10 @@ const FULL_TAIL = 100;
  * The checkout's tests and build, one command after another until one fails; last, the e2e files of what it changes
  * since `e2e.base` (T-0570, with a time limit of its own). `e2e.hold`: a run of them that could not happen is told
  * apart (`e2eError`: a card asks the user); without it, it is an error like any other. `e2e.lines`: how
- * much of a failure's output is handed on (`failed`). `mode`: which of them run.
+ * much of a failure's output is handed on (`failed`). `e2e.carry`: the name of all this run hangs on, under which the e2e files
+ * that passed are not run again by the next try ('': none are, T-0880). `mode`: which of them run.
  */
-async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: string; hold: boolean; lines?: number }, signal: AbortSignal): Promise<Result> {
+async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: string; hold: boolean; lines?: number; carry?: string }, signal: AbortSignal): Promise<Result> {
   const scripts = scriptsIn(dir);
   const cmds = checkCommands(scripts, mode);
   if (!cmds.length) return { state: 'skip' };
@@ -201,7 +202,7 @@ async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: st
     let all = '';
     const out = (s: string) => { all = `${all}${s}`.slice(-KEPT_OUT); };
     if (cmd === E2E_COMMAND) {
-      const r = await runLine(cmd, dir, limitMs(E2E_MS), { out, env: { CI: '1', OMA_E2E_BASE: e2e.base }, signal, atQuit: quitSignal });
+      const r = await runLine(cmd, dir, limitMs(E2E_MS), { out, env: { CI: '1', OMA_E2E_BASE: e2e.base, ...(e2e.carry === undefined ? {} : { OMA_E2E_CARRY: e2e.carry }) }, signal, atQuit: quitSignal });
       const end = e2eEnd(r);
       if (end === 'pass') continue;
       const error = e2e.hold ? 'e2eError' : 'error';
@@ -225,10 +226,10 @@ async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: st
  * whose scripts install packages gets them anew each time, so nothing says that two runs had the same.
  */
 async function checksOnce(repo: Repo, dir: string, mode: RunMode, e2e: { base: string; hold: boolean }, git: CheckGit, signal: AbortSignal): Promise<Result> {
-  const run = () => runChecks(repo, dir, mode, e2e, signal);
+  const run = (carry: string) => runChecks(repo, dir, mode, { ...e2e, carry }, signal);
   const scripts = scriptsIn(dir);
   const cmds = checkCommands(scripts, mode);
-  if (!cmds.length || installsPackages(scripts, mode)) return run();
+  if (!cmds.length || installsPackages(scripts, mode)) return run('');
   return passOnce<Result>(repo, dir, { kind: mode, cmds, base: e2e.base }, git, signal, run);
 }
 

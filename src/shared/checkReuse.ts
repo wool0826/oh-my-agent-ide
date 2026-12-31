@@ -44,8 +44,21 @@ export const passedAt = (kept: readonly KeptPass[], id: string, now: number): st
 export const withPass = (kept: readonly KeptPass[], p: KeptPass, now: number): KeptPass[] =>
   [...kept.filter((x) => x.id !== p.id && fresh(x, now)), p].slice(-MAX_PASSES);
 
-/** The passes without a repository's (its folder), or none at all. */
-export const withoutPasses = (kept: readonly KeptPass[], repo: string | null): KeptPass[] => (repo === null ? [] : kept.filter((p) => p.repo !== repo));
+/** The line that says when the user asked for new checks, of a repository or ('') of all: no pass has such an id. */
+const ASKED = 'asked';
+
+/** The passes without a repository's (its folder), or none at all, with the time a new check was asked for. */
+export const withoutPasses = (kept: readonly KeptPass[], repo: string | null, now: number): KeptPass[] => {
+  const id = `${ASKED}:${repo ?? ''}`;
+  return [...(repo === null ? [] : kept.filter((p) => p.repo !== repo && p.id !== id)), { id, repo: repo ?? '', at: new Date(now).toISOString() }];
+};
+
+/**
+ * What names the last time new checks were asked for, for the repository or for all. A run that began under another one
+ * is not kept, and the e2e files that passed under another one are run again.
+ */
+export const askedMark = (kept: readonly KeptPass[], repo: string): string =>
+  ['', repo].map((r) => kept.find((p) => p.id === `${ASKED}:${r}`)?.at ?? '').join(' ');
 
 /** One entry of a node_modules folder: a package's own folder, or a link to somewhere else. */
 export interface ModuleEntry { name: string; link: boolean; mtime: number }

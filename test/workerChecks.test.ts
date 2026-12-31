@@ -10,8 +10,14 @@ test('workerChecks: with tests in the queue the Worker runs the quick checks and
   const q = runs(scripts), line = checksLine(q);
   assert.equal(q.by, 'queue');
   assert.match(line, /run only typecheck, lint and the tests related to your change before request_merge/);
-  assert.match(line, /Do not run the full tests, the full build or the full e2e yourself: the merge queue runs `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run e2e:affected`, `npm run e2e:visual` once/);
-  assert.match(line, /a check that your change needs and the list does not have is yours to run/);
+  assert.match(line, /Do not run the full tests, the build, the full e2e yourself: the merge queue runs `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run e2e:affected`, `npm run e2e:visual` once/);
+  assert.match(line, /a check of the repository that is not in it \(a build, an e2e run\) is yours to run/);
+});
+
+test('workerChecks: only what the queue does run is taken from the Worker', () => {
+  const line = checksLine(runs({ test: 'node --test', e2e: 'node e2e.mjs' }));
+  assert.match(line, /Do not run the full tests yourself: the merge queue runs `npm test` once/);
+  assert.doesNotMatch(line, /the build yourself|, the full e2e/);
 });
 
 test('workerChecks: a task that does not merge has no queue run after it, so it runs the full ones itself', () => {

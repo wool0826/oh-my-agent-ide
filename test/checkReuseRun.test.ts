@@ -24,7 +24,7 @@ function makeRepo(remote = false): { repo: Repo; dir: string } {
   git(dir, 'config', 'user.email', 'test@localhost');
   git(dir, 'config', 'core.autocrlf', 'false');
   // A t.txt that says "bad" fails.
-  fs.writeFileSync(path.join(dir, 't.js'), "const fs = require('fs'); fs.appendFileSync(process.env.OMA_REUSE_LOG, 'run\\n'); process.exitCode = fs.existsSync('t.txt') && fs.readFileSync('t.txt', 'utf8').includes('bad') ? 1 : 0;\n");
+  fs.writeFileSync(path.join(dir, 't.js'), "const fs = require('fs'); const go = fs.existsSync('hold.txt') && fs.readFileSync('hold.txt', 'utf8'); if (process.env.OMA_E2E_CARRY) fs.appendFileSync(process.env.OMA_REUSE_LOG + '.carry', process.env.OMA_E2E_CARRY + ' '); fs.appendFileSync(process.env.OMA_REUSE_LOG, 'run\\n'); while (go && !fs.existsSync(go)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); process.exitCode = fs.existsSync('t.txt') && fs.readFileSync('t.txt', 'utf8').includes('bad') ? 1 : 0;\n");
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'node t.js', 'e2e:affected': 'node t.js' } }));
   fs.writeFileSync(path.join(dir, 'package-lock.json'), '{}');
   git(dir, 'add', '-A');
@@ -110,6 +110,36 @@ test('checkReuse run: once the user asks for a new check, the kept passes are go
   forgetPasses(repo);
   assert.deepEqual(await got(repo, one), ['pass', false, 2]);
   assert.deepEqual(await got(other.repo, two), ['pass', true, 0]);
+});
+
+test('checkReuse run: a run that was going on when the user asked for a new check is not kept', async () => {
+  const { repo, dir } = makeRepo(), go = path.join(dir, '..', `${path.basename(dir)}-go`);
+  const one = branch(dir, { 'hold.txt': go }), before = runs();
+  const first = check(repo, one);
+  while (runs() === before) await new Promise((r) => setTimeout(r, 20));
+  forgetPasses(repo);
+  fs.writeFileSync(go, '');
+  assert.equal((await first).state, 'pass');
+  assert.deepEqual(await got(repo, one), ['pass', false, 2]);
+  assert.deepEqual(await got(repo, one), ['pass', true, 0]);
+});
+
+test('checkReuse run: what passed of the e2e files is carried on only with the same packages, and not past a new check asked for', async () => {
+  const { repo, dir } = makeRepo();
+  const name = async () => {
+    fs.rmSync(`${LOG}.carry`, { force: true });
+    await check(repo, one);
+    return fs.readFileSync(`${LOG}.carry`, 'utf8').trim();
+  };
+  const one = branch(dir, { 'b.txt': 'two\n' });
+  const first = await name();
+  assert.match(first, /^[0-9a-f]{64}$/);
+  forgetPasses(repo);
+  const asked = await name();
+  assert.notEqual(asked, first);
+  fs.mkdirSync(path.join(dir, 'node_modules', 'a'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'node_modules', '.package-lock.json'), '{}');
+  assert.notEqual(await name(), asked);
 });
 
 test('checkReuse run: a PR takes the pass of the same content under another head', async () => {

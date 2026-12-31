@@ -575,7 +575,7 @@ async function stepQueue(entry: MergeQueueEntry): Promise<number | null> {
       // Not on its build alone when the policy was set back to full meanwhile: it is looked at again, with its tests.
       const err = await mergeNow(url, env, p, head, () => queue().some((e) => e.taskId === task.id && !e.left) && (!build || buildOnly(task.repo)));
       if (err === false) return null;
-      if (err) { leaveQueue(task, 'mergeFailed', err.slice(0, 200)); testForget(testKey); return null; }
+      if (err) { leaveQueue(task, 'mergeFailed', err.slice(0, 200)); testForget(testKey); visualForget(url, head); return null; }
       // Merged for certain: where the branch has GitHub's own merge queue, gh says yes when the PR only joined it.
       const landed = into && await prIsMerged(url, env);
       // Not known: it stays, and is read again.
