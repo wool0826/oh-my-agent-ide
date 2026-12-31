@@ -30,7 +30,7 @@ import type { AwayRun, Memo, Automation, LoopAuto, Bot, MergeQueueEntry, MergePo
 import type { DaySpend } from '../shared/budget';
 import type { ChatEv } from '../shared/chatEvents';
 import { replaceNote } from '../shared/directTurn';
-import type { AutoAnswer, ChatItem, ChatKind, Decision, LogPage, MemorySuggestion, Provider, Repo, ShellRelayLog, Task, TaskRequest, TaskStatus, Worker, WorkerLogItem } from '../shared/types';
+import type { AutoAnswer, ChatItem, ChatKind, Decision, LogPage, MemorySuggestion, Provider, Repo, ShellRelayLog, SkillSuggestState, Task, TaskRequest, TaskStatus, Worker, WorkerLogItem } from '../shared/types';
 
 export interface DispatcherState {
   sessionId: string | null; date: string | null; contextTokens: number; accountId: string | null;
@@ -55,6 +55,8 @@ export interface Data {
   autoAnswers: AutoAnswer[];
   /** "Remember this?" cards, answered ones too (see agents/memorySuggest.ts) */
   memorySuggestions: MemorySuggestion[];
+  /** "Save as a skill?" (shared/skillSuggest.ts, T-0875). Unset in state files saved before it existed. */
+  skillSuggest?: SkillSuggestState;
   chat: ChatItem[];
   dispatcher: DispatcherState;
   /** Worker news the Dispatcher should hear on its next turn */
@@ -599,6 +601,14 @@ class Store extends EventEmitter {
       out.push(...await searchLog(path.join(paths().workerLogs, `${w.id}.jsonl`), w.id, query, Math.min(4, limit - out.length), logOpts));
     }
     return out.slice(0, limit);
+  }
+
+  /** The chat since `from` (ms), oldest first; what memory no longer holds is read from chat.jsonl. */
+  async chatSince(from: number): Promise<ChatItem[]> {
+    const recent = (c: ChatItem) => Date.parse(c.ts) >= from;
+    const first = this.data.chat[0];
+    const older = this.olderCount > 0 && (!first || recent(first)) ? await this.olderChat() : [];
+    return [...older, ...this.data.chat].filter(recent);
   }
 
   /**

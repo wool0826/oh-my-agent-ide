@@ -1,3 +1,4 @@
+import { addOffer } from '../agents/skillSuggest';
 import { BrowserWindow, type KeyboardInputEvent } from 'electron';
 import { beforeNext, failNext, handle } from './handle';
 import { workers } from '../agents/workers';
@@ -96,6 +97,8 @@ export function registerE2eIpc(awake: { readonly held: boolean }, pushWhole: () 
     });
     store.changed();
   });
+  // A "Save as a skill?" card as the check makes one (T-0875): fake agents have no helper model to ask.
+  handle('e2e:skillOffer', (o: Parameters<typeof addOffer>[0]) => addOffer(o));
   // What a test run would have opened on the computer (open:path, open:external keep it instead).
   handle('e2e:opened', () => e2eOpened);
   // The Worker news waiting for the Dispatcher's next turn.

@@ -41,7 +41,7 @@ const FIRST = {
   voiceTerms: [], voiceCorrect: true, jiraUrl: '', jiraEmail: '', jiraTokenSet: false,
   theme: 'dark', themeLight: 'light', themeDark: 'dark', fontFamily: '', fontSize: 13, customThemes: [], uiValues: {},
   mascot: false, mascotPack: 'placeholder', mascotWander: true, mascotSize: 'm', mascotMotion: 'full',
-  claudeRules: true, claudeMemory: true, claudeConnectors: true, artifactAutoReply: true, memorySuggest: true,
+  claudeRules: true, claudeMemory: true, claudeConnectors: true, artifactAutoReply: true, memorySuggest: true, skillSuggest: true,
   shellAsk: true, shellProfile: true, shellRelay: 'failed', background: true, openAtLogin: false,
   quickKey: 'CommandOrControl+Shift+Space', keepAwake: true,
   editor: 'vscode', editorCmd: '', terminal: DEFAULTS.terminal,
