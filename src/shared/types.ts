@@ -8,6 +8,7 @@ import type { UpdateView } from './update';
 import type { UpdateAsk } from './updateApp';
 import type { SettingsView } from './settingsTable';
 import type { ChatEv } from './chatEvents';
+import type { SuggestedReply } from './suggestedReplies';
 import type { SleepView } from './autoSleep';
 import type { TelegramView } from './remote';
 import type { BotMemoryState } from './memoryTidy';
@@ -1000,6 +1001,8 @@ export interface ChatItem {
   by?: ChatSender;
   /** A user message sent with chips over its text: the skills picked (shared/preset.ts). */
   preset?: MessagePreset;
+  /** kind 'dispatcher': its reply buttons, while they can be pressed (T-0871, shared/suggestedReplies.ts). */
+  replies?: SuggestedReply[];
 }
 
 export interface WorkerLogItem {

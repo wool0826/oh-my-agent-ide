@@ -25,6 +25,8 @@ export interface InboundDeps {
    * `msg`: the phone's message, which the answer replies to.
    */
   toDispatcher(text: string, replyTo: string | null, files: string[], msg?: number): { held: boolean };
+  /** Sends suggested reply `n` of the Dispatcher's message `id`; false when it can no longer be pressed. */
+  pressReply(id: string, n: number, msg?: number): boolean;
   /** Photos and files from the phone are taken. */
   files(): boolean;
   /** Downloads a file the owner sent and writes it on the computer; its path there. */
@@ -215,6 +217,13 @@ export class Inbound {
       else {
         const title = this.d.autoOff(p.id);
         note = title === null ? say('tg.r.autoGone') : say('tg.r.autoOff', { title });
+      }
+    } else if (p?.kind === 'suggested') {
+      // A suggested reply (T-0871): sent as the owner's reply to that answer, once; answered already, only its buttons go.
+      if (!this.d.requests()) note = say('tg.r.locked');
+      else {
+        note = this.d.pressReply(p.id, p.n, msg) ? undefined : say('tg.r.handled');
+        if (msg !== undefined) this.d.clearButtons(msg);
       }
     } else if (p?.kind === 'show') {
       if (!this.d.showDecision(p.id)) note = say('tg.r.handled');

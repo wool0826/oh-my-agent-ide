@@ -40,6 +40,13 @@ export function wireRemote() {
       dispatcher.send(text, files, replyTo, 'telegram');
       return { held: dispatcher.holding };
     },
+    pressReply: (id, n, msg) => {
+      const was = outbox.replyHint;
+      outbox.replyHint = msg;
+      const sent = dispatcher.pressReply(id, n, 'telegram');
+      if (!sent) outbox.replyHint = was;
+      return sent;
+    },
     stop: async () => {
       const was = dispatcher.busy;
       await dispatcher.stop();

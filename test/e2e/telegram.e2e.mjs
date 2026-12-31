@@ -158,6 +158,36 @@ flow('from the paired phone, words reach the Dispatcher and its answer comes bac
   await app.until("return (await window.ide.call('state')).telegram.prefs.requests === false", 'requests off');
 });
 
+flow('an answer reaches the phone with its suggested replies; a press there or in the window sends one, and the buttons go in both (T-0871)', { env: { OMA_TELEGRAM_API: tg.url } }, async (app) => {
+  await pair(app);
+  const asked = async (label) => {
+    tg.push(tg.user(42, `@fake suggest ${label}\n@fake say Tell me when you are ready.`));
+    const data = () => tg.state.sent.find((m) => m.reply_markup?.inline_keyboard?.[0]?.[0]?.text === label);
+    await waitFor(data, `${label} on the phone`);
+    await app.until(`document.querySelector('#chat-thread .sugs')?.textContent === '${label}'`, `${label} in the window`);
+    return data();
+  };
+  const lastSaid = (end, via) => `const u = (await window.ide.call('state')).chat.filter((c) => c.kind === 'user').at(-1); return u.text.endsWith('\\n\\n${end}') && !!u.replyTo && u.via === ${via};`;
+  const gone = (m) => waitFor(() => tg.state.edits.some((e) => e.message_id === m.message_id && !e.reply_markup?.inline_keyboard?.length), 'its buttons off on the phone');
+
+  const first = await asked('Ready');
+  const press = () => tg.push(tg.press(42, first.message_id, first.reply_markup.inline_keyboard[0][0].callback_data));
+  press();
+  await app.until(lastSaid('Ready', "'telegram'"), 'the reply from the phone');
+  await app.until("!document.querySelector('#chat-thread .sugs')", 'the buttons gone in the window');
+  await gone(first);
+
+  const second = await asked('All set');
+  await app.click('#chat-thread .sugs button');
+  await app.until(lastSaid('All set', 'undefined'), 'the reply from the window');
+  await gone(second);
+  // The first again, late: nothing more is sent.
+  const n = (await app.state()).chat.filter((c) => c.kind === 'user').length, acks = tg.state.acks.length;
+  press();
+  await waitFor(() => tg.state.acks.slice(acks).some((a) => a.text === 'Already handled.'), 'already handled');
+  assert.equal((await app.state()).chat.filter((c) => c.kind === 'user').length, n);
+});
+
 flow('from the phone, sleep when done is turned on and off, and the phone is told before the computer sleeps', { env: { OMA_TELEGRAM_API: tg.url } }, async (app) => {
   await pair(app);
   const from = tg.state.sent.length;

@@ -32,7 +32,12 @@ export function registerChatIpc(ctx: IpcContext) {
     away.userHere();
     return dispatcher.send(text, files ?? [], typeof replyTo === 'string' ? replyTo : null, 'desktop', cleanPreset(preset, known), null, '', cleanScreen(screen));
   });
-  handle('chat:stop', () => dispatcher.stop());
+  // A press on a suggested reply (T-0871): false when its buttons are no longer open.
+  handle('chat:suggested', (id: string, n: number) => {
+    away.userHere();
+    return dispatcher.pressReply(String(id), Number(n));
+  });
+  handle('chat:stop',() => dispatcher.stop());
   // Bookmarks (decision 322): the list, and adding or taking one off; each answers with the list as it is now.
   handle('bookmarks:list', () => bookmarks());
   handle('bookmarks:toggle', (b: unknown) => toggleMark(b));

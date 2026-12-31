@@ -9,7 +9,7 @@ import { backoffMs } from '../../shared/remote';
 import { stepKey } from '../../shared/decisionParts';
 import { SendQueue, newsEvent, newsGroup, newsKey, newsMessage, newsRef, settledMessage, type Outgoing, type RemoteLevel, type RemoteNews, type RemotePrefs } from '../../shared/remoteNotice';
 import { SentRefs } from '../../shared/remoteChat';
-import { decisionButtons, offersAnswers, stepButtons, type TgButton } from '../../shared/remoteDecision';
+import { decisionButtons, offersAnswers, readPress, stepButtons, type TgButton } from '../../shared/remoteDecision';
 import { TG_TEXT_MAX, clip, messageParts, plainOf } from '../../shared/tgMessage';
 import type { Say } from '../../shared/askWhy';
 import type { SendOpts } from './telegramApi';
@@ -67,6 +67,9 @@ export class Outbox {
   private sending: { id: string; shown?: string | null; revised?: RemoteNews } | null = null;
   /** Each task's first message on the phone: its later news replies to it, so a task reads as one thread. */
   private firsts = new Map<string, number>();
+  /** The phone's message with the suggested replies of a chat item, while they are open; and those closed with none known. */
+  private offered = new Map<string, number>();
+  private closedReplies = new Set<string>();
   /** The phone's message that started the Dispatcher's turn: its answers reply to it. */
   replyHint: number | undefined;
   /** How many decisions wait: a button under a Dispatcher answer (set by remote/wire.ts). */
@@ -127,6 +130,8 @@ export class Outbox {
       answers = this.answersOf(n, p);
       if (!answers.length) news = { ...n, plan: undefined };
     }
+    // A press on a suggested reply is a message from the phone, so none while those are off.
+    if (n.type === 'reply' && !p.requests) news = { ...n, replies: undefined };
     const m = newsMessage(this.say, news, p.level, answers, { waiting: n.type === 'reply' ? this.waiting() : 0 });
     const silent = o.again ? this.quiet() : !this.bursts.allow(group, at) || this.quiet() || m.quiet;
     const thread = n.type === 'decision' ? n.task ?? undefined : n.type === 'result' || n.type === 'pr' ? n.task : n.type === 'budget' ? n.task ?? undefined : undefined;
@@ -196,6 +201,22 @@ export class Outbox {
     const m = newsMessage(this.say, news, a.level, answers);
     this.asked.set(n.id, { id: a.id, news, level: a.level });
     this.redraw(a.id, m.text, m.buttons, shows(n));
+  }
+
+  /**
+   * The suggested replies of chat item `id` are closed (T-0871): its message goes without them, or loses its buttons when
+   * it went already. One on its way loses them once it lands (sendOne).
+   */
+  closeReplies(id: string) {
+    const x = this.queue.waits(id);
+    if (x) {
+      const left = x.buttons!.filter((r) => !r.some((b) => readPress(b.data)?.kind === 'suggested'));
+      x.buttons = left.length ? left : undefined;
+    }
+    const msg = this.offered.get(id);
+    if (msg === undefined) { if (this.running && !x) this.closedReplies.add(id); return; }
+    this.offered.delete(id);
+    this.clearButtons(msg);
   }
 
   /** Takes the buttons off one of the bot's messages (a press on one that no longer applies). */
@@ -367,7 +388,7 @@ export class Outbox {
 
   /** Waiting messages are dropped (the channel was turned off or disconnected). */
   clear() {
-    this.queue.clear(); this.asked.clear(); this.told.clear(); this.firsts.clear(); this.fails = 0; this.rates = 0;
+    this.queue.clear(); this.asked.clear(); this.offered.clear(); this.told.clear(); this.firsts.clear(); this.fails = 0; this.rates = 0;
     for (const key of [...this.waits.keys()]) this.settled(key, false);
   }
 
@@ -430,6 +451,7 @@ export class Outbox {
         if (o.ref) this.sent.add(id, o.ref);
         if (o.at !== undefined) this.steps.add(id, o.at);
         if (i === 0) o.head = id;
+        if (last) o.last = id;
         // The thread's first message is known only once it lands, so a reply to it is found when each goes.
         if (o.thread && !this.firsts.has(o.thread)) this.first(o.thread, id);
         const told = asking ? this.told.get(asking) : undefined;
@@ -441,6 +463,11 @@ export class Outbox {
       if (late && late.shown !== undefined) this.settle(late.id, late.shown);
       // Changed while it was on its way (update_decision): drawn again now that its id is known.
       else if (late?.revised) this.revise(late.revised);
+      if (o.ref && o.head !== undefined && o.buttons?.flat().some((b) => readPress(b.data)?.kind === 'suggested')) {
+        this.offered.set(o.ref, o.last ?? o.head);
+        if (this.closedReplies.has(o.ref)) this.closeReplies(o.ref);
+      }
+      this.closedReplies.clear();
       this.queueFiles(o);
       this.settled(o.key, true);
       this.fails = 0;
@@ -493,6 +520,11 @@ export const ASKED_MAX = 200;
 /** Tells the phone, when Telegram is on and paired; never throws. */
 export function tellRemote(n: RemoteNews) {
   try { outbox.tell(n); } catch (e) { log.warn('telegram tell', (e as Error).message); }
+}
+
+/** The suggested replies of chat item `id` can no longer be pressed, on the phone either (T-0871); never throws. */
+export function closeRemoteReplies(id: string) {
+  try { outbox.closeReplies(id); } catch (e) { log.warn('telegram replies', (e as Error).message); }
 }
 
 /** notify_user (T-0486): a note the user must see goes to the phone whatever kinds of news are on; false when not paired. */

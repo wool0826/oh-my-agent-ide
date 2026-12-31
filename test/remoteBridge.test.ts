@@ -427,6 +427,25 @@ test('remoteBridge: a Dispatcher answer replies to the phone message that starte
   assert.deepEqual(keys(s.state.sent[0], true), ['c:inbox']);
 }));
 
+test('remoteBridge: an answer carries its suggested replies until they are closed, also while it is on its way (T-0871)', () => withOutbox(async (s, box, link) => {
+  box.tell({ type: 'reply', id: 'c-1', text: 'Log in, please.', replies: ['Logged in', 'Later'] });
+  await box.idle();
+  assert.deepEqual(keys(s.state.sent[0], true), ['s:c-1:0', 's:c-1:1']);
+  box.closeReplies('c-1');
+  await box.idle();
+  assert.deepEqual(s.state.edits.map((e) => e.message_id), [s.state.sent[0].message_id]);
+  // Closed right after it was told: it ends without buttons, whether it was still waiting or on its way.
+  for (const id of ['c-2', 'c-3']) box.tell({ type: 'reply', id, text: `Question ${id}`, replies: ['Yes'] });
+  box.closeReplies('c-2');
+  box.closeReplies('c-3');
+  await box.idle();
+  for (const m of s.state.sent.slice(1)) assert.ok(!keys(m, true).length || s.state.edits.some((e) => e.message_id === m.message_id), m.text);
+  link.setPrefs({ requests: false });
+  box.tell({ type: 'reply', id: 'c-4', text: 'Again?', replies: ['Yes'] });
+  await box.idle();
+  assert.equal(s.state.sent.at(-1)!.reply_markup, undefined, 'none while messages from the phone are off');
+}));
+
 test('remoteBridge: a write prompt opens the reply box and a reply to it finds its ref', () => withOutbox(async (s, box) => {
   box.prompt('💬 <b>Follow up</b>', 'T-3');
   await box.idle();

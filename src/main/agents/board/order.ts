@@ -26,6 +26,8 @@ export const BOARD_ORDER = [
   'close_decision',
   'withdraw_decision',
   'update_decision',
+  'suggest_replies',
+  'close_replies',
   'notify_user',
   'run_script',
   'remember',
