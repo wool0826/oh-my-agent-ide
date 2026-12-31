@@ -56,6 +56,16 @@ test('skillSuggest: a message with a token in it does not count, and personal da
   for (const x of ['kim@example.com', '1234-5678', 'somebody']) assert.ok(!clean.includes(x), x);
 });
 
+test('skillSuggest: phone numbers in any writing and Korean credential labels are taken out, plain numbers and words stay', () => {
+  for (const x of ['01012345678', '010.1234.5678', '+82 10-1234-5678', '비밀번호: hunter22', '비번은 abc123!', 'API 키 = q1w2e3']) assert.ok(scrub(`전에 ${x} 다음`).includes('***'), x);
+  for (const x of ['0.9.0 릴리즈 3개', '2026-12-31 14:00', '토큰은 적게 쓰는 방향으로', '비밀번호: 입력칸 추가']) assert.equal(scrub(x), x);
+});
+
+test('skillSuggest: what is known already goes to the helper model without personal data too', () => {
+  const p = kindPrompt([], { ...known, scripts: ['mail kim@example.com'], memory: '- Call 010-1234-5678' }, [], 'English');
+  assert.ok(!p.includes('kim@example.com') && !p.includes('1234-5678'));
+});
+
 test('skillSuggest: enough means four messages on three days, not the parts of one', () => {
   const ask = (msg: string, ago: number): Ask => ({ msg, at: NOW - ago * DAY, text: 'x' });
   assert.equal(enough([ask('a', 0), ask('b', 1), ask('c', 2), ask('d', 2)]), true);
@@ -130,6 +140,8 @@ test('skillSuggest: an existing skill for the work is named instead of a new dra
   const has = { ...known, skills: [{ name: 'notes', description: 'Release texts' }] };
   const card = pickOffer({ ...good, use: 'notes' }, asks, has, [])!;
   assert.deepEqual([card.name, card.use, card.md], ['notes', true, '']);
+  // Closed once, the same skill is not named again, whatever the answer calls the work.
+  assert.equal(pickOffer({ ...good, name: 'fresh', what: 'Another line', use: 'notes' }, asks, has, [offer({ name: 'notes', use: true, status: 'dismissed' })]), null);
   assert.equal(pickOffer({ ...good, name: 'fresh' }, asks, { ...known, skills: [{ name: 'notes', description: 'Writes customer notes' }] }, []), null);
 });
 
