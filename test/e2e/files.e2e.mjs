@@ -420,9 +420,21 @@ flow('a double press on the Files button shows the list from an open file and ke
   assert.equal(await app.evaluate("return document.querySelector('#files-q').value;"), 'r0', 'the search kept');
   assert.equal(await app.evaluate(`return ${FOCUS};`), true, 'the focus on the button');
 
-  // On the list already: it stays open.
+  // On the list already, scrolled down: it stays open and goes to its top.
+  await app.evaluate("const q = document.querySelector('#files-q'); q.value = ''; q.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  await app.until(`document.querySelectorAll('${ROWS}').length === 24`, 'all the files again');
+  const down = () => app.evaluate(`const b = document.querySelector('#chat-ins .ins-body'); b.scrollTop = b.scrollHeight; return b.scrollTop > 0;`);
+  assert.equal(await down(), true, 'the list scrolled');
   await twice();
   await stays('from the list');
+
+  // The second press goes down while the close waits and is let go after that: the close waits for it.
+  assert.equal(await down(), true, 'the list scrolled again');
+  await app.evaluate(`const b = document.querySelector('#ins-tab-files'); b.click();
+    document.querySelector('#ins-tab-files').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    const at = performance.now(); const wait = () => { if (performance.now() - at < 260) setTimeout(wait, 20); else document.querySelector('#ins-tab-files').click(); }; wait(); return 1;`);
+  await app.until(`${TOP} === 0`, 'the top of the list');
+  await stays('after a second press let go late');
   assert.equal(await closed(), 0, 'never put away on the way');
 
   // Enter, then Space, twice on the focused button.

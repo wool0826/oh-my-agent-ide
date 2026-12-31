@@ -4,7 +4,7 @@ import { HOLD_MS, TWICE_MS, type InsTab, railPress } from '../../shared/insRail'
 import { renderChatInspector } from './chat';
 import { $, swapIn, ui } from './core';
 import { recheckFiles } from './files';
-import { viewerBack } from './fileView';
+import { viewerBack, viewing } from './fileView';
 import { togglePanel } from './sidebar';
 
 let last: { v: InsTab; at: number } | null = null;
@@ -13,12 +13,15 @@ let drop = () => {};
 
 /** Puts the panel away unless a second press comes; one already on its way down (a mouse button, Space) is waited for. */
 function hold(v: InsTab) {
+  const file = viewing();
   const close = () => {
     drop();
-    if (!ui.insMin && ui.insTab === v) togglePanel('ins');
+    // Not over a file opened meanwhile.
+    if (!ui.insMin && ui.insTab === v && viewing() === file) togglePanel('ins');
   };
   let timer = window.setTimeout(close, HOLD_MS);
   const down = (e: Event) => {
+    if (e instanceof KeyboardEvent ? e.key !== 'Enter' && e.key !== ' ' : (e as PointerEvent).button !== 0) return;
     if (!(e.target as Element | null)?.closest?.(`#ins-tab-${v}`)) return;
     clearTimeout(timer);
     timer = window.setTimeout(close, TWICE_MS);
