@@ -25,7 +25,10 @@ the state put back in one place in the harness. The choices below were not the u
 
 5. **At most four parts of one file run at once, eight when no other file is left.**
    - Twelve parts of the merge queue's file, which runs git and gh hundreds of times, held each other up: one flow ran out of
-     its 20 s in three of four runs, and in none since.
+     its 20 s in three of four runs, and once in ten after this rule (the merge queue's own run of PR #637).
+   - That flow had one wait for five screen checks and two merges in a row, 6 s of work alone and over 20 s on a full PC. It now waits
+     for each step, as do two more flows of that file with such a row. Beside a load of eight threads the file failed in three of five runs
+     before that and in none of five after it. In a full run no other wait for work took more than half its limit.
    - Rejected: a longer limit.
 
 6. **`--reverse` runs the parts, and the flows in each, last to first.**

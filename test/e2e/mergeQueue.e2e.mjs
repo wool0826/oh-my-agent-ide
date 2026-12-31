@@ -49,6 +49,9 @@ const asked = (app) => app.gh().calls.map((c) => {
 }).filter(Boolean);
 const mergedCount = (n) => `${RUN} return (await window.ide.call('state')).tasks.filter((x) => x.prState === 'MERGED').length === ${n};`;
 
+/** PR n is out of the queue and waits for the user. */
+const leftQueue = (n) => `${RUN} return (await window.ide.call('state')).mergeQueue.some((e) => e.prUrl === ${JSON.stringify(pr(n))} && e.left);`;
+
 /** Opens n PRs (Change 1..n) and puts them all in the queue with "Merge n". */
 async function queueAll(app, n) {
   await app.say(Array.from({ length: n }, (_, i) => one(i + 1)).join('\n'));
@@ -393,7 +396,10 @@ flow('a PR is compared on its base before it merges, and stops when a screen it 
   await app.ghPr(pr(2), { headOid: visualBranch(app, 'vis-2', { 'src/app.css': 'b { }\n', 'test/e2e/visual/board-dark.png': 'x' }) });
   fs.writeFileSync(path.join(app.dir, 'repos', 'demo', 'package.json'), JSON.stringify({ name: 'demo', scripts: { 'e2e:visual': 'node visual.js' } }));
   await queueAll(app, 3);
-  await app.until(mergedCount(2), 'the second and third PRs merged');
+  // Each step by itself: a comparison takes many seconds on a busy PC (T-0897).
+  await app.until(leftQueue(1), 'the first PR held for its screens');
+  await app.until(mergedCount(1), 'the second PR merged');
+  await app.until(mergedCount(2), 'the third PR merged');
   const q = (await app.evaluate("return (await window.ide.call('state')).mergeQueue")).find((e) => e.prUrl === pr(1));
   assert.equal(q.left?.why, 'visual');
   assert.equal(q.left?.detail, 'board');
@@ -438,7 +444,15 @@ flow('a PR whose screens could not be compared is checked twice, then held for t
     await app.click('#away-on');
     await app.until("window.ide.call('state').then((s) => !!s.away?.on)", 'Away on');
     await queueAll(app, 4);
-    await app.until(mergedCount(2), 'the third and fourth PRs merged');
+    // Five checks one after the other, each in a worktree of its own: every step is waited for by itself, so one that hangs
+    // is named, and a busy PC does not have to do all of them in the time of one (T-0897).
+    const ran = () => (fs.existsSync(runs) ? fs.readFileSync(runs, 'utf8') : '');
+    await waitFor(() => ran(), 'the first check of the first PR');
+    await waitFor(() => ran().length > 1, 'its second check');
+    await app.until(leftQueue(1), 'the first PR held');
+    await app.until(leftQueue(2), 'the second PR held');
+    await app.until(mergedCount(1), 'the third PR merged');
+    await app.until(mergedCount(2), 'the fourth PR merged');
     assert.equal(fs.readFileSync(runs, 'utf8'), 'xx', 'the check ran twice');
     assert.ok(fs.existsSync(path.join(other, 'f.txt')), 'the other app\'s folder is still there');
     let s = await app.state();
@@ -497,6 +511,9 @@ flow('the e2e files of what a PR changes run on what would merge: a failing flow
   await app.ghPr(pr(2), { headOid: second('e2e-2', {}), afterUpdate: { headOid: second('e2e-2-updated', { 'base.txt': 'taken in' }) } });
   await app.ghPr(pr(3), { headOid: visualBranch(app, 'e2e-3', { 'package.json': pkg, 'e2e.js': ran(3, 'process.exit(0);') }) });
   await queueAll(app, 3);
+  // Three runs one after the other, each waited for by itself (T-0897).
+  await app.until(leftQueue(1), 'the first PR back with its Worker');
+  await app.until(leftQueue(2), 'the second PR held');
   await app.until(mergedCount(1), 'the third PR merged');
   // Each ran once, told what the change is measured from.
   assert.equal(fs.readFileSync(runs, 'utf8'), '1:origin/main 2:origin/main 3:origin/main ');
