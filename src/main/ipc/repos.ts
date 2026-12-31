@@ -1,17 +1,16 @@
 import { dialog } from 'electron';
 import { handle, handleUser, type IpcContext } from './handle';
 import { afterMerge } from '../afterMerge';
-import { fullRuns } from '../fullRun';
 import { store } from '../store';
-import { registerRepo, removeRepo, updateRepo, listIssues, cancelAddRepo } from '../repos';
+import { registerRepo, updateRepo, listIssues, cancelAddRepo } from '../repos';
+import { takeOffRepo } from '../repoRemove';
 import { dispatcher } from '../agents/dispatcher';
-import { workers } from '../agents/workers';
-import { runs } from '../runs';
 import { automations } from '../automations';
 import { pollAutomationEvents } from '../prmonitor';
 import { listJiraIssues, setJiraToken } from '../jira';
 import { t } from '../i18n';
-import { PORT_MAX, PORT_MIN, parseBasePort, portStep } from '../../shared/runEnv';
+import { PORT_MAX, PORT_MIN } from '../../shared/runEnv';
+import { repoPatch } from '../../shared/repoEdit';
 import { cleanRepoSkills } from '../../shared/skills';
 import { listSkills, repoSkills } from '../skills';
 import type { AutoTrigger } from '../../shared/types';
@@ -28,22 +27,16 @@ export function registerRepoIpc(ctx: IpcContext) {
   handle('auto:toggle', (id: string, on: boolean) => { automations.setEnabled(id, on); if (on) void pollAutomationEvents(); });
   handle('repo:add', (url: string, name?: string, description?: string) => registerRepo({ url, name, description }).then((r) => { dispatcher.refreshContext(); return r; }));
   handle('repo:addCancel', () => cancelAddRepo());
-  // Refused while one of its tasks is open; its Workers are archived and their worktrees removed first.
   handle('repo:remove', async (name: string) => {
-    workers.checkRetire(name); // refused before anything is stopped
-    for (const w of store.data.workers) if (w.repo === name) runs.stop(w.id);
-    const kept = await workers.retireRepo(name);
-    removeRepo(name);
-    afterMerge.forget(name);
-    fullRuns.forget(name);
+    const kept = await takeOffRepo(name);
     dispatcher.refreshContext();
     return kept;
   });
   handle('repo:update', (name: string, description: string, setup?: string, run?: string, ports?: { basePort: string; portStep: number }) => {
     // A base port out of range is refused here too, not only in the field (13A).
-    const base = ports ? parseBasePort(ports.basePort) : undefined;
-    if (base === 'bad') throw new Error(t('repo.portRange', { min: PORT_MIN, max: PORT_MAX }));
-    updateRepo(name, { description, ...(setup === undefined ? {} : { setup: setup.trim() }), ...(run === undefined ? {} : { run: run.trim() }), ...(ports ? { basePort: base ?? undefined, portStep: portStep({ portStep: ports.portStep }) } : {}) });
+    const patch = repoPatch({ description, setup, run, ...ports });
+    if (patch === 'badPort') throw new Error(t('repo.portRange', { min: PORT_MIN, max: PORT_MAX }));
+    updateRepo(name, patch);
     dispatcher.refreshContext();
   });
   // Skills (T-0315): every repository's and the user's own for the composer's "/", and a repository's defaults, which

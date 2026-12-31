@@ -190,6 +190,11 @@ export function open(disp: Dispatcher): AgentSession | CodexSession | FakeSessio
         if (c) disp.closeReplies(c.id, answers);
       },
       sleep: (on) => sleepWhenDone(on, disp.remoteTurn),
+      board: async (name, args) => {
+        const x = boardTools(disp).find((y) => y.name === name);
+        const r = x ? await x.handler(args as never, {}) : null;
+        return r ? r.content.map((c) => ('text' in c ? c.text : '')).join('') : 'No such tool.';
+      },
     }, disp.sessionEvents());
     disp.session = fake;
     store.changed();

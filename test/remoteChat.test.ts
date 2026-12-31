@@ -66,7 +66,7 @@ test('remoteChat: sleep_when_done runs in a turn from the phone, as at the compu
 });
 
 test('remoteChat: desktop-only tools refuse in a turn from the phone and run otherwise', () => {
-  for (const tool of ['register_repo', 'create_automation', 'remove_automation']) {
+  for (const tool of ['register_repo', 'create_automation', 'update_automation', 'remove_automation']) {
     assert.match(remoteRefusal(tool, true) ?? '', /not available in a turn that came from Telegram/);
     assert.equal(remoteRefusal(tool, false), null);
   }

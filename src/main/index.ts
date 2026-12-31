@@ -89,7 +89,7 @@ import { remoteChoices } from '../shared/remoteDecision';
 import type { ChatItem } from '../shared/types';
 import { registerIpc, registerE2eIpc, userAnswer } from './ipc';
 import { viewerZoom } from './ipc/app';
-import { rerunTask } from './ipc/workers';
+import { rerunTask } from './rerun';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 let win: BrowserWindow | null = null;

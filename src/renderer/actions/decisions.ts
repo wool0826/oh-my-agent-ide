@@ -151,8 +151,8 @@ export async function decisionsAct(a: string, el: HTMLElement, e: Event, pass: (
       if (own?.dataset.opinion && own.value.trim()) { own.focus(); break; }
       const kept = !ui.decOpen.delete(key);
       if (kept) ui.decOpen.add(key);
-      // A plan's risk list starts open, so its key is kept while it is folded away.
-      const open = fold === 'risk' ? !kept : kept;
+      // A plan's risk list and a proposed change's details start open, so their key is kept while they are folded away.
+      const open = fold === 'risk' || el.dataset.keeps === 'shut' ? !kept : kept;
       el.setAttribute('aria-expanded', String(open));
       const card = el.closest('.dec');
       if (fold === 'risk') { const list = card?.querySelector<HTMLElement>(':scope > .pb-risks'); if (list) list.hidden = !open; }

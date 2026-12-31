@@ -93,7 +93,8 @@ test('fakeScript: sleep calls sleep_when_done on or off, and anything else is no
 });
 
 test('fakeScript: servers says the session\'s MCP servers and mcp calls one tool through the permission path', () => {
-  assert.deepEqual(parseFakeScript('@fake servers\n@fake mcp mcp__bot-demo__read_status'), [{ do: 'servers' }, { do: 'mcp', tool: 'mcp__bot-demo__read_status' }]);
+  assert.deepEqual(parseFakeScript('@fake board repo_settings {"changes":[]}\n@fake board\n@fake board memos [1]'), [{ do: 'board', tool: 'repo_settings', args: { changes: [] } }]);
+  assert.deepEqual(parseFakeScript('@fake servers\n@fake mcp mcp__bot-demo__read_status'),[{ do: 'servers' }, { do: 'mcp', tool: 'mcp__bot-demo__read_status' }]);
 });
 
 test('fakeScript: a task message without its script keeps only its own words', () => {

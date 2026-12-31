@@ -9,8 +9,11 @@ import { loadSettings } from '../../settings';
 import { t } from '../../i18n';
 import { type Task } from '../../../shared/types';
 import { BOARD_FILTERS, type Reached, broadcastTargets, broadcastText, deliveryOf, messageBlock } from '../../../shared/taskBoard';
-import { accountListText } from '../../../shared/accountPin';
+import { accountListText, matchAccount } from '../../../shared/accountPin';
+import { ASSIGN_MODES, assignMode, type AssignMode } from '../../../shared/accountPause';
+import { archiveWorker } from '../../workerArchive';
 import { ok, fail } from './reply';
+import { attempt, needsWord, userSaid } from './word';
 import { clock, workerLine, readWorker, accountsOffLines, unassignedLines, heldNote, wayNote } from '../dispatcher/lines';
 import type { Dispatcher } from '../dispatcher';
 
@@ -29,6 +32,53 @@ export function workersTools(d: Dispatcher) {
         accounts: accounts.views(), workers: store.data.workers, models: cachedModels().models,
         defaults: { worker: s.workerModel, design: s.designModel }, time: (ms) => clock(new Date(ms).toISOString()),
       }));
+    }),
+    tool('set_account', 'Switch an account on, off, or off for an hour, or rename it, when the user asks. Off: nothing new starts on it and its Workers move to another account. Adding, removing and signing in stay with the user, in Settings.', {
+      account: z.string().describe('Its label (list_accounts).'),
+      state: z.enum(ASSIGN_MODES as [AssignMode, ...AssignMode[]]).optional(),
+      label: z.string().optional().describe('A new label.'),
+      user_said: userSaid,
+    }, async (a) => {
+      const no = needsWord(d, a.user_said, 'changing an account');
+      if (no) return fail(no);
+      const list = accounts.list();
+      const x = matchAccount(list, a.account);
+      if (!x) return fail(`No account "${a.account}". The accounts: ${list.map((y) => y.label).join(', ') || 'none'}.`);
+      const label = a.label?.trim();
+      if (!a.state && !label) return fail('Nothing to change: give state or label.');
+      const taken = label ? matchAccount(list, label) : null;
+      if (taken && taken.id !== x.id) return fail(`Another account is named "${taken.label}".`);
+      const said: string[] = [];
+      if (a.state) {
+        const was = assignMode(x);
+        accounts.setAssign(x.id, a.state);
+        said.push(`${x.label}: ${was} → ${a.state}.`);
+      }
+      if (label) {
+        const was = x.label;
+        accounts.rename(x.id, label);
+        said.push(`Label: ${was} → ${label}.`);
+      }
+      return ok(said.join(' '));
+    }),
+    tool('archive_worker', 'Archive an idle Worker (its session closes and its worktree is removed; one with uncommitted changes or an open PR stays), or bring an archived one back. Only when the user asks; idle Workers are archived by themselves after a while.', {
+      worker_id: z.string(),
+      restore: z.boolean().optional().describe('true brings an archived Worker back.'),
+      user_said: userSaid,
+    }, async (a) => {
+      const no = needsWord(d, a.user_said, 'archiving a Worker');
+      if (no) return fail(no);
+      const w = store.worker(a.worker_id);
+      if (!w) return fail(t('err.noWorker', { id: a.worker_id }));
+      if ((w.status === 'archived') !== !!a.restore) return ok(`${w.id} is ${a.restore ? 'not archived' : 'archived already'}.`);
+      return attempt(async () => {
+        if (a.restore) {
+          await workers.unarchive(w);
+          return `${w.id} is back.`;
+        }
+        const { kept } = await archiveWorker(w.id);
+        return `Archived ${w.id}.${kept === 'dirty' ? ' Its folder stayed: it holds uncommitted changes.' : kept === 'task' ? ' Its folder stayed: a task still needs it.' : ''}`;
+      });
     }),
     tool('send_to_worker', 'Send further instructions to a running or idle Worker. It is also how you answer what a Worker asked you for. To get an answer from a Worker, use ask_worker instead. Instructions to a Worker whose last code task is over (PR merged or closed, or done with no PR) do not reopen it: if they bring new commits, the app opens a follow-up task linked to it, titled `title`. A PR still open is fixed in place.', {
       worker_id: z.string(),

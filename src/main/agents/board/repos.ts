@@ -2,15 +2,20 @@
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { store } from '../../store';
-import { registerRepo } from '../../repos';
+import { registerRepo, updateRepo } from '../../repos';
+import { workers } from '../workers';
+import { PORT_MAX, PORT_MIN, PORT_STEPS, portStep } from '../../../shared/runEnv';
+import { repoPatch, repoSettingsText } from '../../../shared/repoEdit';
+import { commandRefusal, shownValue, type Change } from '../../../shared/changeCard';
 import { remoteRefusal } from '../../../shared/remoteChat';
-import { t } from '../../i18n';
+import { langName, t } from '../../i18n';
 import { forecastOverlaps, forecastQuery, forecastText, repoRelative } from '../../../shared/overlapForecast';
 import { repoStatus } from '../../repoStatus';
 import { cleanLocalBranches } from '../../localBranches';
-import { repoSkillsLine } from '../../../shared/skills';
+import { cleanRepoSkills, repoSkillsLine } from '../../../shared/skills';
 import { repoSkills } from '../../skills';
 import { ok, fail } from './reply';
+import { cardSaid, needsWord, noRepo, userSaid } from './word';
 import { repoLine } from '../dispatcher/prompt';
 import type { Dispatcher } from '../dispatcher';
 
@@ -36,6 +41,68 @@ export function reposTools(d: Dispatcher) {
       } catch (e) {
         return fail(`Registration failed: ${(e as Error).message}`);
       }
+    }),
+    tool('repo_settings', 'Read or change registered repositories\' settings, several at once: description (what it is for), base_port and port_step (each Worker\'s run gets its own port), default_skills (added to every task on it), setup (a shell command run in each new worktree) and run (starts the project). With no changes and no remove it lists them. setup and run are saved only once the user approves a card with the exact commands, never on their behalf; write them for the shell of this computer, and read the repository\'s own files or docs first. remove takes one repository off the list, also on a card. Only when the user asks.', {
+      changes: z.array(z.object({
+        repo: z.string(),
+        description: z.string().optional(),
+        base_port: z.number().int().optional().describe(`${PORT_MIN} to ${PORT_MAX}; 0 for none.`),
+        port_step: z.union(PORT_STEPS.map((n) => z.literal(n)) as [z.ZodLiteral<1>, z.ZodLiteral<10>, z.ZodLiteral<100>]).optional(),
+        default_skills: z.array(z.string()).optional().describe('All of them again, from the repository\'s own skills (list_repos).'),
+        setup: z.string().optional().describe('"" clears it.'),
+        run: z.string().optional().describe('"" clears it.'),
+      })).optional(),
+      remove: z.string().optional().describe('A repository to take off the list. Its clone stays on the disk.'),
+      why: z.string().optional().describe(`For the card, one line in ${langName()}, a phrase.`),
+      user_said: userSaid,
+    }, async (a) => {
+      const changes = a.changes ?? [];
+      if (!changes.length && !a.remove) return ok(store.data.repos.map(repoSettingsText).join('\n') || 'No repositories are registered.');
+      if (changes.length && a.remove) return fail('Change settings and remove in two calls; nothing was done.');
+      const no = needsWord(d, a.user_said, 'changing a repository\'s settings');
+      if (no) return fail(no);
+      if (a.remove) {
+        const r = store.repo(a.remove);
+        if (!r) return fail(noRepo(a.remove));
+        try { workers.checkRetire(r.name); } catch (e) { return fail((e as Error).message); }
+        return ok(cardSaid(d.askChange({ items: [{ kind: 'repoRemove', repo: r.name, from: r.url }] }, a.why), `take ${r.name} off the list`));
+      }
+      // All of it is checked before any of it is done.
+      const errors: string[] = [];
+      const cmds: Change[] = [];
+      const direct: { name: string; patch: Parameters<typeof updateRepo>[1]; said: string[] }[] = [];
+      for (const c of changes) {
+        const r = store.repo(c.repo);
+        if (!r) { errors.push(noRepo(c.repo)); continue; }
+        if (changes.filter((x) => store.repo(x.repo) === r).length > 1) { errors.push(`${r.name} is named twice; put its changes in one entry.`); continue; }
+        const patch = repoPatch({ description: c.description?.trim(), basePort: c.base_port === undefined ? undefined : c.base_port === 0 ? '' : String(c.base_port), portStep: c.port_step });
+        if (patch === 'badPort') { errors.push(`${r.name}: base_port is ${PORT_MIN} to ${PORT_MAX}, or 0 for none.`); continue; }
+        const own = repoSkills(r.name);
+        const unknown = (c.default_skills ?? []).filter((n) => !own.some((s) => s.name === n));
+        if (unknown.length) { errors.push(`${r.name} has no skill ${unknown.join(', ')}. Its own: ${own.map((s) => s.name).join(', ') || 'none'}.`); continue; }
+        const said: string[] = [];
+        const tell = (what: string, from: unknown, to: unknown) => { if (JSON.stringify(from) !== JSON.stringify(to)) said.push(`${r.name} ${what}: ${shownValue(from)} → ${shownValue(to)}`); };
+        if ('description' in patch) tell('description', r.description, patch.description);
+        if ('basePort' in patch) tell('base_port', r.basePort ?? 0, patch.basePort ?? 0);
+        if ('portStep' in patch) tell('port_step', portStep(r), patch.portStep);
+        if (c.default_skills) tell('default_skills', r.skills ?? [], cleanRepoSkills(c.default_skills, own));
+        if (said.length) direct.push({ name: r.name, patch: { ...patch, ...(c.default_skills ? { skills: cleanRepoSkills(c.default_skills, own) } : {}) }, said });
+        for (const field of ['setup', 'run'] as const) {
+          if (c[field] === undefined) continue;
+          const to = c[field].replace(/\r\n?/g, '\n').trim();
+          const bad = commandRefusal(to);
+          if (bad) errors.push(`${r.name} ${field}: ${bad}`);
+          else if (to !== (r[field] ?? '')) cmds.push({ kind: 'repoCmd', repo: r.name, field, from: r[field] ?? '', to });
+        }
+      }
+      if (errors.length) return fail(`Nothing was changed. ${errors.join(' ')}`);
+      for (const x of direct) updateRepo(x.name, x.patch);
+      if (direct.length) {
+        d.refreshContext();
+        d.acted();
+      }
+      const card = cmds.length ? cardSaid(d.askChange({ items: cmds }, a.why), `save ${cmds.length} command(s)`) : '';
+      return ok([...direct.flatMap((x) => x.said), card].filter(Boolean).join('\n') || 'Nothing to change: it is so already.');
     }),
     tool('repo_status', 'Where a registered repository stands, read from git just now: its default branch head (hash, subject, date) and latest commits, the task branches (agent/* and the names Workers gave them) not merged into it with their tasks and commits ahead and behind, whether its main checkout is clean, and open PRs (GitHub). Works for local-only repositories too. Use it to confirm a merge landed, or before handing out work on a branch.', {
       repo: z.string().describe('Repository name'),

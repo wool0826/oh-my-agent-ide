@@ -20,7 +20,10 @@ import { uid } from '../../util';
 import { spendUnsure } from '../../../shared/spend';
 import { BOARD_FILTERS, PAGE_MAX, PAGE_SIZE, SIMILAR_MAX, filterTasks, similarTasks, similarText, taskPage } from '../../../shared/taskBoard';
 import { editFirst } from '../../../shared/taskLine';
+import { pickAttempt } from '../../compare';
+import { rerunTask } from '../../rerun';
 import { ok, fail } from './reply';
+import { attempt, needsWord, userSaid } from './word';
 import { clock, readResult } from '../dispatcher/lines';
 import { assignedEvent, createTask, revertTask, undoAttempt } from '../dispatcher/tasks';
 import type { Dispatcher } from '../dispatcher';
@@ -147,6 +150,32 @@ export function tasksTools(d: Dispatcher) {
       } catch (e) {
         return fail(`Could not revert: ${(e as Error).message}`);
       }
+    }),
+    tool('rerun_task', 'Run an ended task (done, failed or cancelled) again as a new task with the same request, when the user asks.', {
+      task_id: z.string(),
+      new_worker: z.boolean().optional().describe('true: on a new Worker; left out, its own again.'),
+      request: z.string().optional().describe('A changed request in place of the old one, whole.'),
+      user_said: userSaid,
+    }, async (a) => {
+      const no = needsWord(d, a.user_said, 'running a task again');
+      if (no) return fail(no);
+      return attempt(async () => {
+        const r = await rerunTask(a.task_id, a.new_worker ? 'copy' : 'again', a.request, [], null);
+        d.acted();
+        return `${a.task_id} runs again as ${r.id}${r.worker ? ` on ${r.worker}` : ', waiting for a Worker'}.`;
+      });
+    }),
+    tool('pick_attempt', 'Pass on which of compare_task\'s two attempts the user picked in their message: its Worker then opens the PR. Never your own choice, also while the user is away.', {
+      task_id: z.string().describe('The picked attempt.'),
+      user_said: userSaid,
+    }, async (a) => {
+      const no = needsWord(d, a.user_said, 'picking an attempt');
+      if (no) return fail(no);
+      return attempt(async () => {
+        if (!await pickAttempt(a.task_id)) throw new Error(`${a.task_id} cannot be picked: it is no finished attempt of a comparison still open.`);
+        d.acted();
+        return `Picked ${a.task_id}; its Worker goes on to the PR.`;
+      });
     }),
     tool('compare_task', 'Give one code task to two new Workers on different models, so the user can compare the two attempts and pick one. Each attempt commits on its own branch without pushing or opening a PR; the user picks in the inbox, and only the picked one opens a PR. It uses twice the usage, so use it only when the user asks to compare approaches or models, or for a design question with more than one reasonable answer.', {
       title: z.string().describe('Short task name'),

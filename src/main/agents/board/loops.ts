@@ -1,14 +1,14 @@
 // The Dispatcher's board tools for loops: work repeated in rounds (T-0686). What a loop does is in shared/loops.ts.
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { store } from '../../store';
 import { loops } from '../../loops';
 import { askStart } from '../../loopStart';
-import { ROUND_TASKS, STEPS_MAX, cleanLimits, hasLimit, limitsText, raisesLimit, userTexts, whyText, wordRefusal } from '../../../shared/loops';
+import { ROUND_TASKS, STEPS_MAX, cleanLimits, hasLimit, limitsText, raisesLimit, whyText } from '../../../shared/loops';
 import { remoteRefusal } from '../../../shared/remoteChat';
 import { langName } from '../../i18n';
 import type { LoopLimits } from '../../../shared/types';
 import { ok, fail } from './reply';
+import { attempt, needsWord, userSaid } from './word';
 import type { Dispatcher } from '../dispatcher';
 
 const limitFields = {
@@ -16,18 +16,11 @@ const limitFields = {
   until: z.string().optional().describe('Limit: the end time, local: "HH:MM" or "YYYY-MM-DD HH:MM".'),
   usd: z.number().optional().describe('Limit: spend in dollars (the API-equivalent estimate the app shows).'),
 };
-const userSaid = z.string().optional().describe('Only in a turn the user did not start: their exact words that ask for this.');
 const id = z.string().describe('The loop\'s id (list_loops).');
 const notes = z.array(z.object({ title: z.string(), why: z.string() })).optional();
 
-/** Runs a tool's work; what it throws is the tool's error. */
-const attempt = async (fn: () => string | Promise<string>) => {
-  try { return ok(await fn()); } catch (e) { return fail((e as Error).message); }
-};
-
 export function loopsTools(d: Dispatcher) {
-  const refusal = (said: string | undefined, what: string) =>
-    wordRefusal({ auto: d.autoTurn() || d.runs.active, userSaid: said, userTexts: userTexts(store.data.chat) }, what);
+  const refusal = (said: string | undefined, what: string) => needsWord(d, said, what);
   return [
     tool('start_loop', `Ask the user to start a loop: work on one repository that repeats in rounds. Each round sends you its steps one by one as a message, and the next step, then the next round, starts once every task of the round is over (at most ${ROUND_TASKS} a round). Only when the user asks for repeating work, never on your own, also while they are away. It posts a start card with the steps, the repository and the limits (rounds, until, usd); the loop starts only when the user presses Start on it, and not before it has a limit. Give the limits the user named and no others: what they did not name stays empty for them to set on the card, so do not ask for limits in the chat. Called again for the same repository while its card is open, it changes that card. One loop per repository.`, {
       repo: z.string().describe('The registered repository.'),

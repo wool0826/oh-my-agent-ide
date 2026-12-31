@@ -442,12 +442,12 @@ export function sweepNear(m: WorkerManager, now = Date.now()) {
   m.retryQueued();
 }
 
-/** The user's "start now" on a row held near the usage limit: that hold does not take the task again. */
-export function startNow(m: WorkerManager, id: string): boolean {
+/** The user's "start now" on a row held near the usage limit, or their word to the Dispatcher: that hold does not take the task again. */
+export function startNow(m: WorkerManager, id: string, by: 'user' | 'dispatcher' = 'user'): boolean {
   const task = store.task(id);
   if (!task || !isUsageHeld(task)) return false;
   task.noUsageHold = true;
-  store.pushUpdate(`The user started ${task.id} "${task.title}" now; it no longer waits for the usage forecast.`);
+  if (by === 'user') store.pushUpdate(`The user started ${task.id} "${task.title}" now; it no longer waits for the usage forecast.`);
   sweepNear(m);
   return true;
 }

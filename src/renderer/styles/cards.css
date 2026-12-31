@@ -32,6 +32,8 @@
 .dec.brief:not([data-fitted], .has-more) .qrow > .tog, .dec .cmd:not([data-fitted]) > .tog { display: none; }
 .dec .more { display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-8) var(--space-10); border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: var(--well); font-size: var(--fs-caption); line-height: var(--lh-body); color: var(--text-secondary); overflow-wrap: anywhere; }
 .dec .more[hidden] { display: none; }
+/* A proposed change (T-0881): its commands line by line, as they would be stored. */
+.dec .more.exact > :is(code, .d) { white-space: pre-wrap; }
 .dec .tog svg { transition: transform var(--dur-fast) var(--ease-out); }
 .dec .tog[data-fold="more"][aria-expanded="true"] svg, .dec .tog[data-fold="cmd"][aria-expanded="true"] svg { rotate: 90deg; }
 .btns.stack { flex-direction: column; align-items: stretch; }

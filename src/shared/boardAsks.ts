@@ -74,7 +74,7 @@ export function scriptAnswer(ask: ScriptAsk, answer: string, runLabel: string, n
   return 'run';
 }
 
-type Card = Pick<Decision, 'id' | 'source' | 'status'> & Partial<Pick<Decision, 'away' | 'appUpdate' | 'mergeHold' | 'fullRun' | 'loopStart'>> & { script?: ScriptAsk | null };
+type Card = Pick<Decision, 'id' | 'source' | 'status'> & Partial<Pick<Decision, 'away' | 'appUpdate' | 'mergeHold' | 'fullRun' | 'loopStart' | 'change'>> & { script?: ScriptAsk | null };
 
 /** Why the Dispatcher cannot withdraw or change this card, or null: only its own open cards. */
 export function cardRefusal(d: Card | undefined, id: string, edit = false): string | null {
@@ -86,6 +86,7 @@ export function cardRefusal(d: Card | undefined, id: string, edit = false): stri
   if (edit && d.script) return `${id} asks to run a saved script; withdraw it and call run_script again instead.`;
   if (edit && d.appUpdate) return `${id} asks to update the app; withdraw it and call update_app again instead.`;
   if (edit && d.loopStart) return `${id} is a loop's start card; call start_loop again for ${d.loopStart.repo} to change it.`;
+  if (edit && d.change) return `${id} asks to put exactly what it shows in place; withdraw it and call the same tool again instead.`;
   if (d.mergeHold) return `${id} is the merge queue's card about a held merge; only the user's own answer on it settles it. Leave it open.`;
   if (d.fullRun) return `${id} is the app's card about a full run that did not finish; only the user's own answer on it settles it. Leave it open.`;
   return null;
@@ -113,10 +114,11 @@ export function editedCard(d: Pick<Decision, 'title' | 'detail' | 'options'> & P
   return { title, detail: e.context ?? d.detail, options };
 }
 
-/** close_decision refuses a run_script, update_app or start_loop card: only the user's own press on it answers, never words passed on. */
+/** close_decision refuses a run_script, update_app or start_loop card, and one that asks for a change (T-0881): only the user's own press on it answers, never words passed on. */
 export const closeRefusal = (d: Card, id: string): string | null =>
   d.script ? `${id} asks to run a saved script; only the user's own Run press on the card answers it. Leave it open.`
   : d.appUpdate ? `${id} asks to update the app; only the user's own press on the card answers it. Leave it open.`
   : d.loopStart ? `${id} asks to start a loop; only the user's own press on the card starts it. Leave it open; withdraw it when they no longer want the loop.`
+  : d.change ? `${id} asks to save, remove or change something; only the user's own press on the card answers it. Leave it open.`
   : d.mergeHold ? `${id} asks ${d.mergeHold.kind === 'unfinished' ? 'what to do with a merge whose checks did not finish twice' : `whether to merge a PR whose ${d.mergeHold.kind === 'e2e' ? 'e2e files could not be run' : 'screens could not be compared'}`}; only the user's own press on the card answers it. Leave it open.`
   : d.fullRun ? `${id} asks what to do with a full run that did not finish; only the user's own press on the card answers it. Leave it open.` : null;

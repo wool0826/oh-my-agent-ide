@@ -918,9 +918,12 @@ const TAG_LOOK: Record<RiskTag, [string, string]> = {
 
 /** A fold of a decision card (decision 226): its details, its whole command, or its free-text field. */
 const foldOpen = (fold: string, id: string) => ui.decOpen.has(`${fold}:${id}`);
+/** A card's details start folded, but those of a proposed change (T-0881): what the press would store is seen first. Its key is kept while they are folded away. */
+const moreOpen = (d: Decision) => foldOpen('more', d.id) !== !!d.change;
 const foldBtn = (fold: string, d: Decision, label: string, part?: number) => {
-  const open = foldOpen(fold, part === undefined ? d.id : `${d.id}:${part}`);
-  return `<button type="button" class="btn btn-icon btn-sm${fold === 'reply' ? '' : ' btn-ghost'} tog" data-action="dec-fold" data-fold="${fold}" data-id="${d.id}"${part === undefined ? '' : ` data-part="${part}"`} aria-expanded="${open}" aria-label="${esc(label)}" data-tip="${esc(label)}">${sym(fold === 'reply' ? 's-reply' : 's-chev')}</button>`;
+  const shut = fold === 'more' && !!d.change;
+  const open = shut ? moreOpen(d) : foldOpen(fold, part === undefined ? d.id : `${d.id}:${part}`);
+  return `<button type="button" class="btn btn-icon btn-sm${fold === 'reply' ? '' : ' btn-ghost'} tog" data-action="dec-fold" data-fold="${fold}"${shut ? ' data-keeps="shut"' : ''} data-id="${d.id}"${part === undefined ? '' : ` data-part="${part}"`} aria-expanded="${open}" aria-label="${esc(label)}" data-tip="${esc(label)}">${sym(fold === 'reply' ? 's-reply' : 's-chev')}</button>`;
 };
 
 /** A ref of a decision as a chip (T-0366): a page opens in the browser, a file in its app. */
@@ -1113,7 +1116,7 @@ export function decisionHtml(d: Decision, where: boolean | 'today' = false) {
     return planCardHtml(d, inWorker, { cls: `${sel ? ' sel' : ''}${full}`, open: sel || !!where, id, card, head, hold, approve: btn(ALLOW, t('plan.approve'), ' btn-primary'), reply: inWorker ? '' : foldBtn('reply', d, hint), custom });
   }
   // The chevron opens the long text and every clamped line; with no long text it is there only when a line is clamped.
-  const opened = foldOpen('more', d.id);
+  const opened = moreOpen(d);
   if (d.parts?.length) {
     // The question list stands in for the "what" line (T-0485); the head says how far the answers are.
     const n = d.parts.filter(answered).length;
@@ -1132,7 +1135,7 @@ export function decisionHtml(d: Decision, where: boolean | 'today' = false) {
     ${head}
     <div class="qrow"><div class="q clamp">${esc(title)}</div>${foldBtn('more', d, t('dec.more'))}</div>
     ${rows ? `<dl class="kv">${rows}</dl>` : ''}
-    ${long ? `<div class="more"${opened ? '' : ' hidden'}>${long}</div>` : ''}
+    ${long ? `<div class="more${d.change ? ' exact' : ''}"${opened ? '' : ' hidden'}>${long}</div>` : ''}
     ${hold}
     ${buttons ? `<div class="btns stack${col ? ' col' : ''}">${buttons}</div>` : ''}
     ${words()}
