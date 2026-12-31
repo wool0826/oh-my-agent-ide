@@ -1,6 +1,10 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import type { IPty } from 'node-pty';
+import { killTree } from './killTree';
+import type { RunPipes } from '../shared/shellInput';
 import { Flow, OutBatch, PTY_KILL_GRACE } from '../shared/pty';
 
 /**
@@ -10,22 +14,31 @@ import { Flow, OutBatch, PTY_KILL_GRACE } from '../shared/pty';
  * It never logs what is typed or printed.
  */
 export type HostIn =
-  | { t: 'spawn'; id: string; file: string; args: string[]; cwd: string; env: Record<string, string>; cols: number; rows: number }
+  | { t: 'spawn'; id: string; file: string; args: string[] | string; cwd: string; env: Record<string, string>; cols: number; rows: number; /** A "!" run: its own output comes through these, not through the terminal (shared/shellInput.ts). */ pipes?: RunPipes }
   | { t: 'write'; id: string; d: string }
   | { t: 'resize'; id: string; cols: number; rows: number }
   | { t: 'drawn'; id: string; n: number }
   | { t: 'reset'; id: string }
+  /** Nobody reads what a run left behind still prints; it is read on, since a closed pipe would end it. */
+  | { t: 'forget'; id: string; /** Such a program is there: its console stays. */ left: boolean }
   | { t: 'kill'; id: string; grace?: number };
 
 export type HostOut =
   | { t: 'ready' }
   | { t: 'unavailable'; reason: string }
   | { t: 'started'; id: string; pid: number }
-  | { t: 'data'; id: string; d: string }
+  /** `from`: which of a run's pipes; none for the terminal itself. */
+  | { t: 'data'; id: string; d: string; from?: RunPipe }
+  /** That pipe is over. */
+  | { t: 'end'; id: string; from: RunPipe }
   | { t: 'fg'; id: string; name: string }
   | { t: 'exit'; id: string; code: number | null; error?: string; detail?: string };
 
-interface Tab { pty: IPty; batch: OutBatch; flow: Flow; fg: string; ended: boolean }
+export type RunPipe = Exclude<keyof RunPipes, 'hold'>;
+
+interface Tab { pty: IPty; batch: OutBatch; flow: Flow; fg: string; ended: boolean; job?: Job }
+/** A run's pipes, read here. */
+interface Job { socks: net.Socket[]; over: boolean; close(): void }
 
 const port = process.parentPort;
 const post = (m: HostOut) => port.postMessage(m);
@@ -51,30 +64,90 @@ function helperState(): string | undefined {
   }
 }
 
-function spawn(m: Extract<HostIn, { t: 'spawn' }>, pty: typeof import('node-pty')) {
+/** Opens a run's pipes before it starts, so it finds them: named pipes on Windows, FIFOs elsewhere. */
+async function openPipes(id: string, pipes: RunPipes): Promise<Job> {
+  const closers: (() => void)[] = [];
+  const job: Job = { socks: [], over: false, close: () => { for (const f of closers.splice(0)) f(); } };
+  const read = (sock: net.Socket, from: RunPipe) => {
+    job.socks.push(sock);
+    sock.setEncoding('utf8');
+    sock.on('data', (d) => {
+      if (job.over) return;
+      post({ t: 'data', id, from, d: String(d) });
+      const tab = tabs.get(id);
+      if (tab && !tab.ended && tab.flow.sent(d.length)) pause(tab, true);
+    });
+    let open = true;
+    const end = () => { if (open) { open = false; if (!job.over) post({ t: 'end', id, from }); } };
+    sock.on('end', end).on('close', end).on('error', end);
+  };
+  try {
+    if (pipes.hold) {
+      const waits: net.Socket[] = [];
+      const srv = net.createServer((sock) => { waits.push(sock.on('error', () => { /* its cmd is gone */ })); });
+      await new Promise<void>((ok, no) => srv.once('error', no).listen(pipes.hold, () => ok()));
+      closers.push(() => { srv.close(); for (const w of waits) w.end(); });
+    }
+    for (const from of ['out', 'err', 'code'] as const) {
+      const at = pipes[from];
+      if (!at) continue;
+      if (win) {
+        const srv = net.createServer((sock) => read(sock, from));
+        await new Promise<void>((ok, no) => srv.once('error', no).listen(at, () => ok()));
+        closers.push(() => srv.close());
+      } else {
+        await new Promise<void>((ok, no) => execFile('mkfifo', ['-m', '600', at], (e) => (e ? no(e) : ok())));
+        const fd = fs.openSync(at, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
+        // Without a writer of our own, the pipe would read as over before the run has opened it.
+        const w = fs.openSync(at, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK);
+        closers.push(() => fs.closeSync(w));
+        read(new net.Socket({ fd, readable: true, writable: false }), from);
+      }
+    }
+  } catch (e) {
+    job.close();
+    for (const s of job.socks) s.destroy();
+    throw e;
+  }
+  return job;
+}
+
+/** Holds a tab's output back, or lets it go on: its terminal's and its pipes'. */
+function pause(tab: Tab, on: boolean) {
+  if (on) tab.pty.pause(); else tab.pty.resume();
+  for (const s of tab.job?.socks ?? []) if (on) s.pause(); else s.resume();
+}
+
+function spawn(m: Extract<HostIn, { t: 'spawn' }>, pty: typeof import('node-pty'), job?: Job) {
   let p: IPty;
   try {
     p = pty.spawn(m.file, m.args, { name: 'xterm-256color', cols: m.cols, rows: m.rows, cwd: m.cwd, env: m.env, ...(win ? { useConpty: true } : {}) });
   } catch (e) {
+    job?.close();
     post({ t: 'exit', id: m.id, code: null, error: (e as Error).message, detail: helperState() });
     return;
   }
-  const tab: Tab = { pty: p, batch: new OutBatch((d) => post({ t: 'data', id: m.id, d }), timers), flow: new Flow(), fg: '', ended: false };
+  const tab: Tab = { pty: p, batch: new OutBatch((d) => post({ t: 'data', id: m.id, d }), timers), flow: new Flow(), fg: '', ended: false, ...(job ? { job } : {}) };
   tabs.set(m.id, tab);
   post({ t: 'started', id: m.id, pid: p.pid });
   p.onData((d) => {
-    tab.batch.push(d);
-    if (tab.flow.sent(d.length)) p.pause();
+    // A run's echo must not come after the output it is answered with: its pipes are not gathered either.
+    if (job) post({ t: 'data', id: m.id, d }); else tab.batch.push(d);
+    if (tab.flow.sent(d.length)) pause(tab, true);
   });
   p.onExit(({ exitCode }) => {
     tab.ended = true;
     tab.batch.flush();
-    tabs.delete(m.id);
+    if (job) {
+      // A program left in the background may still hold the pipes; its output does not wait for the window any more.
+      if (tab.flow.reset()) for (const s of job.socks) s.resume();
+      job.close();
+    } else tabs.delete(m.id);
     post({ t: 'exit', id: m.id, code: exitCode });
   });
   // The program in the foreground ("vim", or the shell again) names the tab. Only Unix tells it; on Windows it is
   // always the shell.
-  if (win) return;
+  if (win || job) return;
   const poll = setInterval(() => {
     if (tab.ended) { clearInterval(poll); return; }
     let name = '';
@@ -91,13 +164,35 @@ function spawn(m: Extract<HostIn, { t: 'spawn' }>, pty: typeof import('node-pty'
 function kill(id: string, grace = PTY_KILL_GRACE) {
   const tab = tabs.get(id);
   if (!tab || tab.ended) return;
+  // A run: what it started that is not on its console any more goes too, as when it had none.
+  if (win && tab.job) { killTree(tab.pty.pid, () => endConsole(tab), () => endConsole(tab)); return; }
   // On Windows node-pty ends every process on the pseudo console with it.
   if (win) { try { tab.pty.kill(); } catch { /* gone */ } return; }
-  try { tab.pty.kill('SIGHUP'); } catch { /* gone */ }
+  const hangUp = () => { try { tab.pty.kill('SIGHUP'); } catch { /* gone */ } };
+  if (tab.job) endOnTerminal(tab, grace, hangUp); else hangUp();
   setTimeout(() => {
     if (tab.ended) return;
     try { process.kill(-tab.pty.pid, 'SIGKILL'); } catch { try { tab.pty.kill('SIGKILL'); } catch { /* gone */ } }
   }, grace).unref();
+}
+
+function endConsole(tab: Tab) { if (!tab.ended) try { tab.pty.kill(); } catch { /* gone */ } }
+
+/**
+ * An interactive shell gives each program it starts a process group of its own, so ending the shell's group is not
+ * enough: every process on the run's terminal is asked to end, and ended for good `grace` ms later.
+ */
+function endOnTerminal(tab: Tab, grace: number, then: () => void) {
+  const tty = (tab.pty as unknown as { ptsName?: string }).ptsName?.replace(/^\/dev\//, '');
+  if (!tty) { then(); return; }
+  execFile('ps', ['-o', 'pid=', '-t', tty], (_e, out) => {
+    const pids = String(out ?? '').split(/\s+/).map(Number).filter((n) => n > 1);
+    const all = (sig: NodeJS.Signals) => { for (const p of pids) try { process.kill(p, sig); } catch { /* gone */ } };
+    all('SIGTERM');
+    // Only now: once the shell is gone, nothing says which processes were on its terminal.
+    then();
+    setTimeout(() => all('SIGKILL'), grace).unref();
+  });
 }
 
 async function main() {
@@ -110,14 +205,27 @@ async function main() {
   }
   port.on('message', (e: { data: HostIn }) => {
     const m = e.data;
-    if (m.t === 'spawn') { spawn(m, pty); return; }
+    if (m.t === 'spawn') {
+      if (!m.pipes) { spawn(m, pty); return; }
+      void openPipes(m.id, m.pipes).then((job) => spawn(m, pty, job), (err: Error) => post({ t: 'exit', id: m.id, code: null, error: err.message }));
+      return;
+    }
     const tab = tabs.get(m.id);
+    if (m.t === 'forget') {
+      if (!tab?.job) return;
+      tab.job.over = true;
+      for (const s of tab.job.socks) s.resume();
+      if (win && !m.left) endConsole(tab);
+      tab.job.close();
+      tabs.delete(m.id);
+      return;
+    }
     if (!tab || tab.ended) return;
     try {
       if (m.t === 'write') tab.pty.write(m.d);
       else if (m.t === 'resize') tab.pty.resize(m.cols, m.rows);
-      else if (m.t === 'drawn') { if (tab.flow.drawn(m.n)) tab.pty.resume(); }
-      else if (m.t === 'reset') { if (tab.flow.reset()) tab.pty.resume(); }
+      else if (m.t === 'drawn') { if (tab.flow.drawn(m.n)) pause(tab, false); }
+      else if (m.t === 'reset') { if (tab.flow.reset()) pause(tab, false); }
       else if (m.t === 'kill') kill(m.id, m.grace);
     } catch { /* the shell ended in between: its exit comes */ }
   });

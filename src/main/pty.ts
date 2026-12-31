@@ -9,7 +9,8 @@ import { t } from './i18n';
 import { log } from './log';
 import { nowIso, uid } from './util';
 import { keepTail, PTY_EMPTY, PTY_MAX_TABS, PTY_QUIT_GRACE, ptyArgs, ptyChunks, ptyEnded, ptyEnv, ptyGone, ptyNote, ptyShells, ptySize, type PtyShell, type PtyTab, type PtyView } from '../shared/pty';
-import type { HostIn, HostOut } from './ptyHost';
+import type { HostIn, HostOut, RunPipe } from './ptyHost';
+import type { RunPipes } from '../shared/shellInput';
 
 interface Tab extends PtyTab {
   /** The end of its output, drawn again when the window reloads (PTY_REPLAY). */
@@ -19,6 +20,24 @@ interface Tab extends PtyTab {
   /** Stopped from the app (kill or close), not ended by itself. */
   stopped?: boolean;
 }
+
+/** A command in a pseudo terminal of its own, with its output on pipes (main/shell.ts): not a tab, and kept nowhere here. */
+export interface PtyJob {
+  write(d: string): void;
+  /** Ends it and everything it started; sooner for good when the app quits. */
+  kill(quit?: boolean): void;
+  /** Its end was taken in. `left`: a program it left in the background goes on, and prints to nobody. */
+  forget(left: boolean): void;
+}
+export interface PtyJobSpec { file: string; args: string[] | string; cwd: string; env: Record<string, string | undefined>; cols: number; rows: number; pipes: RunPipes }
+export interface PtyJobEvents {
+  data(d: string, from?: RunPipe): void;
+  /** One of its pipes is over. */
+  end(from: RunPipe): void;
+  /** Its first process is over; `error` when the PTY host went. */
+  exit(code: number | null, error?: string): void;
+}
+interface Job { on: PtyJobEvents; started: (ok: boolean) => void; live: boolean }
 
 const isFile = (f: string) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
 
@@ -34,6 +53,7 @@ class Ptys {
   private ready: Promise<boolean> | null = null;
   private view: PtyView = { ...PTY_EMPTY };
   private tabs: Tab[] = [];
+  private jobs = new Map<string, Job>();
   private stateFns: ((v: PtyView) => void)[] = [];
   private dataFns: ((id: string, d: string, end: number) => void)[] = [];
   private here = '';
@@ -89,6 +109,25 @@ class Ptys {
     Object.assign(tab, { live: true, code: null, fg: '', startedAt: nowIso(), replay: '' });
     this.spawn(tab, sh, where.cwd, o);
     return this.copy(tab);
+  }
+
+  /** Runs a command as a job; null when there is no pseudo terminal here, or it could not start in one. */
+  async job(o: PtyJobSpec, on: PtyJobEvents): Promise<PtyJob | null> {
+    if (!(await this.start()) || !this.host || this.quitting) return null;
+    const id = uid();
+    const env: Record<string, string> = {};
+    for (const [k, v] of Object.entries(o.env)) if (v !== undefined) env[k] = v;
+    const ok = await new Promise<boolean>((started) => {
+      this.jobs.set(id, { on, started, live: true });
+      this.send({ t: 'spawn', id, ...o, env });
+    });
+    if (!ok) return null;
+    const live = () => !!this.jobs.get(id)?.live;
+    return {
+      write: (d) => { if (live()) for (const piece of ptyChunks(d)) this.send({ t: 'write', id, d: piece }); },
+      kill: (quit) => { if (live()) this.send({ t: 'kill', id, ...(quit ? { grace: PTY_QUIT_GRACE } : {}) }); },
+      forget: (left) => { this.jobs.delete(id); this.send({ t: 'forget', id, left }); },
+    };
   }
 
   /** Keys typed or pasted. A longer piece than PTY_WRITE_MAX goes in several. */
@@ -197,8 +236,11 @@ class Ptys {
   private gone(host: UtilityProcess, code: number) {
     if (this.host !== host) return;
     this.host = null;
+    const jobs = [...this.jobs.values()];
+    this.jobs.clear();
     if (this.quitting) return;
     log.warn('pty host exited', code);
+    for (const j of jobs) { j.started(false); if (j.live) { j.live = false; j.on.exit(null, t('term.err.host')); } }
     if (this.view.available !== false) this.ready = null;
     for (const tab of this.tabs) {
       if (!tab.live) continue;
@@ -231,6 +273,8 @@ class Ptys {
 
   private fromHost(m: HostOut) {
     if (m.t === 'ready' || m.t === 'unavailable') return;
+    const job = this.jobs.get(m.id);
+    if (job) { this.jobNews(m, job); return; }
     const tab = this.tabs.find((x) => x.id === m.id);
     if (!tab) return;
     if (m.t === 'data') {
@@ -244,6 +288,14 @@ class Ptys {
       if (ptyGone({ code: m.code, error: m.error, stopped: !!tab.stopped })) this.tabs = this.tabs.filter((x) => x !== tab);
       this.emit();
     }
+  }
+
+  private jobNews(m: Exclude<HostOut, { t: 'ready' | 'unavailable' }>, job: Job) {
+    if (m.t === 'started') job.started(true);
+    else if (m.t === 'data') { this.send({ t: 'drawn', id: m.id, n: m.d.length }); job.on.data(m.d, m.from); }
+    else if (m.t === 'end') job.on.end(m.from);
+    else if (m.t === 'exit' && m.error) { log.warn('pty: a run could not start', m.error, m.detail ?? ''); this.jobs.delete(m.id); job.started(false); }
+    else if (m.t === 'exit') { job.live = false; job.on.exit(m.code); }
   }
 
   private copy(tab: Tab): PtyTab {

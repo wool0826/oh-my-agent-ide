@@ -1,7 +1,8 @@
 // How the commands the app starts through a shell end (T-0606): when their own process does, and by force with
 // everything they started. "!" lines, run commands, setup commands and a preview's build steps use it.
 
-import { spawn, type ChildProcess } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import { killTree } from './killTree';
 import { log } from './log';
 
 /** After a command's own process ended, how long the rest of its output gets when something else keeps it open. */
@@ -43,8 +44,7 @@ export function kill(proc: ChildProcess, signal: 'SIGTERM' | 'SIGKILL' = 'SIGTER
     if (process.platform === 'win32') {
       // Once it is over, its id may be another program's.
       if (proc.exitCode != null || proc.signalCode != null) return;
-      // taskkill that cannot start reports it later, as an event: without a listener it would end the app.
-      spawn('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true }).on('error', (e) => {
+      killTree(proc.pid, (e) => {
         log.warn('stopping a run failed', e.message);
         try { proc.kill(); } catch { /* already gone */ }
       });

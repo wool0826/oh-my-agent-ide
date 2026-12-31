@@ -9,6 +9,7 @@ import type { ChatItem, ShellRun } from '../../shared/types';
 import { ddTrigger, $, call, esc, prNum, S, sym, t, task, tryCall, ui, workerTask } from './core';
 import { openPop, pop, type Opt } from './controls';
 import { copyBtnHtml } from './copy';
+import { runInputHtml } from './runInput';
 
 /** The composer goes into shell mode: the "!" leaves the text and the composer gets a warn ring, with Shell and the folder. */
 export function enterShell() {
@@ -73,16 +74,16 @@ export function markRisky(input: HTMLTextAreaElement) {
 /**
  * A run's output as shown (G2): stdout lines as they are, and each stretch of stderr in the danger colour with only its
  * first line until "+N lines" opens it. `id` names the run for what is opened (ui.errOpen); `text` is the kept output
- * from line `offset` on; `end` goes after the last line.
+ * from line `offset` on; `end` goes after the last line. `asks`: the last line is a question, so it is not folded away.
  */
-export function outHtml(id: string, text: string, err: readonly number[] | undefined, offset = 0, end = '') {
+export function outHtml(id: string, text: string, err: readonly number[] | undefined, offset = 0, end = '', asks = false) {
   const parts = outParts(text, err, offset);
   return parts.map((p, i) => {
     const tail = i === parts.length - 1 ? end : '';
     if (!p.err) return `<span class="o-seg">${esc(p.lines.join('\n'))}${tail}</span>`;
     // Opened by where it starts in the kept output, so two stretches with the same first line open apart.
     const key = `${id}:${offset + p.at}`;
-    const open = ui.errOpen.has(key);
+    const open = ui.errOpen.has(key) || (asks && i === parts.length - 1);
     const rest = p.lines.length - 1;
     const shown = open ? p.lines : p.lines.slice(0, 1);
     const more = rest ? `<button type="button" class="btn btn-sm btn-ghost o-more" data-action="out-err" data-k="${esc(key)}" aria-expanded="${open}">${open ? t('shell.errLess') : t('shell.errMore', { n: rest })}</button>` : '';
@@ -196,8 +197,8 @@ export function shellBlockHtml(c: ChatItem) {
     : `<span class="sh-dlv wait"><i></i>${t(r.ask ? 'shell.willAsk' : 'shell.willSend')}</span>`;
   const relay = r.running ? toChip(c.id, r) : relayHtml(r);
   const acts = r.running ? '' : `<span class="gap"></span>${copyBtnHtml('shell-copy', `shell:${c.id}`, t('shell.copyAll'), 'mact', ` data-id="${esc(c.id)}"`)}<button type="button" class="linkbtn" data-action="shell-again" data-id="${esc(c.id)}">${t('shell.again')}</button>`.replace('<button type="button" class="linkbtn"', `${resume}<button type="button" class="linkbtn"`);
-  const out = shown ? `<pre class="sh-out">${outHtml(c.id, shown, r.err, keptLines - shownLines, r.running ? '<span class="sh-caret" aria-hidden="true"></span>' : '')}</pre>` : '';
-  return `<div class="sh-run${r.running ? ' live' : ''}" data-id="${esc(c.id)}" role="group" aria-label="${esc(t('shell.blockAria', { cmd: r.cmd }))}"><header><span class="sh-bang" aria-hidden="true">${m ? sym('s-merge') : '!'}</span>${r.script ? `<b class="sh-name">${esc(r.script)}</b>` : ''}<code${lines.length > 1 ? ` data-tip="${esc(r.cmd)}" data-tip-kind="code"` : ''}>${esc(lines[0])}${lines.length > 1 ? ` <span class="sh-more">${t('script.moreLines', { n: lines.length - 1 })}</span>` : ''}</code><span class="sh-in"${at ? ` data-tip="${esc(at)}"` : ''}>${t('shell.in', { where: esc(where) })}</span>${mergeOf}${runStateHtml(r, 'shell-stop', c.id)}</header>${fold}${out}<footer>${dlv}${relay}${today}${acts}</footer></div>`;
+  const out = shown ? `<pre class="sh-out">${outHtml(c.id, shown, r.err, keptLines - shownLines, r.running ? '<span class="sh-caret" aria-hidden="true"></span>' : '', !!r.asks)}</pre>` : '';
+  return `<div class="sh-run${r.running ? ' live' : ''}" data-id="${esc(c.id)}" role="group" aria-label="${esc(t('shell.blockAria', { cmd: r.cmd }))}"><header><span class="sh-bang" aria-hidden="true">${m ? sym('s-merge') : '!'}</span>${r.script ? `<b class="sh-name">${esc(r.script)}</b>` : ''}<code${lines.length > 1 ? ` data-tip="${esc(r.cmd)}" data-tip-kind="code"` : ''}>${esc(lines[0])}${lines.length > 1 ? ` <span class="sh-more">${t('script.moreLines', { n: lines.length - 1 })}</span>` : ''}</code><span class="sh-in"${at ? ` data-tip="${esc(at)}"` : ''}>${t('shell.in', { where: esc(where) })}</span>${mergeOf}${runStateHtml(r, 'shell-stop', c.id)}</header>${fold}${out}${runInputHtml(c.id, r)}<footer>${dlv}${relay}${today}${acts}</footer></div>`;
 }
 
 /** A receiver's name on the chip: "W-02 · its task", the Dispatcher only or none. */
@@ -253,5 +254,5 @@ export function pickShellTo(owner: HTMLElement) {
 
 /** What makes a run's block change: drawn again when it does. */
 export function shellKey(items: ChatItem[]) {
-  return items.filter((c) => c.shell).map((c) => `${c.id}${c.shell!.running}${c.shell!.sent}${c.shell!.to ?? ''}${c.shell!.onFail ? 'f' : ''}${c.shell!.relay?.state ?? ''}${c.shell!.merge ? `m${S?.afterMerge?.[c.shell!.merge.repo]?.paused?.at ?? ''}` : ''}${c.shell!.lines}${c.shell!.out.length}${c.shell!.err?.length ?? 0}${ui.shellOpen.has(c.id)}${[...ui.errOpen].filter((k) => k.startsWith(`${c.id}:`)).join('|')}`).join();
+  return items.filter((c) => c.shell).map((c) => `${c.id}${c.shell!.running}${c.shell!.sent}${c.shell!.to ?? ''}${c.shell!.onFail ? 'f' : ''}${c.shell!.relay?.state ?? ''}${c.shell!.merge ? `m${S?.afterMerge?.[c.shell!.merge.repo]?.paused?.at ?? ''}` : ''}${c.shell!.lines}${c.shell!.out.length}${c.shell!.err?.length ?? 0}${c.shell!.input ? `i${c.shell!.asks ?? ''}${c.shell!.out.slice(-600)}` : ''}${ui.shellOpen.has(c.id)}${[...ui.errOpen].filter((k) => k.startsWith(`${c.id}:`)).join('|')}`).join();
 }
