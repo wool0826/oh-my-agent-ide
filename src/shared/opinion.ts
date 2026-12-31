@@ -52,13 +52,12 @@ export function applyDraft(d: Draft, a: DraftAct | StepAct): Partial<Pick<Decisi
 }
 
 /**
- * What a press on an option does. With the card's text field untouched it answers at once, as a card with buttons only
- * would. While the field is in use (it has words, or the user was in it when they pressed) it only marks the option,
- * or takes the mark off, so the words can still be finished and go with it; the second press of a double click does
- * nothing then.
+ * What a press on an option does. With no words in the card's text field it answers at once, as a card with buttons only
+ * would, also when the user was in the field and left it empty (T-0850). With words it only marks the option, or takes
+ * the mark off, so they can still be finished and go with it; the second press of a double click does nothing then.
  */
-export function optionPress(s: { inUse: boolean; picked: boolean; clicks?: number }): 'go' | 'mark' | 'unmark' | 'none' {
-  if (!s.inUse) return 'go';
+export function optionPress(s: { words: string; picked: boolean; clicks?: number }): 'go' | 'mark' | 'unmark' | 'none' {
+  if (!s.words.trim()) return 'go';
   if ((s.clicks ?? 0) > 1) return 'none';
   return s.picked ? 'unmark' : 'mark';
 }

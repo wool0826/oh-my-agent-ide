@@ -74,11 +74,13 @@ test('opinion: an answer written before T-0682 in the option\'s place still read
 });
 
 test('opinion: an option pressed answers at once, and is only marked while words are being written', () => {
-  assert.equal(optionPress({ inUse: false, picked: false, clicks: 1 }), 'go');
-  assert.equal(optionPress({ inUse: true, picked: false, clicks: 1 }), 'mark');
-  assert.equal(optionPress({ inUse: true, picked: true, clicks: 1 }), 'unmark');
+  assert.equal(optionPress({ words: '', picked: false, clicks: 1 }), 'go');
+  // Blank words are none, also on an option marked before they were erased (T-0850).
+  assert.equal(optionPress({ words: ' \n', picked: true, clicks: 1 }), 'go');
+  assert.equal(optionPress({ words: 'but', picked: false, clicks: 1 }), 'mark');
+  assert.equal(optionPress({ words: 'but', picked: true, clicks: 1 }), 'unmark');
   // The second click of a double click does not take the mark off again.
-  assert.equal(optionPress({ inUse: true, picked: true, clicks: 2 }), 'none');
+  assert.equal(optionPress({ words: 'but', picked: true, clicks: 2 }), 'none');
 });
 
 test('opinion: a draft keeps the option marked and the words of a card with one question', () => {

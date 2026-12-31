@@ -54,21 +54,103 @@ flow('a card with one question has its field open: a press alone answers at once
   await heard(app, "/Question: Ship it\\?\\nAnswer: Yes\\n(.*\\n)*The user's own words: but only after lunch/", 'the option as written, then the words');
 });
 
-flow('an option pressed out of the empty field waits for the words; pressed again it is off, and Enter sends it alone', {}, async (app) => {
+/**
+ * A press with a state push that changes the card (`change`, an act of decision:step) between the button going down and
+ * up. The button must be the same element at the same place until the mouse is let go, on it or at `off`.
+ */
+async function pressOver(app, selector, change, off) {
+  // A tray that still grows up is waited for, as `press` does.
+  await app.until(`const el = document.querySelector('${selector}'); el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); const was = window.__at; window.__at = [r.x, r.y].join(); return was === window.__at && !el.closest('.dtray')?.getAnimations().length && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));`, 'the button still and not covered');
+  await app.hover(selector);
+  const spot = () => app.evaluate(`const b = document.querySelector('${selector}'); const r = b.getBoundingClientRect(); window.__btn ??= b; return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), same: b === window.__btn };`);
+  await app.evaluate('window.__btn = null; return 1;');
+  const was = await spot();
+  const { x, y } = was;
+  await app.evaluate("window.__down = null; document.addEventListener('pointerdown', (e) => { window.__down = e.target; }, { capture: true, once: true }); return 1;");
+  await app.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+  await app.until('window.__btn.contains(window.__down)', 'the press on the button');
+  // The window draws a push as it gets it; this listener comes after the window's own.
+  await app.evaluate(`await window.ide.call('decision:step', '${(await last(app)).id}', ${JSON.stringify(change)}); window.__pushed = false; window.ide.onState(() => { window.__pushed = true; }); return 1;`);
+  await app.until('window.__pushed', 'the push during the press');
+  assert.deepEqual(await spot(), was, 'the button neither moved nor was replaced under the pointer');
+  if (off) await app.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...off, button: 'left', buttons: 1 });
+  await app.release(off ?? { x, y });
+}
+
+flow('a card with one question: the first press on an option answers after its field was opened and left empty, also over a redraw (T-0850)', {}, async (app) => {
   await app.say('@fake ask Merge it? | Now | Later');
   await app.until(`!!document.querySelector('${F}')`, 'the card');
   await app.press(F);
+  await app.until(`document.activeElement === document.querySelector('${F}')`, 'the focus in the field');
+  await app.press(opt('Now'));
+  await gone(app);
+  let d = await last(app);
+  assert.deepEqual([d.answer, d.say], ['Now', undefined]);
+
+  await app.say('@fake ask Tag it? | Yes | No');
+  await app.until(`!!document.querySelector('${opt('Yes')}')`, 'the second card');
+  await app.press(F);
+  // Let go beside the button: nothing is answered, and the card shows what came during the press.
+  await pressOver(app, opt('Yes'), { act: 'mark', label: 'No' }, { x: 3, y: 3 });
+  await app.until(`document.querySelector('${opt('No')}')?.getAttribute('aria-pressed') === 'true'`, 'the card drawn after the press');
+  await app.press(F);
+  await pressOver(app, opt('Yes'), { act: 'mark', label: null });
+  await gone(app);
+  d = await last(app);
+  assert.deepEqual([d.answer, d.say], ['Yes', undefined]);
+});
+
+flow('a card with several questions: with the field open and empty the first press on every button works, and words stay (T-0850)', {}, async (app) => {
+  await app.say('@fake asks Audit || L3 Gap | A | *B || L4 Text | X | Y || L5 Tone | P | Q || L6 Icon | M | N');
+  await app.until(at(0), 'the first question');
+  const part = (v) => `${DEC} .dq-foot [data-action="dec-part"][data-v="${v}"]`;
+  await app.press(F);
+  await app.press(pick('A'));
+  await app.until(at(1), 'an option goes on at once');
+  await app.press(F);
+  await app.press(part('next'));
+  await app.until(at(2), 'the arrow too');
+  await app.press(F);
+  await app.press(part('back'));
+  await app.until(at(1), 'and back');
+  await app.press(F);
+  await app.press(`${DEC} .dq-steps [data-v="go:2"]`);
+  await app.until(at(2), 'a tab');
+  await app.press(F);
+  await pressOver(app, pick('Q'), { act: 'pick', q: 2, label: 'P', stay: true });
+  await app.until(at(3), 'an option over a redraw');
+  // With words the first press of an option marks it and the first press of the arrow goes on; both stay.
+  await type(app, 'not too big');
+  await app.press(pick('N'));
+  await app.until(`${at(3)} && document.querySelector('${pick('N')}').getAttribute('aria-pressed') === 'true'`, 'the option marked');
+  await app.press(part('next'));
+  await app.until(at(4), 'the summary');
+  // The summary's note, opened and left empty.
+  await app.press(`${DEC} [data-fold="reply"]`);
+  await app.until(`document.activeElement === document.querySelector('${F}')`, 'the note');
+  await app.press(`${DEC} [data-action="dec-send"]`);
+  await gone(app);
+  const d = await last(app);
+  assert.deepEqual(d.parts.map((p) => [p.answer ?? null, p.say ?? '']), [['A', ''], [null, ''], ['Q', ''], ['N', 'not too big']]);
+});
+
+flow('a marked option pressed again is off, and one left without words is sent by Enter alone', {}, async (app) => {
+  await app.say('@fake ask Merge it? | Now | Later');
+  await app.until(`!!document.querySelector('${F}')`, 'the card');
+  await type(app, 'x');
   await app.press(opt('Now'));
   const marked = (v) => `document.querySelector('${opt('Now')}')?.getAttribute('aria-pressed') === ${v}`;
-  await app.until(marked("'true'"), 'the option marked, nothing sent');
-  await app.until(`document.activeElement === document.querySelector('${F}')`, 'the focus in the field');
+  await app.until(`${marked("'true'")} && document.activeElement === document.querySelector('${F}')`, 'the option marked, the focus in the field');
   await app.press(opt('Now'));
   await app.until(marked('null'), 'the mark off again');
   await app.press(opt('Later'));
   await kept(app, "d.pick === 'Later'", 'the other option marked');
+  await app.key('Backspace', 'Backspace', 8);
+  await app.until(`document.querySelector('${F}').value === ''`, 'the words gone');
   await enter(app);
   await gone(app);
-  assert.equal((await last(app)).answer, 'Later');
+  const d = await last(app);
+  assert.deepEqual([d.answer, d.say], ['Later', undefined]);
 });
 
 flow('Korean being composed is neither sent by Enter nor cut by a draw, and typing does not move the card', {}, async (app) => {
@@ -90,6 +172,18 @@ flow('Korean being composed is neither sent by Enter nor cut by a draw, and typi
   await enter(app);
   await gone(app);
   assert.equal((await last(app)).answer, '한글로');
+});
+
+flow('an option pressed out of a half-composed syllable is marked at the first press, and the syllable stays (T-0850)', {}, async (app) => {
+  await app.say('@fake ask Merge it? | Now | Later');
+  await app.until(`!!document.querySelector('${F}')`, 'the card');
+  await app.press(F);
+  await app.cdp('Input.imeSetComposition', { text: '한', selectionStart: 1, selectionEnd: 1 });
+  await kept(app, "d.say === '한'", 'the draft kept in main');
+  // Its draw waits for the syllable, then for the press that ends it.
+  await pressOver(app, opt('Now'), { act: 'mark', label: 'Later' });
+  await kept(app, "d.pick === 'Now' && d.say === '한'", 'the option marked, the syllable kept');
+  await app.until(`document.querySelector('${opt('Now')}')?.getAttribute('aria-pressed') === 'true' && document.querySelector('${F}').value === '한'`, 'both on the card');
 });
 
 flow('words and the mark outlive another view, a fold, an update of the card and a restart', {}, async (app) => {
@@ -186,7 +280,8 @@ flow("a Worker's question takes both, from the inbox and from the composer of it
   await app.until(`!!document.querySelector('${own('Left')}')`, 'the card over the composer');
   await app.evaluate("document.querySelector('#ws-input').focus(); return 1;");
   await app.cdp('Input.insertText', { text: 'for now' });
-  await app.press(own('Left'));
+  // The state changes during the press here too (T-0850).
+  await pressOver(app, own('Left'), { act: 'mark', label: 'Right' });
   await app.until(`document.querySelector('${own('Left')}')?.getAttribute('aria-pressed') === 'true' && document.activeElement?.id === 'ws-input'`, 'marked, the focus in the composer');
   await enter(app);
   await app.until("return (await window.ide.call('state')).tasks.some((t) => t.title === 'Pick a split' && t.status === 'done')", 'the task done');
