@@ -41,7 +41,8 @@ test('e2e start: a hung start is told and tried once more', async () => {
 
 test('e2e start: a second hang fails, and any other error fails at once', async () => {
   let n = 0;
-  await assert.rejects(startTwice(async () => { n++; throw hung(); }, () => {}), /no window\nThis was the second start/);
+  await assert.rejects(startTwice(async () => { n++; throw Object.assign(hung(), { dir: 'd', home: 'h' }); }, () => {}),
+    (e: Error & { dir?: string; home?: string }) => /second start; the first one hung\.\nno window/.test(e.stack ?? '') && e.dir === 'd' && e.home === 'h');
   assert.equal(n, 2);
   n = 0;
   await assert.rejects(startTwice(async () => { n++; throw new Error('boom'); }, () => {}), /^Error: boom$/);
@@ -55,4 +56,13 @@ test('e2e start: the reporter shows a second start of a file that passed, and no
   assert.equal(out[0], `${AGAIN} the app hung\n`);
   assert.ok(!out.join('').includes('noise'));
   assert.deepEqual(againLines(out.join('')), [`${AGAIN} the app hung`]);
+});
+
+test('e2e start: a second start of a file that failed is shown once, also when it is not in its last lines', async () => {
+  for (const noise of [1, 100]) {
+    const events = [{ type: 'test:stdout', data: { file: 'a.mjs', message: `${AGAIN} the app hung\n${'noise\n'.repeat(noise)}` } }, { type: 'test:fail', data: { file: 'a.mjs', name: 'x', details: {} } }];
+    const out: string[] = [];
+    for await (const l of compact((async function* () { yield* events; })())) out.push(l);
+    assert.deepEqual(againLines(out.join('')), [`${AGAIN} the app hung`], `${noise} lines after it`);
+  }
 });

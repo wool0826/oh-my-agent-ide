@@ -1,7 +1,7 @@
 // node --test reporter for `npm test` and `npm run e2e` (T-0531): failures in full and one summary line, nothing for
 // a test that passed. The spec reporter printed a line per test (about 330K characters for the unit tests), which an
-// agent reads again on every later step. What a failing file printed is kept, its last lines, to debug it with; of one
-// that passed, only that an app hung at start and was started again (T-0857).
+// agent reads again on every later step. What a failing file printed is kept, its last lines, to debug it with; of any
+// file, that an app hung at start and was started again (T-0857).
 // `--test-reporter=spec` still gives the full listing.
 import path from 'node:path';
 import { againLines } from './e2e/hungStart.mjs';
@@ -71,7 +71,11 @@ export default async function* compact(source) {
     const lines = output.get(f);
     if (lines?.length) yield `--- last output of ${rel(f)} ---\n${lines.join('\n')}\n`;
   }
-  for (const [f, lines] of again) if (!failed.has(f)) yield `${lines.join('\n')}\n`;
+  for (const [f, lines] of again) {
+    // Not again what the last output of a failed file showed just now.
+    const more = failed.has(f) ? lines.filter((l) => !output.get(f).includes(l)) : lines;
+    if (more.length) yield `${more.join('\n')}\n`;
+  }
   const n = (k) => summary[k] ?? '0';
   const extra = ['cancelled', 'skipped', 'todo'].filter((k) => n(k) !== '0').map((k) => `${n(k)} ${k}`);
   const secs = summary.duration_ms ? ` in ${(Number(summary.duration_ms) / 1000).toFixed(1)}s` : '';

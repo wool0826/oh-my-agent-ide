@@ -59,22 +59,22 @@ export function hangReport({ page, slowest, load, read = readTime }) {
 }
 
 /**
- * Starts with `start`, and once more when that hung (its error has `hung`); any other error stays as it is. `say` gets
- * the lines about it.
+ * Starts with `start` (told which start it is, 1 or 2), and once more when that hung (its error has `hung`); any other
+ * error stays as it is. `say` gets the lines about it.
  */
 export async function startTwice(start, say) {
   let first;
-  try { return await start(); } catch (e) {
+  try { return await start(1); } catch (e) {
     if (!e.hung) throw e;
     first = e;
   }
   for (const l of [`the app hung at start (${new Date().toISOString()}) and is started once more`, ...first.hung.split('\n')]) say(`${AGAIN} ${l}`);
   try {
-    const app = await start();
+    const app = await start(2);
     say(`${AGAIN} the second start worked`);
     return app;
   } catch (e) {
-    e.message = `${e.message}\nThis was the second start: the first one hung as well.`;
-    throw e;
+    // A new error, as the stack that is kept with a failed flow has the message the error was made with.
+    throw Object.assign(new Error(`This was the second start; the first one hung.\n${e.message}`), { dir: e.dir, home: e.home });
   }
 }

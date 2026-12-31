@@ -56,8 +56,11 @@ const OPEN_MS = 40_000;
 const START_MS = 20_000;
 /** An answer the page still owes when the wait for the main window is over gets this long. */
 const ANSWER_MS = 5000;
-/** The test's limit: two starts (a hung one is tried once more, T-0857), then the flow and its end. */
-const TEST_MS = 2 * (OPEN_MS + START_MS + 2 * ANSWER_MS) + FLOW_MS + 20_000;
+/**
+ * The test's limit: two starts (a hung one is tried once more, T-0857), then the flow and its end. A start's own limits
+ * can each be passed by the answers waited for at their end (four in all), and ending the app takes a few seconds.
+ */
+const TEST_MS = 2 * (OPEN_MS + START_MS + 4 * ANSWER_MS + 5000) + FLOW_MS + 20_000;
 /** Waits in this process until `check()` is true (a file on disk, a stand-in's calls), or throws after `ms`. */
 export async function waitFor(check, what, ms = 20_000) {
   for (const end = Date.now() + ms; !(await check());) {
@@ -159,10 +162,10 @@ function makeRepo(dir) {
 /**
  * Launches the app. `settings` is merged over the test defaults; `repos` names repositories to create and register
  * (each at https://github.com/o/<name>), `local` the ones of them with no remote (local-only); `gh` seeds the stand-in's file (prs, issues); `env` adds to the app's environment;
- * `args` adds to Electron's command line (Chromium switches); `startMs` is how long the main window may take.
- * A start that hangs is ended, told and tried once more on a new profile (hungStart.mjs, T-0857).
+ * `args` adds to Electron's command line (Chromium switches); `startMs` is how long the main window may take in
+ * the first start (the flow of a hung one makes it short). A start that hangs is ended, told and tried once more on a new profile (hungStart.mjs, T-0857).
  */
-export const launch = (opts) => startTwice(() => startOnce(opts), (line) => console.log(line));
+export const launch = (opts) => startTwice((n) => startOnce(n === 1 ? opts : { ...opts, startMs: START_MS }), (line) => console.log(line));
 
 async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files = {}, env = {}, args = [], startMs = START_MS } = {}) {
   builtApp();

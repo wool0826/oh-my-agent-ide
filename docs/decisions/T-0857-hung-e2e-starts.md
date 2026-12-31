@@ -17,7 +17,7 @@ queue's message. The choices below were not the user's.
    - Rejected: a longer wait, as a page that never comes would only fail later.
 3. **A second start shows in the run's output also when the file passed.**
    - Lines that begin with `ℹ start again:` go through the reporter and the runner, so hangs that come back are seen.
-4. **A flow's test limit is 260 s, its own limit stays 100 s.**
+4. **A flow's test limit is 290 s, its own limit stays 100 s.**
    - The limit covers two starts at their longest, which only a hung start uses.
 5. **The queue's message lists at most 40 failing tests, above the last lines.**
    - The same reader and list as the repair task of a full run (follows T-0675).
