@@ -39,7 +39,7 @@ const BOT_NAME = 'An existing bot\'s name: compare with its last run (bot_dry_ru
 /** request_merge (T-0522, main/mergeRequest.ts). Returns the tool's reply. */
 export type MergeFn = () => Promise<string>;
 const noMerge: MergeFn = async () => 'Not available.';
-const REQUEST_MERGE = "Ask the app to merge your finished work, when your task message says to merge. First commit, push and open the PR (in a local-only repository: commit on your branch), and run the tests and build. Your PR (or local branch) joins the app's merge queue, which merges one at a time after this turn: it takes the default branch in, runs the repository's checks (tests and build, or what the merge policy in your task message says), and squash-merges. A conflict or a failing test comes back to you as a message. Use it instead of gh pr merge, git merge or pushing to the default branch.";
+const REQUEST_MERGE = "Ask the app to merge your finished work, when your task message says to merge. First commit, push and open the PR (in a local-only repository: commit on your branch), and run the checks your task message's 'Checks' line gives you. Your PR (or local branch) joins the app's merge queue, which merges one at a time after this turn: it takes the default branch in, runs the repository's full checks on the result (the ones that line names), and squash-merges. A conflict or a failing test comes back to you as a message. Use it instead of gh pr merge, git merge or pushing to the default branch.";
 const READ_ITEM_JSON = {
   type: 'object', additionalProperties: false, required: ['path'],
   properties: {

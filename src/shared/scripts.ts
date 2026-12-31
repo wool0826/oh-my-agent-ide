@@ -23,6 +23,10 @@ export function cleanScript(input: Partial<Record<keyof ScriptInput, unknown>>):
   return { ok: true, value: { name, cmd, repo } };
 }
 
+/** The same script by name (any case) and place: what run_script and saved_scripts find one by. */
+export const sameScript = (a: Pick<ShellScript, 'name' | 'repo'>, b: Pick<ShellScript, 'name' | 'repo'>) =>
+  a.name.trim().toLowerCase() === b.name.trim().toLowerCase() && a.repo.toLowerCase() === b.repo.toLowerCase();
+
 /** The sidebar lists them by name, as the user finds them. */
 export function sortScripts(list: readonly ShellScript[]): ShellScript[] {
   return [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.createdAt.localeCompare(b.createdAt));

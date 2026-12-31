@@ -498,7 +498,7 @@ test('mergeQueue: request_merge takes only a code task on a branch of its own', 
   assert.match(mergeRefusal({ kind: 'code', branch: 'a..b' }, repo)!, /not a valid branch name/);
   // Merged already in a local-only repository (T-0601): the queue would drop it without a word.
   assert.match(mergeRefusal({ id: 'T-1', kind: 'code', branch: 'agent/t-1', mergeCommit: 'fcea9bcf1e128d96' }, repo)!, /^Refused: T-1 was merged into main already \(fcea9bcf\).*follow-up task/);
-  assert.match(requestedText({ pos: 2, of: 3, local: true, base: 'master' }), /^Queued for merge: 2 of 3 in line\..*squashes your branch onto master/);
+  assert.match(requestedText({ pos: 2, of: 3, local: true, base: 'master', runs: { by: 'queue', cmds: ['npm test'] } }), /^Queued for merge: 2 of 3 in line\..*squashes your branch onto master/);
 });
 
 test('mergeQueue: a task the queue can take may not merge its PR itself; others go by the merge rule (T-0537)', () => {
@@ -618,8 +618,8 @@ test('mergeQueue: a build-only run has its own phase and reasons, and its texts 
     assert.doesNotMatch(tr('en', leftKey(why)), /tests/);
   }
   assert.doesNotMatch(tr('en', phaseKey('building')), /tests/i);
-  assert.match(testsBody({ cmd: 'npm run build', tail: 'x', base: 'main', local: false, buildOnly: true }), /run typecheck, lint and the build \(tests are not run at the merge now\), push/);
-  assert.match(requestedText({ pos: 1, of: 1, local: false, base: 'main', buildOnly: true }), /typecheck, lint and build \(no tests: the merge policy is build only\)/);
+  assert.match(testsBody({ cmd: 'npm run build', tail: 'x', base: 'main', local: false, by: 'build' }), /run typecheck, lint and the tests related to the change \(no tests are run at the merge now\), push/);
+  assert.match(requestedText({ pos: 1, of: 1, local: false, base: 'main', runs: { by: 'build', cmds: ['npm run lint', 'npm run build'] } }), /runs npm run lint, npm run build \(no tests: the merge policy is build only\)/);
 });
 
 test('mergeQueue: what left on a check that build only skips can be put back, and is named', () => {

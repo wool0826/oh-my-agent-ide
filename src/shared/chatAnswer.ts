@@ -5,7 +5,7 @@
 import type { Decision } from './types';
 import { replyExcerpt } from './reply';
 
-type Card = Pick<Decision, 'id' | 'source' | 'status' | 'title' | 'options' | 'msgs'>;
+type Card = Pick<Decision, 'id' | 'source' | 'status' | 'title' | 'options' | 'msgs'> & Partial<Pick<Decision, 'change'>>;
 
 /** How much of the user's words the card keeps as its answer. */
 export const ANSWER_MAX = 500;
@@ -23,14 +23,14 @@ const open = (d: Card) => d.source === 'dispatcher' && d.status === 'pending';
 /**
  * The card a chat message answers by itself: it replies to the Dispatcher message `to` (a chat id), that message's
  * turn posted exactly one card still open, and the message says something other than a question back. Null otherwise:
- * two such cards, or none, leave the cards open.
+ * two such cards, or none, leave the cards open. A card that asks for a change (T-0881) is answered on the card only.
  */
 export function cardForReply(cards: readonly Card[], to: string | null | undefined, text: string): string | null {
   if (!to) return null;
   const words = chatWords(text);
   if (!words || asksBack(words)) return null;
   const hits = cards.filter((d) => open(d) && d.msgs?.includes(to));
-  return hits.length === 1 ? hits[0].id : null;
+  return hits.length === 1 && !hits[0].change ? hits[0].id : null;
 }
 
 /** The note after the user's message to the Dispatcher when it answered card `d` by itself. */

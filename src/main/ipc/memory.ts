@@ -4,8 +4,7 @@ import { listMemory, readMemory, repoMemory, writeMemory, searchMemoryPage, sync
 import { dispatcher } from '../agents/dispatcher';
 import { createTask, assignedEvent } from '../agents/dispatcher/tasks';
 import { t } from '../i18n';
-import { nowIso, uid } from '../util';
-import { cleanMemo } from '../../shared/memos';
+import { addMemo, removeMemo, updateMemo } from '../memos';
 import { proposeFileTidy } from '../memoryTidy';
 import { PAGE } from '../../shared/paging';
 import { pickLessons, repoLessons, skillMd, skillName, skillPrPrompt } from '../../shared/skillPr';
@@ -21,34 +20,9 @@ export function registerMemoryIpc() {
   // Tidy on the Memory view (T-0393): a shorter preferences or repository note file, put in the editor to save or undo.
   handle('memory:tidy', (p: string) => proposeFileTidy(p));
   // Memos. A change to what is shared reaches the Dispatcher with its next message.
-  handle('memo:add', (text: string) => {
-    const clean = cleanMemo(text);
-    if (!clean) return null;
-    const at = nowIso();
-    const memo = { id: uid(), text: clean, shared: false, createdAt: at, updatedAt: at };
-    (store.data.memos ??= []).push(memo);
-    store.changed();
-    return memo.id;
-  });
-  handle('memo:update', (id: string, patch: { text?: string; shared?: boolean }) => {
-    const memo = store.data.memos?.find((m) => m.id === id);
-    if (!memo) return;
-    const wasShared = memo.shared;
-    if (patch.text !== undefined) {
-      const clean = cleanMemo(patch.text);
-      if (clean && clean !== memo.text) { memo.text = clean; memo.updatedAt = nowIso(); }
-    }
-    if (patch.shared !== undefined) memo.shared = !!patch.shared;
-    store.changed();
-    if (wasShared || memo.shared) dispatcher.refreshContext();
-  });
-  handle('memo:remove', (id: string) => {
-    const memo = store.data.memos?.find((m) => m.id === id);
-    if (!memo) return;
-    store.data.memos = store.data.memos!.filter((m) => m.id !== id);
-    store.changed();
-    if (memo.shared) dispatcher.refreshContext();
-  });
+  handle('memo:add', (text: string) => addMemo(text));
+  handle('memo:update', (id: string, patch: { text?: string; shared?: boolean }) => { if (updateMemo(id, patch)) dispatcher.refreshContext(); });
+  handle('memo:remove', (id: string) => { if (removeMemo(id)) dispatcher.refreshContext(); });
   handle('memory:sync', () => syncMemory());
   handle('memory:search', (q: string, offset?: number) => searchMemoryPage(q, Math.max(0, offset ?? 0), PAGE.memHits));
   handle('memory:promote', async (repoName: string) => {

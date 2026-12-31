@@ -30,6 +30,6 @@ export function localTaskLines(repo: Pick<Repo, 'defaultBranch'>, branch: string
   return [
     `Branch: ${branch}. Start with \`git switch -c ${branch} ${repo.defaultBranch}\`. If that branch already exists (you are on it, or it was kept from an earlier try), \`git switch ${branch}\` and continue there.`,
     'This repository is local only: it has no remote. Do not fetch, push or open a PR, and do not run `gh`; this overrides the PR steps in your instructions.',
-    `When done, commit your work on ${branch} and report with the RESULT line and no PR line. When this message says to merge, call request_merge once the tests and build pass: the app squash-merges ${branch} into ${repo.defaultBranch}, with the subject of your first commit there as the commit's title: one English imperative line for the whole change, unless the repository's rules say otherwise. Otherwise the user merges the branch locally.`,
+    `When done, commit your work on ${branch} and report with the RESULT line and no PR line. When this message says to merge, call request_merge once your checks pass (the "Checks" line): the app squash-merges ${branch} into ${repo.defaultBranch}, with the subject of your first commit there as the commit's title: one English imperative line for the whole change, unless the repository's rules say otherwise. Otherwise the user merges the branch locally.`,
   ];
 }

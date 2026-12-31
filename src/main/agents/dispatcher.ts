@@ -285,6 +285,7 @@ export class Dispatcher {
   notifyUser(...a: Rest<typeof cards.notifyUser>) { return cards.notifyUser(this, ...a); }
   askScript(...a: Rest<typeof cards.askScript>) { return cards.askScript(this, ...a); }
   askUpdate(...a: Rest<typeof cards.askUpdate>) { return cards.askUpdate(this, ...a); }
+  askChange(...a: Rest<typeof cards.askChange>) { return cards.askChange(this, ...a); }
   linkTurn(...a: Rest<typeof cards.linkTurn>) { cards.linkTurn(this, ...a); }
   closeDecision(...a: Rest<typeof cards.closeDecision>) { return cards.closeDecision(this, ...a); }
 

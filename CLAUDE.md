@@ -12,8 +12,10 @@ Product and user docs are in `README.md`; past choices are in `docs/decisions/`.
 
 ## Checks
 
-Run all of these before you commit. There is no CI on GitHub (T-0438): these local runs are the only checks a PR
-gets, so a PR has no checks to wait for and merges once they pass.
+Before you commit, run `typecheck`, `lint` and the unit tests and e2e files of what you changed. The full `npm test`, the
+build and the e2e files a change calls for run once in the app's merge queue, on the PR with the latest `main` taken in
+(T-0880). There is no CI on GitHub (T-0438): a PR has no checks to wait for. Run everything yourself only for work that
+does not go through the queue, or when the change needs a check the queue does not run (`npm run e2e` in full).
 
 ```bash
 npm run typecheck   # tsc -p .
@@ -28,14 +30,14 @@ with the e2e runs of other Workers on the same PC. One file or area: `node test/
 
 The app's merge queue runs `npm run e2e:affected` on what would merge, after the tests and the build: the e2e files
 of what the PR changed, by the rules in `test/e2e/areas.mjs` (`npm run e2e:affected -- --list` names them). A failing
-flow comes back to you like a failing test. It does not replace the full run before the PR. A new e2e file gets its
+flow comes back to you like a failing test. A new e2e file gets its
 line in `areas.mjs` (`npm test` fails until it has one). The queue's run goes first (T-0699): while it has files left
 to start, your own e2e run starts no new file and says that it waits; do not stop it or start it again for that.
 
 `npm test` gives each test file 120 s (`test/hang.mjs`): one that does not end is named, ended with the processes it
 started, and counts as failed. Find what keeps it alive (its last output says); do not raise the limit.
 
-Run the one unit test you changed first:
+Run one unit test:
 `npx esbuild test/<name>.test.ts --bundle --platform=node --format=esm --outfile=dist/test/<name>.test.mjs && node --test --import ./test/setup.mjs dist/test/<name>.test.mjs`
 (add `--alias:electron=./test/stubs/electron.ts` when the code imports `electron`).
 
@@ -87,8 +89,10 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
 - **Settings.** A setting is one row in `src/shared/settingsTable.ts` (type, default, clean-up; T-0640). The defaults,
   the clean-up of a stored file and `SettingsView` come from it; nothing in `src/main/settings.ts` lists settings.
   Its `row` there (control, id, section, label; `src/shared/settingsRow.ts`, T-0639) draws it on the Settings screen and
-  reads it back, so a new setting needs its table row and its label texts only. The markup is in
+  reads it back, so a new setting needs its table row, its label texts and its line in `src/shared/settingsAccess.ts`
+  only: whether the Dispatcher may change it (`now`, on a `card`, or not at all: `window`; T-0881). The markup is in
   `src/renderer/ui/settingsRows.ts`; a pane adds by hand only what is special (`sectionRows(section, st, { key: … })`).
+  Settings are saved through `src/main/settingsSave.ts`, which also does what follows from a change.
 - **IPC.** A channel the window calls goes into its area file under `src/main/ipc/` (chat, decisions, workers, repos,
   memory, settings, tools, app; e2e hooks in `e2e.ts`) through `handle()`; `src/main/index.ts` only wires them up.
 - **Workers.** `src/main/agents/workers.ts` holds the Workers' state, their sessions and the public methods; what they
@@ -98,7 +102,10 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   goes into its role file under `src/main/agents/dispatcher/` (prompt, session, turns, news, cards, tasks, lines;
   T-0588) as a function that takes the Dispatcher first and calls back through its methods, never by importing
   `dispatcher.ts` for more than its type (`npm test` checks). Its tools are in `src/main/agents/board/` by group, listed
-  by `board/list.ts` in the order of `board/order.ts`.
+  by `board/list.ts` in the order of `board/order.ts`. A tool that changes something of the user's calls the function the
+  window's IPC calls, and asks `needsWord` (`board/word.ts`) first. A command to keep, a removal or a guarded value is
+  posted with `askChange` and put in place by the user's own press only (`src/shared/changeCard.ts`, `src/main/changeCard.ts`;
+  T-0881). Permissions, Away, sign-ins and secrets get no tool.
 - **Loops.** Work repeated in rounds (T-0686) is an automation with a `loop`: what it does next, its limits and what the
   Dispatcher is told are in `src/shared/loops.ts`, carried out by `src/main/loops.ts`; its tools are in `agents/board/loops.ts`.
   A task's `loop` says which round it belongs to. The window reads `state.loops` (`LoopView`):
@@ -140,6 +147,9 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   `src/shared/memoryTopics.ts`, what each reader's prompt gets in `memoryBudget.ts`, finding and changing an entry in
   `memoryEdit.ts`. The index is made from the files each time and never stored. A change goes to a running Dispatcher
   session as "[Memory updated]" (`memoryNews.ts`), never as a new session. Only `src/main/memory.ts` saves entries.
+- **Merge queue checks.** What the queue runs and what that leaves to the Worker is `src/shared/workerChecks.ts` (T-0880): every
+  text that tells a Worker what to run comes from it. When a pass stands for a later run of the same content (tree, base,
+  packages, Node.js, commands) is in `src/shared/checkReuse.ts`, kept by `src/main/checkReuse.ts`.
 - **Skills for repeated requests.** Which of the user's messages count, when they look like one kind of work, what the
   helper model is asked and what becomes a "Save as a skill?" card are in `src/shared/skillSuggest.ts` (T-0875);
   `src/main/agents/skillSuggest.ts` checks a sent message and writes the skill, `ui/skillSuggest.ts` draws the card and the draft.

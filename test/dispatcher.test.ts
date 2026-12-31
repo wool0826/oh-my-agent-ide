@@ -1091,14 +1091,14 @@ test('list_accounts lists each account with its state and Workers, and the model
 
 test('dispatcher: the board lists the same tools in the same order after the split into board/ modules (T-0523)', () => {
   assert.deepEqual((boardTools(dispatcher) as unknown as { name: string }[]).map((t) => t.name), [
-    'list_repos', 'register_repo', 'list_workers', 'list_tasks', 'usage_report', 'list_accounts', 'create_task',
-    'send_to_worker', 'broadcast_instruction', 'ask_worker', 'read_worker', 'stop_worker', 'pause_task',
+    'list_repos', 'register_repo', 'repo_settings', 'list_workers', 'list_tasks', 'usage_report', 'list_accounts', 'set_account', 'create_task',
+    'send_to_worker', 'broadcast_instruction', 'ask_worker', 'read_worker', 'stop_worker', 'archive_worker', 'pause_task',
     'resume_task', 'cancel_task', 'update_task', 'clear_queue', 'start_task', 'reorder_queue', 'schedule_task',
-    'create_chain', 'set_merge_policy', 'request_decision', 'close_decision', 'withdraw_decision', 'update_decision',
-    'suggest_replies', 'close_replies', 'notify_user', 'run_script', 'remember', 'forget', 'recall', 'search_history', 'task_detail', 'read_result',
+    'create_chain', 'merge_queue', 'set_merge_policy', 'request_decision', 'close_decision', 'withdraw_decision', 'update_decision',
+    'suggest_replies', 'close_replies', 'notify_user', 'run_script', 'saved_scripts', 'remember', 'forget', 'memos', 'recall', 'search_history', 'task_detail', 'read_result',
     'edit_summary', 'repo_status', 'merge_local_branches', 'predict_overlap', 'find_similar_tasks',
-    'app_build_status', 'update_app', 'capture_app_screen', 'revert_task', 'compare_task', 'create_automation',
-    'list_automations', 'remove_automation', 'start_loop', 'list_loops', 'pause_loop', 'resume_loop', 'stop_loop',
+    'app_build_status', 'update_app', 'app_settings', 'capture_app_screen', 'revert_task', 'rerun_task', 'compare_task', 'pick_attempt', 'create_automation',
+    'list_automations', 'update_automation', 'remove_automation', 'bots', 'start_loop', 'list_loops', 'pause_loop', 'resume_loop', 'stop_loop',
     'set_loop_limits', 'report_loop', 'sleep_when_done',
   ]);
 });
@@ -1441,6 +1441,22 @@ test('create_task: a task held near the usage limit says so, until about when an
   assert.match(events().at(-1)!, /^Queued "Held job"; near the usage limit, it starts about (?:\d\d-\d\d )?\d\d:\d\d$/);
 });
 
+test('start_task: a task held near the usage limit starts on the user\'s word, and stays held in a turn of its own (T-0881)', async () => {
+  nearLimit(true);
+  await callTool('create_task', { title: 'Held job', prompt: 'Do it.', kind: 'other' });
+  const task = store.data.tasks.at(-1)!;
+  const d = dispatcher as unknown as { auto: boolean };
+  d.auto = true;
+  try {
+    assert.equal((await callTool('start_task', { task_id: task.id })).error, true);
+    assert.equal(task.status, 'queued');
+  } finally { d.auto = false; }
+  const r = await callTool('start_task', { task_id: task.id });
+  assert.equal(r.error, false, r.text);
+  assert.match(r.text, /no longer waits for the usage forecast/);
+  assert.equal(task.status, 'running');
+});
+
 test('create_task: two tasks made in a row near the usage limit are both held with the same note (T-0585)', async () => {
   nearLimit(true);
   const a = await callTool('create_task', { title: 'First', prompt: 'Do it.', kind: 'other' });
@@ -1484,6 +1500,9 @@ test('set_merge_policy: build only is refused without the user\'s word, holds un
     assert.match((await callTool('set_merge_policy', { checks: 'build', repo: 'Solo' })).text, /BUILD ONLY for solo \(since/);
     assert.match((await callTool('set_merge_policy', { checks: 'full', repo: 'SOLO' })).text, /runs every check of its own/);
     assert.deepEqual(store.data.mergePolicy, []);
+    // The queue's kept passes are forgotten on the user's word, for one repository (T-0880).
+    assert.match((await callTool('set_merge_policy', { recheck: true, repo: 'solo' })).text, /The passes kept for solo are forgotten: the next merge runs its checks anew\./);
+    assert.equal((await callTool('set_merge_policy', { recheck: true })).error, true);
     assert.match((await callTool('set_merge_policy', { checks: 'build', repo: 'nope' })).text, /^No such repository: nope/);
     for (const half of [{}, { checks: 'build' }, { repo: '*' }, { waive: true }, { scope: 'today' }]) assert.equal((await callTool('set_merge_policy', half)).error, true, JSON.stringify(half));
   } finally {

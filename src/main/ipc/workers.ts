@@ -6,42 +6,21 @@ import { exportShots, publishTitle } from '../../shared/exportMd';
 import { answerInWords } from './decisions';
 import { store } from '../store';
 import { workers } from '../agents/workers';
-import { runs } from '../runs';
+import { archiveWorker } from '../workerArchive';
 import { attachmentBlock, registerAttachments } from '../attachments';
 import { checkPrsNow, queueMerge, unqueueMerge, runMergeQueue } from '../prmonitor';
-import { t } from '../i18n';
-import { canPick, pickMessage } from '../../shared/compare';
-import { isLocalRepo } from '../../shared/localRepo';
+import { pickAttempt } from '../compare';
+import { rerunTask } from '../rerun';
 import { answerTarget } from '../../shared/inbox';
 import { addWords } from '../../shared/opinion';
 import { cleanPreset } from '../../shared/preset';
 import { skillsTaskLine } from '../../shared/skills';
 import { listSkills, skillKnown, skillsWhere } from '../skills';
 import { PAGE } from '../../shared/paging';
-import { canRerun, parseQueueMove, parseRerunMode, rerunInput } from '../../shared/queue';
-import { assignedEvent, createTask, linkRevert, revertTask } from '../agents/dispatcher/tasks';
+import { parseQueueMove } from '../../shared/queue';
+import { revertTask } from '../agents/dispatcher/tasks';
 import { unwaiveCi } from '../ciGate';
 import { readNotes, summarizeDay } from '../today';
-
-/**
- * Runs an ended task again as a new task (`again`: its Worker or any; `copy`: a new one), with `text` in place of its
- * request when given. Throws an error fit for the page. Also the Retry button on the phone (remote/wire.ts).
- */
-export async function rerunTask(id: string, mode: unknown, text?: string | null, files?: string[], from = 'The user') {
-  const x = store.task(String(id));
-  const how = parseRerunMode(mode);
-  if (!x) throw new Error(t('err.noTask', { id: String(id) }));
-  if (!how || !canRerun(x)) throw new Error(t('err.rerun', { id: x.id }));
-  if (x.kind === 'code' && x.repo && !store.repo(x.repo)) throw new Error(t('err.noRepo', { name: x.repo }));
-  const body = typeof text === 'string' && text.trim() ? text + attachmentBlock(registerAttachments(files ?? [])) : null;
-  const model = x.model ?? (x.workerId ? store.worker(x.workerId)?.model : null) ?? null;
-  // A rerun of a revert (T-0493) is the revert now: before its Worker gets the task message, which reads the link.
-  const orig = x.revertOf ? store.task(x.revertOf) : null;
-  const { task, worker } = await createTask(rerunInput(x, how, model, body), (y) => { if (orig) linkRevert(y, orig); });
-  store.handout(assignedEvent(task, worker, false), task.id);
-  store.pushUpdate(`${from} ran ${x.id} again as ${task.id}${how === 'copy' ? ' on a new Worker' : ''}${body ? ', with an edited request' : ''}.`);
-  return { id: task.id, worker: worker?.id ?? null, status: task.status };
-}
 
 /** A Worker's conversation, its tasks, checkpoints and archive, and the merge queue. */
 export function registerWorkerIpc(ctx: IpcContext) {
@@ -108,18 +87,7 @@ export function registerWorkerIpc(ctx: IpcContext) {
   handle('mq:unwaive', (scope: string, taskId?: string) => { unwaiveCi(scope === 'task' ? 'task' : 'today', taskId ? String(taskId) : undefined); void runMergeQueue(); });
   handle('pr:refresh', () => checkPrsNow());
   handle('task:revoke', (taskId: string, key: string) => workers.revokeGrant(taskId, key));
-  // The user picked one of two attempts: it is told to open its PR (in a local-only repository: to ask for the merge),
-  // and the comparison is closed for both.
-  handle('compare:pick', (taskId: string) => {
-    const picked = store.task(taskId);
-    if (!picked?.compare || picked.compare.picked || !canPick(picked) || !picked.workerId) return;
-    const local = isLocalRepo(picked.repo ? store.repo(picked.repo) : null);
-    for (const x of store.data.tasks) if (x.compare?.group === picked.compare.group) x.compare.picked = picked.id;
-    store.event(t(local ? 'ev.comparePickedLocal' : 'ev.comparePicked', { id: picked.workerId, title: picked.title }), { k: 'picked', task: picked.id, worker: picked.workerId ?? undefined, title: picked.title });
-    store.changed();
-    return workers.send(picked.workerId, 'user', pickMessage(local));
-  });
-  // Refused while the Worker works; its dev server stops only once it may go.
-  handle('worker:archive', (id: string) => { workers.checkArchive(id); runs.stop(id); return workers.archive(id); });
+  handle('compare:pick', async (taskId: string) => { await pickAttempt(taskId); });
+  handle('worker:archive', (id: string) => archiveWorker(id));
   handle('worker:unarchive', async (id: string) => { const w = store.worker(id); if (w) await workers.unarchive(w); });
 }

@@ -42,6 +42,8 @@ export interface FakeSessionConfig {
   settle?: (answered: boolean) => void;
   /** Dispatcher only: the sleep_when_done tool; returns its answer. */
   sleep?: (on: boolean) => string;
+  /** Dispatcher only: any of its board tools by name; returns its answer. */
+  board?: (tool: string, args: Record<string, unknown>) => Promise<string>;
   /** Worker only: its set_steps and step_done tools. */
   steps?: StepsFn;
   /** Worker only: the task's record, given back after a compaction (the real session's SessionStart hook). */
@@ -307,6 +309,10 @@ export class FakeSession {
         this.ev.onText?.(this.cfg.sleep ? this.cfg.sleep(s.on) : 'No such tool.');
         return null;
       }
+      case 'board':
+        this.ev.onTool?.(s.tool, s.tool);
+        this.ev.onText?.(this.cfg.board ? await this.cfg.board(s.tool, s.args) : 'No such tool.');
+        return null;
       case 'bot': {
         const bot = this.cfg.bot;
         const r = !bot ? 'No such tool.' : s.tool === 'dry-run' ? await bot.dryRun(s.args) : bot.propose(s.args);

@@ -1,8 +1,9 @@
 // The merge queue's screen check (T-0427, rules in shared/visualGate.ts): the repository's own visual e2e run locally
 // on the PR merged over its base, in a worktree of its own beside the app's data, before the queue merges it. One
-// run at a time; each head is checked once (kept in memory: after a restart it is checked again). A run that could
+// run at a time; each head is checked once, and content that passed is not compared again (main/checkReuse.ts, T-0880). A run that could
 // not compare is made once more before the head counts as not compared (T-0569).
 
+import { passOnce } from './checkReuse';
 import { runLine } from './cmdLine';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,7 +14,7 @@ import { alive, quitSignal, type CheckGit } from './mergeTests';
 import { VISUAL_MAX_FILES, VISUAL_MAX_MS, VISUAL_OUT, VISUAL_SCRIPT, VISUAL_TRIES, baselineNames, errorDetail, intentScreens, staleCheckDirs, visualRelevant, visualScript, visualVerdict, type VisualVerdict } from '../shared/visualGate';
 import type { Repo } from '../shared/types';
 
-type Verdict = { state: VisualVerdict['state'] | 'skip'; detail?: string; screens?: string[]; outside?: string[]; fresh?: string[]; lost?: string[]; final?: boolean; timedOut?: boolean };
+type Verdict = { state: VisualVerdict['state'] | 'skip'; detail?: string; screens?: string[]; outside?: string[]; fresh?: string[]; lost?: string[]; final?: boolean; timedOut?: boolean; reused?: string };
 type Result = { state: 'running' } | Verdict;
 
 /** By PR and head: `<url>#<sha>`. A head checked once keeps its result; a new head (the base taken in) is checked again. */
@@ -46,6 +47,17 @@ export function visualPlanned(repo: Repo | null, url: string, head: string, file
 export function visualForget(url: string, head: string) {
   const key = keyOf(url, head);
   if (running !== key) results.delete(key);
+}
+
+/** Forget every pass in memory (mergeTests.ts testForgetPasses). */
+export function visualForgetPasses() {
+  for (const [key, r] of results) if (r.state === 'pass') results.delete(key);
+}
+
+/** When the pass of a head was made by an earlier run of the same content (T-0880); undefined for a run of its own. */
+export function visualReused(url: string, head: string): string | undefined {
+  const r = results.get(keyOf(url, head));
+  return r?.state === 'pass' ? r.reused : undefined;
 }
 
 /** The screens a finished check found outside the PR's intent, for the queue's note. */
@@ -175,7 +187,9 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
       added = true;
       const merge = await git([...GIT_USER, 'merge', '-q', '--no-ff', '--no-edit', ref], dir);
       if (merge.code !== 0) return { state: 'error', detail: 'does not merge cleanly' };
-      return await compareScreens(repo, dir, { base: `origin/${a.base}`, files: a.files, label: a.url }, git, quitSignal);
+      const compare = () => compareScreens(repo, dir, { base: `origin/${a.base}`, files: a.files, label: a.url }, git, quitSignal);
+      // A pass with new screens in it is told of after the merge, so only one with nothing to tell stands for another.
+      return await passOnce<Verdict>(repo, dir, { kind: 'screens', cmds: [`npm run ${VISUAL_SCRIPT}`], base: `origin/${a.base}`, files: a.files }, git, quitSignal, compare, (r) => r.state === 'pass' && !r.fresh?.length);
     } catch (e) {
       return { state: 'error', detail: (e as Error).message.slice(0, 200) };
     } finally {
@@ -199,7 +213,7 @@ export function startVisual(repo: Repo, a: { url: string; head: string; base: st
     results.set(key, r);
     while (results.size > MAX_KEPT) results.delete(results.keys().next().value!);
     running = null;
-    log.info('visual check', a.url, r.state, 'detail' in r && r.detail ? r.detail : '', 'outside' in r && r.outside?.length ? r.outside.join(',') : '', 'fresh' in r && r.fresh?.length ? `new: ${r.fresh.join(',')}` : '');
+    log.info('visual check', a.url, r.state, 'detail' in r && r.detail ? r.detail : '', 'outside' in r && r.outside?.length ? r.outside.join(',') : '', 'fresh' in r && r.fresh?.length ? `new: ${r.fresh.join(',')}` : '', r.state === 'pass' && r.reused ? `reused: the same content passed at ${r.reused}` : '');
     done();
   });
 }

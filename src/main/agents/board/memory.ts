@@ -12,7 +12,10 @@ import { HISTORY_MAX } from '../../../shared/historySearch';
 import { memoryDirFor } from '../../claudeContext';
 import { paths } from '../../paths';
 import { loadSettings } from '../../settings';
+import { addMemo, removeMemo, updateMemo } from '../../memos';
+import { MEMO_MAX, memoSections } from '../../../shared/memos';
 import { ok, fail } from './reply';
+import { needsWord, userSaid } from './word';
 import type { Dispatcher } from '../dispatcher';
 
 export function memoryTools(d: Dispatcher) {
@@ -42,6 +45,32 @@ export function memoryTools(d: Dispatcher) {
       if (a.scope === 'bot' && !b) return fail('No such bot.');
       const r = forgotReply(d.ownMemory(() => forgetEntry(a.scope, a.text, b ? b.name : a.repo)));
       return r.ok ? ok(r.text) : fail(r.text);
+    }),
+    tool('memos', 'The user\'s memos in the sidebar that they share with you: list them with ids, add one, or change or remove one, or stop sharing it (unshare: it stays the user\'s own, out of your sight). Only when the user asks for a memo; what you should remember goes to remember.', {
+      action: z.enum(['list', 'add', 'edit', 'unshare', 'remove']),
+      id: z.string().optional().describe('From list; for edit, unshare and remove.'),
+      text: z.string().optional().describe(`With add or edit: the whole text, at most ${MEMO_MAX} characters.`),
+      user_said: userSaid,
+    }, async (a) => {
+      const shared = memoSections(store.data.memos ?? []).shared;
+      if (a.action === 'list') return ok(shared.map((m) => `- ${m.id}: ${m.text.replace(/\n/g, '\n  ')}`).join('\n') || 'The user shares no memo with you.');
+      const no = needsWord(d, a.user_said, 'changing a memo');
+      if (no) return fail(no);
+      const text = a.text?.trim() ?? '';
+      if ((a.action === 'add' || a.action === 'edit') && (!text || text.length > MEMO_MAX)) return fail(`Give text, at most ${MEMO_MAX} characters.`);
+      if (a.action === 'add') {
+        const id = addMemo(text, true);
+        d.refreshContext();
+        return ok(`Added memo ${id}, shared with you.`);
+      }
+      const m = shared.find((x) => x.id === a.id);
+      if (!m) return fail(`No shared memo ${a.id ?? ''}. Check list.`);
+      const was = m.text;
+      if (a.action === 'edit') updateMemo(m.id, { text });
+      else if (a.action === 'unshare') updateMemo(m.id, { shared: false });
+      else removeMemo(m.id);
+      d.refreshContext();
+      return ok(a.action === 'unshare' ? 'It is the user\'s own now.' : `${a.action === 'edit' ? 'Changed' : 'Removed'}. It was:\n${was}`);
     }),
     tool('recall', recallAbout('IDE memory and the Claude Code memory kept for registered repositories.'), RECALL_SHAPE, async (a) => {
       const dirs = loadSettings().claudeMemory ? [memoryDirFor(paths().home), ...store.data.repos.map((r) => memoryDirFor(r.path))] : [];
