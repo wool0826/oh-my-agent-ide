@@ -163,6 +163,21 @@ flow('a waiting run ends with Ctrl+C in its field, and Stop ends it with all it 
   assert.deepEqual([r.stopped, r.sent, r.code], [true, 'off', null]);
 });
 
+flow('quitting the app ends a waiting run with all it started, and the next start shows it as stopped', {}, async (app) => {
+  await run(app, program(app, 'tree.cjs', `const c = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+    require('fs').writeFileSync('pids.txt', process.pid + ' ' + c.pid); ${ASK} ask('Go on? ');`));
+  await asks(app, 'Go on? ');
+  const ids = fs.readFileSync(path.join(app.home, 'pids.txt'), 'utf8').split(' ').map(Number);
+  const alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
+  assert.deepEqual(ids.map(alive), [true, true]);
+  await app.once(['--quit-for-update'], { beside: true });
+  await waitFor(() => !ids.some(alive), 'both programs gone');
+  await waitFor(() => !fs.existsSync(path.join(app.home, 'data', 'running.json')), 'the app gone');
+  await app.restart();
+  const r = await lastRun(app);
+  assert.deepEqual([r.running, r.stopped, r.input, r.asks, r.sent], [false, true, undefined, undefined, 'off']);
+});
+
 if (win) flow('PowerShell asks with Read-Host, in secret too, and a saved script is answered the same way', {}, async (app) => {
   await run(app, "$a = Read-Host 'Your name'; $p = Read-Host 'Pass' -AsSecureString; Write-Output \"hi $a $($p.Length)\"");
   await asks(app, 'Your name: ');

@@ -125,6 +125,7 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
 - **Runs with "!".** `src/main/shell.ts` runs them, their input on a pseudo terminal of the PTY host and their output on pipes
   (T-0870). How they are started, when one asks, its keys and what is never shown are in `src/shared/shellInput.ts`, output
   a program draws over in `src/shared/runScreen.ts`, the card's field in `ui/runInput.ts`.
+  The reply buttons under a Dispatcher message (T-0871) are `ui/suggested.ts`; which are open is `src/shared/suggestedReplies.ts`.
 - **Popups and dialogs.** A new popup registers itself with `addLayer` (`src/renderer/ui/close.ts`) in its own file, so
   Escape, Ctrl/Cmd+W, Back and Forward know it; a dialog opens with `openDlg` and closes with `closeDlg`
   (`src/renderer/ui/popup.ts`). There is no list to edit (T-0636). A popup on a button, a field or a swatch is an

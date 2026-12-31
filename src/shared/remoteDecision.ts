@@ -114,8 +114,18 @@ export function decisionButtons(id: string, choices: Choice[], title: string): T
   // Approve and Deny carry their mark (a plan's buttons, 3A); a question's options are its own words.
   const mark = (c: Choice) => (c.answer === ALLOW ? '✅ ' : c.answer === DENY ? '✖ ' : c.recommended ? '⭐ ' : '');
   const buttons = choices.map((c) => ({ text: `${mark(c)}${clip(c.label, BUTTON_LABEL_MAX)}`, data: `d:${id}:${choiceKey(title, c.answer)}` }));
-  const oneRow = buttons.length <= ROW_MAX && choices.every((c) => c.label.length <= ROW_LABEL);
-  return oneRow ? [buttons] : buttons.map((b) => [b]);
+  return inRows(buttons, choices);
+}
+
+/** A few short ones side by side; otherwise one under the other. */
+function inRows(buttons: TgButton[], of: readonly { label: string }[]): TgButton[][] {
+  return buttons.length <= ROW_MAX && of.every((c) => c.label.length <= ROW_LABEL) ? [buttons] : buttons.map((b) => [b]);
+}
+
+/** The suggested replies under a Dispatcher answer (T-0871): `s:<chat item>:<place>`; a message's replies never change. */
+export function replyButtons(id: string, labels: readonly string[]): TgButton[][] {
+  if (!labels.length || labels.length > 9 || !/^[\w-]{1,48}$/.test(id)) return [];
+  return inRows(labels.map((text, n) => ({ text, data: `s:${id}:${n}` })), labels.map((label) => ({ label })));
 }
 
 /** What a step button of a card with parts does (T-0500): pick option n of question q, or move, take the recommendations, send. */
@@ -162,6 +172,8 @@ export type Press =
   | { kind: 'show'; id: string }
   /** Switch an automation off (under its result). */
   | { kind: 'autoOff'; id: string }
+  /** A suggested reply of the Dispatcher's message `id` (replyButtons). */
+  | { kind: 'suggested'; id: string; n: number }
   | null;
 
 /**
@@ -191,6 +203,8 @@ export function readPress(data: string | undefined): Press {
     const act = (Object.keys(STEP_CODE) as (keyof typeof STEP_CODE)[]).find((k) => STEP_CODE[k] === q[4]);
     return { kind: 'step', id: q[1], press: act ? { act } : { act: 'pick', q: Number(q[2]), n: Number(q[3]) } };
   }
+  const s = /^s:([\w-]{1,48}):(\d)$/.exec(d);
+  if (s) return { kind: 'suggested', id: s[1], n: Number(s[2]) };
   const k = d.slice(0, 2);
   const v = d.slice(2);
   if (k === 'o:') return v === '-' ? { kind: 'open', ref: null } : REF.test(v) ? { kind: 'open', ref: v } : null;

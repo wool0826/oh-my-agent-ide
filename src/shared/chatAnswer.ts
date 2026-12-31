@@ -38,10 +38,11 @@ export function answeredNote(d: Pick<Decision, 'title'>): string {
   return `[Decision answer] This message answered your decision card, now closed. Question: ${d.title.replace(/\s+/g, ' ').trim()}`;
 }
 
-/** The Dispatcher's cards still open, newest first, as the line on a user message; '' when there are none. */
-export function openCardsNote(cards: readonly Card[]): string {
-  const list = cards.filter(open).slice(-OPEN_MAX).reverse();
-  if (!list.length) return '';
-  const line = (d: Card) => `- ${d.id}: ${d.title.replace(/\s+/g, ' ').trim()} (${d.options.map((o) => o.label).join(' / ')})`;
-  return ['[Open decision cards]', ...list.map(line)].join('\n');
+/** What still waits for the user, newest first, as lines under `head` on their message; '' when nothing does. */
+export function openList<T>(head: string, open: readonly T[], of: (x: T) => { id: string; what: string; choices: string[] }): string {
+  const lines = open.slice(-OPEN_MAX).reverse().map(of).map((x) => `- ${x.id}: ${x.what.replace(/\s+/g, ' ').trim()} (${x.choices.join(' / ')})`);
+  return lines.length ? [head, ...lines].join('\n') : '';
 }
+
+/** The Dispatcher's cards still open. */
+export const openCardsNote = (cards: readonly Card[]) => openList('[Open decision cards]', cards.filter(open), (d) => ({ id: d.id, what: d.title, choices: d.options.map((o) => o.label) }));

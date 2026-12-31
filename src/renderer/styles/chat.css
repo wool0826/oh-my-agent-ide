@@ -40,6 +40,11 @@
 .rbtn:hover { background: var(--accent-solid); color: var(--text-on-accent); }
 .bline:is(:hover, :focus-within) .rbtn, .rbtn:focus-visible { opacity: 1; }
 .rbtn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+/* Suggested replies (T-0871): a row of buttons under the message they answer, also inside a reply branch. */
+.sugs { align-self: flex-start; display: flex; flex-wrap: wrap; gap: var(--space-6); max-width: min(var(--read-share), var(--read-max)); margin-top: calc(-1 * var(--space-2)); }
+.sugs .btn { min-width: 0; max-width: 100%; white-space: normal; }
+.br-r:has(> .sugs) { flex-wrap: wrap; }
+.br-r > .sugs { flex: 0 0 100%; max-width: 88%; margin-top: var(--space-6); }
 /* Bookmark (option A of T-0302): a badge on the bubble's top corner, the outer one for an agent's and the inner one for
    the user's own. It shows with the pointer or the keyboard on the message, and stays in sight once bookmarked: filled
    with the accent, on the user's accent bubble the other way round, with a ring of the canvas that lifts it off the bubble.

@@ -800,6 +800,149 @@ test('a reply from the phone answers the card too; with no account nothing reads
   dispatcher.send('Split', [], msg.id, 'telegram');
   assert.deepEqual([d.status, d.answer], ['answered', 'Split']);
 });
+
+/** The Dispatcher asks `text` with these reply buttons under it; its message. */
+function asks(text: string, ...labels: string[]) {
+  dispatcher.send('Go on');
+  assert.equal(dispatcher.suggestReplies(labels.map((label) => ({ label }))), null);
+  turn(text);
+  return lastSaid();
+}
+const userSaid = () => store.data.chat.filter((c) => c.kind === 'user').at(-1)!;
+
+test('a press on a reply button sends it once, as the reply to its message; other messages keep theirs (T-0871)', () => {
+  store.data.decisions = [];
+  store.data.chat = [];
+  const login = asks('Log in, please.', 'Logged in');
+  const next = asks('What next?', 'Docs', 'Speed');
+  sent = [];
+  assert.equal(dispatcher.pressReply(login.id, 5), false, 'no such button');
+  assert.equal(dispatcher.pressReply(login.id, 0), true);
+  assert.equal(dispatcher.pressReply(login.id, 0), false);
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].startsWith('[Reply to Dispatcher]\n> Log in, please.\n\nLogged in'), sent[0]);
+  assert.ok(sent[0].includes(`[Open reply buttons]\n- ${next.id}: What next? (Docs / Speed)`), sent[0]);
+  assert.equal(userSaid().replyTo, login.id);
+  assert.deepEqual([login.replies, next.replies?.length], [undefined, 2]);
+  // While that turn is under way a press waits behind it as a message does.
+  assert.equal(dispatcher.pressReply(next.id, 1), true);
+  assert.equal(userSaid().text, '[Reply to Dispatcher]\n> What next?\n\nSpeed');
+  turn('Fine.');
+});
+
+test('a typed message leaves the reply buttons; close_replies takes them off and hangs the message under what it answered (T-0871)', async () => {
+  store.data.decisions = [];
+  store.data.chat = [];
+  const login = asks('Log in, please.', 'Logged in');
+  dispatcher.send('How is the build?');
+  turn('Green.');
+  assert.equal(login.replies?.length, 1, 'something else leaves them');
+  assert.equal(userSaid().replyTo, undefined);
+  dispatcher.send('I just did that');
+  assert.ok(sent.at(-1)!.includes(`- ${login.id}: Log in, please. (Logged in)`));
+  assert.equal((await callTool('close_replies', { message_id: login.id, answered: true })).error, false);
+  turn('Going on with the deploy.');
+  assert.equal(login.replies, undefined);
+  assert.equal(userSaid().text, 'I just did that');
+  assert.equal(userSaid().replyTo, login.id);
+  assert.equal(lastSaid().replyTo, login.id, 'the answer to it is beside it');
+  sent = [];
+  assert.equal(dispatcher.pressReply(login.id, 0), false);
+  assert.equal(sent.length, 0, 'a press after that sends nothing');
+  assert.match((await callTool('close_replies', { message_id: login.id, answered: true })).text, /No message of yours with open reply buttons/);
+});
+
+test('a typed reply to the message is its answer at once; an automation\'s is not (T-0871)', () => {
+  store.data.decisions = [];
+  store.data.chat = [];
+  const login = asks('Log in, please.', 'Logged in');
+  dispatcher.send('Daily check', [], login.id, 'auto');
+  turn('Checked.');
+  assert.equal(login.replies?.length, 1);
+  dispatcher.send(withReply({ who: 'Dispatcher', quote: login.text }, 'It worked'), [], login.id);
+  assert.equal(login.replies, undefined);
+  assert.doesNotMatch(sent.at(-1)!, /\[Open reply buttons\]/);
+  turn('Good.');
+});
+
+test('close_replies: no answer without the user\'s message in the turn, and moot buttons go at any time (T-0871)', () => {
+  store.data.chat = [];
+  const login = asks('Log in, please.', 'Logged in');
+  assert.match(dispatcher.closeReplies(login.id, true) ?? '', /Only a message from the user in this turn/);
+  assert.equal(login.replies?.length, 1);
+  assert.equal(dispatcher.closeReplies(login.id, false), null);
+  assert.equal(login.replies, undefined);
+});
+
+test('reply buttons go under the turn\'s last message, and under none of a turn that failed, posted a card or asked wrongly (T-0871)', () => {
+  store.data.decisions = [];
+  store.data.chat = [];
+  dispatcher.send('Go');
+  dispatcher.suggestReplies([{ label: 'Done' }]);
+  const s = dispatcher.session as unknown as { handle(m: unknown): void };
+  s.handle({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Looking.' }] } });
+  turn('Please check it.');
+  assert.deepEqual(store.data.chat.filter((c) => c.replies).map((c) => c.text), ['Please check it.']);
+  dispatcher.send('Go');
+  dispatcher.postDecision({ question: 'Merge?', options: ['Yes', 'No'] });
+  assert.match(dispatcher.suggestReplies([{ label: 'Yes' }]) ?? '', /decision card/);
+  turn('Asked.');
+  dispatcher.send('Go');
+  assert.match(dispatcher.suggestReplies([{ label: 'x'.repeat(99) }]) ?? '', /longer/);
+  turn('Hm.');
+  dispatcher.send('Go');
+  dispatcher.suggestReplies([{ label: 'Broken' }]);
+  s.handle({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Half' }] } });
+  dispatcher.close();
+  dispatcher.send('Go');
+  turn('Whole.');
+  assert.deepEqual(store.data.chat.filter((c) => c.replies).map((c) => c.text), ['Please check it.']);
+  dispatcher.clear();
+  assert.equal(store.data.chat.filter((c) => c.replies).length, 0, 'a cleared conversation leaves none');
+});
+
+test('reply buttons of a turn that never ended go nowhere, and what it said still reaches the phone (T-0871)', () => {
+  store.data.decisions = [];
+  store.data.chat = [];
+  const s = () => dispatcher.session as unknown as { busy: boolean; handle(m: unknown): void; ev: { onStatus(st: string, text: string): void; onLimited(): void } };
+  const says = (text: string) => s().handle({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text }] } });
+  const half = (text: string) => { dispatcher.send('Go', [], null, 'telegram'); dispatcher.suggestReplies([{ label: 'Done' }]); says(text); };
+  half('Cut off.');
+  assert.deepEqual(phone, [], 'it waits for the buttons');
+  s().busy = false;
+  s().ev.onStatus('idle', '');
+  s().ev.onLimited();
+  assert.deepEqual(phone, ['Cut off.']);
+  dispatcher.cutOff = false;
+  // The process died: idle, with no end of the turn.
+  half('Died.');
+  s().busy = false;
+  s().ev.onStatus('idle', '');
+  dispatcher.send('Something else', [], null, 'telegram');
+  turn('Sure.');
+  assert.deepEqual(phone, ['Cut off.', 'Died.', 'Sure.']);
+  assert.equal(store.data.chat.filter((c) => c.replies).length, 0);
+});
+
+test('a reply sent before the buttons came answers the message, so none are put on; with no account nothing is answered (T-0871)', () => {
+  store.data.decisions = [];
+  store.data.chat = [];
+  dispatcher.send('Go');
+  dispatcher.suggestReplies([{ label: 'Done' }]);
+  (dispatcher.session as unknown as { handle(m: unknown): void }).handle({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Tell me when.' }] } });
+  dispatcher.send('It is done', [], lastSaid().id);
+  (dispatcher.session as unknown as { ev: { onTurnEnd(r: { queued: boolean }): void } }).ev.onTurnEnd({ queued: true });
+  assert.equal(lastSaid().replies, undefined);
+  turn('Good.');
+  const login = asks('Log in, please.', 'Logged in');
+  const accs = loadSettings().accounts;
+  loadSettings().accounts = [];
+  dispatcher.close();
+  assert.equal(dispatcher.pressReply(login.id, 0), false);
+  assert.equal(login.replies?.length, 1);
+  loadSettings().accounts = accs;
+});
+
 /** A second Claude account for the tests that pin a task to one (T-0334); removed again by `drop`. */
 function teamB(extra: Record<string, unknown> = {}) {
   loadSettings().accounts.push({ id: 'acc-b', label: 'TEAM-B', kind: 'login', plan: 'team', provider: 'claude', fiveHour: { utilization: null, resetsAt: null }, sevenDay: { utilization: null, resetsAt: null }, limitedUntil: null, ...extra } as never);
@@ -906,7 +1049,7 @@ test('dispatcher: the board lists the same tools in the same order after the spl
     'send_to_worker', 'broadcast_instruction', 'ask_worker', 'read_worker', 'stop_worker', 'pause_task',
     'resume_task', 'cancel_task', 'update_task', 'clear_queue', 'start_task', 'reorder_queue', 'schedule_task',
     'create_chain', 'set_merge_policy', 'request_decision', 'close_decision', 'withdraw_decision', 'update_decision',
-    'notify_user', 'run_script', 'remember', 'forget', 'recall', 'search_history', 'task_detail', 'read_result',
+    'suggest_replies', 'close_replies', 'notify_user', 'run_script', 'remember', 'forget', 'recall', 'search_history', 'task_detail', 'read_result',
     'edit_summary', 'repo_status', 'merge_local_branches', 'predict_overlap', 'find_similar_tasks',
     'app_build_status', 'update_app', 'capture_app_screen', 'revert_task', 'compare_task', 'create_automation',
     'list_automations', 'remove_automation', 'start_loop', 'list_loops', 'pause_loop', 'resume_loop', 'stop_loop',

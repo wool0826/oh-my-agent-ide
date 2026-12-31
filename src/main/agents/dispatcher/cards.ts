@@ -159,6 +159,9 @@ export function linkTurn(disp: Dispatcher, msg: string | null, card: string | nu
   for (const d of store.data.decisions) if (disp.turnCards.includes(d.id)) d.msgs = [...(d.msgs ?? []), msg];
 }
 
+/** Why nothing in this turn can be the user's answer to `what`: no message of theirs started it. Null when one did. */
+export const noUserAnswer = (disp: Dispatcher, what: string) => (disp.auto || !disp.turnWords ? `Only a message from the user in this turn answers ${what}.` : null);
+
 /** close_decision: the user's message in this turn answered one of the Dispatcher's open cards. The reason it cannot, or null. */
 export function closeDecision(disp: Dispatcher, id: string, answer?: string): string | null {
   const d = store.data.decisions.find((x) => x.id === id);
@@ -166,7 +169,8 @@ export function closeDecision(disp: Dispatcher, id: string, answer?: string): st
   if (d.status !== 'pending') return `${id} is already answered.`;
   const script = closeRefusal(d, id);
   if (script) return script;
-  if (disp.auto || !disp.turnWords) return 'Only a message from the user in this turn answers a card.';
+  const no = noUserAnswer(disp, 'a card');
+  if (no) return no;
   const ans = answer?.trim() || disp.turnWords;
   answerInChat(d.id, ans);
   // What the turn makes now comes from that answer.

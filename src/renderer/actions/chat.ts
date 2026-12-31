@@ -15,6 +15,7 @@ import { diffAction, foldCode } from '../ui/chatDiff';
 import { copyText } from '../ui/copy';
 import { dropPreset } from '../ui/slash';
 import { openSkills } from '../ui/skills';
+import { pressSuggested } from '../ui/suggested';
 import { askClearContext, olderLog } from '../ui/workers';
 import { flashCard } from '../ui/goto';
 import { closeCtxMenu, openCtxMenu } from '../ui/ctxmenu';
@@ -30,6 +31,7 @@ export async function chatAct(a: string, el: HTMLElement, e: Event, pass: () => 
       $(box === 'chat' ? '#chat-input' : '#ws-input').focus();
       break;
     }
+    case 'suggested': void pressSuggested(el, renderChat); break;
     case 'shell-cwd': pickShellFolder(el); break;
     case 'shell-ask': toggleShellAsk(); break;
     case 'shell-to': pickShellTo(el); break;

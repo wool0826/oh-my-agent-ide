@@ -4,7 +4,7 @@ import { Inbound, type HeldMessage, type InboundDeps } from '../src/main/remote/
 import type { TgMessage, TgUpdate } from '../src/shared/remote';
 import { TG_FILE_MAX } from '../src/shared/remoteFile';
 import type { Decision } from '../src/shared/types';
-import { decisionButtons, remoteChoices } from '../src/shared/remoteDecision';
+import { decisionButtons, remoteChoices, replyButtons } from '../src/shared/remoteDecision';
 import { applyStep, makeParts, partsAnswer, type StepAct } from '../src/shared/decisionParts';
 import { applyDraft } from '../src/shared/opinion';
 
@@ -19,7 +19,7 @@ function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: b
     sent: [] as { text: string; replyTo: string | null; files?: string[] }[], fetched: [] as string[], dropped: [] as string[], answers: [] as { text: string; replyTo?: number; buttons?: unknown }[], flushes: 0, locked: 0, stops: 0,
     decided: [] as [string, string][], acks: [] as [string, string | undefined][], cleared: [] as number[],
     opened: [] as (string | null)[], retried: [] as string[], shown: [] as string[], prompts: [] as [string, string][], redrawn: [] as [number, string, unknown][], steps: [] as [number, number | undefined][],
-    asks: [] as (number | undefined)[], autosOff: [] as string[], bots: [] as string[],
+    suggested: [] as [string, number, number | undefined][], asks: [] as (number | undefined)[], autosOff: [] as string[], bots: [] as string[],
   };
   let requests = o.requests ?? true;
   let buttons = o.buttons ?? true;
@@ -32,6 +32,8 @@ function setup(o: { level?: 'title' | 'summary'; requests?: boolean; buttons?: b
       log.sent.push(files.length ? { text, replyTo, files } : { text, replyTo });
       return { held: !!o.held };
     },
+    // Chat item c-1 has one press left, as the app takes the buttons off with it.
+    pressReply: (id, n, m) => { if (id !== 'c-1' || log.suggested.length) return null; log.suggested.push([id, n, m]); return { held: !!o.held }; },
     files: () => o.files ?? true,
     fetchFile: async (file) => {
       if (o.fetchFail) throw new Error('network');
@@ -128,6 +130,22 @@ test('remoteInbound: a reply to a result goes into its thread; a reply to a deci
   await inbound.handle(msg('yes', { reply: 8 }));
   await inbound.handle(msg('hm', { reply: 9 }));
   assert.deepEqual(log.sent.map((x) => x.replyTo), ['T-0007', null, null]);
+});
+
+test('remoteInbound: a suggested reply is sent once and its buttons go; with requests off it sends nothing (T-0871)', async () => {
+  const [[button]] = replyButtons('c-1', ['Logged in']);
+  const { inbound, log } = setup();
+  await inbound.handle(press(button.data!, 70));
+  await inbound.handle(press(button.data!, 70));
+  assert.deepEqual(log.suggested, [['c-1', 0, 70]]);
+  assert.deepEqual(log.acks.map(([, text]) => text), [undefined, 'tg.r.handled']);
+  assert.deepEqual(log.cleared, [70, 70]);
+  const limited = setup({ held: true });
+  await limited.inbound.handle(press(button.data!, 70));
+  assert.equal(limited.log.acks[0][1], 'tg.r.held', 'it waits for a usage limit, and says so');
+  const off = setup({ requests: false });
+  await off.inbound.handle(press(button.data!, 70));
+  assert.deepEqual([off.log.suggested, off.log.cleared], [[], []]);
 });
 
 test('remoteInbound: with requests off, words and /stop are turned away with a reply; /status still answers', async () => {
