@@ -112,17 +112,19 @@ const PART = JSON.parse(process.env.OMA_E2E_PART || 'null');
 const mine = PART ? inPart(JSON.parse(fs.readFileSync(PART.cut, 'utf8')), PART.i) : () => true;
 // An app has no use for it, nor a run that a flow starts.
 delete process.env.OMA_E2E_PART;
-// One test of its own in every part, which the runner does not count: with no test at all (every flow of the part has
-// another name now) the hooks that close a file's stand-in servers never run, and the process would not end.
-if (PART) test('the part is loaded', () => fs.appendFileSync(PART.done, `${JSON.stringify({ loaded: true })}
-`));
+/**
+ * Stands for a flow of another part, which the runner does not count. With no test at all (every flow of a part has
+ * another name now) the hooks that close a file's stand-in servers would never run, and the process would not end.
+ */
+const elsewhere = (name) => { test(`in another part: ${name}`, () => { fs.appendFileSync(PART.done, `${JSON.stringify({ elsewhere: true })}\n`); }); };
+
 
 /**
  * Runs a flow against a fresh app and always stops it. When it fails, a picture of the window, the page's DOM and
  * the app's logs are saved under failuresDir/<flow name>, and the test output says where.
  */
 export function flow(name, opts, fn) {
-  if (!mine(name)) return;
+  if (!mine(name)) { elsewhere(name); return; }
   test(name, { timeout: TEST_MS }, async () => {
     const from = performance.now();
     let ok = false;

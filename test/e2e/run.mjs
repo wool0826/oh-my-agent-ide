@@ -150,8 +150,9 @@ function runPart(p) {
       children.delete(c);
       const told = (() => { try { return readFlows(fs.readFileSync(done, 'utf8')); } catch { return []; } })();
       const r = { f, code: code ?? 1, out, ms: Date.now() - began, summary: readSummary(out), flows: told.filter((x) => x.name) };
-      // The harness's own test in each part is no flow.
-      if (r.summary && told.some((x) => x.loaded)) r.summary = { ...r.summary, pass: r.summary.pass - 1, tests: r.summary.tests - 1 };
+      // What stands for the flows of the other parts is not counted.
+      const others = told.filter((x) => x.elsewhere).length;
+      if (r.summary) r.summary = { ...r.summary, pass: r.summary.pass - others, tests: r.summary.tests - others };
       resolve(r);
     });
   });
