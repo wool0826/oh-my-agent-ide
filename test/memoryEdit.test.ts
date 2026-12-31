@@ -101,6 +101,12 @@ test('memoryEdit: a refused save says why and what to do (T-0670)', () => {
   assert.match(savedReply({ file: 'repos/a.md', replaced: '- a', from: 'repos/a/ui.md' }).text, /in place of the one in repos\/a\/ui\.md/);
 });
 
+test('memoryEdit: of two entries with the same words in one file a quote names the first, so a repeat can go (T-0877)', () => {
+  const twice = '- Write reports in Korean. _(2026-12-01)_\n- Use pnpm here. _(2026-12-02)_\n- Write reports in Korean. _(2026-12-20)_\n';
+  const e = findEntry(twice, 'Write reports in Korean.');
+  assert.equal(typeof e !== 'string' && e.start, 0);
+});
+
 test('memoryEdit: a quote is looked up over several files, and one that fits two of them names none (T-0670)', () => {
   const ui = '# ui\n\n- Icons are SF style, never emoji. _(2026-12-01)_\n';
   const r = findEntryIn([FILE, ui], 'Icons are SF style, never emoji.');

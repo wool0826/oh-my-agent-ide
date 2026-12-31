@@ -4,6 +4,8 @@ export interface IdeSkillAt {
   memory: string;
   /** The copy of it made just before a command that `backsUp`; '' for the others. */
   backup: string;
+  /** What no tool of the Dispatcher's tells it (boardLines); empty but for /status. */
+  board: string[];
 }
 
 /** A command that comes with the app (shared/ideSkills.ts): what the Dispatcher is told to do when the user runs it. */

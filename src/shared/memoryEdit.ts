@@ -82,7 +82,8 @@ export function findEntryIn(texts: string[], quote: string): { at: number; e: En
   if (q.length < MIN_QUOTE) return 'none';
   const all = texts.flatMap((text, at) => fileEntries(text).map((e) => ({ at, e, b: entryBody(e.text) })));
   const exact = all.filter(({ b }) => b === q || b.includes(q) || (b.length >= MIN_QUOTE && q.includes(b)));
-  if (exact.length === 1) return { at: exact[0].at, e: exact[0].e };
+  // The same words twice in one file: either is the one meant, so the older goes and a repeat can be taken out (T-0877).
+  if (exact.length && exact.every((x) => x.at === exact[0].at && x.b === exact[0].b)) return { at: exact[0].at, e: exact[0].e };
   const pool = exact.length ? exact : all;
   const scored = pool.map((x) => ({ ...x, s: both(q, x.b) })).filter((x) => x.s >= MATCH_WORDS).sort((a, b) => b.s - a.s);
   if (!scored.length) return exact.length ? 'many' : 'none';

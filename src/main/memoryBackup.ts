@@ -13,6 +13,14 @@ function files(dir: string, rel = ''): string[] {
   });
 }
 
+/** The folder of the last whole copy; '' when there is none. The app's copies of single files are beside them. */
+export function newestBackup(): string {
+  let all: fs.Dirent[];
+  try { all = fs.readdirSync(paths().backups, { withFileTypes: true }); } catch { return ''; }
+  const last = all.filter((e) => e.isDirectory() && e.name.startsWith('memory-')).map((e) => e.name).sort().at(-1);
+  return last ? path.join(paths().backups, last) : '';
+}
+
 /**
  * Copies the whole memory folder to data/backups/memory-<time>, where recall does not look, and reads each copy back
  * (T-0877). Returns the copy's folder; throws when a file could not be read or its copy differs, and leaves no half

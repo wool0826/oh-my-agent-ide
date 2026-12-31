@@ -5,7 +5,7 @@ export const memoryCompact: IdeSkill = {
   backsUp: true,
   steps: ({ memory, backup }) => [
     `Have the records of past tasks and decisions in IDE memory made shorter: tasks/*.md and decisions/*.md in ${memory}. The app has just copied the whole folder to ${backup}.`,
-    '1. Look at how long the files are. Post one request_decision with needs_user true: what would be compacted (files, entries, characters), and whether to start. When there is little to gain, say so and post no card.',
+    '1. Look at how long the files are. Post one request_decision with needs_user true and ide_command memory-compact: what would be compacted (files, entries, characters), what the user added, and whether to start. When there is little to gain, say so and post no card.',
     '2. Only after the user\'s own answer to start, create one task with create_task (kind other, no repo) whose prompt holds the folder, the copy, what the user added and all the rules below, word for word. An answer taken for them while they are away does not count.',
     'Rules for the task:',
     `- Before anything else, compare the copy in ${backup} with the folder file by file. Without a whole copy, change nothing and report it. Entries the app added since are fine.`,

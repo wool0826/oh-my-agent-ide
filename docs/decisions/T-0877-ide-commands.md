@@ -22,9 +22,16 @@
 6. **What is removed or reworded waits for the user's own answer on a card.**
    - `/memory-tidy` changes only what the card's answer allows; an answer given for the user while Away is not one.
    - `/memory-compact` starts a Worker's task after the card, as the Dispatcher cannot write the records itself.
-     Its rules are those of T-0876, which was done by hand: about 230,000 characters became 50,000, and of 47 searches
+   - The card keeps its command (`ide_command`), so only the user can answer it. The rules, the copy's path and what the
+     card proposed are told again with the answer: it may come the next day, to a session that has not heard them.
+   - The compaction rules are those of T-0876, which was done by hand: about 230,000 characters became 50,000, and of 47 searches
      compared, 11 found their entry higher, 34 the same and 2 worse. What it learned is in them (searches chosen before
      the first draft, reverts checked in git, `.moved.md` left alone).
 7. **On the phone `/status` stays the app's own answer.**
    - It needs no Dispatcher turn. The two memory commands reach the Dispatcher there without new code, as Telegram's
-     command reader takes no name with a hyphen; `/help` lists them.
+     command reader takes no name with a hyphen; `/help` lists them. Held messages sent with `/run` go as one turn, but
+     a command among them goes by itself.
+8. **`/status` is told the open decisions and the merge queue with the command.**
+   - No tool of the Dispatcher's shows them. Rejected: a new board tool, which every turn would carry for one command.
+9. **`forget` and `remember` take the first of two entries with the same words in one file.**
+   - Before, they refused as unsure, so the plainest repeat could not be tidied. Over two files they still refuse.

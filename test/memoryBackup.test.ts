@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { startIdeSkill } from '../src/main/ideSkills';
-import { backupMemory } from '../src/main/memoryBackup';
+import { ideCardOf, startIdeSkill } from '../src/main/ideSkills';
+import { backupMemory, newestBackup } from '../src/main/memoryBackup';
 import { paths } from '../src/main/paths';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-membackup-'));
@@ -46,7 +46,11 @@ test('memoryBackup: a command that changes memory starts with a copy, the others
   assert.equal(copies().length, n);
   const note = startIdeSkill('/memory-tidy only ui');
   assert.equal(copies().length, n + 1);
-  assert.ok(copies().some((c) => note.includes(path.join(paths().backups, c))));
+  // A card of the command keeps that copy; the app's copies of single files are not one.
+  fs.writeFileSync(path.join(paths().backups, 'memory-preferences-2099.md'), 'x');
+  assert.ok(note.includes(newestBackup()));
+  assert.deepEqual(ideCardOf('memory-tidy'), { name: 'memory-tidy', backup: newestBackup() });
+  assert.equal(ideCardOf(undefined), null);
 });
 
 test('memoryBackup: when a file cannot be copied the command does not start and no half copy stays', (t) => {

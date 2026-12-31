@@ -26,6 +26,34 @@ export function ideSkillText(value: string, at: { start: number; query: string }
   return rest ? `/${name} ${rest}` : `/${name}`;
 }
 
+/** The commands that ask on a card first: request_decision's `ide_command`. */
+export const CARD_COMMANDS = ['memory-tidy', 'memory-compact'] as const satisfies readonly IdeSkillName[];
+
+/** Messages held on the phone as the turns they go in: one for those in a row, a command's by itself. */
+export function heldTurns<T extends { text: string }>(list: readonly T[]): T[][] {
+  const out: T[][] = [];
+  let open = false;
+  for (const x of list) {
+    const command = !!ideSkillOf(x.text);
+    if (open && !command) out.at(-1)!.push(x);
+    else out.push([x]);
+    open = !command;
+  }
+  return out;
+}
+
+/**
+ * Said with the user's answer to a command's card: its rules and what the card proposed, which a session that began after
+ * the card (the next day, another model) has not heard. `detail`: the card's context.
+ */
+export function ideCardText(name: IdeSkillName, at: IdeSkillAt, detail: string): string {
+  return [
+    `This card was from /${name}. The command's rules follow again. Go on after the step that posts the card, with the copy it names: do not start over, and do not post the card again.`,
+    ideSkillNote(name, at),
+    ...(detail.trim() ? ['[What the card said]', detail.trim(), '[End of what the card said]'] : []),
+  ].join('\n');
+}
+
 /** What the Dispatcher hears before the user's message. */
 export function ideSkillNote(name: IdeSkillName, at: IdeSkillAt): string {
   return [
