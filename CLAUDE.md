@@ -87,8 +87,10 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
 - **Settings.** A setting is one row in `src/shared/settingsTable.ts` (type, default, clean-up; T-0640). The defaults,
   the clean-up of a stored file and `SettingsView` come from it; nothing in `src/main/settings.ts` lists settings.
   Its `row` there (control, id, section, label; `src/shared/settingsRow.ts`, T-0639) draws it on the Settings screen and
-  reads it back, so a new setting needs its table row and its label texts only. The markup is in
+  reads it back, so a new setting needs its table row, its label texts and its line in `src/shared/settingsAccess.ts`
+  only: whether the Dispatcher may change it (`now`, on a `card`, or not at all: `window`; T-0881). The markup is in
   `src/renderer/ui/settingsRows.ts`; a pane adds by hand only what is special (`sectionRows(section, st, { key: … })`).
+  Settings are saved through `src/main/settingsSave.ts`, which also does what follows from a change.
 - **IPC.** A channel the window calls goes into its area file under `src/main/ipc/` (chat, decisions, workers, repos,
   memory, settings, tools, app; e2e hooks in `e2e.ts`) through `handle()`; `src/main/index.ts` only wires them up.
 - **Workers.** `src/main/agents/workers.ts` holds the Workers' state, their sessions and the public methods; what they
@@ -98,7 +100,10 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
   goes into its role file under `src/main/agents/dispatcher/` (prompt, session, turns, news, cards, tasks, lines;
   T-0588) as a function that takes the Dispatcher first and calls back through its methods, never by importing
   `dispatcher.ts` for more than its type (`npm test` checks). Its tools are in `src/main/agents/board/` by group, listed
-  by `board/list.ts` in the order of `board/order.ts`.
+  by `board/list.ts` in the order of `board/order.ts`. A tool that changes something of the user's calls the function the
+  window's IPC calls, and asks `needsWord` (`board/word.ts`) first. A command to keep, a removal or a guarded value is
+  posted with `askChange` and put in place by the user's own press only (`src/shared/changeCard.ts`, `src/main/changeCard.ts`;
+  T-0881). Permissions, Away, sign-ins and secrets get no tool.
 - **Loops.** Work repeated in rounds (T-0686) is an automation with a `loop`: what it does next, its limits and what the
   Dispatcher is told are in `src/shared/loops.ts`, carried out by `src/main/loops.ts`; its tools are in `agents/board/loops.ts`.
   A task's `loop` says which round it belongs to. The window reads `state.loops` (`LoopView`):

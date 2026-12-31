@@ -61,7 +61,8 @@ export function userAnswer(id: string, ans: string, via?: 'telegram', inChat = f
   update?.start();
   // Permissions, plans approved as they were and other bare yes-or-no answers stay out of memory (decisionMemory.ts).
   if (worthRemembering(d)) remember('decision', `${d.workerId ?? 'Dispatcher'}: ${oneLine(d.title, 160)} → ${shown}`);
-  suggestFromDecision(d);
+  // A press on a proposed change says nothing to remember; words written with it may.
+  if (!d.change || say.trim()) suggestFromDecision(d);
 }
 
 /**

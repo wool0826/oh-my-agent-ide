@@ -49,6 +49,29 @@ flow('another repository picked shows its own settings, and Save never writes th
   assert.deepEqual(await saved(app, 'alpha'), alpha, 'alpha is as it was');
 });
 
+flow('commands the Dispatcher proposes are saved by the press on their card only, and the panel shows them (T-0881)', { repos: ['alpha', 'beta'] }, async (app) => {
+  const card = '#chat-tray .dec';
+  const ask = { changes: [{ repo: 'alpha', description: 'First', setup: 'npm ci\nnpm run build', run: 'npm start' }, { repo: 'beta', setup: `node tools/prepare.mjs ${'--with-a-long-option '.repeat(8).trim()}` }] };
+  await app.say(`@fake board repo_settings ${JSON.stringify(ask)}`);
+  await app.until(`!!document.querySelector('${card}')`, 'the card of the change');
+  assert.deepEqual(await saved(app, 'alpha'), ['First', '', '', '', '']);
+  for (const width of [900, 1280]) {
+    await app.size(width);
+    for (const theme of ['light', 'dark']) {
+      await app.evaluate(`document.documentElement.dataset.theme = '${theme}'; return 1;`);
+      const wide = await app.evaluate(`const c = document.querySelector('${card}').getBoundingClientRect(); return [document.documentElement.scrollWidth > innerWidth, c.left < 0, c.right > innerWidth, [...document.querySelectorAll('${card} button')].some((b) => b.getBoundingClientRect().right > c.right)];`);
+      assert.deepEqual(wide, [false, false, false, false], `${theme} at ${width}`);
+    }
+  }
+  assert.match(await app.evaluate(`return document.querySelector('${card}').textContent;`), /npm ci\s+npm run build[\s\S]*npm start[\s\S]*node tools\/prepare\.mjs/);
+  await app.click(`${card} [data-action="answer"]`);
+  await app.until(`!document.querySelector('${card}')`, 'the card answered');
+  assert.deepEqual(await saved(app, 'alpha'), ['First', 'npm ci\nnpm run build', 'npm start', '', '']);
+  await openRepos(app);
+  await pick(app, 'alpha');
+  assert.deepEqual((await shown(app)).slice(0, 3), ['First', 'npm ci\nnpm run build', 'npm start']);
+});
+
 flow('text typed in a repository\'s fields stays while its panel is drawn again (T-0628)', { repos: ['alpha', 'beta'] }, async (app) => {
   await openRepos(app);
   await pick(app, 'alpha');

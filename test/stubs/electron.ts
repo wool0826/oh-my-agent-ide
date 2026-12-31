@@ -28,5 +28,7 @@ export const protocol = { handle() {}, registerSchemesAsPrivileged() {} };
 
 export const session = { fromPartition: () => ({ setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, on() {} }) };
 
+export const nativeTheme = { shouldUseDarkColors: true };
+
 // Only imported by what a test bundles, never called in one.
-export const dialog = {}, ipcMain = {}, net = {}, screen = {}, shell = {}, systemPreferences = {};
+export const dialog = {}, globalShortcut = {}, ipcMain = {}, net = {}, screen = {}, shell = {}, systemPreferences = {};

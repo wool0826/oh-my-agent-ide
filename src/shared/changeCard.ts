@@ -61,7 +61,7 @@ export function askCode(say: Say, ask: ChangeAsk): string {
   const many = ask.items.length > 1;
   return ask.items.map((c) => {
     if (c.kind === 'setting') return `${c.key}: ${shownValue(c.from)} → ${shownValue(c.to)}`;
-    if (c.kind === 'repoRemove') return `${c.repo}\n${c.from}`;
+    if (c.kind === 'repoRemove') return `${c.repo}\n${redactCommand(c.from)}`;
     if (c.kind === 'script') return c.to ?? redactCommand(c.from ?? '');
     const body = c.to || say('change.cleared', { was: redactCommand(c.from) });
     return many ? `# ${c.repo} · ${say(c.field === 'run' ? 'repo.run' : 'repo.setup')}\n${body}` : body;
