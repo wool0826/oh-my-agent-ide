@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error -- a plain script of the e2e runner, no types
-import { BUSY, CARRY_MS, FIRST_MS, MAX_JOBS, STALE_MS, badOptions, busyShare, carriedOver, carryFile, carryRecord, defaultJobs, givesWay, hasRoom, lockName, markerLive, markerPid, passedWhole, queueFlags, standsBack, flowCount, freeSlot, holderLive, jobCount, jobsAsked, slotCount, pickFiles, readSummary, total, withoutSummary } from './e2e/pool.mjs';
+import { BUSY, CARRY_MS, FIRST_MS, MAX_JOBS, STALE_MS, UNIT_WAIT_MS, badOptions, busyShare, carriedOver, carryFile, carryRecord, defaultJobs, givesWay, hasRoom, lockName, markerLive, markerPid, passedWhole, queueFlags, standsBack, flowCount, freeSlot, holderLive, jobCount, jobsAsked, slotCount, pickFiles, readSummary, total, withoutSummary } from './e2e/pool.mjs';
 
 const ALL = ['chat.e2e.mjs', 'mergeQueue.e2e.mjs', 'visual.e2e.mjs', 'harness.mjs', 'pool.mjs'];
 
@@ -84,9 +84,13 @@ test('e2e pool: the run ends with one summary line over all files', () => {
 
 test('e2e pool: the run of the merge queue goes first: the other runs start no new file, and it has slots of its own (T-0699)', () => {
   // While a run that goes first has files left to start, the others start none.
-  assert.equal(standsBack(false, 1), true);
-  assert.equal(standsBack(false, 0), false);
-  assert.equal(standsBack(true, 1), false);
+  assert.equal(standsBack(false, { e2e: 1, unit: 0 }), true);
+  assert.equal(standsBack(false, { e2e: 0, unit: 0 }), false);
+  assert.equal(standsBack(true, { e2e: 1, unit: 1 }), false);
+  // For an npm test too, but not for ever when one follows the other (T-0896).
+  assert.equal(standsBack(false, { e2e: 0, unit: 1 }, UNIT_WAIT_MS - 1), true);
+  assert.equal(standsBack(false, { e2e: 0, unit: 1 }, UNIT_WAIT_MS), false);
+  assert.equal(standsBack(false, { e2e: 1, unit: 1 }, UNIT_WAIT_MS), true);
   // It has slots of its own, so it never waits for a run that does not know it goes first.
   assert.deepEqual([lockName(false, 2), lockName(true, 2)], ['2.lock', 'first2.lock']);
 });

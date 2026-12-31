@@ -112,11 +112,21 @@ const othersWait = () => markers('wait').some((m) => m.ageMs < 3_000);
  * (goesFirst.mjs). `unplaced`: files taken from the list that have no slot yet.
  */
 let unplaced = 0;
-const firstRuns = () => markers('first').filter((m) => markerLive(m, pidAlive));
-/** Those that take e2e slots too: not an `npm test`. */
-const firstE2e = () => firstRuns().filter((m) => { try { return fs.readFileSync(path.join(SLOTS, m.f), 'utf8') !== 'npm test'; } catch { return false; } }).length;
-const shares = () => givesWay(first, othersWait(), firstE2e());
-const standBack = () => standsBack(first, firstRuns().length);
+const firstRuns = () => {
+  const n = { e2e: 0, unit: 0 };
+  for (const m of markers('first').filter((x) => markerLive(x, pidAlive))) {
+    try { n[fs.readFileSync(path.join(SLOTS, m.f), 'utf8') === 'npm test' ? 'unit' : 'e2e']++; } catch { /* just ended */ }
+  }
+  return n;
+};
+const shares = () => givesWay(first, othersWait(), firstRuns().e2e);
+/** How long this run has stood back for `npm test` runs alone, counted once for all its workers. */
+let unitWait = 0, unitLook = 0;
+const standBack = () => {
+  const runs = firstRuns(), back = standsBack(first, runs, unitWait), now = Date.now();
+  if (back && !runs.e2e) { if (now - unitLook < 2_000) unitWait += now - unitLook; unitLook = now; }
+  return back;
+};
 // Markers of runs that were killed (no chance to remove them) go with the next run.
 for (const m of [...markers('wait'), ...markers('first')]) if (!pidAlive(m.pid)) drop(path.join(SLOTS, m.f));
 const firstLook = first ? goesFirst(() => order.length + unplaced > 0) : () => {};

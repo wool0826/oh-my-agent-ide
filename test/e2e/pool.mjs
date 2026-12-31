@@ -97,8 +97,11 @@ export const markerPid = (name) => Number(/^(?:first|wait)-(\d+)$/.exec(name)?.[
  * waits for it and it has a time limit. It has slots of its own (lockName), so it never waits for a Worker's run, and
  * the other runs start no new file while it has files left to start: their files that run now end by themselves, and
  * the PC is back to its number of windows. Runs that go first share their slots among themselves.
+ * An `npm test` goes first too (T-0896), but takes no part of the queue: one after the other could hold a run back for
+ * ever, so a run stands back for them for UNIT_WAIT_MS in all (`waitedMs`), and then goes on beside them by hasRoom().
  */
-export const standsBack = (first, firstRuns) => !first && firstRuns > 0;
+export const UNIT_WAIT_MS = 5 * 60_000;
+export const standsBack = (first, { e2e, unit }, waitedMs = 0) => !first && (e2e > 0 || (unit > 0 && waitedMs < UNIT_WAIT_MS));
 /**
  * Whether a run pauses after a file so that another gets the slot it gave back: an ordinary run when another one
  * waits, a run that goes first when another run goes first too (two apps on one PC), so they share the queue's slots.
