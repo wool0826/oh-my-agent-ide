@@ -108,6 +108,39 @@ flow('Merge in a thread scrolled up asks in place, and once confirmed never read
   assert.ok(!labels.slice(1).includes('Merge'), `after the question the button never says Merge again: ${labels.join(' → ')}`);
 });
 
+flow("a PR's line keeps the height of its chip in every state of its merge (T-0882)", { repos: ['demo'] }, async (app) => {
+  const pr = (n) => `https://github.com/o/demo/pull/${n}`;
+  const check = (conclusion) => [conclusion ? { name: 'test', status: 'COMPLETED', conclusion } : { name: 'test', status: 'IN_PROGRESS' }];
+  const ready = { reviewDecision: 'APPROVED', mergeable: 'MERGEABLE', checks: check('SUCCESS') };
+  // Every part of a line as high as the chip, in the chat's cards and the inbox's rows; in the chat, where all fit on
+  // one line, also on the chip's centre, and the line no higher than the chip.
+  const same = async (state) => assert.deepEqual(await app.evaluate(`const box = (e) => { const b = e.getBoundingClientRect(); return [b.height, (b.top + b.bottom) / 2]; };
+    const off = (a, b) => Math.abs(a - b) > .5;
+    return [...document.querySelectorAll('.rsec-prs .prs')].flatMap((r) => {
+      const [h, mid] = box(r.querySelector('.prchip')), chat = !!r.closest('#chat-thread');
+      return [...r.querySelectorAll('.prst > *'), ...(chat ? [r] : [])].filter((e) => off(box(e)[0], h) || (chat && off(box(e)[1], mid))).map((e) => e.className + ' "' + e.textContent + '" ' + box(e) + ' beside ' + [h, mid]);
+    });`), [], state);
+  for (const n of [1, 2, 3]) await app.ghPr(pr(n), { ...ready, ...(n === 2 ? { afterUpdate: { checks: check() } } : {}) });
+  await app.say([1, 2, 3].map((n) => `@fake task demo Change ${n}\n@@fake write file${n}.txt ${n}\n@@fake commit Change ${n}\n@@fake pr ${pr(n)}\n@@fake result Changed ${n}.`).join('\n'));
+  await app.until("await window.ide.call('pr:check'); return document.querySelectorAll('#chat-thread .prmerge:not(.wait)').length === 3;", 'the three Merge buttons');
+  await same('ready');
+  await app.press('#chat-thread .prmerge');
+  await app.until("!!document.querySelector('#chat-thread .prmerge.sure')", 'the question before merging');
+  await same('asked');
+  await app.ghPr(pr(1), { reviewDecision: 'REVIEW_REQUIRED' });
+  await app.ghPr(pr(2), { checks: check() });
+  await app.ghPr(pr(3), { reviewDecision: 'REVIEW_REQUIRED', checks: check() });
+  await app.until("await window.ide.call('pr:check'); return document.querySelectorAll('#chat-thread .prmerge.wait').length === 3;", 'the three PRs waiting');
+  await same('waiting for approval and checks');
+  // One merges, the next takes the base in and waits for its checks, the last is in line behind it.
+  for (const n of [1, 2, 3]) await app.ghPr(pr(n), ready);
+  await app.until("await window.ide.call('pr:check'); return document.querySelector('[data-action=\"pr-merge-all\"]')?.textContent === 'Merge 3';", '"Merge 3" in the sidebar');
+  await app.click('[data-action="pr-merge-all"]');
+  await app.click('[data-action="pr-merge-all"]');
+  await app.until("await window.ide.call('mq:run'); return document.querySelector('#chat-thread .prmerge.going + .mwait')?.textContent === '#2 in line' && document.querySelectorAll('#chat-thread .prmerge').length === 2;", 'one merged, one at its checks, one in line');
+  await same('merged, checks and in line');
+});
+
 flow('"Merge N" merges every ready PR from the sidebar', { repos: ['demo'] }, async (app) => {
   const one = (n) => `@fake task demo Change ${n}\n@@fake write file${n}.txt ${n}\n@@fake commit Change ${n}\n@@fake pr https://github.com/o/demo/pull/${n}\n@@fake result Changed ${n}.`;
   await app.say(`${one(1)}\n${one(2)}`);
