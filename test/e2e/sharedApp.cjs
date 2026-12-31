@@ -72,6 +72,9 @@ if (process.type === 'browser') {
     const listen = net.Server.prototype.listen;
     net.Server.prototype.listen = function (...a) { mine()?.undo.push(() => { if (this.listening) this.close(); }); return listen.apply(this, a); };
 
+    // A thread's own time limit is a timer of the run, which no longer counts then.
+    process.on('worker', (w) => { mine()?.undo.push(() => { void w.terminate(); }); });
+
     // An app that gives up on itself would come back as a process no test knows of.
     e.app.relaunch = () => {};
     // An app with no window and nobody who listens for that would quit between two flows.
