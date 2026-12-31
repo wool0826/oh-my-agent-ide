@@ -36,3 +36,5 @@
      stays in watch mode. Stop or `q` ends it.
    - On Windows a run stopped or ended with Ctrl+C leaves its console host until the app quits, as a closed tab of the side
      terminal does: node-pty can close a console only while its first process is there.
+   - On Linux the PTY host was seen stuck in a few tries with `cat` waiting for input, most likely because newer versions of
+     `cat` hold the pipe's lock while they wait on the terminal. Not seen again in several hundred tries, and not proven.

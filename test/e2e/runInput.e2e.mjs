@@ -91,6 +91,21 @@ flow('a password typed for a run is masked and is in no file, log or message', {
   assert.ok(!(await app.evaluate('return document.documentElement.outerHTML;')).includes(SECRET), 'not on the page');
 });
 
+flow('half a password stays masked while the run prints, and is hidden far up in a long output too', {}, async (app) => {
+  await run(app, program(app, 'late.cjs', `${ASK} const fs = require('fs');
+    const t = setInterval(() => { if (fs.existsSync('go')) { clearInterval(t); console.log('meanwhile'); } }, 50);
+    (async () => { const a = await ask('Password: '); console.log(['is ' + a, ...Array.from({ length: 150 }, (_, i) => 'l' + i)].join(String.fromCharCode(10))); r.close(); })();`));
+  await asks(app, 'Password: ');
+  await app.cdp('Input.insertText', { text: 'hunter2' });
+  fs.writeFileSync(path.join(app.home, 'go'), '');
+  await app.until(`${OUT}.includes('meanwhile')`, 'what it printed meanwhile', 30_000, OUT);
+  assert.deepEqual(await app.evaluate(`const f = ${FIELD}; return [f.type, f.value];`), ['password', 'hunter2']);
+  await answer(app, '-Zq9');
+  await over(app);
+  const { out } = await lastRun(app);
+  assert.ok(out.includes('is ••••') && out.includes('l149') && !out.includes('hunter2'), out.slice(0, 200));
+});
+
 flow('a command that never asks prints what it printed without a terminal, and takes no focus', {}, async (app) => {
   const line = program(app, 'plain.cjs', "console.log([process.stdout.isTTY, process.stderr.isTTY].join()); for (let i = 0; i < 300; i++) console.log('line ' + i + ' ' + 'x'.repeat(200)); process.stdout.write('no break');");
   await run(app, line);

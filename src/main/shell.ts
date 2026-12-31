@@ -14,7 +14,7 @@ import { nowIso } from './util';
 import type { PtyJob, PtyJobEvents, PtyJobSpec } from './pty';
 import type { RunPipe } from './ptyHost';
 import { loadSettings } from './settings';
-import { dropRcNoise, errRows, lineCount, markErr, shellArgs, SHELL_KEEP, SHELL_MAX, tailLines, type ShellSpawn } from '../shared/shell';
+import { dropRcNoise, errRows, lineCount, markErr, shellArgs, SHELL_KEEP, SHELL_KEEP_CHARS, SHELL_MAX, tailLines, type ShellSpawn } from '../shared/shell';
 import { answerable, asksOnScreen, dropEcho, hideSecrets, holdSecret, isRunKey, runAsks, runKeyBytes } from '../shared/shellInput';
 import { RunScreen, TtyText, WholeCodes } from '../shared/runScreen';
 import { RELAY_DISPATCHER, headBranch, relayLog, relayMessage, settleRun, startRelay, validRelay, worktreePlace, type RelayState, type RelayWorker } from '../shared/shellRelay';
@@ -108,12 +108,11 @@ class RunOutput {
     // The line this chunk starts on (the one being written, or the next).
     const from = s.line;
     s.write(text, moves);
-    if (this.secrets.length) s.edit((tail) => hideSecrets(tail, this.secrets));
     if (err) {
       const to = s.out.endsWith('\n') ? s.breaks - 1 : s.breaks;
       if (to >= from) this.errAbs = markErr(this.errAbs, from, to, Math.max(0, s.breaks - SHELL_KEEP - 1));
     }
-    this.show(holdSecret(s.out, this.secrets));
+    this.show(true);
     if (!moves) return;
     const asks = runAsks(s.out, menu || s.moved);
     if (asks) this.run.asks = asks; else delete this.run.asks;
@@ -135,15 +134,22 @@ class RunOutput {
   /** The run is over; `note` is why it could not start. */
   end(note?: string) {
     if (note) this.screen.write(`${note}\n`);
-    this.show(this.screen.out);
+    this.show(false);
     this.run.lines = Math.max(this.run.lines, lineCount(this.screen.out));
     // Why it could not start is an error line too: the last one.
     if (note) this.run.err = [...new Set([...(this.run.err ?? []), lineCount(this.run.out) - 1])];
     this.secrets = [];
   }
 
-  private show(out: string) {
-    const { run, screen: s } = this;
+  /** Puts the output's end on the run, all of it without the secrets; `more`: some may still come. */
+  private show(more: boolean) {
+    const { run, screen: s, secrets } = this;
+    let out = s.out;
+    if (secrets.length) {
+      // More than is kept, so none is cut in two where the kept end starts.
+      out = hideSecrets(out.slice(-4 * SHELL_KEEP_CHARS), secrets);
+      if (more) out = holdSecret(out, secrets);
+    }
     run.out = tailLines(out);
     run.lines = s.breaks + (s.out && !s.out.endsWith('\n') ? 1 : 0);
     if (!this.errAbs.length) return;
@@ -249,6 +255,8 @@ function startAnswerable(run: ShellRun, how: ShellSpawn, cwd: string, env: NodeJ
   let job: PtyJob | null = null;
   let instead: Running | null = null;
   let over = false;
+  /** The app quits: what does not end is ended for good sooner. */
+  let quitting = false;
   /** Its own process ended, with this code; only the rest of its output is waited for. */
   let exit: { code: number | null } | null = null;
   let wait: NodeJS.Timeout | undefined;
@@ -321,8 +329,8 @@ function startAnswerable(run: ShellRun, how: ShellSpawn, cwd: string, env: NodeJ
     const line = answerable(how, process.platform, pipes);
     return line && open({ file: line.file, args: line.args, cwd, env: { ...env, ...line.env }, cols: JOB_COLS, rows: JOB_ROWS, pipes }, on);
   };
-  const stopJob = (quit: boolean) => {
-    job!.kill(quit);
+  const stopJob = () => {
+    job!.kill(quitting);
     setTimeout(() => end(null), STOP_WAIT_MS).unref();
   };
   void begin().catch((e: Error) => { log.warn('shell run without a terminal', e.message); return null; }).then((j) => {
@@ -333,7 +341,7 @@ function startAnswerable(run: ShellRun, how: ShellSpawn, cwd: string, env: NodeJ
       return;
     }
     job = j;
-    if (run.stopped) { stopJob(false); return; }
+    if (run.stopped) { stopJob(); return; }
     run.input = true;
     output();
   });
@@ -343,7 +351,8 @@ function startAnswerable(run: ShellRun, how: ShellSpawn, cwd: string, env: NodeJ
       if (over) return;
       if (exit) { if (!quit) end(exit.code); return; }
       run.stopped = true;
-      if (job) stopJob(quit);
+      quitting = quit;
+      if (job) stopJob();
     },
     input(o) {
       if (!job || over || exit) return;

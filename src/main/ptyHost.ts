@@ -135,7 +135,7 @@ function spawn(m: Extract<HostIn, { t: 'spawn' }>, pty: typeof import('node-pty'
     if (job) post({ t: 'data', id: m.id, d }); else tab.batch.push(d);
     if (tab.flow.sent(d.length)) pause(tab, true);
   });
-  p.onExit(({ exitCode }) => {
+  p.onExit(({ exitCode, signal }) => {
     tab.ended = true;
     tab.batch.flush();
     if (job) {
@@ -143,7 +143,8 @@ function spawn(m: Extract<HostIn, { t: 'spawn' }>, pty: typeof import('node-pty'
       if (tab.flow.reset()) for (const s of job.socks) s.resume();
       job.close();
     } else tabs.delete(m.id);
-    post({ t: 'exit', id: m.id, code: exitCode });
+    // One that a signal ended has no code of its own; node-pty says 0, which would read as all well.
+    post({ t: 'exit', id: m.id, code: job && signal ? null : exitCode });
   });
   // The program in the foreground ("vim", or the shell again) names the tab. Only Unix tells it; on Windows it is
   // always the shell.

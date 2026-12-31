@@ -14,7 +14,9 @@ let typingIn = '';
 
 export function runInputHtml(id: string, r: ShellRun) {
   if (!r.running || !r.input) return '';
-  const secret = r.asks === 'secret';
+  // Half a password stays masked when the run prints something meanwhile and no longer reads as asking for one.
+  const was = fieldOf(id);
+  const secret = r.asks === 'secret' || (was?.type === 'password' && !!was.value);
   const label = t(secret ? 'shell.inputSecret' : 'shell.input');
   // Kept as it is while the card is drawn again: its key is the run's.
   return `<div class="sh-answer"><input class="inp" type="${secret ? 'password' : 'text'}" data-keep="run-in-${esc(id)}" data-run-in="${esc(id)}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${label}" aria-label="${esc(t(secret ? 'shell.inputSecretAria' : 'shell.inputAria', { cmd: r.cmd.split('\n')[0] }))}"></div>`;
@@ -57,7 +59,8 @@ async function send(id: string, what: { text?: string; key?: string; secret?: bo
 export function followAsks(th: HTMLElement) {
   const on = document.activeElement as HTMLElement | null;
   const nowhere = !on || on === document.body;
-  if (typingIn && !fieldOf(typingIn)) { typingIn = ''; if (nowhere || th.contains(on)) $('#chat-input').focus(); }
+  // The thread gives the focus of a removed control to its message (keepThreadFocus), never to a field.
+  if (typingIn && !fieldOf(typingIn)) { typingIn = ''; if (nowhere || (th.contains(on) && !on.matches('input, textarea'))) $('#chat-input').focus(); }
   const box = $<HTMLTextAreaElement>('#chat-input');
   const free = nowhere || (on === box && !box.value);
   for (const c of S?.chat ?? []) {

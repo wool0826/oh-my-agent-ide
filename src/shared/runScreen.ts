@@ -69,14 +69,6 @@ export class RunScreen {
     this.breaks += (appendOutput('', text, Infinity).match(/\n/g) ?? []).length;
   }
 
-  /** Changes the last lines without moving the cursor's line (what must not be shown, shellInput.ts). */
-  edit(fn: (tail: string) => string) {
-    const cut = this.tailAt();
-    const tail = this.out.slice(cut);
-    const now = fn(tail);
-    if (now !== tail) this.out = this.out.slice(0, cut) + now;
-  }
-
   private tailAt(): number {
     let at = this.out.length;
     for (let i = 0; i < REACH && at > 0; i++) at = this.out.lastIndexOf('\n', at - 1);
