@@ -370,7 +370,98 @@ flow('the mouse Back button closes the viewer to the list as its back button doe
   assert.equal(await app.evaluate("return !!document.querySelector('#chat-ins .fv .fv-md')"), true, 'the viewer kept');
 });
 
-flow('the Files tab fits a narrow sidebar without a sideways scroll', {}, async (app) => {
+flow('a double press on the Files button shows the list from an open file and keeps the panel open; a single press as before (T-0874)', {}, async (app) => {
+  const files = Array.from({ length: 24 }, (_, i) => {
+    const f = path.join(app.home, `r${String(i).padStart(2, '0')}.md`);
+    fs.writeFileSync(f, `# report ${i}`);
+    return f;
+  });
+  await app.say(['@fake task - Reports', '@@fake result Done.', ...files.map((f) => `@@fake file ${f}`)].join('\n'));
+  await app.until("window.ide.call('state').then((s) => s.tasks.some((t) => t.status === 'done'))", 'the task done');
+  await app.size(1440, 900);
+  const MIN = "document.querySelector('#win').classList.contains('ins-min')";
+  const LIST = `!document.querySelector('#chat-ins .fv') && document.querySelectorAll('${ROWS}').length > 0`;
+  const FILE = "!!document.querySelector('#chat-ins .fv .fv-md')";
+  const FOCUS = "document.activeElement?.id === 'ins-tab-files'";
+  const TOP = "document.querySelector('#chat-ins .ins-body').scrollTop";
+  const apart = async () => { const at = await app.evaluate('return performance.now();'); await app.until(`performance.now() > ${at + 600}`, 'the time of a double press over'); };
+  // Every time the panel is put away is counted, so a flash shows.
+  await app.evaluate(`window.__closed = 0; let was = ${MIN}; new MutationObserver(() => { const now = ${MIN}; if (now && !was) window.__closed++; was = now; }).observe(document.querySelector('#win'), { attributes: true, attributeFilter: ['class'] }); return 1;`);
+  const closed = () => app.evaluate('return window.__closed;');
+  const twice = async () => {
+    await apart();
+    const at = await app.evaluate("const r = document.querySelector('#ins-tab-files').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };");
+    await app.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
+    // Sent together, as the two presses of a hand come faster than a slow machine answers each.
+    await Promise.all([1, 2].flatMap((clickCount) => ['mousePressed', 'mouseReleased'].map((type) => app.cdp('Input.dispatchMouseEvent', { type, ...at, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount }))));
+  };
+  const openFile = async () => {
+    await app.evaluate("const b = document.querySelector('#chat-ins .ins-body'); b.scrollTop = b.scrollHeight; return 1;");
+    await app.click(`${ROWS}[data-path$="r01.md"]`);
+    await app.until(FILE, 'the report in the viewer');
+  };
+  const stays = async (what) => {
+    await apart();
+    assert.equal(await app.evaluate(`return ${LIST} && !${MIN} && ${TOP} === 0;`), true, `the top of the list, open, ${what}`);
+  };
+
+  // From another item: the panel opens on the list.
+  await twice();
+  await app.until(`${LIST} && !${MIN}`, 'the list');
+  await stays('from the inbox');
+
+  // A search the user typed stays.
+  await app.evaluate("const q = document.querySelector('#files-q'); q.value = 'r0'; q.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  await app.until(`document.querySelectorAll('${ROWS}').length === 10`, 'the matches');
+  await openFile();
+  await twice();
+  await app.until(LIST, 'the list from an open file');
+  await stays('from an open file');
+  assert.equal(await app.evaluate("return document.querySelector('#files-q').value;"), 'r0', 'the search kept');
+  assert.equal(await app.evaluate(`return ${FOCUS};`), true, 'the focus on the button');
+
+  // On the list already: it stays open.
+  await twice();
+  await stays('from the list');
+  assert.equal(await closed(), 0, 'never put away on the way');
+
+  // Enter, then Space, twice on the focused button.
+  for (const [code, key, vk] of [['Enter', 'Enter', 13], ['Space', ' ', 32]]) {
+    await openFile();
+    await apart();
+    await app.evaluate("document.querySelector('#ins-tab-files').focus(); return 1;");
+    const text = code === 'Enter' ? '\r' : ' ';
+    await Promise.all([1, 2].flatMap(() => ['keyDown', 'keyUp'].map((type) => app.cdp('Input.dispatchKeyEvent', { type, code, key, windowsVirtualKeyCode: vk, ...(type === 'keyDown' ? { text } : {}) }))));
+    await app.until(LIST, `the list after ${code} twice`);
+    await stays(`after ${code} twice`);
+    assert.equal(await app.evaluate(`return ${FOCUS};`), true, 'the focus on the button');
+  }
+  assert.equal(await closed(), 0, 'never put away by the keyboard either');
+
+  // One press: the panel goes away with the file open, and the next one shows that file again.
+  await openFile();
+  await apart();
+  await app.click('#ins-tab-files');
+  await app.until(MIN, 'the panel put away by one press');
+  await apart();
+  await app.click('#ins-tab-files');
+  await app.until(`!${MIN} && ${FILE}`, 'the file as it was left');
+
+  // Slower than the close waits, still a double press: it ends open on the list.
+  await apart();
+  await app.evaluate(`const press = () => document.querySelector('#ins-tab-files').click(); const win = document.querySelector('#win');
+    new MutationObserver((_, o) => { if (${MIN}) { o.disconnect(); press(); } }).observe(win, { attributes: true, attributeFilter: ['class'] }); press(); return 1;`);
+  await app.until(`${LIST} && !${MIN}`, 'the list after a slow double press');
+  await stays('after a slow double press');
+
+  // The drawer of a narrow window.
+  await app.size(900);
+  await app.until(MIN, 'the drawer closed');
+  await twice();
+  await stays('in the drawer');
+});
+
+flow('the Files tab fits a narrow sidebar without a sideways scroll',{}, async (app) => {
   const dir = path.join(app.home, 'out');
   fs.mkdirSync(dir);
   const long = path.join(dir, `${'a-very-long-file-name-'.repeat(6)}report.md`);

@@ -317,9 +317,13 @@ flow('the right sidebar\'s rail: every item one press away, in groups, with the 
   await app.until("document.querySelectorAll('#chat-ins .res').length === 1 && !document.querySelector('#ins-tab-inbox .count')", 'the result shown and no count');
   await app.click('#ins-tab-files');
   await app.until("!document.querySelector('#win').classList.contains('ins-min') && document.querySelector('#ins-panel')?.getAttribute('aria-labelledby') === 'ins-tab-files'", 'the panel open on Files');
-  // The open item's button again puts the panel away; another item's switches with the panel open (T-0256).
+  // The open item's button again puts the panel away; another item's switches with the panel open (T-0256). Files takes
+  // two quick presses as a double press (T-0874), so each one here comes after that time.
+  const apart = async () => { const at = await app.evaluate('return performance.now();'); await app.until(`performance.now() > ${at + 600}`, 'the time of a double press over'); };
+  await apart();
   await app.click('#ins-tab-files');
   await app.until("document.querySelector('#win').classList.contains('ins-min')", 'the panel put away by its open item');
+  await apart();
   await app.click('#ins-tab-files');
   await app.until("!document.querySelector('#win').classList.contains('ins-min')", 'the panel open again on Files');
   await app.click('#ins-tab-memo');
