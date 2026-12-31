@@ -15,8 +15,8 @@
 .dnote.edit textarea.inp { min-height: 60px; }
 
 /* ---------- merge from the app ---------- */
-/* Among a ready PR's badges: a ghost text button in the badges' line; asked once, it says "Merge it?" in green. */
-.btn.prmerge { margin-block: calc((var(--fs-caption2) * 1.5 - var(--ctl-row)) / 2); font-weight: 600; }
+/* Among a ready PR's badges: a ghost text button in the badges' line, as high as the PR's chip (worker.css); asked once, it says "Merge it?" in green. */
+.btn.prmerge { font-weight: 600; }
 .btn.prmerge:not(.sure) { color: var(--accent-text); }
 /* Confirmed and on its way: where the merge is, with a spinner, in the accent's soft colour (not dimmed like a wait). */
 .btn.prmerge.going, .btn.prmerge.going:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent-text); cursor: default; }
