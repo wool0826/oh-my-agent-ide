@@ -4,10 +4,13 @@
 .mq-head > .row.split { align-items: flex-start; }
 .mq-head > .row.split .row-act { margin-top: var(--space-4); }
 .mq-then { display: flex; align-items: flex-start; gap: var(--space-4); min-width: 0; font-size: var(--fs-caption2); line-height: var(--lh-ui); color: var(--warning-text); }
-.mq-then .ic { margin-top: 1px; }
+/* Its icon is in the middle of the first line. */
+.mq-then .ic { margin-top: calc((1lh - var(--icon-sm)) / 2); }
 .mq-then .ic, .mq-then .ic svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
 .mq-then > span:last-child { min-width: 0; overflow-wrap: anywhere; }
-.mq-head > .mq-then { margin: 0 var(--space-8) var(--space-6) calc(var(--icon-lg) + var(--space-16)); }
+.mq-head > .mq-then { justify-content: center; margin: 0 var(--space-8) var(--space-4); }
+/* As far from the row above as from the card's border: the margin and the card's padding below. */
+.mq-head > .row + .mq-then { margin-top: var(--space-8); }
 :is(.mq-row, .mq-done) time { flex: none; margin-right: var(--space-4); font-size: var(--fs-caption2); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 /* The time gives way to the row's buttons. */
 .mq-row:is(:hover, :focus-within) time { display: none; }
