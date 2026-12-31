@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { filterCommands, replaceSlash, slashAt } from '../src/shared/slash';
+import type { SkillInfo } from '../src/shared/skills';
+import { filterCommands, replaceSlash, slashAt, slashItems } from '../src/shared/slash';
 
 test('slash: slashAt finds a slash only at the start of a line and before any space', () => {
   assert.deepEqual(slashAt('/', 1), { start: 0, query: '' });
@@ -13,9 +14,16 @@ test('slash: slashAt finds a slash only at the start of a line and before any sp
 });
 
 test('slash: filterCommands keeps the commands that start with the query', () => {
-  assert.deepEqual(filterCommands(''), ['compact', 'new']);
+  assert.deepEqual(filterCommands(''), ['compact', 'new', 'memory-tidy', 'memory-compact', 'status']);
   assert.deepEqual(filterCommands('N'), ['new']);
+  assert.deepEqual(filterCommands('compact'), ['compact']);
+  assert.deepEqual(filterCommands('mem'), ['memory-tidy', 'memory-compact']);
   assert.deepEqual(filterCommands('xyz'), []);
+});
+
+test('slash: a skill with a command\'s name is listed too, under the command', () => {
+  const mine: SkillInfo = { name: 'memory-tidy', description: 'Mine', source: 'personal', path: 'x' };
+  assert.deepEqual(slashItems('memory-tidy', [mine]), ['memory-tidy', mine]);
 });
 
 test('slash: replaceSlash puts the text in place of the slash and its query', () => {

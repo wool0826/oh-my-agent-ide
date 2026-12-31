@@ -214,6 +214,15 @@ test('remoteInbound: waiting messages are kept with the state and still there af
   assert.deepEqual(b.kept.list, []);
 });
 
+test('remoteInbound: /run sends a waiting command of the app by itself (T-0877)', async () => {
+  const old = Math.floor(NOW / 1000) - 3600;
+  const { inbound, log } = setup();
+  for (const text of ['first', '/memory-tidy', 'last']) await inbound.handle(msg(text, { date: old }));
+  await inbound.handle(msg('/run'));
+  assert.deepEqual(log.sent.map((x) => x.text), ['first', '/memory-tidy', 'last']);
+  assert.deepEqual(log.answers.map((a) => a.text).filter((x) => x.startsWith('tg.r.ran')), ['tg.r.ran(3)']);
+});
+
 test('remoteInbound: messages sent while the app was off wait; /run sends them as one, /drop drops them', async () => {
   const old = Math.floor(NOW / 1000) - 3600;
   const a = setup();

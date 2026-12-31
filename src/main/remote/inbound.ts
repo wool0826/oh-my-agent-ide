@@ -5,7 +5,8 @@
 // remote/wire.ts.
 import type { Say } from '../../shared/askWhy';
 import { isStale, type TgCallback, type TgMessage, type TgUpdate } from '../../shared/remote';
-import { InboundLimit, forwardedBlock, heldText, readInbound, writeText, type RemoteCommand } from '../../shared/remoteChat';
+import { heldTurns } from '../../shared/ideSkills';
+import { InboundLimit, forwardedBlock, heldText,readInbound, writeText, type RemoteCommand } from '../../shared/remoteChat';
 import { ALBUM_MAX, ALBUM_SETTLE_MS, pickFile, type PickedFile, type TgAttachment } from '../../shared/remoteFile';
 import { HELD_DROP, HELD_RUN, answersByReply, choiceOf, readPress, remoteChoices, wordsRunScript, type TgButton } from '../../shared/remoteDecision';
 import { helloButtons, type RemoteLevel } from '../../shared/remoteNotice';
@@ -427,10 +428,15 @@ export class Inbound {
         const list = this.stale;
         if (!list.length) return this.tell(say('tg.r.noneHeld'), msg);
         this.clearStale();
-        // One turn for all of them, in the order they were sent; filed under a thread only when they all were.
-        const to = list.every((x) => x.replyTo === list[0].replyTo) ? list[0].replyTo : null;
-        const files = list.flatMap((x) => x.files ?? []);
-        if (!this.pass(list.map((x) => x.text).filter(Boolean).join('\n\n'), to, msg, files)) this.tell(say('tg.r.ran', { n: list.length }), msg);
+        // One turn for all of them, in the order they were sent; filed under a thread only when they all were. A command of
+        // the app (T-0877) goes by itself: the others' words are not its own.
+        let told = false;
+        for (const some of heldTurns(list)) {
+          const to = some.every((x) => x.replyTo === some[0].replyTo) ? some[0].replyTo : null;
+          const files = some.flatMap((x) => x.files ?? []);
+          told = this.pass(some.map((x) => x.text).filter(Boolean).join('\n\n'), to, msg, files) || told;
+        }
+        if (!told) this.tell(say('tg.r.ran', { n: list.length }), msg);
         return;
       }
     }

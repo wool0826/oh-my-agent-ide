@@ -2,6 +2,7 @@
 // Dispatcher's commands (the chat only) and the skills (ui/skills.ts); a skill picked becomes a chip over the composer's
 // text, sent with its next message as its preset (shared/preset.ts). The Worker composer lists the skills (T-0550).
 import { replaceSlash, slashAt, slashItems, type BuiltinCommand } from '../../shared/slash';
+import { ideSkillText, isIdeSkill } from '../../shared/ideSkills';
 import { presetEmpty } from '../../shared/preset';
 import type { MessagePreset } from '../../shared/types';
 import { $, call, closeBtn, esc, t, ui } from './core';
@@ -16,8 +17,10 @@ const input = (box: Box = 'chat') => $<HTMLTextAreaElement>(box === 'chat' ? '#c
 
 // The "/" list.
 
-const COMMAND_ICON: Record<BuiltinCommand, string> = { compact: 'e-compact', new: 's-chat' };
-const COMMAND_LABEL = { compact: 'slash.compact', new: 'slash.new' } as const;
+const COMMAND_ICON: Record<BuiltinCommand, string> = { compact: 'e-compact', new: 's-chat', 'memory-tidy': 's-brain', 'memory-compact': 's-arch', status: 's-board' };
+const COMMAND_LABEL = {
+  compact: 'slash.compact', new: 'slash.new', 'memory-tidy': 'slash.memoryTidy', 'memory-compact': 'slash.memoryCompact', status: 'slash.status',
+} as const satisfies Record<BuiltinCommand, string>;
 
 /** What the chat composer's "/" at the start of a line lists: the matching commands and the skills, the closest first. */
 function slashList(at: { start: number; query: string }): CpopList {
@@ -43,11 +46,15 @@ async function pickSlash(at: { start: number; query: string }, row: CpopRow) {
   const skill = rowSkill(row.id);
   if (skill) { pickTyped(at, skill); return; }
   const el = input();
-  const next = replaceSlash(el.value, at, '');
+  // A command for the IDE goes as a message of its name, with what else is written as what the user adds (T-0877).
+  const name = row.id.slice(2);
+  const run = isIdeSkill(name) ? ideSkillText(el.value, at, name) : null;
+  const next = run === null ? replaceSlash(el.value, at, '') : { value: run, caret: run.length };
   el.value = next.value;
   el.setSelectionRange(next.caret, next.caret);
   picking = true;
   try { el.dispatchEvent(new Event('input', { bubbles: true })); } finally { picking = false; }
+  if (run !== null) { el.form?.requestSubmit(); return; }
   if (row.id === 'c:compact') { await call('dispatcher:compact'); return; }
   // As from the context meter's menu: the Dispatcher's context is gone for good, so it asks first.
   if (row.id === 'c:new') askClearContext();
