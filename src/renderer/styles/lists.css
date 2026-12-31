@@ -86,8 +86,8 @@
 .plan-steps .err { color: var(--danger-text); font-weight: 600; }
 .plan-steps .err i { box-shadow: none; background: var(--danger-soft); color: var(--danger-text); }
 /* PR readiness badges (CI, conflicts, review). <i>, so the span rules of cards don't recolor them. */
-.prst { display: inline-flex; flex-wrap: wrap; gap: var(--space-4); vertical-align: 1px; }
-.prst i { font-style: normal; font-size: var(--fs-caption2); font-weight: 600; line-height: 1.5; padding: 0 var(--space-8); border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-secondary); white-space: nowrap; }
+.prst { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.prst i { display: inline-flex; align-items: center; font-style: normal; font-size: var(--fs-caption2); font-weight: 600; padding-inline: var(--space-8); border-radius: var(--radius-full); background: var(--neutral-soft); color: var(--text-secondary); white-space: nowrap; }
 .prst i.ok { background: var(--success-soft); color: var(--success-text); }
 .prst i.bad { background: var(--danger-soft); color: var(--danger-text); }
 .prst i.run { background: var(--accent-soft); color: var(--accent-text); }
