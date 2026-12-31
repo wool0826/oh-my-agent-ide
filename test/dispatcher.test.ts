@@ -1500,6 +1500,9 @@ test('set_merge_policy: build only is refused without the user\'s word, holds un
     assert.match((await callTool('set_merge_policy', { checks: 'build', repo: 'Solo' })).text, /BUILD ONLY for solo \(since/);
     assert.match((await callTool('set_merge_policy', { checks: 'full', repo: 'SOLO' })).text, /runs every check of its own/);
     assert.deepEqual(store.data.mergePolicy, []);
+    // The queue's kept passes are forgotten on the user's word, for one repository (T-0880).
+    assert.match((await callTool('set_merge_policy', { recheck: true, repo: 'solo' })).text, /The passes kept for solo are forgotten: the next merge runs its checks anew\./);
+    assert.equal((await callTool('set_merge_policy', { recheck: true })).error, true);
     assert.match((await callTool('set_merge_policy', { checks: 'build', repo: 'nope' })).text, /^No such repository: nope/);
     for (const half of [{}, { checks: 'build' }, { repo: '*' }, { waive: true }, { scope: 'today' }]) assert.equal((await callTool('set_merge_policy', half)).error, true, JSON.stringify(half));
   } finally {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checksFor, ciWaivers, clearPolicy, dispatcherPolicyNote, endOfDay, forgetRepo, livePolicies, localPolicyLine, setChecks, setPolicy, waiverFor, waivers, withWaiver, workerPolicyLine, type MergePolicy } from '../src/shared/mergePolicy';
+import { checksFor, ciWaivers, clearPolicy, dispatcherPolicyNote, endOfDay, forgetRepo, livePolicies, setChecks, setPolicy, waiverFor, waivers, withWaiver, workerPolicyLine, type MergePolicy } from '../src/shared/mergePolicy';
 import type { CiWaiver, MergeChecks, PrChecks } from '../src/shared/types';
 
 const NOW = new Date(2026, 11, 17, 10, 0).getTime();
@@ -60,6 +60,8 @@ test('mergePolicy: the Worker hears whether it may merge with failing checks', (
   assert.match(none, /no checks has nothing to wait for/);
   assert.match(workerPolicyLine([today], 'T-0002'), /no checks has nothing to wait for/);
   assert.match(none, /do not merge yourself/);
+  // What it runs before that is said in one place only (shared/workerChecks.ts).
+  assert.match(none, /call request_merge once the checks your task message's "Checks" line gives you pass/);
 });
 
 test('mergePolicy: the Dispatcher hears of a waiver, and nothing without one', () => {
@@ -98,18 +100,6 @@ test('mergePolicy: build only has no end of its own, and is no CI waiver', () =>
   assert.equal(waiverFor(checks([], 'build', null), 'T-0001'), null);
   assert.deepEqual(clearPolicy(ps, 'today').map((p) => p.scope), ['checks']);
   assert.equal(setPolicy(ps, today).length, 2);
-});
-
-test('mergePolicy: the Worker hears that no tests run at the merge, and which checks do', () => {
-  const ps = checks([], 'build', 'demo');
-  const line = workerPolicyLine(ps, 'T-0001', 'demo');
-  assert.match(line, /CI is not waived/);
-  assert.match(line, /call request_merge once typecheck, lint and build pass/);
-  assert.match(line, /npm test, the e2e files and the screen comparison are NOT run at the merge/);
-  assert.doesNotMatch(line, /local tests and build pass/);
-  assert.equal(workerPolicyLine(ps, 'T-0001', 'other'), workerPolicyLine([], 'T-0001'));
-  assert.match(localPolicyLine(ps, 'demo')!, /NOT run at the merge/);
-  assert.equal(localPolicyLine(ps, 'other'), null);
 });
 
 test('mergePolicy: the Dispatcher reads under each turn where the queue is build only, since when, and that the app ends it', () => {

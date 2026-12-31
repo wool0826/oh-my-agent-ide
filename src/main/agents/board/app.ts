@@ -144,7 +144,7 @@ export function appTools(d: Dispatcher) {
         return said.join('\n') || 'Nothing to change: it is so already.';
       });
     }),
-    tool('remove_automation','Delete an automation by its id (from list_automations).', { id: z.string() }, async (a) => {
+    tool('remove_automation', 'Delete an automation by its id (from list_automations).', { id: z.string() }, async (a) => {
       const no = remoteRefusal('remove_automation', d.remoteTurn);
       if (no) return fail(no);
       return automations.remove(a.id) ? ok('Removed.') : fail('No such automation.');

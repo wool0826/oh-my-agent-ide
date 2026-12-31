@@ -104,7 +104,7 @@ export function reposTools(d: Dispatcher) {
       const card = cmds.length ? cardSaid(d.askChange({ items: cmds }, a.why), `save ${cmds.length} command(s)`) : '';
       return ok([...direct.flatMap((x) => x.said), card].filter(Boolean).join('\n') || 'Nothing to change: it is so already.');
     }),
-    tool('repo_status','Where a registered repository stands, read from git just now: its default branch head (hash, subject, date) and latest commits, the task branches (agent/* and the names Workers gave them) not merged into it with their tasks and commits ahead and behind, whether its main checkout is clean, and open PRs (GitHub). Works for local-only repositories too. Use it to confirm a merge landed, or before handing out work on a branch.', {
+    tool('repo_status', 'Where a registered repository stands, read from git just now: its default branch head (hash, subject, date) and latest commits, the task branches (agent/* and the names Workers gave them) not merged into it with their tasks and commits ahead and behind, whether its main checkout is clean, and open PRs (GitHub). Works for local-only repositories too. Use it to confirm a merge landed, or before handing out work on a branch.', {
       repo: z.string().describe('Repository name'),
     }, async (a) => {
       const r = store.repo(a.repo);

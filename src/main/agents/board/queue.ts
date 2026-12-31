@@ -21,7 +21,7 @@ import { overlapNote } from '../../../shared/overlap';
 import { knownModel } from '../../../shared/accountPin';
 import { listSkills, skillKnown } from '../../skills';
 import { policies, setMergeChecks, waiveCi, unwaiveCi } from '../../ciGate';
-import { queueMerge, runMergeQueue, unqueueMerge } from '../../prmonitor';
+import { forgetChecks, queueMerge, runMergeQueue, unqueueMerge } from '../../prmonitor';
 import { checksFor, dispatcherPolicyNote } from '../../../shared/mergePolicy';
 import { putBackNote } from '../../../shared/mergeQueue';
 import { ok, fail } from './reply';
@@ -243,17 +243,18 @@ export function queueTools(d: Dispatcher) {
         return `${a.task_id} is in the merge queue.`;
       });
     }),
-    tool('set_merge_policy','Set the app\'s merge policy. (1) `waive` with `scope`: waive CI for merges, or count it again: for one task\'s PR (until it is merged) or for every PR until the end of today. Without a waiver a PR merges only when every failed check also fails on the default branch the same way; new failures hold it. (2) `checks` with `repo`: what the merge queue itself runs on what it merges. full (the default): typecheck, lint, npm test, build, the e2e files of the change and the screen comparison. build: only typecheck, lint and build, for a batch whose tests run once at the end. It holds, also over restarts, until something was merged that way and no code task of the repository is open any more (held and scheduled ones aside): the app then runs every check once on the default branch by itself, sets that repository back to full (under "*" the others stay as they are) and makes one repair task when they fail. Do none of that yourself; setting full earlier ends it with no such run. Use it when the user says to ignore or stop ignoring failing CI, or to merge without tests or with them again, instead of writing such rules into task prompts: Workers read the policy in their task messages, and you see it under each turn as "[Merge policy]". Only on the user\'s word: in a turn the user did not start it is refused unless user_said quotes them.', {
+    tool('set_merge_policy', 'Set the app\'s merge policy. (1) `waive` with `scope`: waive CI for merges, or count it again: for one task\'s PR (until it is merged) or for every PR until the end of today. Without a waiver a PR merges only when every failed check also fails on the default branch the same way; new failures hold it. (2) `checks` with `repo`: what the merge queue itself runs on what it merges. full (the default): typecheck, lint, npm test, build, the e2e files of the change and the screen comparison. build: only typecheck, lint and build, for a batch whose tests run once at the end. It holds, also over restarts, until something was merged that way and no code task of the repository is open any more (held and scheduled ones aside): the app then runs every check once on the default branch by itself, sets that repository back to full (under "*" the others stay as they are) and makes one repair task when they fail. Do none of that yourself; setting full earlier ends it with no such run. (3) `recheck` with `repo`: the queue takes the pass of an earlier run when what would merge has the same content, packages and commands; true forgets those passes, so the next merge there runs every check anew. For when the user wants something checked again. Use it when the user says to ignore or stop ignoring failing CI, or to merge without tests or with them again, instead of writing such rules into task prompts: Workers read the policy in their task messages, and you see it under each turn as "[Merge policy]". Only on the user\'s word: in a turn the user did not start it is refused unless user_said quotes them.', {
       waive: z.boolean().optional().describe('With scope. true: CI does not hold the merge; false: it counts again'),
       scope: z.enum(['task', 'today']).optional().describe('With waive. task: one task\'s PR; today: every PR until the end of today'),
       task_id: z.string().optional().describe('With scope task: the task whose PR it is'),
       checks: z.enum(['full', 'build']).optional().describe('With repo. build: the merge queue runs only typecheck, lint and build; full: every check of its own again'),
-      repo: z.string().optional().describe('With checks: a registered repository\'s name, or "*" for every repository (which also takes off what single repositories were set to)'),
+      repo: z.string().optional().describe('With checks or recheck: a registered repository\'s name, or "*" for every repository (which also takes off what single repositories were set to)'),
+      recheck: z.boolean().optional().describe('With repo. true: forget the queue\'s kept passes, so its checks run anew'),
       user_said: z.string().optional().describe('Only in a turn the user did not start: the user\'s earlier words about CI or the merge checks'),
     }, async (a) => {
       if ((a.waive === undefined) !== (a.scope === undefined)) return fail('Give waive and scope together.');
-      if ((a.checks === undefined) !== (a.repo === undefined)) return fail('Give checks and repo together; repo "*" is every repository.');
-      if (a.scope === undefined && a.checks === undefined) return fail('Nothing to set: give waive with scope, or checks with repo.');
+      if ((a.checks === undefined && !a.recheck) !== (a.repo === undefined)) return fail('Give checks (or recheck) and repo together; repo "*" is every repository.');
+      if (a.scope === undefined && a.repo === undefined) return fail('Nothing to set: give waive with scope, or checks or recheck with repo.');
       const repo = a.repo === undefined || a.repo === '*' ? null : store.repo(a.repo);
       if (a.repo !== undefined && a.repo !== '*' && !repo) return fail(`No such repository: ${a.repo}`);
       if (a.scope === 'task' && !a.task_id) return fail('Name the task in task_id, or use scope today.');
@@ -267,11 +268,12 @@ export function queueTools(d: Dispatcher) {
       }
       if (a.checks) setMergeChecks(a.checks, repo?.name ?? null, 'dispatcher');
       if (a.checks === 'build') fullRuns.startOver(repo?.name ?? null);
+      if (a.recheck) forgetChecks(repo ?? null);
       void runMergeQueue();
       d.acted();
       const now = policies();
       const back = a.checks === 'build' ? putBackNote(store.data.mergeQueue ?? [], store.data.tasks, (name) => checksFor(now, name) === 'build') : null;
-      return ok([dispatcherPolicyNote(now, store.data.tasks) ?? 'CI counts for every PR: a PR merges only when its failed checks also fail on the default branch. A PR with no checks has nothing to wait for. The merge queue runs every check of its own on what it merges.', back].filter(Boolean).join(' '));
+      return ok([dispatcherPolicyNote(now, store.data.tasks) ?? 'CI counts for every PR: a PR merges only when its failed checks also fail on the default branch. A PR with no checks has nothing to wait for. The merge queue runs every check of its own on what it merges.', a.recheck ? `The passes kept for ${repo?.name ?? 'every repository'} are forgotten: the next merge runs its checks anew.` : null, back].filter(Boolean).join(' '));
     }),
   ];
 }

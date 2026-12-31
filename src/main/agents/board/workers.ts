@@ -80,7 +80,7 @@ export function workersTools(d: Dispatcher) {
         return `Archived ${w.id}.${kept === 'dirty' ? ' Its folder stayed: it holds uncommitted changes.' : kept === 'task' ? ' Its folder stayed: a task still needs it.' : ''}`;
       });
     }),
-    tool('send_to_worker','Send further instructions to a running or idle Worker. It is also how you answer what a Worker asked you for. To get an answer from a Worker, use ask_worker instead. Instructions to a Worker whose last code task is over (PR merged or closed, or done with no PR) do not reopen it: if they bring new commits, the app opens a follow-up task linked to it, titled `title`. A PR still open is fixed in place.', {
+    tool('send_to_worker', 'Send further instructions to a running or idle Worker. It is also how you answer what a Worker asked you for. To get an answer from a Worker, use ask_worker instead. Instructions to a Worker whose last code task is over (PR merged or closed, or done with no PR) do not reopen it: if they bring new commits, the app opens a follow-up task linked to it, titled `title`. A PR still open is fixed in place.', {
       worker_id: z.string(),
       message: z.string(),
       title: z.string().optional().describe('Short title for the follow-up task new commits would open; default: the first line of message'),

@@ -56,7 +56,7 @@ test('revert: the prompt names the commit, the conflicts to resolve or stop on, 
   assert.match(p, /git revert --no-edit <commit>.*-m 1/);
   assert.match(p, /conflicts in: src\/a\.ts/);
   assert.match(p, /git revert --abort`, do not open a PR or merge/);
-  assert.match(p, /call request_merge once the tests and build pass/);
+  assert.match(p, /call request_merge once they pass/);
   assert.match(p, /rebase-merged .* revert each of its commits/);
   assert.match(p, /title "Revert T-1: Add the chip"/);
   assert.equal(revertTitle(task({})), 'Revert T-1: Add the chip');

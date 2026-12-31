@@ -495,6 +495,8 @@ export interface MergeQueueEntry {
   screens?: boolean;
   /** What runs on it in place of the tests: the build alone (T-0659), or nothing, as the repository has no such script. */
   runs?: 'build' | 'none';
+  /** What was not run on it, as the same content had passed in the queue before (T-0880, shared/checkReuse.ts). */
+  reused?: { tests?: boolean; screens?: boolean };
   left?: { why: MergeQueueLeft; at: string; detail?: string } | null;
 }
 

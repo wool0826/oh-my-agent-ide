@@ -72,7 +72,7 @@ export function memoryTools(d: Dispatcher) {
       d.refreshContext();
       return ok(a.action === 'unshare' ? 'It is the user\'s own now.' : `${a.action === 'edit' ? 'Changed' : 'Removed'}. It was:\n${was}`);
     }),
-    tool('recall',recallAbout('IDE memory and the Claude Code memory kept for registered repositories.'), RECALL_SHAPE, async (a) => {
+    tool('recall', recallAbout('IDE memory and the Claude Code memory kept for registered repositories.'), RECALL_SHAPE, async (a) => {
       const dirs = loadSettings().claudeMemory ? [memoryDirFor(paths().home), ...store.data.repos.map((r) => memoryDirFor(r.path))] : [];
       return ok(recall(a, dirs, 10));
     }),

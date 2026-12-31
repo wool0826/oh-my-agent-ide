@@ -97,6 +97,10 @@ test('e2e pool: only the run of the merge queue goes first and is carried on, an
   assert.deepEqual(queueFlags({ CI: '1', OMA_E2E_BASE: 'origin/main' }, tree), ['--first', `--carry=${tree}`]);
   assert.deepEqual(queueFlags({ CI: '1', OMA_E2E_BASE: 'origin/main' }, ''), ['--first']);
   // A Worker's own run, with or without a base of its own.
+  // The queue's own name for all that the run hangs on, or that it is not known (T-0880).
+  assert.deepEqual(queueFlags({ CI: '1', OMA_E2E_BASE: 'origin/main', OMA_E2E_CARRY: 'a'.repeat(64) }, tree), ['--first', `--carry=${'a'.repeat(64)}`]);
+  assert.deepEqual(queueFlags({ CI: '1', OMA_E2E_BASE: 'origin/main', OMA_E2E_CARRY: 'a'.repeat(64) }, ''), ['--first']);
+  assert.deepEqual(queueFlags({ CI: '1', OMA_E2E_BASE: 'origin/main', OMA_E2E_CARRY: '' }, tree), ['--first']);
   assert.deepEqual(queueFlags({}, tree), []);
   assert.deepEqual(queueFlags({ OMA_E2E_BASE: 'origin/main' }, tree), []);
   assert.deepEqual(queueFlags({ CI: '1' }, tree), []);

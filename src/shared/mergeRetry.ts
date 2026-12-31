@@ -7,6 +7,7 @@
 
 import type { MergeQueueEntry, MergeQueueLeft, UnfinishedCheck } from './types';
 import { E2E_COMMAND, askAgain, outputTail, type QueueStep } from './mergeQueue';
+import type { CheckedBy } from './prMerge';
 
 /** How often a merge's checks may fail to finish before the user is asked: the first run and one more. */
 export const CHECK_TRIES = 2;
@@ -82,7 +83,7 @@ export const unfinishedNote = (e: Pick<MergeQueueEntry, 'left' | 'unfinished'>):
 export const canSkip = (u: UnfinishedCheck | undefined, local: boolean) => !local && u?.cmd === E2E_COMMAND;
 
 /** What the Worker is sent when the user hands it a merge whose checks did not finish. */
-export function unfinishedBody(u: UnfinishedCheck, a: { base: string; local: boolean; buildOnly?: boolean }): string {
+export function unfinishedBody(u: UnfinishedCheck, a: { base: string; local: boolean; by?: CheckedBy }): string {
   return [
     `[Merge queue] The checks on your branch with ${a.base} taken in did not finish, ${CHECK_TRIES} times, so it was not merged: ${unfinishedText(u)}.${u.file ? ` The file that did not end: ${u.file}.` : ''} The user hands it to you.`,
     ...(u.out?.trim() ? ['Last lines of the output:', '```', u.out, '```'] : []),

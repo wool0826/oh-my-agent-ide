@@ -32,7 +32,7 @@ const nextHtml = (id: string) => nextOf(id, S!.tasks).map((x) => `<span class="m
 /** The merge's phases as the Stepper of a running Worker's row (inspector.css .stp), the current one with its time. */
 function stepsHtml(r: QueueRow): string {
   const steps = mergeSteps(r), base = S!.repos.find((x) => x.name === r.repo)?.defaultBranch ?? 'main';
-  const line = (s: (typeof steps)[number]) => `<span class="s ${s.seg}"${s.seg === 'cur' ? ' aria-current="step"' : ''}><i>${s.seg === 'done' ? sym('s-tick-xs') : ''}</i><em>${esc(t(s.key, { base }))}${s.seg === 'cur' ? ` · ${agoHtml(r.since)}` : ''}</em></span>`;
+  const line = (s: (typeof steps)[number]) => `<span class="s ${s.seg}"${s.seg === 'cur' ? ' aria-current="step"' : ''}><i>${s.seg === 'done' ? sym('s-tick-xs') : ''}</i><em>${esc(t(s.key, { base }))}${s.seg === 'cur' ? ` · ${agoHtml(r.since)}` : s.reused ? ` · ${esc(t('mq.reused'))}` : ''}</em></span>`;
   return `<span class="stp run" style="--n:${steps.length}"><span class="stp-in">${steps.map(line).join('')}</span></span>`;
 }
 

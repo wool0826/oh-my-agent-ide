@@ -61,3 +61,13 @@ test('mergeSide: the entry notes what will run on it once, and is the same objec
   assert.equal(withPlan(e, {}), e);
   assert.deepEqual([withPlan(on, {}).screens, withPlan(on, {}).runs], [false, undefined]);
 });
+
+test('mergeSide: a step that is done without a run says so, one that ran or is not done yet does not (T-0880)', () => {
+  const reused = (e: MergeQueueEntry) => mergeSteps(rows(e)[0]).filter((s) => s.reused).map((s) => s.step);
+  const e = withPlan(entry(1, { phase: 'visual' }), { screens: true, reused: { tests: true, screens: true } });
+  assert.deepEqual(reused(e), ['testing']);
+  assert.deepEqual(reused({ ...e, phase: 'merging' }), ['testing', 'visual']);
+  assert.deepEqual(reused({ ...e, phase: 'testing' }), []);
+  assert.deepEqual(reused(entry(1, { phase: 'merging', screens: true })), []);
+  assert.equal(withPlan(e, { screens: true, reused: { tests: true, screens: true } }), e);
+});

@@ -5,7 +5,7 @@
 import { run } from './util';
 import { ghEnv } from './repos';
 import { store } from './store';
-import { buildOnly } from './ciGate';
+import { queueRunsOf } from './queueRuns';
 import { queueLength, queueRequest } from './prmonitor';
 import { prMismatch, type ListedPr } from '../shared/prOwner';
 import { adoptBranch, branchRead } from './taskBranch';
@@ -20,7 +20,7 @@ export async function requestMerge(w: Worker, task: Task | null): Promise<string
   const target = await mergeTarget(w, task);
   if (typeof target === 'string') return target;
   const pos = queueRequest(target.req);
-  return requestedText({ pos, of: queueLength(), local: 'branch' in target.req, base: target.base, buildOnly: buildOnly(task?.repo) });
+  return requestedText({ pos, of: queueLength(), local: 'branch' in target.req, base: target.base, runs: queueRunsOf(task?.repo ? store.repo(task.repo) : null) });
 }
 
 /**

@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { workers } from '../src/main/agents/workers';
+import { taskMessage } from '../src/main/agents/workers/messages';
 import { setNoticeFacts } from '../src/main/agents/workers/notices';
 import { buildOnly, setMergeChecks } from '../src/main/ciGate';
 import { answerHoldCard, queueMerge, runMergeQueue } from '../src/main/prmonitor';
@@ -196,4 +198,23 @@ test('localMergeChecks: a conflict that waited is dropped when the branch no lon
   const gone = await lateConflict((g, x) => { g.inRepo('worktree', 'remove', '--force', g.wt); g.inRepo('branch', '-D', x.branch!); });
   assert.doesNotMatch(last(gone.w), /conflicts with main/);
   assert.equal(gone.x.status, 'done');
+});
+
+test('localMergeChecks: a merge the checkout held up takes the pass of its first run when it is put back, and the Worker reads who runs what (T-0880)', async () => {
+  const g = fixture(), runs = path.join(g.repo, '..', 'runs.txt');
+  const w = addWorker(g.wt), x = addTask(w);
+  assert.match(taskMessage(workers, w, x), /Checks \(app state.*it runs nothing\), so nobody checks your work after you/);
+  g.onMain('t.js', `require('fs').appendFileSync(${JSON.stringify(runs)}, 'x');\n`);
+  g.onMain('package.json', JSON.stringify({ scripts: { test: 'node t.js' } }));
+  assert.match(taskMessage(workers, w, x), /run only typecheck, lint and the tests related to your change before request_merge.*the merge queue runs `npm test` once/);
+  await build(g, w, x, 'b.txt', 'two\n');
+  // The user has an edit of their own on main: tested, then not moved.
+  fs.writeFileSync(path.join(g.repo, 'a.txt'), 'edited\n');
+  await drain();
+  assert.equal(queue()[0]?.left?.why, 'mergeFailed');
+  g.inRepo('checkout', '-q', '--', 'a.txt');
+  queueMerge([x.id]);
+  await drain();
+  assert.equal(g.show('b.txt'), 'two');
+  assert.equal(fs.readFileSync(runs, 'utf8'), 'x', 'the tests ran once');
 });

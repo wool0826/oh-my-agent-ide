@@ -15,21 +15,32 @@ export function planConflictFix(task: { conflictSeen?: string }, conflicts: bool
   return true;
 }
 
-/** What a Worker runs before it asks for its merge again: without the tests while the merge policy is build only (T-0659). */
-export const ownChecks = (buildOnly = false) => (buildOnly ? 'typecheck, lint and the build (tests are not run at the merge now)' : 'the tests and the build');
+/**
+ * Who runs a repository's tests on a merge (T-0880, shared/workerChecks.ts): the merge queue, all of them; nobody at the
+ * merge itself, as it is build only (T-0659); or the Worker alone, as the queue has no tests of the repository to run.
+ */
+export type CheckedBy = 'queue' | 'build' | 'worker';
+
+const OWN: Record<CheckedBy, string> = {
+  queue: 'typecheck, lint and the tests related to the change (the merge queue runs the full ones)',
+  build: 'typecheck, lint and the tests related to the change (no tests are run at the merge now)',
+  worker: 'the repository\'s full tests and build (the merge queue has no tests of it to run)',
+};
+/** What a Worker runs before it asks for its merge again. */
+export const ownChecks = (by: CheckedBy = 'queue') => OWN[by];
 
 /**
  * What the Worker is told to do about a conflict, of its PR or of its local-only branch in the merge queue (`local`).
- * Merging the base in keeps the branch's history, so no force-push.
+ * Merging the base in keeps the branch's history, so no force-push. `asked`: its merge was asked for, so the queue follows.
  */
-export function conflictBody(base: string, local = false, buildOnly = false): string {
+export function conflictBody(base: string, local = false, by: CheckedBy = 'queue', asked = true): string {
   return [
     ...(local ? [`[Merge queue] Your branch conflicts with ${base}, so it was not merged.`] : []),
     local
       ? `Merge \`${base}\` into your branch. Do not rebase.`
       : `Run \`git fetch origin\` and merge \`origin/${base}\` into the branch. Do not rebase and do not force-push.`,
     'Resolve each conflict so that both changes keep working: read what the other side changed and why before choosing.',
-    `Run ${ownChecks(buildOnly)}, commit the merge, and ${local ? 'call request_merge again' : 'push'}.`,
+    `Run ${ownChecks(by)}${asked || by === 'worker' ? '' : ', or the full tests and build when your task does not say to merge'}, commit the merge, and ${local ? 'call request_merge again' : 'push'}.`,
     'If a conflict needs a decision about which behaviour wins, ask instead of guessing.',
   ].join('\n');
 }

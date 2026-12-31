@@ -182,7 +182,7 @@ export function repairPrompt(a: RepairInput): string {
     '',
     `1. Run the command on your branch, from ${ref} as it is now, and see it fail. If it passes there, find out why before you call it done: a later merge fixed it, or it fails only sometimes.`,
     '2. Find which of the merges broke it, and repair the cause. Do not weaken a test, raise a time limit or skip a check to get past it, and do not undo what the merges were for.',
-    '3. A check stops at its first failing command, so others may fail behind it: run every check of the repository (typecheck, lint, tests, build and e2e, those it has).',
-    `4. ${local ? 'Commit on your branch' : 'Open the PR'}, then call request_merge once the tests and build pass. In the report, say which merge broke what.`,
+    '3. A check stops at its first failing command, so others may fail behind it: run every check of the repository (typecheck, lint, tests, build and e2e, those it has). This task needs that full run of your own, beside the "Checks" line: at the merge the queue runs only the e2e files of your own change, not those of the merges above.',
+    `4. ${local ? 'Commit on your branch' : 'Open the PR'}, then call request_merge once they pass. In the report, say which merge broke what.`,
   ].join('\n');
 }
