@@ -55,6 +55,7 @@ import { answered, partPick, partWords } from '../../shared/opinion';
 import { recommendedOf } from '../../shared/recommend';
 import { planItems, planSteps } from '../../shared/plan';
 import { shellBlockHtml, shellKey } from './shell';
+import { followAsks } from './runInput';
 import { fileChips, placeAttached, sentFiles, shotsOf } from './shotview';
 import { linkRowHtml } from './reportLink';
 import { resultFilesHtml, watchPreviews } from './resultPreview';
@@ -632,6 +633,7 @@ export function renderChat(force = false, older = false) {
   watchPreviews(th);
   // Scrolled up, what came in below shows as a count on the jump button.
   jumpAfterDraw(th, 'chat', placesOf(fresh), nearBottom || force, jf);
+  followAsks(th);
   refreshFind('chat-thread');
   relight(th);
   markReplyTarget('chat');

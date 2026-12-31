@@ -407,6 +407,9 @@ button.ctx:focus-visible { outline: var(--focus-outline); outline-offset: var(--
 .sh-fold { align-self: flex-start; margin: 0 var(--space-6) var(--space-4); padding: var(--space-2) var(--space-10); border: 0; border-radius: var(--radius-md); background: none; font: inherit; font-size: var(--fs-caption2); color: var(--text-link); cursor: pointer; }
 .sh-fold:hover { text-decoration: underline; }
 .sh-fold:focus-visible { outline: var(--focus-outline); outline-offset: -1px; }
+/* What the user types for a run still going (T-0870), under its output. */
+.sh-answer { display: flex; margin: var(--space-6) var(--space-8) 0; }
+.sh-answer .inp { font-family: var(--font-mono); font-size: var(--fs-caption2); }
 .sh-cut { margin: 0 var(--space-16) var(--space-4); font-size: var(--fs-caption2); color: var(--text-tertiary); }
 .sh-run > footer { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-6) var(--space-12) var(--space-8); font-size: var(--fs-caption2); min-width: 0; }
 .sh-run > footer .gap { flex: 1; }

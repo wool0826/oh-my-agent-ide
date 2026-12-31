@@ -57,6 +57,7 @@ import { keepSession, restoreSession } from './ui/session';
 import { windowChange, windowClick, windowInput } from './ui/events';
 import { bindUsagePop } from './ui/usagePop';
 import { windowKeys } from './ui/keys';
+import { runInputKeys } from './ui/runInput';
 import { frameAct } from './actions/frame';
 import { chatAct } from './actions/chat';
 import { dockAct } from './actions/dock';
@@ -143,6 +144,7 @@ function init() {
   });
 
   // Enter in an input runs the action named in data-enter.
+  $('#chat-thread').addEventListener('keydown', runInputKeys);
   document.addEventListener('keydown', windowKeys);
 
   // A queued task moves with Alt+arrows and P where it has the focus.

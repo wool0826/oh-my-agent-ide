@@ -14,6 +14,7 @@ import type { TelegramView } from './remote';
 import type { BotMemoryState } from './memoryTidy';
 import type { McpSeen } from './botMcp';
 import type { RelayState } from './shellRelay';
+import type { RunAsks } from './shellInput';
 import type { Published } from './published';
 
 export type Lang = 'en' | 'ko';
@@ -887,6 +888,9 @@ export interface ShellRun {
   /** The lines of `out` that came from stderr, by their index in it (shared/shell.ts errRows). */
   err?: number[];
   sent: 'wait' | 'queued' | 'sent' | 'off';
+  /** While it runs: it takes what the user types in its card (T-0870), and what it seems to wait for (shared/shellInput.ts). */
+  input?: true;
+  asks?: RunAsks;
   /** The saved script's name, when it was one (shared/scripts.ts). */
   script?: string;
   /** When it ends, the Dispatcher takes a turn for its result (Settings shellAsk when it started); else it goes with the next message. */

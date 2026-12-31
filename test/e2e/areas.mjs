@@ -37,6 +37,7 @@ export const AREAS = {
   resultPreview: /(^|\/)(resultPreview|reportLink|previewFeed|filePreview|secretFiles|fileExt|published|previews|shotview|chat|core)\.ts$/i,
   suggested: /(^|\/)(suggested|suggestedReplies|replies|chatAnswer|thread)\.ts$/i,
   richChat: /(^|\/)(chat|core|handouts|requestCards|requestRow|handScope|workerRefs?|titledList|htmlText|markdown)\.ts$/i,
+  runInput: /shell|runScreen|runInput|(^|\/)(pty|ptyHost|procs|killTree)\.ts$/i,
   search: /(^|\/)(palette|quick|quickInput|quickKey|historySearch|textSearch|jump|find)\.ts$|quick\.html$/i,
   settings: /settings|theme|(^|\/)(font|zoom|zoomKeys|controlSize|colorPick|backup|diagnostics|usage\w*|accounts|accountPin|accountPause|models|modelLimit|sounds|budget|spend\w*)\.ts$/i,
   shots: /shot/i,
@@ -96,7 +97,7 @@ export const SHEETS = {
  */
 export const ACTIONS = {
   frame: ['access', 'away', 'layout', 'popups', 'search', 'strip'],
-  chat: ['chat', 'events', 'skills', 'terminal'],
+  chat: ['chat', 'events', 'runInput', 'skills', 'terminal'],
   dock: ['layout', 'terminal'],
   inspector: ['inbox', 'layout', 'marks', 'prs', 'terminal'],
   files: ['files', 'marks', 'shots'],

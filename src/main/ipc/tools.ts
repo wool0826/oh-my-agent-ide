@@ -40,6 +40,10 @@ export function registerToolIpc() {
   handle('task:try', (id: string) => tries.start(String(id ?? '')));
   handle('task:tryStop', (id: string) => tries.stop(String(id ?? '')));
   handle('shell:run', (cmd: string, repo?: string | null, worktree?: string | null) => shellRuns.run(String(cmd ?? ''), typeof repo === 'string' && repo ? repo : null, { ask: loadSettings().shellAsk, worktree: typeof worktree === 'string' && worktree ? worktree : null }));
+  // What is typed for a run goes to it only: nothing of it is logged or kept here.
+  handle('shell:input', (id: string, o?: { text?: unknown; key?: unknown; secret?: unknown }) => shellRuns.input(String(id ?? ''), {
+    ...(typeof o?.text === 'string' ? { text: o.text } : {}), ...(typeof o?.key === 'string' ? { key: o.key } : {}), secret: o?.secret === true,
+  }));
   handle('shell:stop', (id: string) => shellRuns.stop(id));
   handle('shell:to', (id: string, to: string) => shellRuns.setTo(String(id ?? ''), String(to ?? '')));
   // Saved scripts: only the Run button starts one, and it runs the stored command (main/scripts.ts).

@@ -351,6 +351,7 @@ async function boot() {
   // Away went on or off (main/away.ts): the Dispatcher's limits for turns of its own follow.
   store.on('away', (on: boolean) => dispatcher.awayChanged(on));
   shellRuns.onRelay((id, text, run) => workers.relayShell(id, text, run));
+  shellRuns.onOpen((o, on) => ptys.job(o, on));
   onDecisionCreated((d) => {
     // Simple decisions carry their answers as buttons on the notification.
     const actions = notifyActions(d).map((a) => ({ text: 'key' in a.label ? t(a.label.key) : a.label.text, run: () => userAnswer(d.id, a.answer) }));
