@@ -24,6 +24,21 @@ const ROWS = "[...document.querySelectorAll('#side-sec-merge .mq-row')].map((r) 
 const HEAD = "(document.querySelector('#side-sec-merge .mq-head')?.innerText ?? '').replace(/\\s+/g, ' ').trim()";
 /** Nothing in the queue: no merge under way and no row. */
 const NO_QUEUE = "!document.querySelector('#side-sec-merge :is(.mq-head, .mq-row)')";
+/** What stands under the section's heading, each by its class, with the pixels above it. */
+const GAPS = "[...document.querySelectorAll('#side-sec-merge > :not(h4)')].map((x) => Math.round(x.getBoundingClientRect().top - x.previousElementSibling.getBoundingClientRect().bottom) + ' ' + [...x.classList].find((k) => /^(mq-|q-line)/.test(k))).join(' ')";
+/** In the card of the merge, with a second task that starts next whose name takes two lines: the pixels from the row to the
+ *  first, between them, and to the border; the same with the focus on the row; how far each icon is from the middle of its first line. */
+const THEN = `const card = document.querySelector('#side-sec-merge .mq-head'), row = card.querySelector('.row'), one = card.querySelector('.mq-then');
+  const more = one.cloneNode(true), box = (x) => x.getBoundingClientRect(); more.lastElementChild.textContent = 'Starts next · ' + '오른쪽 파일 탭의 섬네일과 파일 뷰어의 속도 '.repeat(2); one.after(more);
+  const gaps = () => [box(one).top - box(row).bottom, box(more).top - box(one).bottom, box(card).bottom - box(more).bottom].map(Math.round);
+  const mid = (x) => { const r = document.createRange(); r.selectNodeContents(x); const l = r.getClientRects()[0]; return (l.top + l.bottom) / 2; };
+  const off = [one, more].map((x) => { const i = box(x.querySelector('svg')); return Math.abs((i.top + i.bottom) / 2 - mid(x.lastElementChild)) <= 0.5; });
+  // The icon and the words are one group in the middle of the card; a long name stays inside it, right after its icon.
+  const ends = (x) => { const r = document.createRange(); r.selectNodeContents(x.lastElementChild); return [box(x.querySelector('svg')).left, box(r).left, box(r).right, box(x.querySelector('svg')).right]; };
+  const [a, , b] = ends(one), [l, words, end, icon] = ends(more), c = box(card);
+  const middle = Math.abs((a + b) / 2 - (c.left + c.right) / 2) <= 1, inside = l >= c.left + 8 && end <= c.right - 8 && words - icon <= 5;
+  const out = { width: c.width, off, middle, inside, two: box(more).height > 1.5 * box(one).height, gaps: gaps() }; row.querySelector('.row-main').focus(); out.focused = gaps();
+  document.activeElement.blur(); more.remove(); return out;`;
 /** The tasks in the chat's request card, each with its state. */
 const CARD = "[...document.querySelectorAll('#chat-thread .hand .hrow')].map((r) => r.querySelector('.t > b').textContent + ': ' + r.querySelector('.pill').textContent)";
 /** What the queue asked of GitHub, in order: "merge 1", "update 2". */
@@ -227,9 +242,9 @@ function holdingBranches(dir) {
   const repo = path.join(dir, 'repos', 'demo'), go = path.join(dir, 'tests-go');
   const git = (...args) => execFileSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.invalid', ...args], { cwd: repo, stdio: 'pipe' });
   const commit = (file, text) => { fs.writeFileSync(path.join(repo, file), text); git('add', '-A'); git('commit', '-q', '-m', `Add ${file}`); };
-  // Its tests hold until the flow lets them end.
+  // Its tests hold until the flow lets them end, or two minutes: left behind by a failed flow, they kept the run from ending.
   fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'demo', scripts: { test: 'node hold.js' } }));
-  commit('hold.js', `const fs = require('fs'); const t = setInterval(() => { if (fs.existsSync(${JSON.stringify(go)})) clearInterval(t); }, 50);\n`);
+  commit('hold.js', `const fs = require('fs'); const t = setInterval(() => { if (fs.existsSync(${JSON.stringify(go)})) clearInterval(t); }, 50); setTimeout(() => process.exit(1), 120000).unref();\n`);
   for (const n of [1, 2]) { git('checkout', '-q', '-b', `agent/t-000${n}`, 'main'); commit(`file${n}.txt`, 'x\n'); }
   git('checkout', '-q', 'main');
 }
@@ -237,14 +252,31 @@ function holdingBranches(dir) {
 flow('the sidebar shows a local-only merge from every view: its step, the line behind it and the task that starts after it (T-0839)', {
   repos: ['demo'], local: ['demo'],
   files: { 'data/state.json': (home) => holdingBranches(path.dirname(home)) ?? JSON.stringify({
-    version: 1, counters: { task: 3, worker: 1 },
+    version: 1, counters: { task: 4, worker: 1 },
     repos: [{ name: 'demo', url: '', path: path.join(home, '..', 'repos', 'demo'), description: 'e2e', defaultBranch: 'main', addedAt: ago(90), local: true }],
     workers: [{ id: 'W-01', title: 'Change 1', model: 'opus', accountId: null, sessionId: null, cwd: os.tmpdir(), repo: 'demo', status: 'idle', statusText: '', contextTokens: 0, taskIds: ['T-0001', 'T-0002'], createdAt: ago(60), lastActiveAt: ago(5), knowledge: '' }],
-    tasks: [seedTask(1, { toMerge: true }), seedTask(2, { toMerge: true }), seedTask(3, { title: 'After it', workerId: null, status: 'blocked', branch: null, afterTaskId: 'T-0001', finishedAt: null, summary: null })],
+    tasks: [seedTask(1, { toMerge: true }), seedTask(2, { toMerge: true }), seedTask(4, { mergeCommit: 'a'.repeat(40), mergedAt: ago(20) }), seedTask(3, { title: 'After it', workerId: null, status: 'blocked', branch: null, afterTaskId: 'T-0001', finishedAt: null, summary: null })],
   }) },
 }, async (app) => {
   const go = path.join(app.dir, 'tests-go');
-  await app.evaluate("for (const id of ['T-0001', 'T-0002']) await window.ide.call('mq:add', [id]); return 1;");
+  // The card of the merge stands off from what follows it, and the rows after it stay together (T-0879).
+  await app.evaluate("await window.ide.call('mq:add', ['T-0001']); return 1;");
+  await app.until(`${GAPS} === '0 mq-head 6 mq-fold'`, 'the last merges set off from the only merge');
+  // At the sidebar's usual width and at its narrowest (shared/panelWidth.ts).
+  let wide = Infinity;
+  for (const width of ['236px', '200px']) {
+    await app.evaluate(`document.querySelector('#win').style.setProperty('--sidebar-w', '${width}'); return 1;`);
+    const { width: card, ...then } = await app.evaluate(THEN);
+    assert.ok(card < wide, `the card is ${card}px wide at ${width}`);
+    wide = card;
+    assert.deepEqual(then, { off: [true, true], middle: true, inside: true, two: true, gaps: [8, 4, 8], focused: [8, 4, 8] }, `what starts next, in the middle of the card, ${width}`);
+  }
+  await app.evaluate("document.querySelector('#win').style.removeProperty('--sidebar-w'); return 1;");
+  await app.evaluate("await window.ide.call('mq:add', ['T-0002']); return 1;");
+  await app.until(`${GAPS} === '0 mq-head 6 q-line 0 mq-fold'`, 'the line set off from the merge, the last merges right after it');
+  await app.click('#side [data-action="mq-recent"]');
+  await app.until(`${GAPS} === '0 mq-head 6 q-line 0 mq-fold 0 mq-done'`, 'the last merges open');
+  await app.click('#side [data-action="mq-recent"]');
   for (const v of ['worker', 'chat']) {
     await app.click(`#views button[data-v="${v}"]`);
     await app.until(`return /^demo \\S+ Change 1 Tests · .+ Merge Starts next · After it$/.test(${HEAD}) && ${ROWS}.length === 1 && /^2 Change 2 demo · /.test(${ROWS}[0]);`, `the merge and its line in the ${v} view`);
@@ -260,8 +292,9 @@ flow('the sidebar shows a local-only merge from every view: its step, the line b
   await app.until(shown, 'the section opened from its icon');
   assert.equal(await app.evaluate("[...document.querySelectorAll('#side-sec-merge, #side-sec-merge *')].every((e) => e.getBoundingClientRect().right <= document.querySelector('#side').getBoundingClientRect().right + 1)"), true, 'nothing past the panel');
   fs.writeFileSync(go, '');
-  await app.until(`${RUN} return (await window.ide.call('state')).tasks.filter((x) => x.mergeCommit).length === 2;`, 'both branches merged');
+  await app.until(`${RUN} return (await window.ide.call('state')).tasks.filter((x) => x.mergeCommit).length === 3;`, 'both branches merged');
   await app.until(NO_QUEUE, 'the queue empty');
+  assert.equal(await app.evaluate(GAPS), '0 mq-fold');
 });
 
 // CI against main's own (T-0424): main's CI fails the "dots" flow in its last two runs.
