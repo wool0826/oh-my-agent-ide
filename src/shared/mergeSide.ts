@@ -16,11 +16,12 @@ const STEP_KEY: Record<MergeStep, Key> = {
 
 /**
  * The steps of the merge under way, each done, current or to come. A PR takes its base in and waits for its CI first; a
- * local-only branch is squashed and tested at once. The screens are a step only for a PR that gets them compared.
+ * local-only branch is squashed and tested at once. The screens are a step only for a PR that gets them compared, and
+ * the tests only where there are some to run: the build alone while the merge policy says so.
  */
-export function mergeSteps(r: Pick<QueueRow, 'num' | 'state' | 'screens'>): { step: MergeStep; key: Key; seg: 'done' | 'cur' | 'todo' }[] {
-  const run = testPhase(r.state === 'building') as MergeStep;
-  const list: MergeStep[] = r.num ? ['updating', 'checks', run, ...(r.screens || r.state === 'visual' ? ['visual' as const] : []), 'merging'] : [run, 'merging'];
+export function mergeSteps(r: Pick<QueueRow, 'num' | 'state' | 'screens' | 'runs'>): { step: MergeStep; key: Key; seg: 'done' | 'cur' | 'todo' }[] {
+  const run = testPhase(r.state === 'building' || (r.runs === 'build' && r.state !== 'testing')) as MergeStep;
+  const list: MergeStep[] = r.num ? ['updating', 'checks', ...(r.runs === 'none' && r.state !== run ? [] : [run]), ...(r.screens || r.state === 'visual' ? ['visual' as const] : []), 'merging'] : [run, 'merging'];
   const at = list.indexOf(r.state as MergeStep);
   return list.map((step, i) => ({ step, key: STEP_KEY[step], seg: i < at ? 'done' : i === at ? 'cur' : 'todo' }));
 }

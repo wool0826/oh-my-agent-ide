@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { queueRows, withScreens, type QueueRow } from '../src/shared/mergeQueue';
+import { queueRows, withPlan, type QueueRow } from '../src/shared/mergeQueue';
 import { mergeParts, mergeRail, mergeSteps, prsOutsideQueue, recentMerges, RECENT_MERGES } from '../src/shared/mergeSide';
 import type { MergeQueueEntry, Task } from '../src/shared/types';
 
@@ -22,6 +22,12 @@ test('mergeSide: a local-only branch has its tests, or its build, then the merge
   const local = (phase: MergeQueueEntry['phase']) => rows(entry(1, { prUrl: '', branch: 'agent/t-1', repo: 'demo', phase }))[0];
   assert.equal(steps(local('testing')), 'testing:cur merging:todo');
   assert.equal(steps(local('building')), 'building:cur merging:todo');
+});
+
+test('mergeSide: tests that do not run are no step: the build in their place, or nothing', () => {
+  assert.equal(steps(rows(entry(1, { phase: 'checks', runs: 'build' }))[0]), 'updating:done checks:cur building:todo merging:todo');
+  assert.equal(steps(rows(entry(1, { phase: 'merging', runs: 'build' }))[0]), 'updating:done checks:done building:done merging:cur');
+  assert.equal(steps(rows(entry(1, { phase: 'merging', runs: 'none' }))[0]), 'updating:done checks:done merging:cur');
 });
 
 test('mergeSide: the one being merged heads the section, also behind an entry its Worker holds; none between merges', () => {
@@ -48,10 +54,10 @@ test('mergeSide: the last merges come newest first, a PR once, PRs and branches 
   assert.equal(recentMerges(Array.from({ length: 9 }, (_, i) => done(i + 1, { mergeCommit: `c${i}` }))).length, RECENT_MERGES);
 });
 
-test('mergeSide: the entry notes that its screens are compared once, and is the same object when nothing changed', () => {
-  const e = entry(1), on = withScreens(e, true);
-  assert.equal(on.screens, true);
-  assert.equal(withScreens(on, true), on);
-  assert.equal(withScreens(e, false), e);
-  assert.equal(withScreens(on, false).screens, false);
+test('mergeSide: the entry notes what will run on it once, and is the same object when nothing changed', () => {
+  const e = entry(1), on = withPlan(e, { screens: true, runs: 'build' });
+  assert.deepEqual([on.screens, on.runs], [true, 'build']);
+  assert.equal(withPlan(on, { screens: true, runs: 'build' }), on);
+  assert.equal(withPlan(e, {}), e);
+  assert.deepEqual([withPlan(on, {}).screens, withPlan(on, {}).runs], [false, undefined]);
 });

@@ -11,6 +11,7 @@ The user chose option A of the mock-up T-0838: a section above the waiting tasks
    - Rejected: a second copy of the queue's rules for the sidebar.
 3. **Whether a PR gets its screens compared is on its queue entry (`screens`), from the queue's first read of it.**
    - By the files it changes and the `e2e:visual` script in the repository's checkout; what the check itself then finds in the merged tree goes first. Not for a build-only policy or a PR the user let merge without the comparison.
+   - Beside it, `runs`: the build alone, or nothing where the repository has no script to run. Without it the steps would show tests that never run, and tick them.
    - Rejected: asking GitHub for the files when the PR joins the line. The steps are drawn only once it is its turn, and that read has them.
 4. **The last merges are the five newest merged tasks, folded.**
    - From the tasks' own merge time, so a merge made by hand is among them. Nothing new is stored, and the fold is not remembered over a restart.

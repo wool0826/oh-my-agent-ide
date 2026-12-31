@@ -48,7 +48,7 @@ flow('two PRs merge in order, the second on the base the first one left', {
 }, async (app) => {
   await queueAll(app, 2);
   // The first is merged, which leaves the second behind: the base goes into its branch and it waits for the new checks.
-  await app.until(`${RUN} return /^demo PR #2 Change 2 Take in main CI · /.test(${HEAD});`, 'the second PR waiting for its checks in the sidebar');
+  await app.until(`${RUN} return /^demo PR #2 Change 2 Take in main CI · .+ Merge$/.test(${HEAD});`, 'the second PR waiting for its checks in the sidebar');
   assert.equal(app.gh().prs[pr(1)].state, 'MERGED');
   assert.equal(app.gh().prs[pr(2)].state, 'OPEN');
   assert.deepEqual(asked(app), ['merge 1', 'update 2']);
@@ -222,15 +222,9 @@ flow('merges in a local-only repository, by the queue and by hand, are told like
 const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();
 const seedTask = (n, more = {}) => ({ id: `T-000${n}`, title: `Change ${n}`, prompt: 'Do it.', kind: 'code', repo: 'demo', workerId: 'W-01', status: 'done', branch: `agent/t-000${n}`, prUrl: null, prState: null, summary: 'Did it.', files: [], createdAt: ago(30), updatedAt: ago(20), finishedAt: ago(20), reviewSyncedAt: null, seenCommentIds: [], afterTaskId: null, ...more });
 
-flow('the sidebar shows a local-only merge from every view: its step, the line behind it and the task that starts after it (T-0839)', {
-  repos: ['demo'], local: ['demo'],
-  files: { 'data/state.json': JSON.stringify({
-    version: 1, counters: { task: 3, worker: 1 },
-    workers: [{ id: 'W-01', title: 'Change 1', model: 'opus', accountId: null, sessionId: null, cwd: os.tmpdir(), repo: 'demo', status: 'idle', statusText: '', contextTokens: 0, taskIds: ['T-0001', 'T-0002'], createdAt: ago(60), lastActiveAt: ago(5), knowledge: '' }],
-    tasks: [seedTask(1), seedTask(2), seedTask(3, { title: 'After it', workerId: null, status: 'blocked', branch: null, afterTaskId: 'T-0001', finishedAt: null, summary: null })],
-  }) },
-}, async (app) => {
-  const repo = path.join(app.dir, 'repos', 'demo'), go = path.join(app.dir, 'tests-go');
+/** Before the app starts, as it reads at once which finished branches are not merged: two branches, on a main whose tests hold until `tests-go` is there. */
+function holdingBranches(dir) {
+  const repo = path.join(dir, 'repos', 'demo'), go = path.join(dir, 'tests-go');
   const git = (...args) => execFileSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.invalid', ...args], { cwd: repo, stdio: 'pipe' });
   const commit = (file, text) => { fs.writeFileSync(path.join(repo, file), text); git('add', '-A'); git('commit', '-q', '-m', `Add ${file}`); };
   // Its tests hold until the flow lets them end.
@@ -238,6 +232,18 @@ flow('the sidebar shows a local-only merge from every view: its step, the line b
   commit('hold.js', `const fs = require('fs'); const t = setInterval(() => { if (fs.existsSync(${JSON.stringify(go)})) clearInterval(t); }, 50);\n`);
   for (const n of [1, 2]) { git('checkout', '-q', '-b', `agent/t-000${n}`, 'main'); commit(`file${n}.txt`, 'x\n'); }
   git('checkout', '-q', 'main');
+}
+
+flow('the sidebar shows a local-only merge from every view: its step, the line behind it and the task that starts after it (T-0839)', {
+  repos: ['demo'], local: ['demo'],
+  files: { 'data/state.json': (home) => holdingBranches(path.dirname(home)) ?? JSON.stringify({
+    version: 1, counters: { task: 3, worker: 1 },
+    repos: [{ name: 'demo', url: '', path: path.join(home, '..', 'repos', 'demo'), description: 'e2e', defaultBranch: 'main', addedAt: ago(90), local: true }],
+    workers: [{ id: 'W-01', title: 'Change 1', model: 'opus', accountId: null, sessionId: null, cwd: os.tmpdir(), repo: 'demo', status: 'idle', statusText: '', contextTokens: 0, taskIds: ['T-0001', 'T-0002'], createdAt: ago(60), lastActiveAt: ago(5), knowledge: '' }],
+    tasks: [seedTask(1, { toMerge: true }), seedTask(2, { toMerge: true }), seedTask(3, { title: 'After it', workerId: null, status: 'blocked', branch: null, afterTaskId: 'T-0001', finishedAt: null, summary: null })],
+  }) },
+}, async (app) => {
+  const go = path.join(app.dir, 'tests-go');
   await app.evaluate("for (const id of ['T-0001', 'T-0002']) await window.ide.call('mq:add', [id]); return 1;");
   for (const v of ['worker', 'chat']) {
     await app.click(`#views button[data-v="${v}"]`);
@@ -349,11 +355,14 @@ flow('a PR is compared on its base before it merges, and stops when a screen it 
   // The queue checks the very commit GitHub names as the PR's head.
   await app.ghPr(pr(1), { headOid: visualBranch(app, 'vis-1', { 'src/app.css': 'a { }\n' }) });
   await app.ghPr(pr(2), { headOid: visualBranch(app, 'vis-2', { 'src/app.css': 'b { }\n', 'test/e2e/visual/board-dark.png': 'x' }) });
+  fs.writeFileSync(path.join(app.dir, 'repos', 'demo', 'package.json'), JSON.stringify({ name: 'demo', scripts: { 'e2e:visual': 'node visual.js' } }));
   await queueAll(app, 3);
   await app.until(mergedCount(2), 'the second and third PRs merged');
   const q = (await app.evaluate("return (await window.ide.call('state')).mergeQueue")).find((e) => e.prUrl === pr(1));
   assert.equal(q.left?.why, 'visual');
   assert.equal(q.left?.detail, 'board');
+  // Known before the check ran, from the script in the repository's checkout (T-0839).
+  assert.equal(q.screens, true);
   assert.equal(app.gh().prs[pr(1)].state, 'OPEN');
   assert.deepEqual(asked(app).filter((x) => x.startsWith('merge')), ['merge 2', 'merge 3']);
   await app.until(`${ROWS}.some((r) => /^Change 1 other screens changed/.test(r))`, 'the reason on its row');
@@ -403,7 +412,7 @@ flow('a PR whose screens could not be compared is checked twice, then held for t
     assert.equal(left(2)?.why, 'visualError');
     assert.equal(left(2)?.detail, 'package.json could not be read');
     assert.deepEqual(asked(app).filter((x) => x.startsWith('merge')), ['merge 3', 'merge 4']);
-    await app.until(`${ROWS}.some((r) => /#1 Change 1 demo · Left: screens not compared/.test(r))`, 'the reason on its row');
+    await app.until(`${ROWS}.some((r) => /^Change 1 screens not compared/.test(r))`, 'the reason on its row');
     // One card each, the user's own to answer; Away leaves them open.
     const cards = () => s.decisions.filter((d) => d.status === 'pending' && d.mergeHold);
     assert.deepEqual(cards().map((d) => d.title).sort(), ['Screens of #1 "Change 1" could not be compared. Merge anyway?', 'Screens of #2 "Change 2" could not be compared. Merge anyway?']);
@@ -464,7 +473,7 @@ flow('the e2e files of what a PR changes run on what would merge: a failing flow
   // A run that could not start: held, with one card that only the user answers.
   assert.equal(left(2)?.why, 'e2eError');
   assert.match(left(2)?.detail, /could not run its files \(exit 3\): e2e:affected could not run: the build failed/);
-  await app.until(`${ROWS}.some((r) => /#2 Change 2 demo · Left: e2e could not run/.test(r))`, 'the reason on its row');
+  await app.until(`${ROWS}.some((r) => /^Change 2 e2e could not run/.test(r))`, 'the reason on its row');
   const cards = () => s.decisions.filter((d) => d.status === 'pending' && d.mergeHold);
   assert.deepEqual(cards().map((d) => [d.title, d.mergeHold.kind, d.userOnly, d.options.map((o) => o.label)]), [['The e2e files of #2 "Change 2" could not be run. Merge anyway?', 'e2e', true, ['Merge anyway', 'Keep held']]]);
   assert.deepEqual(asked(app).filter((x) => x.startsWith('merge')), ['merge 3']);

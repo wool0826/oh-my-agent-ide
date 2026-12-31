@@ -362,8 +362,9 @@ export function inPhase(entry: MergeQueueEntry, phase: MergeQueuePhase, now: str
 
 type RowTask = Pick<Task, 'id' | 'title' | 'repo' | 'workerId' | 'prUrl' | 'prState' | 'status'> & { prChecks?: PrChecks | null; mergeCommit?: string | null };
 
-/** Whether its screens will be compared, noted on the entry; the same entry comes back when it said so already. */
-export const withScreens = (entry: MergeQueueEntry, screens: boolean): MergeQueueEntry => (!!entry.screens === screens ? entry : { ...entry, screens });
+/** What will run on it, noted on the entry (T-0839); the same entry comes back when it said so already. */
+export const withPlan = (entry: MergeQueueEntry, p: Pick<MergeQueueEntry, 'screens' | 'runs'>): MergeQueueEntry =>
+  (!!entry.screens === !!p.screens && entry.runs === p.runs ? entry : { ...entry, screens: !!p.screens, runs: p.runs });
 
 /** One line of the queue as the sidebar shows it. */
 export interface QueueRow {
@@ -387,6 +388,8 @@ export interface QueueRow {
   leftAt: string | null;
   /** Its PR gets its screens compared. */
   screens: boolean;
+  /** What runs in place of its tests. */
+  runs: 'build' | 'none' | null;
   /** It left, and can be merged again now: it can be put back. */
   again: boolean;
 }
@@ -402,7 +405,7 @@ export function queueRows(queue: readonly MergeQueueEntry[], tasks: readonly Row
     const left = e.left ?? null;
     rows.push({
       taskId: e.taskId, prUrl: e.prUrl, num: e.prUrl.match(/\/pull\/(\d+)/)?.[1] ?? '', branch: e.branch ?? null, title: task.title, repo: task.repo ?? null, workerId: task.workerId ?? null,
-      pos: left ? null : ++pos, state: left ? 'left' : e.phase, why: left?.why ?? null, detail: left?.detail ?? null, since: e.since, leftAt: left?.at ?? null, screens: !!e.screens,
+      pos: left ? null : ++pos, state: left ? 'left' : e.phase, why: left?.why ?? null, detail: left?.detail ?? null, since: e.since, leftAt: left?.at ?? null, screens: !!e.screens, runs: e.runs ?? null,
       again: !!left && mayQueue(task, busy, !!e.branch),
     });
   }
