@@ -2,22 +2,38 @@
 // this machine, and what the summary says. No process or file system here; test/e2ePool.test.ts covers it.
 
 /**
- * Files run at the same time when nothing else is said: one for every four threads of the machine, four at most.
- * Measured on a 16-thread PC (docs/decisions/T-0570-parallel-e2e.md): four take 363 s where one takes 1,323 s; more
- * gain little and stretch each file towards its time limits.
+ * Parts run at the same time when nothing else is said: one for every two threads of the machine, eight at most. Eight
+ * keep a 16-thread PC busy (T-0896); twelve were slower.
  */
-export const MAX_JOBS = 4;
-export const defaultJobs = (threads) => Math.max(1, Math.min(MAX_JOBS, Math.floor((threads || 1) / 4)));
+export const MAX_JOBS = 8;
+export const defaultJobs = (threads) => Math.max(1, Math.min(MAX_JOBS, Math.floor((threads || 1) / 2)));
+/**
+ * Whether one more part may start on a PC this busy (T-0896): a quarter of the slots is always there to take, the others only
+ * while the PC has room (`busy`: the share of its processors in use lately, null when not known yet). So a run alone
+ * uses the whole PC, and one beside other work goes back by itself: there eight were no faster than four, and
+ * flows that run git and gh many times ran out of time. `held`: the slots in use by all runs. A number the user asked for
+ * is taken as said.
+ */
+export const BUSY = 0.9;
+export const hasRoom = ({ held, total, busy, asked }) => asked || held < Math.ceil(total / 4) || (busy !== null && busy < BUSY);
+/** The share of the processors in use between two looks at os.cpus(). */
+export function busyShare(before, after) {
+  const sum = (cpus) => cpus.reduce((n, { times: t }) => ({ idle: n.idle + t.idle, all: n.all + t.user + t.nice + t.sys + t.idle + t.irq }), { idle: 0, all: 0 });
+  const a = sum(before), b = sum(after);
+  return b.all > a.all ? 1 - (b.idle - a.idle) / (b.all - a.all) : null;
+}
 /** The screen comparison runs on its own (`npm run e2e:visual`): one window size, one machine's fonts. */
 export const LEFT_OUT = ['visual.e2e.mjs'];
 
-/** How many files run at once: `--jobs N` (or `--jobs=N`), then OMA_E2E_JOBS, then the default. Never less than 1. */
-export function jobCount(argv, env, fallback = MAX_JOBS) {
+/** How many parts run at once: `--jobs N` (or `--jobs=N`), then OMA_E2E_JOBS, then the default. Never less than 1. */
+export const jobCount = (argv, env, fallback = MAX_JOBS) => jobsAsked(argv, env) ?? fallback;
+/** The number asked for, or null when none was. */
+export function jobsAsked(argv, env) {
   const i = argv.indexOf('--jobs');
   const eq = argv.find((a) => a.startsWith('--jobs='));
   const said = i >= 0 ? argv[i + 1] : eq ? eq.slice('--jobs='.length) : env.OMA_E2E_JOBS;
   const n = Number.parseInt(said ?? '', 10);
-  return Number.isFinite(n) && n >= 1 ? n : fallback;
+  return Number.isFinite(n) && n >= 1 ? n : null;
 }
 
 /** The options the run does not know: it stops on one, so a mistyped `--job 1` never runs with the default. */
@@ -39,11 +55,6 @@ export function pickFiles(all, argv) {
 
 /** Number of flows a file holds, from its text. */
 export const flowCount = (text) => (text.match(/^\s*flow\(/gm) ?? []).length;
-
-/** The order files start in: the longest first, so the last ones to end are short. */
-export function startOrder(files) {
-  return [...files].sort((a, b) => b.flows - a.flows || a.f.localeCompare(b.f)).map((x) => x.f);
-}
 
 /**
  * The machine's slots, the same for every run on it whatever its `--jobs`: the default for the machine, or more when
@@ -86,8 +97,11 @@ export const markerPid = (name) => Number(/^(?:first|wait)-(\d+)$/.exec(name)?.[
  * waits for it and it has a time limit. It has slots of its own (lockName), so it never waits for a Worker's run, and
  * the other runs start no new file while it has files left to start: their files that run now end by themselves, and
  * the PC is back to its number of windows. Runs that go first share their slots among themselves.
+ * An `npm test` goes first too (T-0896), but takes no part of the queue: one after the other could hold a run back for
+ * ever, so a run stands back for them for UNIT_WAIT_MS in all (`waitedMs`), and then goes on beside them by hasRoom().
  */
-export const standsBack = (first, firstRuns) => !first && firstRuns > 0;
+export const UNIT_WAIT_MS = 5 * 60_000;
+export const standsBack = (first, { e2e, unit }, waitedMs = 0) => !first && (e2e > 0 || (unit > 0 && waitedMs < UNIT_WAIT_MS));
 /**
  * Whether a run pauses after a file so that another gets the slot it gave back: an ordinary run when another one
  * waits, a run that goes first when another run goes first too (two apps on one PC), so they share the queue's slots.
@@ -133,12 +147,12 @@ export function readSummary(out) {
   return m ? { pass: +m[1], tests: +m[2], fail: +m[3], cancelled: +(m[4] ?? 0), skipped: +(m[5] ?? 0) } : null;
 }
 
-/** What a file's run printed without its own summary line: the failures, which the run shows as they come. */
+/** What a part's run printed without its own summary line: the failures, which the run shows as they come. */
 export const withoutSummary = (out) => out.split('\n').filter((l) => !/^[✔✖] \d+\/\d+ passed, /.test(l)).join('\n').trim();
 
 /**
- * The one line for the whole run, in the reporter's words. A file without a summary (it could not start, or was
- * stopped), whatever its exit code, counts as one failure and is named.
+ * The one line for the whole run, in the reporter's words. A part of a file without a summary (it could not start, or
+ * was stopped), whatever its exit code, counts as one failure and its file is named.
  */
 export function total(results, ms, jobs) {
   const sum = { pass: 0, tests: 0, fail: 0, skipped: 0 };
@@ -151,5 +165,5 @@ export function total(results, ms, jobs) {
   }
   const ok = sum.fail === 0;
   const extra = `${sum.skipped ? `, ${sum.skipped} skipped` : ''}${broken.length ? `; no result from ${broken.join(', ')}` : ''}`;
-  return { ok, line: `${ok ? '✔' : '✖'} ${sum.pass}/${sum.tests} passed, ${sum.fail} failed${extra} in ${(ms / 1000).toFixed(1)}s (${results.length} files, ${jobs} at a time)` };
+  return { ok, line: `${ok ? '✔' : '✖'} ${sum.pass}/${sum.tests} passed, ${sum.fail} failed${extra} in ${(ms / 1000).toFixed(1)}s (${new Set(results.map((r) => r.f)).size} files in ${results.length} parts, ${jobs} at a time)` };
 }

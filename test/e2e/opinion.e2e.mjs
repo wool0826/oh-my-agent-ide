@@ -54,25 +54,28 @@ flow('a card with one question has its field open: a press alone answers at once
   await heard(app, "/Question: Ship it\\?\\nAnswer: Yes\\n(.*\\n)*The user's own words: but only after lunch/", 'the option as written, then the words');
 });
 
+/** The tray over the composer stands still: it grows up as a card comes, and what is measured before moves on its own. */
+const STILL = "!document.querySelector('.dtray:has(.dec)')?.getAnimations().length";
 /**
  * A press with a state push that changes the card (`change`, an act of decision:step) between the button going down and
- * up. The button must be the same element at the same place until the mouse is let go, on it or at `off`.
+ * up. The button must be the same element at the same place (its middle: a pressed one shrinks around it) until the mouse is let go, on it or at `off`.
  */
 async function pressOver(app, selector, change, off) {
-  // A tray that still grows up is waited for, as `press` does.
-  await app.until(`const el = document.querySelector('${selector}'); el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); const was = window.__at; window.__at = [r.x, r.y].join(); return was === window.__at && !el.closest('.dtray')?.getAnimations().length && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));`, 'the button still and not covered');
+  // A tray that still grows up is waited for, as `press` does, and a card just shown, which takes no answer yet (T-0629).
+  await app.until(`const el = document.querySelector('${selector}'); el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); const was = window.__at; window.__at = [r.x, r.y].join(); return was === window.__at && !el.closest('[data-fresh]') && !el.closest('.dtray')?.getAnimations().length && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));`, 'the button still, not covered and taking answers');
   await app.hover(selector);
-  const spot = () => app.evaluate(`const b = document.querySelector('${selector}'); const r = b.getBoundingClientRect(); window.__btn ??= b; return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), same: b === window.__btn };`);
+  const spot = () => app.evaluate(`const b = document.querySelector('${selector}'); const r = b.getBoundingClientRect(); window.__btn ??= b; return { x: r.left + r.width / 2, y: r.top + r.height / 2, same: b === window.__btn };`);
   await app.evaluate('window.__btn = null; return 1;');
   const was = await spot();
-  const { x, y } = was;
+  const [x, y] = [Math.round(was.x), Math.round(was.y)];
   await app.evaluate("window.__down = null; document.addEventListener('pointerdown', (e) => { window.__down = e.target; }, { capture: true, once: true }); return 1;");
   await app.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
   await app.until('window.__btn.contains(window.__down)', 'the press on the button');
   // The window draws a push as it gets it; this listener comes after the window's own.
   await app.evaluate(`await window.ide.call('decision:step', '${(await last(app)).id}', ${JSON.stringify(change)}); window.__pushed = false; window.ide.onState(() => { window.__pushed = true; }); return 1;`);
   await app.until('window.__pushed', 'the push during the press');
-  assert.deepEqual(await spot(), was, 'the button neither moved nor was replaced under the pointer');
+  const now = await spot();
+  assert.ok(now.same && Math.abs(now.x - was.x) < 0.5 && Math.abs(now.y - was.y) < 0.5, `the button neither moved nor was replaced under the pointer: ${JSON.stringify([was, now])}`);
   if (off) await app.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...off, button: 'left', buttons: 1 });
   await app.release(off ?? { x, y });
 }
@@ -155,7 +158,7 @@ flow('a marked option pressed again is off, and one left without words is sent b
 
 flow('Korean being composed is neither sent by Enter nor cut by a draw, and typing does not move the card', {}, async (app) => {
   await app.say('@fake ask Merge it? | Now | Later');
-  await app.until(`!!document.querySelector('${F}')`, 'the card');
+  await app.until(`!!document.querySelector('${F}') && ${STILL}`, 'the card, at rest');
   await app.evaluate(`window.ends = 0; document.addEventListener('compositionend', () => window.ends++, true); document.querySelector('${F}').focus(); window.__top = document.querySelector('${DEC}').getBoundingClientRect().top; window.__f = document.querySelector('${F}'); return 1;`);
   await app.cdp('Input.imeSetComposition', { text: '하', selectionStart: 1, selectionEnd: 1 });
   await app.key('Enter', 'Enter', 229);

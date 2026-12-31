@@ -683,10 +683,11 @@ ${Object.entries(shown).map(([k, s]) => fig(k, s)).join('')}<figure><img id="src
 });
 
 flow('a zoomed HTML page is drawn at its own resolution and laid out again, so its text is as sharp as at 100% (T-0516)', {}, async (app) => {
-  // Black text on white at a font size; the page tells its name, scale and size on every resize. ref-N is the text
+  // Black text on white at a font size; the page tells its name, scale and size on every resize, and at its
+  // first frame: its script can run before the frame has a size, and getting the first one is no resize. ref-N is the text
   // at N% of the size, to look at unzoomed.
   const page = (name, px) => `<!doctype html><title>t</title><body style="margin:8px;background:#fff;color:#000;font:700 ${px}px/1.3 sans-serif">${'<p style="margin:0">Sharp text Wg 0123</p>'.repeat(6)}
-<script>const tell = () => parent.postMessage({ fvs: [${JSON.stringify(name)}, devicePixelRatio, innerWidth, innerHeight] }, "*"); addEventListener("resize", tell); tell();</script>`;
+<script>const tell = () => parent.postMessage({ fvs: [${JSON.stringify(name)}, devicePixelRatio, innerWidth, innerHeight] }, "*"); addEventListener("resize", tell); tell(); requestAnimationFrame(tell);</script>`;
   const levels = [50, 80, 150];
   const files = [['sharp.html', 24], ...levels.map((z) => [`ref-${z}.html`, (24 * z) / 100])].map(([n, px]) => {
     const f = path.join(app.home, n);

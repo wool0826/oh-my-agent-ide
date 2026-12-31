@@ -176,7 +176,7 @@ flow('old spend is recounted from the transcripts once: a session\'s totals are 
   assert.equal(named(app, 'spend-before-T-0532-').length, 1);
 });
 
-flow('the next start opens the window where it was, maximized, on the last screen, with the drafts not sent', {}, async (app) => {
+flow('the next start opens the window where it was, maximized, on the last screen, with the drafts not sent', { place: 'own' }, async (app) => {
   await app.say('@fake task - Keep a draft\n@@fake result Kept.');
   const s = await app.until("const s = await window.ide.call('state'); return s.tasks.some((x) => x.title === 'Keep a draft' && x.status === 'done') && s;", 'the task done');
   const wid = s.workers[0].id;

@@ -17,7 +17,7 @@ import { closeColorPick } from './colorPick';
 import { refitFields } from './field';
 import { syncBell } from './rail';
 import { addLayer } from './close';
-import { layerClose, layerFocus, layerOpen } from './layer';
+import { focusOver, layerClose, layerFocus, layerOpen } from './layer';
 import { glideSoon, segc, syncSegs } from './segments';
 import { uiValuesRow } from './uiValues';
 import { clampFontSize, fontStack } from '../../shared/font';
@@ -474,9 +474,10 @@ export function openSettings(pane?: Pane) {
   filterPanes();
   root.hidden = false;
   document.body.classList.add('modal');
-  // The keyboard goes where the eyes are: into a dialog over the sheet, or to the pane that is open.
+  // The keyboard goes where the eyes are: into a dialog over the sheet, or to the pane that is open. A state update that
+  // draws the open sheet again leaves it in what lies over it (T-0896).
   const over = root.querySelector<HTMLElement>('.dlg[aria-modal="true"]');
-  if (over) layerFocus(over, over.querySelector<HTMLElement>('.dlg-btns .btn'));
+  if (!opens && !pane && focusOver(root)) { /* it stays */ } else if (over) layerFocus(over, over.querySelector<HTMLElement>('.dlg-btns .btn'));
   // No account yet: Accounts opens on its token.
   else if (pane === 'accounts' && S!.setupNeeded && ui.accKind === 'token') layerFocus(root, document.getElementById('acc-token'));
   else layerFocus(root, root.querySelector<HTMLElement>('.snav-i.on') ?? root.querySelector<HTMLElement>('.snav-i'));
