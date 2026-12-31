@@ -59,12 +59,16 @@ flow('a card with one question has its field open: a press alone answers at once
  * up. The button must be the same element at the same place until the mouse is let go, on it or at `off`.
  */
 async function pressOver(app, selector, change, off) {
+  // A tray that still grows up is waited for, as `press` does.
+  await app.until(`const el = document.querySelector('${selector}'); el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); const was = window.__at; window.__at = [r.x, r.y].join(); return was === window.__at && !el.closest('.dtray')?.getAnimations().length && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));`, 'the button still and not covered');
   await app.hover(selector);
   const spot = () => app.evaluate(`const b = document.querySelector('${selector}'); const r = b.getBoundingClientRect(); window.__btn ??= b; return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), same: b === window.__btn };`);
   await app.evaluate('window.__btn = null; return 1;');
   const was = await spot();
   const { x, y } = was;
+  await app.evaluate("window.__down = null; document.addEventListener('pointerdown', (e) => { window.__down = e.target; }, { capture: true, once: true }); return 1;");
   await app.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+  await app.until('window.__btn.contains(window.__down)', 'the press on the button');
   // The window draws a push as it gets it; this listener comes after the window's own.
   await app.evaluate(`await window.ide.call('decision:step', '${(await last(app)).id}', ${JSON.stringify(change)}); window.__pushed = false; window.ide.onState(() => { window.__pushed = true; }); return 1;`);
   await app.until('window.__pushed', 'the push during the press');
@@ -170,6 +174,18 @@ flow('Korean being composed is neither sent by Enter nor cut by a draw, and typi
   assert.equal((await last(app)).answer, '한글로');
 });
 
+flow('an option pressed out of a half-composed syllable is marked at the first press, and the syllable stays (T-0850)', {}, async (app) => {
+  await app.say('@fake ask Merge it? | Now | Later');
+  await app.until(`!!document.querySelector('${F}')`, 'the card');
+  await app.press(F);
+  await app.cdp('Input.imeSetComposition', { text: '한', selectionStart: 1, selectionEnd: 1 });
+  await kept(app, "d.say === '한'", 'the draft kept in main');
+  // Its draw waits for the syllable, then for the press that ends it.
+  await pressOver(app, opt('Now'), { act: 'mark', label: 'Later' });
+  await kept(app, "d.pick === 'Now' && d.say === '한'", 'the option marked, the syllable kept');
+  await app.until(`document.querySelector('${opt('Now')}')?.getAttribute('aria-pressed') === 'true' && document.querySelector('${F}').value === '한'`, 'both on the card');
+});
+
 flow('words and the mark outlive another view, a fold, an update of the card and a restart', {}, async (app) => {
   await app.say('@fake ask Merge it? | Now | Later');
   await app.until(`!!document.querySelector('${F}')`, 'the card');
@@ -264,7 +280,8 @@ flow("a Worker's question takes both, from the inbox and from the composer of it
   await app.until(`!!document.querySelector('${own('Left')}')`, 'the card over the composer');
   await app.evaluate("document.querySelector('#ws-input').focus(); return 1;");
   await app.cdp('Input.insertText', { text: 'for now' });
-  await app.press(own('Left'));
+  // The state changes during the press here too (T-0850).
+  await pressOver(app, own('Left'), { act: 'mark', label: 'Right' });
   await app.until(`document.querySelector('${own('Left')}')?.getAttribute('aria-pressed') === 'true' && document.activeElement?.id === 'ws-input'`, 'marked, the focus in the composer');
   await enter(app);
   await app.until("return (await window.ide.call('state')).tasks.some((t) => t.title === 'Pick a split' && t.status === 'done')", 'the task done');
