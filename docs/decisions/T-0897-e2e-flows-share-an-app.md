@@ -7,7 +7,7 @@ the state put back in one place in the harness. The choices below were not the u
    - `test/e2e/sharedApp.cjs` ends all that the run made (windows, programs, timers, requests, listeners, IPC handlers, tray,
      page storage), then imports `dist/main.mjs` as a new module. Every flow gets a real start of the app: `boot()` runs, with
      its own settings, files and environment.
-   - Rejected: reloading only the page and putting the state back piece by piece. The app keeps state in some forty modules;
+   - Rejected: reloading only the page and putting the state back piece by piece. The app keeps state in many modules;
      each new one would have to remember its reset, and only flows with default settings could share.
    - The app has no line for it, so what the tests run is what ships.
    - What a run that is over still does is known by its async context (`AsyncLocalStorage`) and comes to nothing.
