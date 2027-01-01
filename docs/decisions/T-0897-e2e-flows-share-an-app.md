@@ -17,7 +17,7 @@ the state put back in one place in the harness. The choices below were not the u
 
 3. **After a failed flow the process is ended, and an app that died, does not answer in 15 s or draws no frame in 5 s is replaced by a new one.**
    - Tried on purpose: a flow that fails, one that kills the app, one that closes its window. The next flow passed each time.
-   - No frame: seen once in several thousand flows, beside a load; not seen again in 1,120 flows made for it, so its cause is not known.
+   - No frame: seen twice in several thousand flows, both beside a load; not seen in 1,120 flows made for it, so its cause is not known.
    - The run says each replacement (`ℹ start again:`), also when everything passes.
 
 4. **Three parts for every four threads run at once, twelve on a 16-thread PC (changes T-0896, 4), and a part aims at five average flows.**
