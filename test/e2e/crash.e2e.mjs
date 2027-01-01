@@ -38,6 +38,25 @@ flow('a run that did not quit is reported once at the next start, with the crash
   assert.match(report, /\[crashes\]\n2026-11-24T10:05:00\.000Z exception Error: boom\n {4}at explode/);
 });
 
+const mainPid = (app) => JSON.parse(fs.readFileSync(path.join(app.home, 'data', 'running.json'), 'utf8')).pid;
+const gone = (pid) => { try { process.kill(pid, 0); return false; } catch (e) { return e.code === 'ESRCH'; } };
+
+flow('an app of the tests puts no icon in the tray and ends with the process that started it (T-0901)', { own: true }, async (app) => {
+  // The app makes its icon as always, with the picture, the name and what is going on; the harness's Tray says so.
+  await waitFor(() => /^e2e: tray: Oh My Agent IDE \| ./m.test(app.printed()), 'the tray icon told in the log');
+  const pid = mainPid(app);
+  assert.equal(gone(pid), false);
+  app.letGo();
+  await waitFor(() => gone(pid), 'the app gone');
+});
+
+flow('an app of the tests that would start itself again only ends, or nobody would end the new one (T-0901)', { own: true }, async (app) => {
+  const pid = mainPid(app);
+  await app.evaluate("void window.ide.call('app:relaunch').catch(() => {}); return 1;").catch(() => { /* it went before it answered */ });
+  await waitFor(() => gone(pid), 'the app gone');
+  assert.match(app.printed(), /^e2e: not started again$/m);
+});
+
 const held = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'oma-hold-')), 'pid');
 flow('an app whose page hangs at start is ended and started once more (T-0857)', {
   startMs: 5000,
@@ -49,7 +68,6 @@ flow('an app whose page hangs at start is ended and started once more (T-0857)',
 });
 
 flow('an app that a flow used is as new for the next one: chat, settings, page storage and programs are gone, its window where it was (T-0897)', { repos: ['demo'] }, async (app) => {
-  const pid = (a) => JSON.parse(fs.readFileSync(path.join(a.home, 'data', 'running.json'), 'utf8')).pid;
   const alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
   const place = (a) => a.evaluate("const w = await window.ide.call('e2e:window', {}); return [w.shown, w.bounds, devicePixelRatio];");
   const window1 = await place(app);
@@ -60,11 +78,11 @@ flow('an app that a flow used is as new for the next one: chat, settings, page s
   await waitFor(() => fs.existsSync(file) && fs.readFileSync(file, 'utf8'), 'the program');
   const program = Number(fs.readFileSync(file, 'utf8'));
   await app.evaluate("localStorage.setItem('left', '1'); await window.ide.call('settings:save', { theme: 'light' }); return 1;");
-  const first = pid(app);
+  const first = mainPid(app);
 
   const next = await app.next();
   try {
-    if (process.env.OMA_E2E_SHARE !== '0' && !process.env.OMA_E2E_APP) assert.equal(pid(next), first, 'the same process');
+    if (process.env.OMA_E2E_SHARE !== '0' && !process.env.OMA_E2E_APP) assert.equal(mainPid(next), first, 'the same process');
     const st = await next.state();
     assert.deepEqual([st.repos.length, st.tasks.length, st.settings.theme], [0, 0, 'dark']);
     assert.equal(await next.evaluate("document.querySelector('#chat-thread').innerText.includes('left.cjs')"), false);
