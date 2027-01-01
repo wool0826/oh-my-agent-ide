@@ -170,10 +170,9 @@ flow('the chip is back once the room held for the sliding tabs is given back, wi
   await app.size(Math.floor(1440 - free - 30), 900);
   await app.evaluate("const s = document.createElement('style'); s.textContent = '.win { transition: none !important; }'; document.head.append(s); return 1;");
   await app.until(`return ${OUT} && document.getElementById('res-btn').classList.contains('cut') && !document.getElementById('win').classList.contains('rz-still')`, 'the chip out of a strip 30px short, the window at rest');
-  await app.evaluate("document.getElementById('side-toggle').click(); return 1;");
   const held = "document.getElementById('views').style.marginRight";
-  // In the page, as the room is held for 300 ms only: whether it was, and the chip 3 frames after it was given back.
-  const [was, whole] = await app.evaluate(`const was = ${held}; while (${held}) await new Promise((r) => requestAnimationFrame(r)); for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r)); return [was, ${WHOLE_CHIP}];`);
+  // In one call in the page, as the room is held for 300 ms only: whether it was, and the chip 3 frames after it was given back.
+  const [was, whole] = await app.evaluate(`document.getElementById('side-toggle').click(); const was = ${held}; while (${held}) await new Promise((r) => requestAnimationFrame(r)); for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r)); return [was, ${WHOLE_CHIP}];`);
   assert.match(was, /^\d+(\.\d+)?px$/, 'room held while the tabs slide');
   assert.equal(whole, true, 'the whole chip within 3 frames of the room given back');
 });
