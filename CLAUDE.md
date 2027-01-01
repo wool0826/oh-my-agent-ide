@@ -159,6 +159,9 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
 - **Merge queue checks.** What the queue runs and what that leaves to the Worker is `src/shared/workerChecks.ts` (T-0880): every
   text that tells a Worker what to run comes from it. When a pass stands for a later run of the same content (tree, base,
   packages, Node.js, commands) is in `src/shared/checkReuse.ts`, kept by `src/main/checkReuse.ts`.
+- **CPU cores.** The processors for the Workers and the queue's checks (T-0961): rules in `src/shared/cpuLimit.ts`. A process
+  that must keep to them is told to `resources.track(pid, owner, true)`, a command of the queue runs through `runCheck` and a
+  time limit through `checkMs` (`src/main/cpuLimit.ts`).
 - **Skills for repeated requests.** Which of the user's messages count, when they look like one kind of work, what the
   helper model is asked and what becomes a "Save as a skill?" card are in `src/shared/skillSuggest.ts` (T-0875);
   `src/main/agents/skillSuggest.ts` checks a sent message and writes the skill, `ui/skillSuggest.ts` draws the card and the draft.

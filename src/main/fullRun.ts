@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fetchMerged } from './afterMerge';
 import { buildOnly, setMergeChecks } from './ciGate';
+import { checkMs } from './cpuLimit';
 import { withdraw } from './decisions';
 import { t } from './i18n';
 import { log } from './log';
@@ -156,7 +157,7 @@ async function screens(repo: Repo, dir: string, a: { from: string; commit: strin
     return { state: 'fail', cmd, tail: `Screens that differ from their pictures: ${tests.join(', ')}`, tests };
   }
   if (v.state !== 'error') return null;
-  const unfinished: UnfinishedCheck | undefined = v.timedOut ? { by: 'limit', cmd, minutes: Math.round(VISUAL_MAX_MS / 60_000) } : undefined;
+  const unfinished: UnfinishedCheck | undefined = v.timedOut ? { by: 'limit', cmd, minutes: Math.round(checkMs(VISUAL_MAX_MS) / 60_000) } : undefined;
   return { state: 'error', cmd, detail: unfinished ? unfinishedText(unfinished) : `${cmd}: ${v.detail ?? 'failed'}`, ...(unfinished ? { unfinished } : {}) };
 }
 

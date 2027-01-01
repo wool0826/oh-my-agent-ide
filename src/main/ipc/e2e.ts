@@ -1,7 +1,10 @@
+import type { ChildProcess } from 'node:child_process';
 import { addOffer } from '../agents/skillSuggest';
 import { BrowserWindow, type KeyboardInputEvent } from 'electron';
 import { beforeNext, failNext, handle } from './handle';
 import { workers } from '../agents/workers';
+import { spawnTracked } from '../agents/spawnTracked';
+import { paths } from '../paths';
 import { store } from '../store';
 import { automations } from '../automations';
 import { botWatch } from '../botWatch';
@@ -52,6 +55,11 @@ export function registerE2eIpc(awake: { readonly held: boolean }, pushWhole: () 
   // The resource monitor (T-0390): the next fake reading, and one real reading of this computer.
   handle('e2e:resNext', () => resources.fakeFill(true));
   handle('e2e:resReal', () => resources.read());
+  // A program as a Worker's Claude Code is started, which fake agents are without (T-0961).
+  handle('e2e:workerRun', (args: string[]) => {
+    const child = spawnTracked('W-01', () => {}, undefined, true)({ command: 'node', args: args.map(String), cwd: paths().home, env: { ...process.env }, signal: new AbortController().signal });
+    return (child as ChildProcess).pid;
+  });
   // capture_app_screen's answer, as the Dispatcher gets it.
   handle('e2e:capture', () => captureAppScreen());
   handle('e2e:resMem', (input: MemInput) => resources.fakeMem(input));

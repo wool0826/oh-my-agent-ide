@@ -44,7 +44,7 @@ export function sampleState(language: AppState['settings']['language'], platform
   const hand = (n: number, to: string, min: number) => say(`ex-h${n}`, 'event', min, `Gave T-000${n} to ${to}`, { sub: 'handout', ref: `T-000${n}` });
   const of = (key: string, name: string) => ({ request: { key, name } });
   return {
-    ready: true, setupNeeded: false, settings: { ...defaultSettings({ platform, home: '' }), language },
+    ready: true, cores: 8, setupNeeded: false, settings: { ...defaultSettings({ platform, cores: 8, home: '' }), language },
     accounts: [], usageClock: { checkedAt: null, nextAt: null, running: false },
     repos: [{ name: repo, url: '', path: '', description: '', defaultBranch: 'main', addedAt: at(9000) }],
     workers: [worker('W-01', x.w1, 'idle', ['T-0001']), worker('W-02', x.w2, 'waiting', ['T-0002'], { statusText: x.writing }), worker('W-03', x.w3, 'idle', ['T-0004'])],

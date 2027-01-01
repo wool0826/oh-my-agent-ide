@@ -1,4 +1,5 @@
 // The Dispatcher's board tools for the app itself: build, update, screen, automations, sleep (split from dispatcher.ts, T-0523).
+import os from 'node:os';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { store } from '../../store';
@@ -134,7 +135,7 @@ export function appTools(d: Dispatcher) {
       if (!a.set || !Object.keys(a.set).length) return ok(settingsText(settingNow));
       const no = needsWord(d, a.user_said, 'changing a setting');
       if (no) return fail(no);
-      const r = settingChanges(a.set, settingNow, loadSettings(), { platform: process.platform, models: cachedModels().models.map((m) => m.id) });
+      const r = settingChanges(a.set, settingNow, loadSettings(), { platform: process.platform, cores: os.cpus().length, models: cachedModels().models.map((m) => m.id) });
       if ('errors' in r) return fail(`Nothing was changed. ${r.errors.join(' ')}`);
       return attempt(() => {
         const { quickKeyOk } = r.now.length ? putSettings(r.now) : { quickKeyOk: true };

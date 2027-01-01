@@ -34,7 +34,7 @@ const FIRST = {
   sound: 'chime', customSound: '', doneSound: 'soft', soundVolume: 70, archiveDays: 7, memoryRemote: '',
   dispatcherModel: 'claude-sonnet-5-5', workerModel: 'claude-opus-5-5', designModel: 'claude-fable-5-2',
   dispatcherEffort: 'medium', workerEffort: 'high', effortPerTask: true, selfReview: true,
-  maxWorkers: 3, waitSlotMinutes: 10, pauseFreesSlot: true, workerCompactAt: 175_000, dispatcherCompactAt: 200_000, usageRefreshMins: 5, usageWarnAt: 90, usageForecast: true,
+  maxWorkers: 3, cpuCores: DEFAULTS.cpuCores, waitSlotMinutes: 10, pauseFreesSlot: true, workerCompactAt: 175_000, dispatcherCompactAt: 200_000, usageRefreshMins: 5, usageWarnAt: 90, usageForecast: true,
   usageNotify: true, usageSwitch: false, usageHold: false, usageHoldAt: 60, taskBudgetUsd: 0, dayBudgetUsd: 0,
   askOff: [], askUnsure: true, awayRules: {}, awayHours: 0, updateCheck: true, updateSource: 'release',
   voiceOn: false, voiceBy: 'whisper', voiceMode: 'both', voiceLang: 'ko',

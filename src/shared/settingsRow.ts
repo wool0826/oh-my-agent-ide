@@ -36,8 +36,8 @@ export type Control =
   | { control: 'switch' }
   /** One of a few. `change`: its `data-change`, for a choice that shows or hides something at once (ui/events.ts). */
   | { control: 'seg'; options: readonly Choice[]; change?: string }
-  /** A number with - and +. With a unit ("min"), 0 reads as `zero` ("Never" when left out). */
-  | { control: 'step'; min: number; max: number; unit?: Key; zero?: Key }
+  /** A number with - and +. With a unit ("min"), 0 reads as `zero` ("Never" when left out). `max`: 'cores' is as many as the computer has. */
+  | { control: 'step'; min: number; max: number | 'cores'; unit?: Key; zero?: Key }
   /** 0 to 100. */
   | { control: 'slider' }
   /** A typed text. `code`: an address or a name, without the spelling marks and the suggestions. */
@@ -61,6 +61,9 @@ export type SettingRow<T> = Control & {
   /** What the field asks for, when that is more than its cleaned text: `saved` is the setting in use. */
   read?: (typed: string, saved: T) => T;
 };
+
+/** The highest number of a stepper on a computer with `cores` logical processors. */
+export const stepMax = (max: number | 'cores', cores: number) => (max === 'cores' ? cores : max);
 
 /** The company GitHub host keeps only the host name: no scheme, path or capitals. */
 export const hostOnly = (v: string) => v.trim().replace(/^[a-z]+:\/\//i, '').replace(/[/?#].*$/, '').toLowerCase();

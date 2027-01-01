@@ -4,7 +4,7 @@
 // not compare is made once more before the head counts as not compared (T-0569).
 
 import { passOnce } from './checkReuse';
-import { runLine } from './cmdLine';
+import { checkMs, runCheck } from './cpuLimit';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -139,7 +139,7 @@ export async function compareScreens(repo: Repo, dir: string, a: { base: string;
   if (tracked.code !== 0) return { state: 'error', detail: 'baseline pictures not listed' };
   const baselines = baselineNames(tracked.stdout.split(/\r?\n/));
   if (signal.aborted) return { state: 'error', detail: 'the app quit' };
-  const r = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS, { signal, atQuit: quitSignal });
+  const r = await runCheck(`npm run ${VISUAL_SCRIPT}`, dir, checkMs(VISUAL_MAX_MS), { signal, atQuit: quitSignal });
   // A run stopped at the limit left only some pictures: not a verdict on the PR (on Windows its code is 1, T-0541).
   if (r.timedOut) return { state: 'error', screens: [], outside: [], detail: 'did not finish', timedOut: true };
   const actual = shots();
@@ -149,7 +149,7 @@ export async function compareScreens(repo: Repo, dir: string, a: { base: string;
     fs.rmSync(outDir, { recursive: true, force: true });
     if ((await git(['reset', '-q', '--hard', a.base], dir)).code === 0) {
       if (hasScript(dir) === 'yes') {
-        const b = await runLine(`npm run ${VISUAL_SCRIPT}`, dir, VISUAL_MAX_MS, { signal, atQuit: quitSignal });
+        const b = await runCheck(`npm run ${VISUAL_SCRIPT}`, dir, checkMs(VISUAL_MAX_MS), { signal, atQuit: quitSignal });
         if (b.timedOut) return { state: 'error', screens: [], outside: [], detail: 'did not finish', timedOut: true };
         v = visualVerdict(r.code, actual, intentScreens(a.files), b.code === 0 ? [] : shots(), baselines);
       }

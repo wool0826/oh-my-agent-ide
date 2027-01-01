@@ -15,6 +15,8 @@ export interface LineOpts {
    */
   atQuit?: AbortSignal;
   env?: NodeJS.ProcessEnv;
+  /** The shell's process id, as soon as it runs. */
+  started?: (pid: number) => void;
 }
 
 export interface LineResult {
@@ -35,6 +37,7 @@ export function runLine(line: string, cwd: string, ms: number, o: LineOpts = {})
     const env: NodeJS.ProcessEnv = { ...process.env, ...(o.env ?? { CI: '1' }) };
     delete env.ELECTRON_RUN_AS_NODE;
     const p = spawn(win ? 'cmd.exe' : '/bin/sh', win ? ['/d', '/s', '/c', line] : ['-c', line], { cwd, env, windowsHide: true, detached: !win });
+    if (p.pid) o.started?.(p.pid);
     let out = '';
     const keep = (b: Buffer) => { const s = b.toString(); out = (out + s).slice(-4000); o.out?.(s); };
     p.stdout?.on('data', keep);

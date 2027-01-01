@@ -138,7 +138,7 @@ setInterval(() => { for (const n of mine) touch(lock(n)); }, BEAT_MS).unref();
 // How busy the PC is, over the last second or so.
 let busy = null;
 const looks = [os.cpus()];
-setInterval(() => { looks.push(os.cpus()); if (looks.length > 3) looks.shift(); busy = busyShare(looks[0], looks.at(-1)); }, 500).unref();
+setInterval(() => { looks.push(os.cpus()); if (looks.length > 3) looks.shift(); busy = busyShare(looks[0], looks.at(-1), os.availableParallelism()); }, 500).unref();
 process.on('exit', giveAll);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK']) process.on(sig, () => { for (const c of children) c.kill(); giveAll(); process.exit(130); });
 

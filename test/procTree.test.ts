@@ -168,3 +168,14 @@ test('procTree: rows that name each other as parent do not hang the walk', () =>
   const by = read(tree(), [APP, row(90, 91, 3000), row(91, 90, 3000)], 5000);
   assert.deepEqual([...by.keys()], ['IDE']);
 });
+
+test('procTree: what a limited process starts is limited too, also after the one in between ended', () => {
+  const t = new ProcTree();
+  t.track(10, 'IDE', 1005, true);
+  t.track(20, 'W-01', 2010, false, true);
+  t.track(30, 'IDE', 2020, false, true);
+  t.read([APP, SESSION, row(30, 10, 2015), row(21, 20, 3000), row(22, 21, 3100), row(31, 30, 3000), row(40, 10, 3000)], 5000);
+  assert.deepEqual(t.limited().map((r) => r.pid).sort(), [20, 21, 22, 30, 31]);
+  t.read([APP, SESSION, row(22, 21, 3100), row(23, 22, 6000), row(40, 10, 3000)], 10_000);
+  assert.deepEqual(t.limited().map((r) => r.pid).sort(), [20, 22, 23]);
+});

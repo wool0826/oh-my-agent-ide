@@ -68,6 +68,7 @@ const file = () => path.join(dataDir(), 'settings.json');
 
 const PC = {
   platform: process.platform,
+  cores: os.cpus().length,
   // OMA_HOME stands in for the default home; the unit test runner points it at a temp folder (T-0415).
   home: process.env.OMA_HOME ? path.resolve(process.env.OMA_HOME) : path.join(os.homedir(), HOME_DIR),
 };

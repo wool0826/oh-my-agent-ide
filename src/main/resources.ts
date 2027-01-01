@@ -12,12 +12,14 @@ import { paths } from './paths';
 import { ProcTable } from './procTable';
 import { fakeMode } from './fake';
 import { store } from './store';
+import { loadSettings } from './settings';
 import {
   DISK_EVERY_MS, DISPATCHER, EVERY_CHIP_MS, EVERY_FULL_MS, FAKE_CORES, FAKE_DISK, FOLLOW_MS, IDE,
   cpuTimes, diskRoot, fakeSample, groupsOf, machineCpu, pushRing,
   type CpuTimes, type ResDisk, type ResHistory, type ResPush, type ResSample,
 } from '../shared/resources';
 import { ProcTree } from '../shared/procTree';
+import { coresMask, type Bound } from '../shared/cpuLimit';
 import { memFields, sysMem, type MemInput, type SysMem } from '../shared/sysMem';
 import { QUEUED } from '../shared/taskStatus';
 
@@ -87,15 +89,50 @@ class Resources {
 
   /**
    * A process just started for `owner` (a session's label, CODEX): it and all it starts are that group's for as long as
-   * they run. null: a program the user opened from the app, which is not the app's.
+   * they run. null: a program the user opened from the app, which is not the app's. `limited`: they keep to the
+   * processors of the setting (T-0961), as a Worker's session and the merge queue's checks do.
    */
-  track(pid: number | undefined, owner: string | null) {
-    if (pid) this.tree.track(pid, owner, Date.now());
+  track(pid: number | undefined, owner: string | null, limited = false) {
+    if (!pid) return;
+    this.tree.track(pid, owner, Date.now(), false, limited);
+    if (limited && this.limits()) { this.bind([{ pid, start: 0 }]); this.soon(); }
   }
 
   /** It ended: its pid may be another program's from now on. */
   untrack(pid: number | undefined) {
     if (pid) this.tree.ended(pid, Date.now());
+  }
+
+  // ---------- the processors of the Workers and the merge queue (T-0961) ----------
+
+  /** The masks given so far, the one in use last. */
+  private masks: bigint[] = [];
+  private hurry = false;
+
+  /** Whether processes are bound now: a run of the tests with fake agents has no process table unless it asks for one. */
+  private limits() {
+    return this.table.keeps && !!this.win && !this.stopped && (!fakeMode() || process.env.OMA_E2E_CPU === '1');
+  }
+
+  /** The setting changed: what runs now gets the new number too. */
+  cpuChanged() {
+    if (this.limits()) this.soon();
+  }
+
+  /** Takes a table now: a process that started something before it was bound left that on all processors. */
+  private soon() {
+    this.hurry = true;
+    if (!this.busy) this.schedule(0);
+  }
+
+  /** Every table does it again for all of them: cheap, and nothing is missed when PowerShell had to be started anew. */
+  private bind(list: readonly Bound[]) {
+    const all = os.cpus().length;
+    const mask = coresMask(loadSettings().cpuCores, all);
+    // With all of them nothing is bound, unless something was before.
+    if (mask === null || (mask === coresMask(all, all) && !this.masks.length)) return;
+    if (mask !== this.masks.at(-1)) this.masks = [...this.masks.filter((m) => m !== mask), mask];
+    this.table.bind(list, mask, this.masks);
   }
 
   private fakeHooked = false;
@@ -107,7 +144,7 @@ class Resources {
     if (fakeMode()) {
       if (!this.fakeHooked) { this.fakeHooked = true; store.on('changed', () => this.fakeFill()); }
       this.fakeFill();
-      return;
+      if (!this.limits()) return;
     }
     this.schedule(0);
   }
@@ -146,8 +183,9 @@ class Resources {
   private async tick() {
     if (this.busy) return;
     this.busy = true;
+    this.hurry = false;
     try {
-      if (!this.seen()) await this.skip();
+      if (!this.seen() || fakeMode()) await this.skip();
       else if (Date.now() >= this.prevAt + this.every() - DUE_SLACK_MS) await this.read();
       else await this.follow();
     } catch (e) {
@@ -155,7 +193,7 @@ class Resources {
     } finally {
       this.busy = false;
       const left = this.prevAt + this.every() - Date.now();
-      this.schedule(this.table.keeps ? this.every() : left > DUE_SLACK_MS ? Math.min(left, FOLLOW_MS) : FOLLOW_MS);
+      this.schedule(this.hurry ? 0 : this.table.keeps ? this.every() : left > DUE_SLACK_MS ? Math.min(left, FOLLOW_MS) : FOLLOW_MS);
     }
   }
 
@@ -167,6 +205,7 @@ class Resources {
   private async follow(): Promise<boolean> {
     const rows = await this.table.read();
     if (rows.length) this.tree.read(rows, Date.now());
+    if (rows.length && this.limits()) this.bind(this.tree.limited());
     return rows.length > 0;
   }
 

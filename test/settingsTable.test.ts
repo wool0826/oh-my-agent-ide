@@ -1,21 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SECTIONS } from '../src/shared/settingsRow';
+import { SECTIONS, stepMax } from '../src/shared/settingsRow';
 import { SETTINGS, SHOWN, cleanSettings, defaultSettings, rowsOf, typedValue, type SettingKey, type SettingsView } from '../src/shared/settingsTable';
 
-const win = { platform: 'win32', home: 'D:/oma' };
+const win = { platform: 'win32', cores: 16, home: 'D:/oma' };
 const given = (v: Record<string, unknown>) => ({ ...defaultSettings(win), ...v }) as SettingsView;
 
 test('settings table: every row gives a default, and the home and the terminal go by the computer', () => {
   const s = defaultSettings(win);
   assert.deepEqual(Object.keys(s), Object.keys(SETTINGS));
   assert.deepEqual([s.home, s.terminal], ['D:/oma', 'wt']);
-  assert.deepEqual([defaultSettings({ platform: 'darwin', home: '/u' }).terminal, defaultSettings({ platform: 'linux', home: '/u' }).terminal], ['terminal', 'x-terminal']);
+  assert.deepEqual([defaultSettings({ platform: 'darwin', cores: 8, home: '/u' }).terminal, defaultSettings({ platform: 'linux', cores: 8, home: '/u' }).terminal], ['terminal', 'x-terminal']);
 });
 
 test('settings table: a default is a value its own clean-up keeps', () => {
   for (const platform of ['win32', 'darwin', 'linux']) {
-    const pc = { platform, home: '/u' }, s = defaultSettings(pc);
+    const pc = { platform, cores: 8, home: '/u' }, s = defaultSettings(pc);
     assert.deepEqual({ ...s, ...cleanSettings(s, pc) }, s, platform);
   }
 });
@@ -36,7 +36,7 @@ test('settings table: a theme is checked against the custom themes that are kept
 });
 
 // The rows of the Settings screen (T-0639). That each is drawn, read and saved in the window: test/e2e/settings.e2e.mjs.
-const typed = (key: SettingKey, v: string | boolean, saved: Record<string, unknown> = {}) => typedValue(key, v, given(saved), 'win32');
+const typed = (key: SettingKey, v: string | boolean, saved: Record<string, unknown> = {}) => typedValue(key, v, given(saved), win);
 
 test('settings rows: a setting has a row on the screen, or is one of those set elsewhere', () => {
   const shown = new Set(SHOWN.map((s) => s.key));
@@ -65,7 +65,7 @@ test('settings rows: a default is one of the choices of its row, or between the 
   const s = defaultSettings(win);
   for (const { key, row } of SHOWN) {
     if (row.control === 'seg') assert.ok(row.options.some((o) => o.value === String(s[key])), key);
-    if (row.control === 'step') assert.ok(Number(s[key]) >= row.min && Number(s[key]) <= row.max, key);
+    if (row.control === 'step') assert.ok(Number(s[key]) >= row.min && Number(s[key]) <= stepMax(row.max, win.cores), key);
   }
 });
 

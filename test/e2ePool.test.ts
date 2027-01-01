@@ -40,6 +40,8 @@ test('e2e pool: on a busy PC a run takes a quarter of the slots, on one with roo
   assert.equal(hasRoom({ held: 0, total: 1, busy: 1, asked: false }), true);
   const cpu = (user: number, idle: number) => ({ times: { user, nice: 0, sys: 0, idle, irq: 0 } });
   assert.equal(busyShare([cpu(100, 100), cpu(0, 0)], [cpu(150, 150), cpu(100, 0)]), 0.75);
+  // Kept to the last processor: only that one counts.
+  assert.equal(busyShare([cpu(0, 0), cpu(0, 0)], [cpu(0, 100), cpu(100, 0)], 1), 1);
   assert.equal(busyShare([cpu(1, 1)], [cpu(1, 1)]), null);
 });
 

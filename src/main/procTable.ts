@@ -5,6 +5,7 @@
 // still told of, with its whole CPU time. macOS and Linux: ps.
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
 import { log } from './log';
+import { bindLine, type Bound } from '../shared/cpuLimit';
 import { PS_ARGS, WIN_END, WIN_QUERY, parsePsProcs, parseWinProcs, type ProcRow } from '../shared/procTree';
 
 /** How long one process table may take before that reading goes without it. */
@@ -160,6 +161,12 @@ class WinTable {
     });
   }
 
+  /** A line that gives no answer, done in its turn: what is asked next comes after it. */
+  tell(line: string) {
+    const ps = this.ps ?? this.start();
+    try { ps?.stdin?.write(`${line}\n`); } catch { /* gone: what it was for is told again with the next table */ }
+  }
+
   private start(): ChildProcess | null {
     try {
       const ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', '-'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
@@ -208,6 +215,14 @@ export class ProcTable {
   async read(): Promise<ProcRow[]> {
     const text = await (this.win ? this.win.read() : psTable());
     return text === null ? [] : this.win ? parseWinProcs(text) : parsePsProcs(text);
+  }
+
+  /**
+   * Windows: puts processes on the processors of `mask` (shared/cpuLimit.ts); what they start from then on gets them with
+   * it. Nothing where the system has no such thing.
+   */
+  bind(list: readonly Bound[], mask: bigint, before: readonly bigint[]) {
+    if (list.length) this.win?.tell(bindLine(list, mask, before));
   }
 
   stop() {
