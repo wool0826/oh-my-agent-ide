@@ -81,8 +81,6 @@ if (process.type === 'browser') {
     // A thread's own time limit is a timer of the run, which no longer counts then.
     process.on('worker', (w) => { endsWithRun(() => { void w.terminate(); }); });
 
-    // An app that gives up on itself would come back as a process no test knows of.
-    e.app.relaunch = () => {};
     // An app with no window and nobody who listens for that would quit between two flows.
     e.app.on('window-all-closed', () => {});
     // Only before the app is ready, so only the first run may; they are the same each time.
@@ -105,10 +103,8 @@ if (process.type === 'browser') {
     e.session.fromPartition = (name, ...a) => partition.call(e.session, run.n > 1 ? `${name}#${run.n}` : name, ...a);
     const fork = e.utilityProcess.fork;
     e.utilityProcess.fork = (...a) => { const c = fork.apply(e.utilityProcess, a); endsWithRun(() => { c.removeAllListeners(); c.kill(); }); return c; };
-    for (const [type, method, end] of [[e.Tray, 'setToolTip', (x) => { if (!x.isDestroyed()) x.destroy(); }], [e.Notification, 'show', (x) => x.close()]]) {
-      const was = type.prototype[method];
-      type.prototype[method] = function (...a) { endsWithRun(() => end(this)); return was.apply(this, a); };
-    }
+    const show = e.Notification.prototype.show;
+    e.Notification.prototype.show = function (...a) { endsWithRun(() => this.close()); return show.apply(this, a); };
     return { schemes };
   }
   let known = null;
@@ -162,6 +158,4 @@ if (process.type === 'browser') {
       return start();
     }));
   });
-  // Whoever ran the tests is gone: nobody else would end this app.
-  process.on('disconnect', () => require('electron').app.exit(1));
 }

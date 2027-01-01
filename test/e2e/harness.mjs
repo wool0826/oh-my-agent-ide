@@ -22,7 +22,7 @@ const electron = createRequire(import.meta.url)('electron'); // the path of the 
 /**
  * What a flow starts: Electron with this checkout, or with OMA_E2E_APP the packaged app (its executable, or the
  * release folder electron-builder left it in; scripts/packaged.mjs). CI runs the terminal's flow so (T-0210). A
- * packaged app takes no NODE_OPTIONS, so an error box can show there.
+ * packaged app takes no NODE_OPTIONS, so an error box can show there, and its tray icon is a real one.
  */
 function appCommand() {
   const want = process.env.OMA_E2E_APP;
@@ -43,8 +43,10 @@ export function builtApp(dir = root) {
   if (!fs.existsSync(file)) throw new Error(`e2e: ${file} is missing. Build this checkout first: run \`node build.mjs\` in ${dir} (npm run e2e builds for you).`);
   return file;
 }
-/** NODE_OPTIONS for an app the tests start: no error box on the desktop (no-dialogs.cjs), plus a launch's own. */
+/** NODE_OPTIONS for an app the tests start: no error box on the desktop and no tray icon (no-dialogs.cjs), plus a launch's own. */
 const nodeOptions = (more = process.env.NODE_OPTIONS ?? '') => `--require "${path.join(here, 'no-dialogs.cjs').replaceAll('\\', '/')}" ${more}`.trim();
+/** Every app holds a channel to the process that started it and ends when that is gone, however it went (no-dialogs.cjs, T-0901). */
+const TIED = process.env.OMA_E2E_APP ? [] : ['ipc'];
 /**
  * A window that is never shown draws about one frame a second, which a hover, a drag or an animation then waits for.
  * On Windows the tests' window is shown where nobody sees it (no-dialogs.cjs), and these keep it drawing there (T-0896).
@@ -291,7 +293,7 @@ async function startOnce(opts = {}, share = false) {
     // start took several times as long (T-0857). A parked window draws only while Windows does not count it as covered
     // (T-0896).
     return spawn(cmd.file, [...cmd.args, ...(more ?? ['--remote-debugging-port=0']), '--hidden', '--disable-renderer-backgrounding', ...(PARKS && place === 'parked' ? DRAWN : []), ...args], {
-      cwd: root, stdio: ['ignore', log, log, ...(share ? ['ipc'] : [])],
+      cwd: root, stdio: ['ignore', log, log, ...TIED],
       env: { ...launchEnv, ...(share ? { OMA_E2E_SHARED: pathToFileURL(builtApp()).href } : {}) },
     });
   };
@@ -580,6 +582,10 @@ async function startOnce(opts = {}, share = false) {
 
   const app = {
     dir, home, evaluate, until,
+    /** What this flow's app printed so far (electron.log). */
+    printed,
+    /** Lets go of the app, as the end of the process that runs the tests does. */
+    letGo() { ownOnly('letGo()'); child.disconnect(); },
     /** The DevTools calls not answered yet (the message of a flow out of time). */
     waitingFor: () => [...asked.values()],
     /** Says something to the Dispatcher, as typing in the chat does. */
@@ -756,7 +762,7 @@ async function startOnce(opts = {}, share = false) {
      */
     async openQuick() {
       const env = { ...appEnv(), OMA_FAKE_AGENT: '1', OMA_DATA_DIR: data, OMA_GH_STUB: path.join(here, 'gh-stub.mjs'), OMA_E2E_GH: ghFile, NODE_OPTIONS: nodeOptions() };
-      const second = spawn(electron, ['.', '--quick'], { cwd: root, stdio: 'ignore', env });
+      const second = spawn(electron, ['.', '--quick'], { cwd: root, stdio: ['ignore', 'ignore', 'ignore', ...TIED], env });
       await new Promise((r) => { second.once('exit', r); setTimeout(() => { second.kill('SIGKILL'); r(); }, 15_000); });
       const end = Date.now() + 15_000;
       for (;;) {
