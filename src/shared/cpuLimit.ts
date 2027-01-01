@@ -44,7 +44,7 @@ export function bindLine(list: readonly Bound[], mask: bigint, before: readonly 
 }
 
 /** What the usual tools read for how many threads or jobs to run. */
-const VARS = ['CARGO_BUILD_JOBS', 'RUST_TEST_THREADS', 'RAYON_NUM_THREADS', 'OMP_NUM_THREADS', 'CMAKE_BUILD_PARALLEL_LEVEL', 'VITEST_MAX_WORKERS'] as const;
+const VARS = ['CARGO_BUILD_JOBS', 'RUST_TEST_THREADS', 'RAYON_NUM_THREADS', 'OMP_NUM_THREADS', 'CMAKE_BUILD_PARALLEL_LEVEL'] as const;
 type Var = (typeof VARS)[number];
 /** What a repository's own files say for some of them. */
 export type RepoThreads = Partial<Record<Var, string>>;

@@ -144,12 +144,14 @@ const ASK = `if ($oma) { [OmaProcs]::Read() } else { ${WIN_QUERY} }; '${WIN_END}
  */
 class WinTable {
   private ps: ChildProcess | null = null;
+  /** It has given a table: PowerShell is up and the C# compiled. */
+  private up = false;
   private buf = '';
   private wait: ((text: string | null) => void) | null = null;
 
   read(): Promise<string | null> {
     if (this.wait) return Promise.resolve(null);
-    const limit = this.ps ? TABLE_MS : FIRST_MS;
+    const limit = this.ps && this.up ? TABLE_MS : FIRST_MS;
     const ps = this.ps ?? this.start();
     if (!ps?.stdin) return Promise.resolve(null);
     return new Promise((resolve) => {
@@ -174,6 +176,7 @@ class WinTable {
       ps.stdout!.on('data', (d: string) => {
         this.buf += d;
         const end = this.buf.indexOf(WIN_END);
+        if (end >= 0) this.up = true;
         if (end >= 0 && this.wait) this.wait(this.buf.slice(0, end));
       });
       ps.stdin!.on('error', () => { /* gone: the next read starts another */ });
@@ -183,6 +186,7 @@ class WinTable {
       ps.on('exit', gone);
       ps.stdin!.write(`${SETUP}\n`);
       this.ps = ps;
+      this.up = false;
       return ps;
     } catch (e) {
       log.warn('[resources] powershell', (e as Error).message);

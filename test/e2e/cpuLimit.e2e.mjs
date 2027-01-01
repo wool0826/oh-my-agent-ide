@@ -32,7 +32,8 @@ const say = setInterval(() => {
 }, 100);
 setTimeout(() => process.exit(1), 110000).unref();
 `;
-const WINDOWS = process.platform === 'win32' && os.cpus().length >= 4 && os.cpus().length <= 64;
+// A run kept to fewer itself (a Worker's, the merge queue's) cannot show more.
+const WINDOWS = process.platform === 'win32' && os.availableParallelism() >= 3 && os.cpus().length <= 64;
 
 flow('the CPU cores in Settings go from 1 to all of the computer, and the Workers\' checks follow them (T-0961)', {}, async (app) => {
   const all = os.cpus().length;

@@ -19,7 +19,7 @@ test('cpuLimit: the mask has the last processors', () => {
 
 test('cpuLimit: the tools are told the number, and a smaller one of the user or the repository stays', () => {
   const given = cpuEnv(8, 16, { CARGO_BUILD_JOBS: '4', RUST_TEST_THREADS: '12', OMP_NUM_THREADS: 'x' }, { CARGO_BUILD_JOBS: '2', RAYON_NUM_THREADS: '3', CMAKE_BUILD_PARALLEL_LEVEL: '32' });
-  assert.deepEqual(given, { RUST_TEST_THREADS: '8', RAYON_NUM_THREADS: '3', OMP_NUM_THREADS: '8', CMAKE_BUILD_PARALLEL_LEVEL: '8', VITEST_MAX_WORKERS: '8' });
+  assert.deepEqual(given, { RUST_TEST_THREADS: '8', RAYON_NUM_THREADS: '3', OMP_NUM_THREADS: '8', CMAKE_BUILD_PARALLEL_LEVEL: '8' });
   assert.equal(cpuEnv(8, 16, { CARGO_BUILD_JOBS: '-2' }).CARGO_BUILD_JOBS, '8');
   assert.equal(cpuEnv(8, 16, { CARGO_BUILD_JOBS: '-12' }).CARGO_BUILD_JOBS, undefined);
   assert.deepEqual(cpuEnv(16, 16, {}), {});
@@ -34,7 +34,7 @@ test('cpuLimit: a check gets longer with fewer processors, four times as long at
   assert.deepEqual([16, 8, 4, 1].map((n) => checkLimit(1000, n, 16)), [1000, 2000, 4000, 4000]);
 });
 
-test('cpuLimit: Windows puts a process on the mask, leaves a narrower choice of its own, and not a mask given before', { skip: process.platform !== 'win32' || os.cpus().length < 4 || os.cpus().length > 64 }, () => {
+test('cpuLimit: Windows puts a process on the mask, leaves a narrower choice of its own, and not a mask given before', { skip: process.platform !== 'win32' || os.availableParallelism() < 5 || os.cpus().length > 64 }, () => {
   const all = os.cpus().length;
   const p = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true });
   const at = `[Diagnostics.Process]::GetProcessById(${p.pid}).ProcessorAffinity.ToInt64()`;
