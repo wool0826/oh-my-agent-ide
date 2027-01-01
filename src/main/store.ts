@@ -34,6 +34,8 @@ import type { AutoAnswer, ChatItem, ChatKind, Decision, LogPage, MemorySuggestio
 
 export interface DispatcherState {
   sessionId: string | null; date: string | null; contextTokens: number; accountId: string | null;
+  /** The window its last process was started with, and its Claude model's own when smaller, as a Worker's (T-0919). */
+  window?: number; modelWindow?: number | null;
   /** Whose agent `sessionId` belongs to. Unset in older state files: Claude. */
   provider?: Provider;
   /** The Dispatcher's own spend (its sessions, the answer-on-your-behalf check and the memory-suggestion check) by month, YYYY-MM. */

@@ -170,6 +170,8 @@ test('boardChanges: app_settings changes a harmless setting now and a guarded on
   assert.equal((await call('app_settings', { set: { maxWorkers: 2, askUnsure: false } })).error, true);
   assert.equal(loadSettings().maxWorkers, 4);
   assert.match((await call('app_settings', {})).text, /maxWorkers: 4/);
+  assert.match((await call('app_settings', { set: { dispatcherCompactAt: 400_000 } })).text, /dispatcherCompactAt: 200000 → 400000/);
+  assert.equal(loadSettings().dispatcherCompactAt, 400_000);
 });
 
 test('boardChanges: saved_scripts saves, replaces and removes a script only by the card', async () => {

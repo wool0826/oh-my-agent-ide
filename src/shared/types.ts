@@ -1374,7 +1374,8 @@ export interface AppState {
   todayEdited?: string | null;
   /** The IDE memory's sync with its remote repository. */
   memorySync: MemorySync;
-  dispatcher: { busy: boolean; contextTokens: number; accountId: string | null; statusText: string; spend: Spend | null; busySince?: string | null };
+  /** `window`, `modelWindow`: as a Worker's. */
+  dispatcher: { busy: boolean; contextTokens: number; window?: number; modelWindow?: number | null; accountId: string | null; statusText: string; spend: Spend | null; busySince?: string | null };
 }
 
 /** `bytes`: the file's size in the worktree, for a big file shown folded (none when it was deleted). */

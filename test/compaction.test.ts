@@ -10,7 +10,7 @@ import { dispatcher } from '../src/main/agents/dispatcher';
 import { accounts } from '../src/main/accounts';
 import { store } from '../src/main/store';
 import { loadSettings, updateSettings } from '../src/main/settings';
-import { CLAUDE_COMPACT_RESERVE, COMPACT_AT, COMPACT_MIN_GROWTH, CONTEXT_WINDOW, WORKER_COMPACT_DEFAULT, WORKER_TASK_COMPACT, shouldCompact } from '../src/shared/context';
+import { CLAUDE_COMPACT_RESERVE, COMPACT_AT, COMPACT_MIN_GROWTH, CONTEXT_WINDOW, DISPATCHER_COMPACT_DEFAULT, WORKER_COMPACT_DEFAULT, WORKER_TASK_COMPACT, shouldCompact } from '../src/shared/context';
 import { carryFile, readCarry } from '../src/main/agents/workers/carry';
 import type { Task, Worker } from '../src/shared/types';
 import { DISPATCHER_COMPACT, WORKER_COMPACT, compactCommand } from '../src/shared/compactInstructions';
@@ -737,6 +737,55 @@ test('the Dispatcher chat says when its conversation was compacted, and why it c
   ]);
   dispatcher.close();
 });
+
+/** Runs `fn` with the Dispatcher's session, and puts the picked size back. */
+async function withDispatcher(fn: (s: AgentSession, pick: (n: number) => void, turn: (tokens: number) => Promise<void>) => Promise<void>) {
+  dispatcher.close();
+  const s = (dispatcher as unknown as { open(): AgentSession }).open();
+  const turn = async (tokens: number) => { feed(s, assistant(tokens)); feed(s, result()); await tick(); };
+  try { await fn(s, (n) => updateSettings({ dispatcherCompactAt: n }), turn); } finally {
+    updateSettings({ dispatcherCompactAt: DISPATCHER_COMPACT_DEFAULT });
+    dispatcher.close();
+  }
+}
+
+test('T-0919: the Dispatcher compacts after a turn at 200K in a 250K window until another size is picked', () => withDispatcher(async (s, _pick, turn) => {
+  assert.equal(windowOf(s), CONTEXT_WINDOW);
+  s.send('One');
+  await turn(COMPACT_AT - 1);
+  assert.deepEqual(sent(), ['One']);
+  s.send('Two');
+  await turn(COMPACT_AT);
+  assert.deepEqual(sent(), ['One', 'Two', compactCommand(DISPATCHER_COMPACT)]);
+}));
+
+test('T-0919: a picked size moves both compactions of an open Dispatcher, in the same conversation', () => withDispatcher(async (s, pick, turn) => {
+  s.send('One');
+  feed(s, { type: 'system', subtype: 'init', session_id: 'sid' });
+  pick(400_000);
+  s.send('Said during the turn');
+  assert.equal(starts.length, 1, 'the turn goes on in its process');
+  await turn(210_000);
+  assert.ok(!sent().some((x) => x.startsWith('/compact')), 'not at the old size');
+  await turn(210_000);
+  s.send('Two');
+  assert.equal(starts.length, 2);
+  assert.deepEqual(sent(), ['Two']);
+  assert.equal(dispatcher.session, s);
+  assert.deepEqual([windowOf(s), store.data.dispatcher.window, s.options().resume], [450_000, 450_000, 'sid']);
+  await turn(399_999);
+  assert.deepEqual(sent(), ['Two']);
+  s.send('Three');
+  await turn(400_000);
+  assert.deepEqual(sent(), ['Two', 'Three', compactCommand(DISPATCHER_COMPACT)]);
+}));
+
+test('T-0919: a smaller size picked during a turn compacts the Dispatcher as the turn ends', () => withDispatcher(async (s, pick, turn) => {
+  s.send('One');
+  pick(150_000);
+  await turn(160_000);
+  assert.deepEqual(sent(), ['One', compactCommand(DISPATCHER_COMPACT)]);
+}));
 
 test("the app's /compact asks to keep what matters for the session's role; without instructions it is bare", () => {
   assert.equal(compactCommand(), '/compact');

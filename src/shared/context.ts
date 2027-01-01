@@ -3,7 +3,7 @@ import { compactWindow } from './ollama';
 import type { Provider } from './types';
 
 /**
- * The window each session runs in. Current models have a 1M window, so Claude Code's own auto-compaction
+ * The window a session runs in unless the settings say otherwise (a Worker, the Dispatcher). Current models have a 1M window, so Claude Code's own auto-compaction
  * would wait until about 967K. Passed as `autoCompactWindow`, it makes Claude Code compact by itself,
  * mid-turn too, once the context passes this window minus its 33K reserve (217K). A model with a smaller
  * window keeps its own. The context indicator shows usage against this.
@@ -24,18 +24,25 @@ const CLAUDE_WINDOW_MIN = 100_000;
  */
 export const WORKER_COMPACT_DEFAULT = 175_000;
 
+/** The largest window of a model. */
+const WINDOW_MAX = 1_000_000;
+
 /**
- * The sizes on offer. The first is far enough above the compaction before a new task (WORKER_TASK_COMPACT) and above a
- * freshly compacted Worker (43K to 68K); the last is what a 1M window allows less the reserve.
+ * The sizes on offer beside a default. The first is far enough above the compaction before a new task
+ * (WORKER_TASK_COMPACT) and above a freshly compacted Worker (43K to 68K); the last is what a 1M window allows less the
+ * reserve.
  */
-export const WORKER_COMPACT_SIZES = [150_000, WORKER_COMPACT_DEFAULT, 256_000, 400_000, 600_000, 1_000_000 - CLAUDE_COMPACT_RESERVE] as const;
+const sizesWith = (own: number): readonly number[] => [150_000, own, 256_000, 400_000, 600_000, WINDOW_MAX - CLAUDE_COMPACT_RESERVE];
 
 /** The size on offer nearest to a stored one, so past either end it is that end; anything unreadable is the default. */
-export function cleanWorkerCompact(v: unknown): number {
+const cleanWith = (sizes: readonly number[], own: number) => (v: unknown): number => {
   const n = Number(v);
-  if (!Number.isFinite(n) || n <= 0) return WORKER_COMPACT_DEFAULT;
-  return WORKER_COMPACT_SIZES.reduce<number>((best, x) => (Math.abs(x - n) < Math.abs(best - n) ? x : best), WORKER_COMPACT_SIZES[0]);
-}
+  if (!Number.isFinite(n) || n <= 0) return own;
+  return sizes.reduce((best, x) => (Math.abs(x - n) < Math.abs(best - n) ? x : best), sizes[0]);
+};
+
+export const WORKER_COMPACT_SIZES = sizesWith(WORKER_COMPACT_DEFAULT);
+export const cleanWorkerCompact = cleanWith(WORKER_COMPACT_SIZES, WORKER_COMPACT_DEFAULT);
 
 /**
  * The window a Worker's session runs in (`autoCompactWindow`), so Claude Code compacts it at `picked`. An Ollama
@@ -56,20 +63,49 @@ export function modelWindow(known: number | null | undefined, real: number, aske
 }
 
 /**
- * The size at which a Worker really is compacted in the middle of its task, for the screens. `running`: the window of
- * the process it is at work in, which a newly picked size does not change. `modelWindow`: its Claude model's own
- * window, when that is smaller. `ctx`: its Ollama model's context, when known. Null when the app has no limit to name:
- * Codex compacts by its own rule, and an Ollama model with a small or unknown context may never be.
+ * What a session's limit goes by. `running`: the window of the process it is at work in, which a newly picked size does
+ * not change. `modelWindow`: its Claude model's own window, when that is smaller. `ctx`: its Ollama model's context,
+ * when known.
  */
-export function workerCompactAt(p: { picked: number; provider: Provider; running?: number | null; modelWindow?: number | null; ctx?: number | null }): number | null {
+export interface LimitOf { picked: number; provider: Provider; running?: number | null; modelWindow?: number | null; ctx?: number | null }
+
+/**
+ * The size at which Claude Code compacts a session by itself in the middle of a turn, in the window asked for. Null when
+ * the app has no limit to name: Codex compacts by its own rule, and an Ollama model with a small or unknown context may
+ * never be.
+ */
+function midTurnAt(asked: number, p: LimitOf): number | null {
   if (p.provider === 'chatgpt' || (p.provider === 'ollama' && !p.ctx)) return null;
-  const asked = p.running ?? workerWindow(p.picked, p.provider);
   const window = p.provider === 'ollama' ? compactWindow(asked, p.ctx ?? null) : Math.min(asked, p.modelWindow ?? asked);
   return window < CLAUDE_WINDOW_MIN ? null : window - CLAUDE_COMPACT_RESERVE;
 }
 
-/** When a turn ends at or above this (80% of the window), the idle session is compacted. The Dispatcher's rule: Workers are not compacted between turns. */
+/** The size at which a Worker really is compacted in the middle of its task, for the screens. */
+export const workerCompactAt = (p: LimitOf): number | null => midTurnAt(p.running ?? workerWindow(p.picked, p.provider), p);
+
+/** When a turn ends at or above this (80% of the window), the idle session is compacted. Not a Worker's, which is not compacted between turns. */
 export const COMPACT_AT = Math.round(CONTEXT_WINDOW * 0.8);
+
+/**
+ * The Dispatcher's size (T-0919). It is compacted when a turn ends at the size picked in Settings; the window leaves a
+ * turn that is under way the same room above it as the default does, so Claude Code never compacts it before that size.
+ */
+export const DISPATCHER_COMPACT_DEFAULT = COMPACT_AT;
+export const DISPATCHER_COMPACT_SIZES = sizesWith(DISPATCHER_COMPACT_DEFAULT);
+export const cleanDispatcherCompact = cleanWith(DISPATCHER_COMPACT_SIZES, DISPATCHER_COMPACT_DEFAULT);
+
+/** The size from which the Dispatcher is compacted after a turn. On an Ollama server the default, as for a Worker. */
+export const dispatcherIdleAt = (picked: number, provider: Provider) => (provider === 'ollama' ? DISPATCHER_COMPACT_DEFAULT : picked);
+
+/** The window its session runs in (`autoCompactWindow`). */
+export const dispatcherWindow = (picked: number, provider: Provider) =>
+  Math.min(WINDOW_MAX, dispatcherIdleAt(picked, provider) + CONTEXT_WINDOW - COMPACT_AT);
+
+/** The size at which the Dispatcher really is compacted, for the screens: after a turn or in the middle of one, whichever comes first. */
+export function dispatcherCompactAt(p: LimitOf): number | null {
+  const mid = midTurnAt(p.running ?? dispatcherWindow(p.picked, p.provider), p);
+  return mid === null ? null : Math.min(mid, dispatcherIdleAt(p.picked, p.provider));
+}
 
 /**
  * A Worker given a new task is compacted first from here, before the task message goes out. A finished task's detail

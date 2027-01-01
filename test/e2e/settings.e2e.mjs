@@ -835,6 +835,20 @@ flow('the stay-awake switch is in Settings and holds the computer awake only whi
     await app.until("return (await window.ide.call('state')).settings.workerCompactAt === 256000;", 'the size saved');
     await app.until(`${tip('W-01')} === 'Context 150K / 256K'`, 'the new limit on the Worker');
   });
+
+  const dispatcher = { sessionId: null, date: null, contextTokens: 210_000, accountId: null };
+  flow('the Dispatcher context limit is picked beside the Worker one and its meter goes by it (T-0919)', { files: { 'data/state.json': JSON.stringify({ ...JSON.parse(state), dispatcher }) } }, async (app) => {
+    const meter = (label, chip) => `document.getElementById('chat-ctx').getAttribute('aria-label') === '${label}' && !!document.querySelector('#chat-ctx .pill') === ${chip}`;
+    await app.until(meter('Dispatcher context, 210K of 200K', true), 'the context past the default limit');
+    await app.click('[data-action="open-settings"]');
+    await app.click('[data-action="pane"][data-id="workers"]');
+    assert.deepEqual(await app.evaluate("[...document.querySelectorAll('[data-segc=\"set-dctx\"]')].map((b) => b.textContent.trim() + (b.getAttribute('aria-checked') === 'true' ? '*' : ''))"),
+      ['150K', '200K*', '256K', '400K', '600K', '967K']);
+    await app.click('[data-segc="set-dctx"][data-v="400000"]');
+    await app.until("return (await window.ide.call('state')).settings.dispatcherCompactAt === 400000;", 'the size saved');
+    await app.until(meter('Dispatcher context, 210K of 400K', false), 'the meter by the new limit');
+    assert.equal((await app.state()).settings.workerCompactAt, 175_000);
+  });
 }
 
 flow('sleep when done is armed from the toolbar, counts down once no work is left, cancels, and sleeps once', {}, async (app) => {
@@ -983,7 +997,7 @@ flow('Settings lists thirteen panes under four headings, every setting sits in o
     accounts: ['acc-label', 'set-uwarn', 'set-unoti', 'set-uhold', 'set-uholdat'],
     ollama: ['acc-ollama-label', 'acc-ollama-url', 'acc-ollama-key'],
     models: ['set-mlist', 'set-dm', 'set-de', 'set-wm', 'set-fm', 'set-we', 'set-ept'],
-    workers: ['set-maxw', 'set-wslot', 'set-wctx', 'set-awake', 'set-srev'],
+    workers: ['set-maxw', 'set-wslot', 'set-wctx', 'set-dctx', 'set-awake', 'set-srev'],
     permissions: ['ask-ask.forcePush', 'ask-ask.unread', 'ask-unsure'],
     workspace: ['set-home', 'set-arch', 'set-editor', 'set-term', 'set-shprof', 'set-shrelay'],
     general: ['set-lang', 'set-bg', 'set-login', 'set-qkey'],
