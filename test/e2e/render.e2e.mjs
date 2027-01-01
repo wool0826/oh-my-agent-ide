@@ -67,7 +67,8 @@ flow('a running Worker\'s tool calls replace no element in the sidebar, the rail
   assert.deepEqual(listed, { side: 0, 'side-tabs': 0, 'wk-list': 0, 'wk-ins': 0 }, 'elements replaced while the Worker ran');
 
   await app.click('#wk-list .wrow .li-main');
-  await app.until("!!document.querySelector('#ws-thread .typing')", 'the session with its status line');
+  // With its messages: until they are read the thread says so in a line above the status, which then goes.
+  await app.until("!!document.querySelector('#ws-thread .typing') && !!document.querySelector('#ws-thread [data-msg]')", 'the session with its messages and its status line');
   await app.evaluate("window.__typing = document.querySelector('#ws-thread .typing'); return 1;");
   await app.evaluate(watchRemoved(['ws-thread']));
   await app.until(statusHas('second-9'), 'the second ten tool calls');

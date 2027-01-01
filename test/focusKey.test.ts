@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { focusSelector, focusSelectors, hasName } from '../src/shared/focusKey';
+import { focusSelector, focusSelectors, hasName, sheetSelector } from '../src/shared/focusKey';
 
 test('focusKey: a control whose value follows the state is tried again by its action and id alone', () => {
   assert.deepEqual(focusSelectors('BUTTON', { action: 'bot-open', id: 'b1', v: 'runs' }), ['button[data-action="bot-open"][data-id="b1"][data-v="runs"]', 'button[data-action="bot-open"][data-id="b1"]']);
@@ -33,4 +33,17 @@ test('a control is named by a label, a title, its text, a label element or a pla
   assert.equal(hasName({ ...none, text: 'Allow' }), true);
   assert.equal(hasName({ ...none, labelled: true }), true);
   assert.equal(hasName({ ...none, placeholder: 'Search' }), true);
+});
+
+test('focus key: a control of Settings with no action is found by its kind and what it is for (T-0897)', () => {
+  assert.equal(sheetSelector('BUTTON', { dd: 'set-theme-dd', pick: 'theme', slot: '' }), '[data-dd="set-theme-dd"]');
+  assert.equal(sheetSelector('BUTTON', { step: '-1', for: 'set-maxw', tip: 'Decrease' }), '[data-step="-1"][data-for="set-maxw"]');
+  assert.equal(sheetSelector('BUTTON', { combo: 'set-font' }), '[data-combo="set-font"]');
+  assert.equal(sheetSelector('BUTTON', { uv: 'open' }), '[data-uv="open"]');
+  assert.equal(sheetSelector('BUTTON', { segc: 'quiet', v: 'on "x"' }), '[data-segc="quiet"][data-v="on \\"x\\""]');
+  assert.equal(sheetSelector('BUTTON', { te: 'swatch', id: 't1', tok: 'bg' }), '[data-te="swatch"][data-id="t1"][data-tok="bg"]');
+  assert.equal(sheetSelector('BUTTON', { te: 'new' }), '[data-te="new"]');
+  // The rest as everywhere, and what is no control of the app's is left alone.
+  assert.equal(sheetSelector('BUTTON', { action: 'acc-menu', id: 'a' }), focusSelector('BUTTON', { action: 'acc-menu', id: 'a' }));
+  assert.equal(sheetSelector('DIV', {}), null);
 });

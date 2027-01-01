@@ -49,6 +49,9 @@ const asked = (app) => app.gh().calls.map((c) => {
 }).filter(Boolean);
 const mergedCount = (n) => `${RUN} return (await window.ide.call('state')).tasks.filter((x) => x.prState === 'MERGED').length === ${n};`;
 
+/** PR n is out of the queue and waits for the user. */
+const leftQueue = (n) => `${RUN} return (await window.ide.call('state')).mergeQueue.some((e) => e.prUrl === ${JSON.stringify(pr(n))} && e.left);`;
+
 /** Opens n PRs (Change 1..n) and puts them all in the queue with "Merge n". */
 async function queueAll(app, n) {
   await app.say(Array.from({ length: n }, (_, i) => one(i + 1)).join('\n'));
@@ -144,6 +147,7 @@ flow('a PR taken out of the queue in the sidebar is not merged', {
 });
 
 flow('a queue that was at work when the app quit goes on at the next start', {
+  own: true,
   repos: ['demo'], gh: { prs: { [pr(1)]: open(), [pr(2)]: open({ afterUpdate: { checks: check() } }) } },
 }, async (app) => {
   await queueAll(app, 2);
@@ -161,6 +165,7 @@ flow('a queue that was at work when the app quit goes on at the next start', {
 });
 
 flow('a conflict notice that waits for a slot outlives a restart: it reaches its Worker once, and one that is over is dropped (T-0674)', {
+  own: true,
   repos: ['demo'], settings: { maxWorkers: 1 },
   gh: { prs: { [pr(1)]: open(), [pr(2)]: open({ conflictOnUpdate: true }), [pr(3)]: open({ conflictOnUpdate: true }) } },
 }, async (app) => {
@@ -195,6 +200,7 @@ flow('a conflict notice that waits for a slot outlives a restart: it reaches its
 });
 
 flow('merges in a local-only repository, by the queue and by hand, are told like merged PRs, once each and not again after a restart (T-0641)', {
+  own: true,
   repos: ['demo'], local: ['demo'],
 }, async (app) => {
   await app.evaluate("await window.ide.call('auto:add', 'After a merge\\n@fake say The automation ran.', { kind: 'merged' }); return 1;");
@@ -390,7 +396,10 @@ flow('a PR is compared on its base before it merges, and stops when a screen it 
   await app.ghPr(pr(2), { headOid: visualBranch(app, 'vis-2', { 'src/app.css': 'b { }\n', 'test/e2e/visual/board-dark.png': 'x' }) });
   fs.writeFileSync(path.join(app.dir, 'repos', 'demo', 'package.json'), JSON.stringify({ name: 'demo', scripts: { 'e2e:visual': 'node visual.js' } }));
   await queueAll(app, 3);
-  await app.until(mergedCount(2), 'the second and third PRs merged');
+  // Each step by itself: a comparison takes many seconds on a busy PC (T-0897).
+  await app.until(leftQueue(1), 'the first PR held for its screens');
+  await app.until(mergedCount(1), 'the second PR merged');
+  await app.until(mergedCount(2), 'the third PR merged');
   const q = (await app.evaluate("return (await window.ide.call('state')).mergeQueue")).find((e) => e.prUrl === pr(1));
   assert.equal(q.left?.why, 'visual');
   assert.equal(q.left?.detail, 'board');
@@ -435,7 +444,15 @@ flow('a PR whose screens could not be compared is checked twice, then held for t
     await app.click('#away-on');
     await app.until("window.ide.call('state').then((s) => !!s.away?.on)", 'Away on');
     await queueAll(app, 4);
-    await app.until(mergedCount(2), 'the third and fourth PRs merged');
+    // Five checks one after the other, each in a worktree of its own: every step is waited for by itself, so one that hangs
+    // is named, and a busy PC does not have to do all of them in the time of one (T-0897).
+    const ran = () => (fs.existsSync(runs) ? fs.readFileSync(runs, 'utf8') : '');
+    await waitFor(() => ran(), 'the first check of the first PR');
+    await waitFor(() => ran().length > 1, 'its second check');
+    await app.until(leftQueue(1), 'the first PR held');
+    await app.until(leftQueue(2), 'the second PR held');
+    await app.until(mergedCount(1), 'the third PR merged');
+    await app.until(mergedCount(2), 'the fourth PR merged');
     assert.equal(fs.readFileSync(runs, 'utf8'), 'xx', 'the check ran twice');
     assert.ok(fs.existsSync(path.join(other, 'f.txt')), 'the other app\'s folder is still there');
     let s = await app.state();
@@ -494,6 +511,9 @@ flow('the e2e files of what a PR changes run on what would merge: a failing flow
   await app.ghPr(pr(2), { headOid: second('e2e-2', {}), afterUpdate: { headOid: second('e2e-2-updated', { 'base.txt': 'taken in' }) } });
   await app.ghPr(pr(3), { headOid: visualBranch(app, 'e2e-3', { 'package.json': pkg, 'e2e.js': ran(3, 'process.exit(0);') }) });
   await queueAll(app, 3);
+  // Three runs one after the other, each waited for by itself (T-0897).
+  await app.until(leftQueue(1), 'the first PR back with its Worker');
+  await app.until(leftQueue(2), 'the second PR held');
   await app.until(mergedCount(1), 'the third PR merged');
   // Each ran once, told what the change is measured from.
   assert.equal(fs.readFileSync(runs, 'utf8'), '1:origin/main 2:origin/main 3:origin/main ');
@@ -522,6 +542,7 @@ flow('the e2e files of what a PR changes run on what would merge: a failing flow
 });
 
 flow('a PR put back with the same content does not run its tests again, also after a restart, and its step says so (T-0880)', {
+  own: true,
   repos: ['demo'], gh: { prs: { [pr(1)]: open({ head: 'reuse-1', files: ['src/app.css'] }) } },
 }, async (app) => {
   const at = (name) => JSON.stringify(path.join(app.dir, name));
@@ -585,6 +606,7 @@ flow('build only: a PR merges without its tests and e2e files, a failing build s
 });
 
 flow('a test run that does not end is tried once more, then a card names it and asks, and "Try again" merges the PR (T-0674)', {
+  own: true,
   repos: ['demo'], env: { OMA_CHECK_LIMIT_MS: '5000' },
   gh: { prs: { [pr(1)]: open({ head: 'slow-1', files: ['a.txt'] }), [pr(2)]: open({ head: 'slow-2', files: ['b.txt'] }) } },
 }, async (app) => {
@@ -621,6 +643,7 @@ flow('a test run that does not end is tried once more, then a card names it and 
 });
 
 flow('after a build-only merge the full tests run once by themselves: cut off by a quit they run again, and a failure makes one repair task (T-0675)', {
+  own: true,
   repos: ['demo'], env: { OMA_FULL_RUN_QUIET_MS: '0' },
   gh: { prs: { [pr(1)]: open({ head: 'fr-1', files: ['a.txt'] }) } },
 }, async (app) => {

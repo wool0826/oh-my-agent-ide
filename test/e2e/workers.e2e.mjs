@@ -438,7 +438,7 @@ flow('what is typed for one Worker waits for that Worker while another one is op
   assert.equal(await typed(), '');
 });
 
-flow('two Workers side by side: Ctrl+\\ opens one beside, F6 and a click switch, a narrow window shows one, ✕ closes, a restart brings them back', { repos: ['demo'] }, async (app) => {
+flow('two Workers side by side: Ctrl+\\ opens one beside, F6 and a click switch, a narrow window shows one, ✕ closes, a restart brings them back', { own: true, repos: ['demo'] }, async (app) => {
   const mod = process.platform === 'darwin' ? 4 : 2;
   await app.size(1440, 860);
   await app.say('@fake task demo Left\n@@fake write src/left.ts export const L = 1;\n@@fake result Done.\n@fake task - Right\n@@fake result Done.');
@@ -1085,7 +1085,7 @@ const runMatches = (n, more = 'true') => `const s = await window.ide.call('state
   window.__runSeen = [want, rows];
   return want.length ${n ? `=== ${n}` : '> 0'} && JSON.stringify(want) === JSON.stringify(rows) && ${more};`;
 
-flow('every Worker at work is listed under Running, waiting for the user or the Dispatcher too, folded, narrow and after a restart (T-0416)', {}, async (app) => {
+flow('every Worker at work is listed under Running, waiting for the user or the Dispatcher too, folded, narrow and after a restart (T-0416)', { own: true }, async (app) => {
   await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await app.size(1280, 800);
   await app.say(['@fake task - Hold for a permission', '@@fake permission npm install x', '@@fake result Installed.',

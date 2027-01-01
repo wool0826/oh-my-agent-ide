@@ -2,11 +2,11 @@
 // this machine, and what the summary says. No process or file system here; test/e2ePool.test.ts covers it.
 
 /**
- * Parts run at the same time when nothing else is said: one for every two threads of the machine, eight at most. Eight
- * keep a 16-thread PC busy (T-0896); twelve were slower.
+ * Parts run at the same time when nothing else is said: three for every four threads of the machine, twelve at most.
+ * Since the flows of a part share one app (T-0897), twelve keep a 16-thread PC busy; sixteen made a flow run out of time.
  */
-export const MAX_JOBS = 8;
-export const defaultJobs = (threads) => Math.max(1, Math.min(MAX_JOBS, Math.floor((threads || 1) / 2)));
+export const MAX_JOBS = 12;
+export const defaultJobs = (threads) => Math.max(1, Math.min(MAX_JOBS, Math.floor((threads || 1) * 3 / 4)));
 /**
  * Whether one more part may start on a PC this busy (T-0896): a quarter of the slots is always there to take, the others only
  * while the PC has room (`busy`: the share of its processors in use lately, null when not known yet). So a run alone
@@ -37,7 +37,7 @@ export function jobsAsked(argv, env) {
 }
 
 /** The options the run does not know: it stops on one, so a mistyped `--job 1` never runs with the default. */
-export const badOptions = (argv) => argv.filter((a) => a.startsWith('--') && !['--jobs', '--times', '--first'].includes(a) && !/^--jobs=\d+$/.test(a) && !(a.startsWith('--carry=') && carryFile(a.slice('--carry='.length))));
+export const badOptions = (argv) => argv.filter((a) => a.startsWith('--') && !['--jobs', '--times', '--first', '--reverse'].includes(a) && !/^--jobs=\d+$/.test(a) && !(a.startsWith('--carry=') && carryFile(a.slice('--carry='.length))));
 
 /** The e2e files named on the command line (by path or by name, `chat` for chat.e2e.mjs); none named: all of them. */
 export function pickFiles(all, argv) {

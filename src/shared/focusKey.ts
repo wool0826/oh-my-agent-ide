@@ -22,6 +22,20 @@ export function focusSelector(tag: string, data: Readonly<Record<string, string 
   return sel;
 }
 
+/**
+ * The controls of Settings that have no action: the attribute that names each kind, with the others that tell one of it
+ * from another. A choice in a segmented control, a theme editor's control (a theme's delete, a colour swatch), a list's button,
+ * a stepper's button, a field's list button, and the UI values' button (T-0323, T-0897).
+ */
+const SHEET_KINDS = [['segc', 'v'], ['te', 'id', 'tok'], ['dd'], ['step', 'for'], ['combo'], ['uv']] as const;
+
+/** `focusSelector` for the Settings sheet, which knows its controls without an action too. */
+export function sheetSelector(tag: string, data: Readonly<Record<string, string | undefined>>): string | null {
+  const kind = SHEET_KINDS.find(([k]) => data[k] !== undefined);
+  if (!kind) return focusSelector(tag, data);
+  return kind.filter((k) => data[k] !== undefined).map((k) => `[data-${k}=${quote(data[k]!)}]`).join('');
+}
+
 /** Actions whose value follows the state rather than telling one control from another: a bot row's landing tab. */
 const VALUE_FOLLOWS_STATE = new Set(['bot-open']);
 

@@ -1,12 +1,13 @@
 // Runs the end-to-end flows, several at the same time (T-0570): `npm run e2e`, or
 // `node test/e2e/run.mjs [--jobs N] [file or area …]` once the app is built. A file is cut into short parts by
-// what its flows took on this PC before (T-0896, rules in parts.mjs). Each part is its own `node --test`, and each flow
-// its own app with its own profile and port, so they do not meet. The longest file starts first and the next part
-// starts as soon as one ends.
-//   --jobs N (or OMA_E2E_JOBS=N)  parts at a time (default: half of the machine's threads, 8 at most, and down to
+// what its flows took on this PC before (T-0896, rules in parts.mjs). Each part is its own `node --test`, and the
+// flows of a part use one app after the other, as new for each (T-0897, sharedApp.cjs), so they do not meet. The longest
+// file starts first, a few parts of it at once, and the next part starts as soon as one ends.
+//   --jobs N (or OMA_E2E_JOBS=N)  parts at a time (default: three quarters of the machine's threads, 12 at most, and down to
 //                                 a quarter of that while the PC is busy); `npm run e2e -- --jobs 1` is one at a time
 //   chat mergeQueue               only these files (test/e2e/chat.e2e.mjs, …)
 //   --times                       how long each part took
+//   --reverse                     the parts, and the flows in each, last to first: no flow may lean on the one before it
 //   --first, --carry=<tree>       the merge queue's run, which test/e2e/affected.mjs starts so (T-0699): it goes before
 //                                 the other runs on this PC, and what passed is kept for the run that tries again
 // The machine has as many slots as the default number of jobs (a lock file each in the temp folder): runs of several
@@ -19,14 +20,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BEAT_MS, CARRY_MS, LEFT_OUT, badOptions, busyShare, carriedOver, carryFile, carryRecord, defaultJobs, flowCount, freeSlot, givesWay, hasRoom, holderLive, jobCount, jobsAsked, lockName, markerLive, markerPid, passedWhole, pickFiles, readSummary, slotCount, standsBack, total, withoutSummary } from './pool.mjs';
 import { SLOTS, drop, goesFirst, mark } from './goesFirst.mjs';
 import { againLines } from './hungStart.mjs';
-import { cut, meanTime, partOrder, readFlows, readTimes } from './parts.mjs';
+import { cut, meanTime, nextPart, partOrder, readFlows, readTimes } from './parts.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
 const jobs = jobCount(argv, process.env, defaultJobs(os.availableParallelism()));
 const bad = badOptions(argv);
 if (bad.length) {
-  console.error(`Unknown option: ${bad.join(', ')} (--jobs N, --times)`);
+  console.error(`Unknown option: ${bad.join(', ')} (--jobs N, --times, --reverse)`);
   process.exit(2);
 }
 const { files, unknown } = pickFiles(fs.readdirSync(here), argv);
@@ -57,6 +58,7 @@ try { for (const f of fs.readdirSync(CARRIES)) if (age(path.join(CARRIES, f)) > 
 const carried = CARRY ? carriedOver((() => { try { return fs.readFileSync(CARRY, 'utf8'); } catch { return ''; } })(), files, Date.now()) : [];
 const passed = [...carried];
 const order = partOrder(files.filter((f) => !carried.includes(f)).map((f) => ({ f, cut: cuts.get(f) })));
+if (argv.includes('--reverse')) { order.reverse(); process.env.OMA_E2E_REVERSE = '1'; }
 const all = order.length;
 /** The parts of a file that have not passed yet. */
 const left = new Map(order.map((p) => [p.f, p.of]));
@@ -174,10 +176,15 @@ const began = Date.now();
 const results = [];
 let waited = 0;
 const told = new Set();
+/** The parts of each file that run now, or wait for a slot. */
+const running = {};
 async function worker() {
   for (;;) {
-    const p = order.shift();
-    if (!p) return;
+    if (!order.length) return;
+    const at = nextPart(order, running);
+    if (at < 0) { await pause(250); continue; }
+    const [p] = order.splice(at, 1);
+    running[p.f] = (running[p.f] ?? 0) + 1;
     unplaced++;
     let back = false;
     const take = () => { back = standBack(); full = false; return back ? null : takeSlot(); };
@@ -199,6 +206,7 @@ async function worker() {
     waited += Date.now() - from;
     const r = await runPart(p);
     giveSlot(slot);
+    running[p.f]--;
     results.push(r);
     if (passedWhole(r)) left.set(r.f, left.get(r.f) - 1);
     if (CARRY && !left.get(r.f)) { passed.push(r.f); mark(CARRY, carryRecord(passed, Date.now())); }

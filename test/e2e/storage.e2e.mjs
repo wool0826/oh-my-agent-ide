@@ -26,6 +26,7 @@ const named = (app, start) => fs.readdirSync(path.join(app.home, 'data')).filter
 const LONG = oneFile(40, Array.from({ length: 2100 }, (_x, i) => said(i, i === 7 ? 'The lighthouse rule: lamps on at dusk.' : `message ${i}`)));
 
 flow('a state saved as one file is split at the first start, and the lists, the chat and the search still have all of it', {
+  own: true,
   files: { 'data/state.json': LONG },
 }, async (app) => {
   let s = await app.state();
@@ -70,6 +71,7 @@ flow('a state saved as one file is split at the first start, and the lists, the 
 const SHORT = oneFile(5, Array.from({ length: 150 }, (_x, i) => said(i)));
 
 flow('started with --state-v1 the app writes the state back as one file and quits; the next start splits it again', {
+  own: true,
   files: { 'data/state.json': SHORT },
 }, async (app) => {
   assert.deepEqual([saved(app).version, lines(app, 'chat.jsonl').length, lines(app, 'tasks-done.jsonl').length], [2, 100, 5]);
@@ -108,6 +110,7 @@ const COUNTED = JSON.stringify({ version: 2, counters: { worker: 0, task: 2 }, t
 const row = (x) => `${JSON.stringify(x)}\n`;
 
 flow('a file beside state.json that lost records gets them back from a backup, and the chat says what it could not find', {
+  own: true,
   files: {
     'data/state.json': COUNTED,
     'data/chat.jsonl': `${row(said(0))}{"id":"c1","ts":"2026-10-01T00:00:01.0`,

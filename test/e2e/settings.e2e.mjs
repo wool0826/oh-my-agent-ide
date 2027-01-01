@@ -901,15 +901,35 @@ flow('sleep when done is armed from the toolbar, counts down once no work is lef
   });
 
   // A state update draws the open sheet again. It took the focus out of what lay over it to the list of panes (T-0896).
+  /** Has a state update draw the open Settings again, by account b. */
+  const redraws = (app, on = false) => async () => {
+    await app.evaluate("window.__sheet = document.querySelector('#sheet .snav-i'); return 1;");
+    await app.evaluate(`await window.ide.call('account:assign', 'b', '${on ? 'on' : 'off'}'); return 1;`);
+    on = !on;
+    await app.until('!window.__sheet.isConnected', 'Settings drawn again');
+  };
+  flow('Settings drawn again leaves the focus on a control that has no id and no action: a list, a stepper, the UI values (T-0897)', { settings: { accounts: [acc('a', 'Team A'), acc('b', 'Team B')] } }, async (app) => {
+    const redraw = redraws(app);
+    await app.click('[data-action="open-settings"]');
+    await app.click('[data-action="pane"][data-id="display"]');
+    for (const sel of ['[data-dd="set-theme-dd"]', '[data-step="1"][data-for="set-fsize"]', '[data-combo="set-font"]', '[data-uv="open"]']) {
+      await app.evaluate(`document.querySelector('#sheet ${sel}').focus(); return 1;`);
+      await redraw();
+      assert.equal(await app.evaluate(`return document.activeElement === document.querySelector('#sheet ${sel}');`), true, sel);
+    }
+    // Every control of every pane has one of the names that find it again (sheetSelector, shared/focusKey.ts).
+    const nameless = await app.evaluate(`const out = [];
+      for (const p of [...document.querySelectorAll('.snav-i')].map((b) => b.dataset.id)) {
+        document.querySelector('.snav-i[data-id="' + p + '"]').click();
+        for (const e of document.querySelectorAll('#sheet :is(button, input:not([type=hidden]), textarea, a[href], [tabindex])')) if (!e.id && !['action', 'segc', 'te', 'dd', 'step', 'combo', 'uv'].some((k) => k in e.dataset)) out.push(p + ': ' + e.outerHTML.slice(0, 160));
+      }
+      return [...new Set(out)];`);
+    assert.deepEqual(nameless, []);
+  });
+
   flow('Settings drawn again leaves the focus in what lies over it: a colour picker, the palette, the UI values', { settings: { accounts: [acc('a', 'Team A'), acc('b', 'Team B')] } }, async (app) => {
     const inside = (sel) => `!!document.activeElement?.closest('${sel}')`;
-    let on = false;
-    const redraw = async () => {
-      await app.evaluate("window.__sheet = document.querySelector('#sheet .snav-i'); return 1;");
-      await app.evaluate(`await window.ide.call('account:assign', 'b', '${on ? 'on' : 'off'}'); return 1;`);
-      on = !on;
-      await app.until('!window.__sheet.isConnected', 'Settings drawn again');
-    };
+    const redraw = redraws(app);
     await app.click('[data-action="open-settings"]');
     await app.until(inside('#sheet .snav-i'), 'Settings open, the keyboard on its panes');
     await redraw();
@@ -1184,7 +1204,7 @@ flow('Settings shows its thirteen panes and headings whole at the smallest windo
     await app.click(`.acc-card .menu [data-action="acc-permit"][data-v="${v}"]`);
     await app.until(`window.ide.call('state').then((s) => s.accounts[0].ollamaPermit === '${v}')`, `the setting ${v}`);
   };
-  flow('an Ollama server permission setting is picked in its card menu, shows on the card and is kept after a restart', { settings: { accounts: [server] } }, async (app) => {
+  flow('an Ollama server permission setting is picked in its card menu, shows on the card and is kept after a restart', { own: true, settings: { accounts: [server] } }, async (app) => {
     assert.equal((await app.state()).accounts[0].ollamaPermit, 'ask');
     await app.click('[data-action="open-settings"]');
     await app.click('[data-action="pane"][data-id="ollama"]');

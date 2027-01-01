@@ -9,7 +9,7 @@ import { applyTheme, openThemePicker, pickThemeMode, themeRows } from './themes'
 import { customGroup, te, themeEditor } from './themeEdit';
 import { mascotGroups } from './mascotSettings';
 import { syncMascot } from './mascot';
-import { focusSelector } from '../../shared/focusKey';
+import { sheetSelector } from '../../shared/focusKey';
 import { inFolder, midPath } from '../../shared/pathText';
 import { NO_BLOCKERS, checkFailed, mayApply, type ApplyBlockers } from '../../shared/update';
 import { updateStatus } from './updateChip';
@@ -439,10 +439,7 @@ export function openSettings(pane?: Pane) {
   syncMascot();
   const had = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
   const focusId = had?.id ?? '';
-  // A choice in a segmented control has no id: its group and value find it again. A theme editor's control (a theme's
-  // delete, a colour swatch) by its kind, its theme and its token (T-0323).
-  const teSel = (d: DOMStringMap) => `[data-te="${CSS.escape(d.te ?? '')}"]${d.id ? `[data-id="${CSS.escape(d.id)}"]` : ''}${d.tok ? `[data-tok="${CSS.escape(d.tok)}"]` : ''}`;
-  const focusSel = !had || focusId ? null : had.dataset.segc ? `[data-segc="${had.dataset.segc}"][data-v="${CSS.escape(had.dataset.v ?? '')}"]` : had.dataset.te ? teSel(had.dataset) : focusSelector(had.tagName, had.dataset);
+  const focusSel = had && !focusId ? sheetSelector(had.tagName, had.dataset) : null;
   const scroll = root.querySelector('.spanes')?.scrollTop ?? 0;
   clearTimeout(sheetTimer);
   root.classList.remove('closing');

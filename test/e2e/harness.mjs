@@ -4,13 +4,13 @@ import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { packagedApps } from '../../scripts/packaged.mjs';
 import { ownTemp } from '../ownTemp.mjs';
 import { inPart } from './parts.mjs';
-import { PAGE_STATE, hangReport, hungAtStart, pcLoad, startTwice } from './hungStart.mjs';
+import { AGAIN, PAGE_STATE, hangReport, hungAtStart, pcLoad, startTwice } from './hungStart.mjs';
 
 // Before any folder is made: the flows' own and those of the apps they start are all in the run's (T-0788).
 ownTemp();
@@ -93,7 +93,6 @@ const PROBE = "if (!window.__e2e) { window.__e2e = { over: null, overAt: 0, move
 export const failuresDir = process.env.OMA_E2E_OUT || path.join(root, 'test-results', 'e2e');
 const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'flow';
 
-/** The logs of a launch: the app's own log and what Electron printed. */
 /** The runner's env without its test-process marker, so the app's real-home guard (src/main/paths.ts) stays off. */
 function appEnv() {
   const e = { ...process.env };
@@ -101,11 +100,44 @@ function appEnv() {
   return e;
 }
 
-function copyLogs(dir, home, out) {
-  for (const [from, to] of [[path.join(home, 'data', 'app.log'), 'app.log'], [path.join(dir, 'app.log'), 'electron.log']]) {
-    try { fs.copyFileSync(from, path.join(out, to)); } catch { /* not written */ }
-  }
+/** The logs of a launch: the app's own log and what Electron printed. */
+function copyLogs(home, printed, out) {
+  try { fs.copyFileSync(path.join(home, 'data', 'app.log'), path.join(out, 'app.log')); } catch { /* not written */ }
+  fs.writeFileSync(path.join(out, 'electron.log'), printed);
 }
+
+/**
+ * The app that the flows of this process use one after the other (T-0897): sharedApp.cjs makes it as new for each.
+ * Its log and the flows' folders go when it ends, as a program one of them started may still write there.
+ */
+let shared = null;
+/** Not with a packaged app, which takes no NODE_OPTIONS, nor for a flow about the process itself. */
+const sharable = ({ own = false, args = [], place = 'parked', env = {} } = {}) => !own && !args.length && place === 'parked' && !env.NODE_OPTIONS && !process.env.OMA_E2E_APP && process.env.OMA_E2E_SHARE !== '0';
+/** How long the app may take to end what a flow made, or to load its script again, before it is given up for a new one. */
+const AGAIN_MS = 15_000;
+const askShared = (host, what, more = {}) => within(new Promise((r, j) => {
+  const id = ++host.asked;
+  const gone = () => j(new Error('it ended'));
+  const on = (m) => { if (m.id !== id) return; host.child.off('message', on); host.child.off('exit', gone); if (m.error) j(new Error(m.error)); else r(); };
+  host.child.on('message', on);
+  host.child.on('exit', gone);
+  host.child.send({ id, what, ...more }, (e) => { if (e) j(e); });
+}), AGAIN_MS, `the shared app (${what})`);
+async function removeDir(dir) {
+  for (let i = 0; i < 5; i++) { try { fs.rmSync(dir, { recursive: true, force: true }); break; } catch { await sleep(300); } }
+}
+async function endShared() {
+  const host = shared;
+  shared = null;
+  if (!host) return;
+  // What the last flow started ends with it, not only the app.
+  await host.ended?.catch(() => {});
+  const { child } = host;
+  if (child.exitCode === null && child.signalCode === null) { const gone = new Promise((r) => { child.once('exit', r); }); child.kill('SIGKILL'); await gone; }
+  for (const d of host.dirs) await removeDir(d);
+}
+// Registered before the file's own hooks: its stand-in servers close with no app left on them.
+after(endShared);
 
 /** The part of the file this process runs, which the runner names (T-0896), and where it writes what each flow took. */
 const PART = JSON.parse(process.env.OMA_E2E_PART || 'null');
@@ -118,25 +150,37 @@ delete process.env.OMA_E2E_PART;
  */
 const elsewhere = (name) => { test(`in another part: ${name}`, () => { fs.appendFileSync(PART.done, `${JSON.stringify({ elsewhere: true })}\n`); }); };
 
+/**
+ * With --reverse (run.mjs) the flows of a file run last to first: a flow that leans on what one before it left fails then.
+ */
+const backwards = process.env.OMA_E2E_REVERSE ? [] : null;
+const addTest = (...a) => {
+  if (!backwards) { test(...a); return; }
+  if (!backwards.length) queueMicrotask(() => { for (const x of backwards.splice(0).reverse()) test(...x); });
+  backwards.push(a);
+};
 
 /**
- * Runs a flow against a fresh app and always stops it. When it fails, a picture of the window, the page's DOM and
+ * Runs a flow against a fresh app and always stops it: one that the flows before it used and that is as new again (T-0897),
+ * or with `own: true` in `opts` a process of its own, for a flow that ends the app or starts it again. After a flow that
+ * failed the next one gets a new process in any case. When it fails, a picture of the window, the page's DOM and
  * the app's logs are saved under failuresDir/<flow name>, and the test output says where.
  */
 export function flow(name, opts, fn) {
   if (!mine(name)) { elsewhere(name); return; }
-  test(name, { timeout: TEST_MS }, async () => {
+  addTest(name, { timeout: TEST_MS }, async () => {
     const from = performance.now();
     let ok = false;
     let app;
     try {
-      app = await launch(opts);
+      app = await launchIn(opts, sharable(opts));
+      if (shared) shared.last = name;
     } catch (e) {
       if (e.dir) {
         const out = path.join(failuresDir, slug(name));
         fs.mkdirSync(out, { recursive: true });
         fs.writeFileSync(path.join(out, 'error.txt'), String(e.stack ?? e));
-        copyLogs(e.dir, e.home, out);
+        copyLogs(e.home, e.printed, out);
         console.error(`e2e: the app's logs for "${name}" are in ${out}`);
       }
       throw e;
@@ -153,6 +197,7 @@ export function flow(name, opts, fn) {
     } finally {
       clearTimeout(late);
       await app.stop();
+      if (!ok) await endShared();
       if (PART) fs.appendFileSync(PART.done, `${JSON.stringify({ name, ok, ms: Math.round(performance.now() - from) })}\n`);
     }
   });
@@ -185,9 +230,11 @@ function makeRepo(dir) {
  * for a flow about that place (else it is drawn off the screen, no-dialogs.cjs); `startMs` is how long the main window may take in
  * the first start (the flow of a hung one makes it short). A start that hangs is ended, told and tried once more on a new profile (hungStart.mjs, T-0857).
  */
-export const launch = (opts) => startTwice((n) => startOnce(n === 1 ? opts : { ...opts, startMs: START_MS }), (line) => console.log(line));
+export const launch = (opts) => launchIn(opts, false);
+const launchIn = (opts, share) => startTwice((n) => startOnce(n === 1 ? opts : { ...opts, startMs: START_MS }, share), (line) => console.log(line));
 
-async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files = {}, env = {}, args = [], place = 'parked', startMs = START_MS } = {}) {
+async function startOnce(opts = {}, share = false) {
+  const { settings = {}, repos = [], local = [], gh = {}, files = {}, env = {}, args = [], place = 'parked', startMs = START_MS } = opts;
   builtApp();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oma-e2e-'));
   const data = path.join(dir, 'data');
@@ -221,8 +268,15 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
 
   // The app takes a port itself and says which in its log. One chosen for it could be taken by another flow's app before it
   // starts, and this flow would then drive that app (T-0896).
-  const appLog = path.join(dir, 'app.log');
+  if (shared && (!share || shared.child.exitCode !== null || shared.child.signalCode !== null)) await endShared();
+  const again = shared;
+  const appLog = again ? again.log : path.join(dir, 'app.log');
+  /** Where this app's start and this flow begin in the log. */
   let logFrom = 0;
+  const flowFrom = again ? fs.statSync(appLog).size : 0;
+  /** Says on an error of a launch where its logs are (copyLogs), and keeps what Electron printed, as the folder goes. */
+  const withLogs = (e, said = printed()) => Object.defineProperty(Object.assign(e, { dir, home }), 'printed', { value: said });
+  const printed = () => { try { return fs.readFileSync(appLog).subarray(flowFrom).toString(); } catch { return ''; } };
   const pageList = async (signal) => {
     const port = fs.readFileSync(appLog).subarray(logFrom).toString().match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//)?.[1];
     if (!port) throw new Error('The app has not said its DevTools port yet.');
@@ -237,11 +291,35 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
     // start took several times as long (T-0857). A parked window draws only while Windows does not count it as covered
     // (T-0896).
     return spawn(cmd.file, [...cmd.args, ...(more ?? ['--remote-debugging-port=0']), '--hidden', '--disable-renderer-backgrounding', ...(PARKS && place === 'parked' ? DRAWN : []), ...args], {
-      cwd: root, stdio: ['ignore', log, log],
-      env: { ...appEnv(), OMA_FAKE_AGENT: '1', OMA_DATA_DIR: data, OMA_GH_STUB: path.join(here, 'gh-stub.mjs'), OMA_E2E_GH: ghFile, ELECTRON_ENABLE_LOGGING: '1', ...(PARKS && place === 'parked' ? { OMA_E2E_PARKED: '1' } : {}), ...env, NODE_OPTIONS: nodeOptions(env.NODE_OPTIONS) },
+      cwd: root, stdio: ['ignore', log, log, ...(share ? ['ipc'] : [])],
+      env: { ...launchEnv, ...(share ? { OMA_E2E_SHARED: pathToFileURL(builtApp()).href } : {}) },
     });
   };
-  let child = startApp();
+  const launchEnv = {
+    ...appEnv(), OMA_FAKE_AGENT: '1', OMA_DATA_DIR: data, OMA_GH_STUB: path.join(here, 'gh-stub.mjs'), OMA_E2E_GH: ghFile, ELECTRON_ENABLE_LOGGING: '1', ...(PARKS && place === 'parked' ? { OMA_E2E_PARKED: '1' } : {}), ...env,
+    NODE_OPTIONS: nodeOptions(share ? `--require "${path.join(here, 'sharedApp.cjs').replaceAll('\\', '/')}" ${process.env.NODE_OPTIONS ?? ''}` : env.NODE_OPTIONS),
+  };
+  let child;
+  /** The app that several flows use could not be made new: this flow gets another one. */
+  const anew = async (why) => {
+    // In the run's own output too (againLines), or every flow could end up with a process of its own unseen.
+    console.log(`${AGAIN} the app that several flows use could not be made new after "${again.last}", a new one takes over: ${why}`);
+    try { ws?.close(); } catch { /* closed */ }
+    await endShared();
+    await removeDir(dir);
+    return startOnce(opts, share);
+  };
+  let ws;
+  if (again) {
+    try {
+      await again.ended;
+      await askShared(again, 'start', { env: launchEnv });
+    } catch (e) { return anew(e.message); }
+    child = again.child;
+  } else {
+    child = startApp();
+    if (share) shared = { child, log: appLog, asked: 0, dirs: [], ended: null, last: '' };
+  }
   /** Ends the app and waits until it is gone, for a few seconds at most; a quit that hangs is ended for good. */
   const endApp = () => new Promise((r) => {
     // This app, not whichever one `child` names by the time the timer fires (restart() starts the next at once).
@@ -270,7 +348,6 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
     fs.rmSync(`${ghFile}.lock`, { recursive: true, force: true });
   };
 
-  let ws;
   /** Ends an app that did not come up, and the error that says why; `hung` on it asks for one more start. */
   const gaveUp = async (what, page, slowest) => {
     const hung = hungAtStart({ ended: child.exitCode !== null || child.signalCode !== null, page });
@@ -278,8 +355,10 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
     try { ws?.close(); } catch { /* closed */ }
     child.kill('SIGKILL');
     await endApp();
-    const log = fs.readFileSync(path.join(dir, 'app.log'), 'utf8').trim();
-    return Object.assign(new Error(`${what}\n${report}\nApp log: ${log.slice(-3000)}`), { dir, home, ...(hung ? { hung: `${report}\nApp log: ${log.slice(-600)}` } : {}) });
+    const said = printed();
+    if (share) await endShared();
+    const log = said.trim();
+    return withLogs(Object.assign(new Error(`${what}\n${report}\nApp log: ${log.slice(-3000)}`), hung ? { hung: `${report}\nApp log: ${log.slice(-600)}` } : {}), said);
   };
   const deadline = Date.now() + OPEN_MS;
   for (;;) {
@@ -294,7 +373,8 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
       }
     } catch { try { ws?.close(); } catch { /* closed */ } /* not up yet */ }
     if (Date.now() > deadline) throw await gaveUp(`The app did not open its page in ${OPEN_MS} ms.`, null, null);
-    await sleep(250);
+    // The window of an app that runs already is there in a moment.
+    await sleep(again ? 50 : 250);
   }
   let id = 0;
   const waiting = new Map();
@@ -407,6 +487,9 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
   } catch (e) {
     throw await gaveUp(e.message, await within(evaluate(PAGE_STATE), ANSWER_MS, 'the page').catch(() => null), slowest);
   }
+  // The window of an app used again drew nothing from its start, once in some thousand flows: each wait for a frame then
+  // takes the flow's whole time.
+  if (again && PARKS && !(await within(evaluate('return await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))));'), ANSWER_MS, 'a frame').catch(() => false))) return anew('its window draws nothing');
   // On a screen too small for the window's default size (a CI screen narrower than 1100), the page is made as wide
   // as that size, or the right sidebar would start as a closed drawer (I1). A wide screen keeps the real width.
   // Its height stays the window's own, so the pointer still reaches the bottom of the page. Here too, a failure
@@ -417,7 +500,7 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
   } catch (e) {
     try { ws.close(); } catch { /* closed */ }
     child.kill('SIGKILL');
-    throw Object.assign(e, { dir, home });
+    throw withLogs(e);
   }
 
   // After a restart (`resize: false`) the window keeps the place it opened at, which a flow checks: only the page is widened.
@@ -492,6 +575,8 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
   const cardReady = (el) => until(`!${el}?.closest('[data-fresh]')`, 'the decision card taking answers');
   const ANSWERS = ':is([data-action^="answer"], [data-action="dec-pick"], [data-action="dec-send"], [data-action="dec-part"])';
   const pressReady = (selector) => cardReady(`document.querySelector(${JSON.stringify(selector)})?.closest('${ANSWERS}')`);
+
+  const ownOnly = (what) => { if (share) throw new Error(`${what} ends the app: give the flow one of its own with { own: true }.`); };
 
   const app = {
     dir, home, evaluate, until,
@@ -662,7 +747,7 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
       try {
         fs.writeFileSync(path.join(out, 'page.html'), await within(evaluate('document.documentElement.outerHTML'), 10_000, 'the page'));
       } catch (e) { fs.writeFileSync(path.join(out, 'page.txt'), String(e.message)); }
-      copyLogs(dir, home, out);
+      copyLogs(home, printed(), out);
       return out;
     },
     /**
@@ -715,6 +800,7 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
      * window once it is drawn. What the app saved is what it finds; wait for it on disk before calling this.
      */
     async restart() {
+      ownOnly('restart()');
       try { quick?.close(); } catch { /* closed */ }
       quick = null;
       await endForNext();
@@ -725,7 +811,7 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
       } catch (e) {
         // As at launch: a new app that never came up is not left running.
         child.kill('SIGKILL');
-        throw Object.assign(e, { dir, home });
+        throw withLogs(e);
       }
     },
     /**
@@ -735,23 +821,37 @@ async function startOnce({ settings = {}, repos = [], local = [], gh = {}, files
      */
     async once(more, { beside = false } = {}) {
       if (!beside) {
+        ownOnly('once()');
         try { quick?.close(); } catch { /* closed */ }
         quick = null;
         await endForNext();
       }
       const c = startApp(more);
       return new Promise((done, fail) => {
-        const hung = setTimeout(() => { c.kill('SIGKILL'); fail(Object.assign(new Error(`The app started with ${more.join(' ')} did not quit.`), { dir, home })); }, 30_000);
+        const hung = setTimeout(() => { c.kill('SIGKILL'); fail(withLogs(new Error(`The app started with ${more.join(' ')} did not quit.`))); }, 30_000);
         c.once('exit', (code) => { clearTimeout(hung); done(code); });
       });
     },
+    /** Ends this flow's use of the app and starts the next one's: for the flow about an app used again. */
+    async next(opts = {}) {
+      await app.stop();
+      return launchIn(opts, share);
+    },
     async stop() {
+      if (stopped) return;
       stopped = true;
       try { quick?.close(); } catch { /* closed */ }
       try { ws.close(); } catch { /* closed */ }
+      if (share && shared) {
+        // What the flow made is ended now, while the next one makes its folders; a failure there is that one's to see.
+        shared.dirs.push(dir);
+        shared.ended = askShared(shared, 'end');
+        shared.ended.catch(() => {});
+        return;
+      }
       // A quit that hangs is ended for good, so nothing outlives the test.
       await endApp();
-      for (let i = 0; i < 5; i++) { try { fs.rmSync(dir, { recursive: true, force: true }); break; } catch { await sleep(300); } }
+      await removeDir(dir);
     },
   };
   return app;

@@ -24,8 +24,8 @@ npm test            # unit tests in test/*.test.ts, including test/cssTokens.tes
 npm run e2e         # builds, then drives the real window with fake agents (no account or network)
 ```
 
-`npm run e2e` cuts the files into parts of about the same time and runs several at once (eight on a 16-thread PC, fewer
-while it is busy, and no new one while an `npm test` runs; about 5 minutes); it shares that number with the e2e runs of other Workers on the same PC. One file or area: `node test/e2e/run.mjs chat mergeQueue` (after
+`npm run e2e` cuts the files into parts of about the same time and runs several at once (twelve on a 16-thread PC, fewer
+while it is busy, and no new one while an `npm test` runs; about 3½ minutes); it shares that number with the e2e runs of other Workers on the same PC. One file or area: `node test/e2e/run.mjs chat mergeQueue` (after
 `node build.mjs`). One at a time, as before: `npm run e2e -- --jobs 1`.
 
 The app's merge queue runs `npm run e2e:affected` on what would merge, after the tests and the build: the e2e files
@@ -64,9 +64,14 @@ The spec, tokens and component gallery are in `docs/design-system/` (start with 
 - **E2e flows live in one file per area**, `test/e2e/<area>.e2e.mjs`: add a flow to its area's file, or start a new
   file for a new area. Write each with `flow(name, opts, fn)` from the harness; a failed one keeps a screenshot, the
   page and the logs under `test-results/e2e/`. `npm run e2e` (`test/e2e/run.mjs`) finds files by pattern.
-  Each file must stand alone: files run side by side, each flow in its own app, profile and port, so a flow never
+  Each file must stand alone: files run side by side, each flow on its own profile and port, so a flow never
   relies on another file's leftovers or on a fixed port or temp path. The flows of one file run in parts
-  side by side too (T-0896), so nor does a flow rely on the one above it.
+  side by side too (T-0896), so nor does a flow rely on the one above it: a stand-in server of the file counts from where
+  the flow began, and `node test/e2e/run.mjs --reverse <area>` runs the flows last to first.
+- **One app, many flows.** The flows of a part use one Electron process one after the other (T-0897): between two,
+  `test/e2e/sharedApp.cjs` ends all the app made and loads `dist/main.mjs` again on the next profile. A flow that ends or
+  restarts the app (`app.restart()`, `app.once()`) says `{ own: true }`; the harness throws without it. When the app begins to
+  use something of Electron's that outlives its windows, end it there too. `OMA_E2E_SHARE=0` gives every flow its own process.
 - **Wait for a motion to end before you measure.** On Windows the test window draws every frame (T-0896): a card, a menu or
   a panel that was just opened is still moving. Wait until its `getAnimations()` is empty, then read its box.
 - Unit tests use `node:test` and `node:assert/strict`, one behaviour per `test(...)`, named `'<area>: what it does'`.

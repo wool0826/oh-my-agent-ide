@@ -25,6 +25,9 @@ function filesHolding(dir, secret) {
 }
 
 flow('Telegram is turned on after a warning, paired by code and confirmed, tested, and shows a revoked token', { env: { OMA_TELEGRAM_API: tg.url } }, async (app) => {
+  // The other flows of the file send through the same stand-in.
+  const from = tg.state.sent.length;
+  const sent = () => tg.state.sent.slice(from);
   await app.click('[data-action="open-settings"]');
   await app.click('[data-action="pane"][data-id="integrations"]');
   await app.until("return !!document.getElementById('tg-on')", 'the Telegram switch');
@@ -55,12 +58,12 @@ flow('Telegram is turned on after a warning, paired by code and confirmed, teste
   await app.until("return document.getElementById('tg-cand')?.textContent === 'Owner · 42'", 'the sender to confirm');
   await app.click('[data-action="tg-confirm"]');
   await app.until("return document.getElementById('tg-st')?.dataset.tone === 'success' && document.getElementById('tg-owner')?.textContent === 'Owner · 42'", 'connected');
-  assert.deepEqual(tg.state.sent.map((m) => m.chat_id), [42]);
+  assert.deepEqual(sent().map((m) => m.chat_id), [42]);
 
   await app.click('[data-action="tg-test"]');
   await app.until("return document.querySelector('.toast')?.textContent.includes('Test message sent')", 'the test toast');
-  assert.equal(tg.state.sent.length, 2);
-  assert.match(tg.state.sent[1].text, /Test message/);
+  assert.equal(sent().length, 2);
+  assert.match(sent()[1].text, /Test message/);
 
   // Narrow window: the group fits without a sideways scroll.
   await app.size(900);

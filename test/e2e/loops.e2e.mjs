@@ -84,7 +84,7 @@ flow('words written with Start start nothing: the option is marked, and the Disp
   assert.deepEqual((await app.state()).loops, [], 'no loop started');
 });
 
-flow('limits named in the chat are on the start card, which keeps its changes over a restart and asks for the repository picked', { files: { 'data/state.json': saved({ decisions: [startCard('d-1', 'Look around', { rounds: 2, usd: 50 }, LONG)] }) } }, async (app) => {
+flow('limits named in the chat are on the start card, which keeps its changes over a restart and asks for the repository picked', { own: true, files: { 'data/state.json': saved({ decisions: [startCard('d-1', 'Look around', { rounds: 2, usd: 50 }, LONG)] }) } }, async (app) => {
   await app.until(`document.querySelector('${field('usd')}')?.value === '50' && document.querySelector('${field('rounds')}').value === '2'`, 'both limits filled in');
   await app.click('#chat-tray [data-loop-card][data-k="rounds"] ~ [data-step="1"]');
   await app.click('#chat-tray [data-action="loop-repo"]');
@@ -100,7 +100,7 @@ flow('limits named in the chat are on the start card, which keeps its changes ov
 
 // ---- The card in the sidebar
 
-flow('a running loop is paused, resumed and stopped from its card, whose task is not listed again below; a pause outlasts a restart', { files: { 'data/state.json': saved({ automations: [loop('l-1', 'Improve demo', {})] }) } }, async (app) => {
+flow('a running loop is paused, resumed and stopped from its card, whose task is not listed again below; a pause outlasts a restart', { own: true, files: { 'data/state.json': saved({ automations: [loop('l-1', 'Improve demo', {})] }) } }, async (app) => {
   await app.until(`document.querySelector('${CARD} [data-action="open-worker"]')`, 'its task on the card');
   assert.equal(await app.evaluate("return document.querySelector('#side-sec-run');"), null, 'not in Running too');
   assert.equal(await app.evaluate("return document.querySelector('#side-tabs [data-v=\"loop\"] .n')?.textContent;"), '1', 'the round on the rail');

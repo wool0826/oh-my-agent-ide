@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error -- a plain script of the e2e runner, no types
-import { PART_FLOWS, cut, inPart, meanTime, partOrder, readFlows, readTimes } from './e2e/parts.mjs';
+import { FILE_PARTS, FILE_PARTS_ALONE, PART_FLOWS, cut, inPart, meanTime, nextPart, partOrder, readFlows, readTimes } from './e2e/parts.mjs';
 
 /** Which part runs each flow, by asking every part as the harness does. */
 const runs = (c: { parts: number }, names: string[]) => {
@@ -10,11 +10,12 @@ const runs = (c: { parts: number }, names: string[]) => {
 };
 
 test('e2e parts: a file is cut into parts of about the same time', () => {
-  const times = { long: PART_FLOWS * 4000, a: 6000, b: 5000, c: 4000, d: 3000, e: 2000 };
+  const part = PART_FLOWS * 4000;
+  const times = { long: part, a: part * 0.4, b: part * 0.35, c: part * 0.3, d: part * 0.2, e: part * 0.15 };
   const c = cut(times, 6, 4000);
   assert.equal(c.parts, 3);
-  assert.ok(Math.max(...c.ms) <= PART_FLOWS * 4000, JSON.stringify(c));
-  assert.equal(c.ms.reduce((n: number, x: number) => n + x, 0), PART_FLOWS * 4000 + 20_000);
+  assert.ok(Math.max(...c.ms) <= part, JSON.stringify(c));
+  assert.equal(Math.round(c.ms.reduce((n: number, x: number) => n + x, 0)), Math.round(part * 2.4));
   // Recorded on a busy PC, where all took three times as long: the same cut.
   assert.equal(cut(Object.fromEntries(Object.entries(times).map(([n, ms]) => [n, ms * 3])), 6, 12_000).parts, 3);
   // A short file stays whole, and no part is made for nothing.
@@ -41,4 +42,15 @@ test('e2e parts: a missing or broken record of times is none', () => {
   for (const text of ['', '{', 'null', '[]', '3']) assert.deepEqual(readTimes(text), {}, text);
   assert.deepEqual(readTimes('{"a":{"x":5,"y":"no","z":-1},"b":7}'), { a: { x: 5 } });
   assert.deepEqual(readFlows('{"name":"x","ok":true,"ms":5}\n{"na'), [{ name: 'x', ok: true, ms: 5 }]);
+});
+
+test('e2e parts: a few parts of one file run at once, then the next file has its turn (T-0897)', () => {
+  const order = [{ f: 'a', i: 4 }, { f: 'a', i: 5 }, { f: 'b', i: 0 }];
+  assert.equal(nextPart(order, {}), 0);
+  assert.equal(nextPart(order, { a: FILE_PARTS - 1 }), 0);
+  assert.equal(nextPart(order, { a: FILE_PARTS }), 2);
+  // No other file is left: more of it, but not as many as there are slots.
+  assert.equal(nextPart(order, { a: FILE_PARTS, b: FILE_PARTS }), 0);
+  assert.equal(nextPart(order, { a: FILE_PARTS_ALONE, b: FILE_PARTS }), 2);
+  assert.equal(nextPart(order, { a: FILE_PARTS_ALONE, b: FILE_PARTS_ALONE }), -1);
 });

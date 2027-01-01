@@ -169,7 +169,7 @@ flow('the Files tab has a heading a day, older days folded: each opens with its 
   await daysAre(['Today 1 open', 'Yesterday 1 open', `${d3} 2 open`, `${d5} 70 folded`], 'the days as before the search');
 });
 
-flow('the Files tab keeps the days the user folded or opened across a restart, and only those; a fold in a search is not kept (T-0581)', { repos: ['demo'], files: { get 'data/state.json'() { return daysState(); } } }, async (app) => {
+flow('the Files tab keeps the days the user folded or opened across a restart, and only those; a fold in a search is not kept (T-0581)', { own: true, repos: ['demo'], files: { get 'data/state.json'() { return daysState(); } } }, async (app) => {
   const date = (back) => app.evaluate(`const d = new Date(${JSON.stringify(noon(back))}); return d.toLocaleDateString('en', { month: 'short', day: 'numeric', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });`);
   const [d3, d5] = [await date(3), await date(5)];
   const daysAre = (list, what) => app.until(`${DAYS}.join('|') === '${list.join('|')}'`, what, undefined, DAYS);
