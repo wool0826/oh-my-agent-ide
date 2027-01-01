@@ -41,21 +41,25 @@ flow('a run that did not quit is reported once at the next start, with the crash
 const mainPid = (app) => JSON.parse(fs.readFileSync(path.join(app.home, 'data', 'running.json'), 'utf8')).pid;
 const gone = (pid) => { try { process.kill(pid, 0); return false; } catch (e) { return e.code === 'ESRCH'; } };
 
-flow('an app of the tests puts no icon in the tray and ends with the process that started it (T-0901)', { own: true }, async (app) => {
-  // The app makes its icon as always, with the picture, the name and what is going on; the harness's Tray says so.
-  await waitFor(() => /^e2e: tray: Oh My Agent IDE \| ./m.test(app.printed()), 'the tray icon told in the log');
-  const pid = mainPid(app);
-  assert.equal(gone(pid), false);
-  app.letGo();
-  await waitFor(() => gone(pid), 'the app gone');
-});
+// Not with a packaged app, which takes none of what the harness puts in.
+if (!process.env.OMA_E2E_APP) {
+  flow('an app of the tests puts no icon in the tray and ends with the process that started it (T-0901)', { own: true }, async (app) => {
+    // The app makes its icon as always, with the picture, the name and what is going on; the harness's Tray says so.
+    await waitFor(() => /^e2e: tray: Oh My Agent IDE \| ./m.test(app.printed()), 'the tray icon told in the log');
+    const pid = mainPid(app);
+    assert.equal(gone(pid), false);
+    app.letGo();
+    await waitFor(() => gone(pid), 'the app gone');
+  });
 
-flow('an app of the tests that would start itself again only ends, or nobody would end the new one (T-0901)', { own: true }, async (app) => {
-  const pid = mainPid(app);
-  await app.evaluate("void window.ide.call('app:relaunch').catch(() => {}); return 1;").catch(() => { /* it went before it answered */ });
-  await waitFor(() => gone(pid), 'the app gone');
-  assert.match(app.printed(), /^e2e: not started again$/m);
-});
+  flow('an app of the tests that would start itself again only ends, or nobody would end the new one (T-0901)', { own: true }, async (app) => {
+    const pid = mainPid(app);
+    // Not awaited: an app that goes first never answers.
+    void app.evaluate("void window.ide.call('app:relaunch').catch(() => {}); return 1;").catch(() => {});
+    await waitFor(() => gone(pid), 'the app gone');
+    assert.match(app.printed(), /^e2e: not started again$/m);
+  });
+}
 
 const held = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'oma-hold-')), 'pid');
 flow('an app whose page hangs at start is ended and started once more (T-0857)', {
