@@ -300,17 +300,21 @@ async function startOnce(opts = {}, share = false) {
     NODE_OPTIONS: nodeOptions(share ? `--require "${path.join(here, 'sharedApp.cjs').replaceAll('\\', '/')}" ${process.env.NODE_OPTIONS ?? ''}` : env.NODE_OPTIONS),
   };
   let child;
+  /** The app that several flows use could not be made new: this flow gets another one. */
+  const anew = async (why) => {
+    // In the run's own output too (againLines), or every flow could end up with a process of its own unseen.
+    console.log(`${AGAIN} the app that several flows use could not be made new after "${again.last}", a new one takes over: ${why}`);
+    try { ws?.close(); } catch { /* closed */ }
+    await endShared();
+    await removeDir(dir);
+    return startOnce(opts, share);
+  };
+  let ws;
   if (again) {
     try {
       await again.ended;
       await askShared(again, 'start', { env: launchEnv });
-    } catch (e) {
-      // In the run's own output too (againLines), or every flow could end up with a process of its own unseen.
-      console.log(`${AGAIN} the app that several flows use could not be made new after "${again.last}", a new one takes over: ${e.message}`);
-      await endShared();
-      await removeDir(dir);
-      return startOnce(opts, share);
-    }
+    } catch (e) { return anew(e.message); }
     child = again.child;
   } else {
     child = startApp();
@@ -344,7 +348,6 @@ async function startOnce(opts = {}, share = false) {
     fs.rmSync(`${ghFile}.lock`, { recursive: true, force: true });
   };
 
-  let ws;
   /** Ends an app that did not come up, and the error that says why; `hung` on it asks for one more start. */
   const gaveUp = async (what, page, slowest) => {
     const hung = hungAtStart({ ended: child.exitCode !== null || child.signalCode !== null, page });
@@ -484,6 +487,9 @@ async function startOnce(opts = {}, share = false) {
   } catch (e) {
     throw await gaveUp(e.message, await within(evaluate(PAGE_STATE), ANSWER_MS, 'the page').catch(() => null), slowest);
   }
+  // The window of an app used again drew nothing from its start, once in some thousand flows: each wait for a frame then
+  // takes the flow's whole time.
+  if (again && PARKS && !(await within(evaluate('return await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))));'), ANSWER_MS, 'a frame').catch(() => false))) return anew('its window draws nothing');
   // On a screen too small for the window's default size (a CI screen narrower than 1100), the page is made as wide
   // as that size, or the right sidebar would start as a closed drawer (I1). A wide screen keeps the real width.
   // Its height stays the window's own, so the pointer still reaches the bottom of the page. Here too, a failure

@@ -15,8 +15,10 @@ the state put back in one place in the harness. The choices below were not the u
 2. **A flow that ends or restarts the app says `own: true`; the harness throws when one without it calls `restart()` or `once()`.**
    - Chromium switches, a preload of its own, `place: 'own'` and a packaged app get their own process by themselves.
 
-3. **After a failed flow the process is ended, and an app that died or does not answer in 15 s is replaced by a new one.**
+3. **After a failed flow the process is ended, and an app that died, does not answer in 15 s or draws no frame in 5 s is replaced by a new one.**
    - Tried on purpose: a flow that fails, one that kills the app, one that closes its window. The next flow passed each time.
+   - No frame: seen once in several thousand flows, beside a load; not seen again in 1,120 flows made for it, so its cause is not known.
+   - The run says each replacement (`ℹ start again:`), also when everything passes.
 
 4. **Three parts for every four threads run at once, twelve on a 16-thread PC (changes T-0896, 4), and a part aims at five average flows.**
    - A shared start costs a third less processor time over eight files: 98 s at eight without sharing, 75 s with it, 66 s at twelve.
