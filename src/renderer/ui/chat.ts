@@ -40,7 +40,9 @@ import { markBtnHtml, marksHtml } from './marks';
 import { renderRail } from './rail';
 import { dropDraft, restoreFields, stashFields } from './fieldDrafts';
 import { drawAfterSwipe } from './swipe';
-import { COMPACT_AT, CONTEXT_WINDOW } from '../../shared/context';
+import { DISPATCHER_COMPACT_DEFAULT, dispatcherCompactAt } from '../../shared/context';
+import { providerOf } from '../../shared/models';
+import { ctxOf } from '../../shared/ollama';
 import { CHAT_SNAPSHOT, PAGE, threadStart } from '../../shared/paging';
 import { canStop } from '../../shared/canStop';
 import { branchLayout, canRoot, isReport, threadIndex } from '../../shared/thread';
@@ -667,20 +669,33 @@ export function setupHtml() {
   return `<div class="empty-view setup"><b role="heading" aria-level="2">${t('setup.title')}</b><ol class="setup-steps">${rows.join('')}</ol></div>`;
 }
 
+/** The size at which the Dispatcher is compacted; null when the app has none to name. */
+function contextLimit() {
+  const d = S!.dispatcher, model = S!.settings.dispatcherModel;
+  const own = S!.accounts.find((a) => a.id === d.accountId);
+  return dispatcherCompactAt({
+    picked: S!.settings.dispatcherCompactAt, provider: own?.provider ?? providerOf(model, ui.models.models),
+    running: d.busy ? d.window : null, modelWindow: d.modelWindow, ctx: ctxOf(own?.ollama, model),
+  });
+}
+
 /**
- * The Dispatcher's context in the composer: the ring alone under half the window, the numbers from there, and in
- * orange with a "Compact" chip from where it is compacted. Its label always has the numbers.
+ * The Dispatcher's context in the composer: the ring alone under half its limit, the numbers from there, and in
+ * orange with a "Compact" chip from where it is compacted. Without a limit, its size alone. Its label always has the numbers.
  */
 let ctxHtml = '';
 function renderCtxMeter() {
   const ctx = S!.dispatcher.contextTokens;
   const btn = $<HTMLButtonElement>('#chat-ctx');
-  const hot = ctx >= COMPACT_AT, quiet = ctx < CONTEXT_WINDOW / 2;
-  const html = `${ring(ctx / CONTEXT_WINDOW).replace('class="ring"', '')}${quiet ? '' : `${k(ctx)} / ${k(CONTEXT_WINDOW)}`}${hot ? `<span class="pill" data-tone="warning">${t('chat.compactChip')}</span>` : ''}`;
+  const limit = contextLimit();
+  const hot = !!limit && ctx >= limit, quiet = ctx < (limit ?? DISPATCHER_COMPACT_DEFAULT) / 2;
+  const size = limit ? `${k(ctx)} / ${k(limit)}` : k(ctx);
+  // The ring stays while it stands alone: the button needs something to show.
+  const html = `${limit || quiet ? ring(ctx / (limit ?? DISPATCHER_COMPACT_DEFAULT)).replace('class="ring"', '') : ''}${quiet ? '' : size}${hot ? `<span class="pill" data-tone="warning">${t('chat.compactChip')}</span>` : ''}`;
   // Only a change: the meter is drawn with every chat draw, and writing it again closed its tooltip (F25).
   if (html !== ctxHtml) { btn.innerHTML = html; ctxHtml = html; }
   btn.classList.toggle('hot', hot);
-  const label = t('chat.ctxLabel', { a: k(ctx), b: k(CONTEXT_WINDOW) });
+  const label = limit ? t('chat.ctxLabel', { a: k(ctx), b: k(limit) }) : t('chat.ctxOnly', { a: k(ctx) });
   btn.setAttribute('aria-label', label);
   setTip(btn, label);
   // Its menu compacts or starts again, and says what was spent: with none of the three it has nothing to open.

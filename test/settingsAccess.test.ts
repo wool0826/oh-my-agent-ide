@@ -32,6 +32,7 @@ test('settingsAccess: a wrong value is refused instead of turned into the defaul
   assert.match(errors({ maxWorkers: 999 }), /maxWorkers takes a number/);
   assert.match(errors({ maxWorkers: '4' }), /maxWorkers takes a number/);
   assert.match(errors({ notifications: 'yes' }), /true or false/);
+  assert.match(errors({ dispatcherCompactAt: 210_000 }), /dispatcherCompactAt takes one of/);
   assert.match(errors({ language: 'xx' }), /language takes one of/);
   assert.match(errors({ workerModel: 'gpt-0' }), /model id/);
   assert.match(errors({ quietFrom: '25:99' }), /HH:MM/);

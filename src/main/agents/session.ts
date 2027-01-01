@@ -64,8 +64,8 @@ export interface SessionConfig {
   /** What the app's /compact asks the summary to keep (see shared/compactInstructions). */
   compactInstructions?: string;
   /**
-   * The window Claude Code compacts by itself in (autoCompactWindow). Default CONTEXT_WINDOW; a Worker's goes by the
-   * settings (workerWindow). A process keeps the one it started with, so it is read when one starts and when a message
+   * The window Claude Code compacts by itself in (autoCompactWindow). Default CONTEXT_WINDOW; a Worker's and the
+   * Dispatcher's go by the settings (workerWindow, dispatcherWindow). A process keeps the one it started with, so it is read when one starts and when a message
    * goes out: a change ends the process between turns, and the message resumes the conversation in the new window.
    */
   contextWindow?: () => number;

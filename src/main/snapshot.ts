@@ -76,6 +76,6 @@ export function snapshot(): AppState {
     sleep: autoSleep.view(),
     away: away.view(),
     telegram: telegram.view(),
-    dispatcher: { busy: dispatcher.busy, contextTokens: d.dispatcher.contextTokens, accountId: d.dispatcher.accountId, statusText: dispatcher.statusText, busySince: dispatcher.busySince, spend: d.dispatcher.spend?.[month()] ?? null },
+    dispatcher: { busy: dispatcher.busy, contextTokens: d.dispatcher.contextTokens, window: d.dispatcher.window, modelWindow: d.dispatcher.modelWindow, accountId: d.dispatcher.accountId, statusText: dispatcher.statusText, busySince: dispatcher.busySince, spend: d.dispatcher.spend?.[month()] ?? null },
   };
 }

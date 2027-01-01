@@ -17,7 +17,7 @@ export const ACCESS: Record<SettingKey, Access> = {
   notifications: 'now', notifyDone: 'now', quietFrom: 'now', quietTo: 'now', sound: 'now', customSound: 'window', doneSound: 'now', soundVolume: 'now',
   archiveDays: 'now', memoryRemote: 'window',
   dispatcherModel: 'now', workerModel: 'now', designModel: 'now', dispatcherEffort: 'now', workerEffort: 'now', effortPerTask: 'now',
-  selfReview: 'card', maxWorkers: 'now', waitSlotMinutes: 'now', pauseFreesSlot: 'now', workerCompactAt: 'now',
+  selfReview: 'card', maxWorkers: 'now', waitSlotMinutes: 'now', pauseFreesSlot: 'now', workerCompactAt: 'now', dispatcherCompactAt: 'now',
   usageRefreshMins: 'now', usageWarnAt: 'now', usageForecast: 'now', usageNotify: 'now', usageSwitch: 'now', usageHold: 'now', usageHoldAt: 'now',
   taskBudgetUsd: 'card', dayBudgetUsd: 'card',
   askOff: 'window', askUnsure: 'window', awayRules: 'window', awayHours: 'window',

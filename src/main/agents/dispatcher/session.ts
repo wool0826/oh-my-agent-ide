@@ -22,7 +22,7 @@ import { hasSpend } from '../../../shared/spend';
 import { overlapNote } from '../../../shared/overlap';
 import { FakeSession } from '../fakeSession';
 import { fakeMode } from '../../fake';
-import { kTokens } from '../../../shared/context';
+import { dispatcherIdleAt, dispatcherWindow, kTokens, modelWindow } from '../../../shared/context';
 import { DISPATCHER_COMPACT } from '../../../shared/compactInstructions';
 import { recapChat } from '../../../shared/recap';
 import { type RunDone } from '../../../shared/autoRuns';
@@ -93,13 +93,15 @@ export function sessionEvents(disp: Dispatcher): SessionEvents {
     onTool: (_n, summary) => { disp.statusText = summary; store.changed(); },
     onArtifactComment: (e) => store.event(artifactCommentLine(t, e), e.phase === 'end' ? { k: 'replied', alt: !e.replied } : { k: 'comment', title: e.comment.excerpt || undefined }),
     onContext: (n) => { d.contextTokens = n; store.changed(); },
+    onWindow: (n) => { d.window = n; store.changed(); },
+    onModelWindow: (real, asked) => { d.modelWindow = modelWindow(d.modelWindow, real, asked); store.changed(); },
     onSpend: (turn, session) => {
       d.sessionSpend = session;
       loops.spent(disp.turnLoop(), turn.costUsd);
       if (hasSpend(turn)) store.dispatcherSpent(turn);
       else store.changed();
     },
-    // By hand, after a turn at 80% of the window, or by Claude Code mid-turn: all shown in the chat.
+    // By hand, after a turn at the size picked in Settings, or by Claude Code mid-turn: all shown in the chat.
     onCompact: (e) => {
       if (e.phase === 'start') disp.statusText = t('st.compacting');
       else {
@@ -246,6 +248,9 @@ export function open(disp: Dispatcher): AgentSession | CodexSession | FakeSessio
     allowedTools: connectorAllowedTools(loadSettings().claudeConnectors, loadSettings().artifactAutoReply),
     additionalDirectories: [paths().repos],
     effort: loadSettings().dispatcherEffort,
+    // Both by the size picked in Settings, read anew: a change holds from the next message, in the same conversation.
+    compactAt: () => dispatcherIdleAt(loadSettings().dispatcherCompactAt, provider),
+    contextWindow: () => dispatcherWindow(loadSettings().dispatcherCompactAt, provider),
     compactInstructions: DISPATCHER_COMPACT,
     // The Dispatcher only has read-only tools, including for attached files.
     canUseTool: async (_name, input) => ({ behavior: 'allow', updatedInput: input }),

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CLAUDE_COMPACT_RESERVE, COMPACT_MIN_GROWTH, WORKER_COMPACT_DEFAULT, WORKER_COMPACT_SIZES, WORKER_TASK_COMPACT, cleanWorkerCompact, kTokens, modelWindow, workerCompactAt, workerWindow } from '../src/shared/context';
+import { CLAUDE_COMPACT_RESERVE, COMPACT_AT, COMPACT_MIN_GROWTH, CONTEXT_WINDOW, DISPATCHER_COMPACT_SIZES, WORKER_COMPACT_DEFAULT, WORKER_COMPACT_SIZES, WORKER_TASK_COMPACT, cleanDispatcherCompact, cleanWorkerCompact, dispatcherCompactAt, dispatcherIdleAt, dispatcherWindow, kTokens, modelWindow, workerCompactAt, workerWindow } from '../src/shared/context';
 import { cleanSettings, defaultSettings, typedValue } from '../src/shared/settingsTable';
 
 const pc = { platform: 'win32', home: 'D:/oma' };
@@ -56,4 +56,36 @@ test('context: an Ollama Worker keeps the default size or its smaller context, w
 test('context: no limit is named where none holds: Codex, and an Ollama model with a small or unknown context', () => {
   assert.equal(workerCompactAt({ picked: 256_000, provider: 'chatgpt' }), null);
   for (const ctx of [32_768, 64_000, 99_999, null]) assert.equal(workerCompactAt({ picked: 256_000, provider: 'ollama', ctx }), null);
+});
+
+test('T-0919: the Dispatcher starts with the size and the window it always had', () => {
+  const s = defaultSettings(pc);
+  assert.equal(s.dispatcherCompactAt, 200_000);
+  assert.deepEqual([dispatcherIdleAt(s.dispatcherCompactAt, 'claude'), dispatcherWindow(s.dispatcherCompactAt, 'claude')], [COMPACT_AT, CONTEXT_WINDOW]);
+  const older = { ...s, dispatcherCompactAt: undefined };
+  assert.equal(cleanSettings(older as never, pc).dispatcherCompactAt, 200_000);
+});
+
+test('T-0919: the Dispatcher sizes are the Worker ones around its own default, and a stored one is cleaned the same way', () => {
+  assert.deepEqual(DISPATCHER_COMPACT_SIZES.map(kTokens), ['150K', '200K', '256K', '400K', '600K', '967K']);
+  assert.deepEqual([1, '256000', 5_000_000, undefined, 'big', 0, -5].map(cleanDispatcherCompact), [150_000, 256_000, 967_000, 200_000, 200_000, 200_000, 200_000]);
+  assert.equal(typedValue('dispatcherCompactAt', '400000', defaultSettings(pc), 'win32'), 400_000);
+});
+
+test('T-0919: neither compaction of the Dispatcher comes before the picked size, and the window stays one a model has', () => {
+  for (const picked of DISPATCHER_COMPACT_SIZES) {
+    assert.equal(dispatcherIdleAt(picked, 'claude'), picked);
+    assert.ok(dispatcherWindow(picked, 'claude') - CLAUDE_COMPACT_RESERVE >= picked, kTokens(picked));
+    assert.ok(dispatcherWindow(picked, 'claude') <= 1_000_000);
+    assert.equal(dispatcherCompactAt({ picked, provider: 'claude' }), picked);
+  }
+});
+
+test('T-0919: the limit on screen is the compaction that comes first', () => {
+  const at = (p: Partial<Parameters<typeof dispatcherCompactAt>[0]>) => dispatcherCompactAt({ picked: 600_000, provider: 'claude', ...p });
+  assert.equal(at({ modelWindow: 200_000 }), 167_000);
+  assert.equal(at({ running: CONTEXT_WINDOW }), 217_000, 'raised during a turn: its process still has the old window');
+  assert.equal(at({ picked: 150_000, running: 650_000 }), 150_000, 'lowered during a turn: compacted as it ends');
+  assert.equal(at({ provider: 'chatgpt' }), null);
+  assert.deepEqual([at({ provider: 'ollama', ctx: 1_000_000 }), at({ provider: 'ollama', ctx: 131_072 }), at({ provider: 'ollama' })], [200_000, 98_072, null]);
 });

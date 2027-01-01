@@ -5,7 +5,7 @@
 import { EFFORTS, type Effort, type Lang, type SoundName } from './types';
 import { AWAY_HOURS_DEFAULT, cleanAwayHours, cleanAwayRules } from './awayMode';
 import { BUDGET_MAX, clampBudget } from './budget';
-import { WORKER_COMPACT_DEFAULT, WORKER_COMPACT_SIZES, cleanWorkerCompact, kTokens } from './context';
+import { DISPATCHER_COMPACT_DEFAULT, DISPATCHER_COMPACT_SIZES, WORKER_COMPACT_DEFAULT, WORKER_COMPACT_SIZES, cleanDispatcherCompact, cleanWorkerCompact, kTokens } from './context';
 import { cleanCustomThemes, type CustomTheme } from './customThemes';
 import { FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize, normalizeFontFamily } from './font';
 import { cleanAskOff } from './grants';
@@ -167,6 +167,11 @@ export const SETTINGS = {
   workerCompactAt: setting<number>({
     default: WORKER_COMPACT_DEFAULT, clean: cleanWorkerCompact,
     row: { control: 'seg', id: 'set-wctx', section: 'workers.run', label: 'set.workerContext', options: choices(WORKER_COMPACT_SIZES, (n) => ({ text: kTokens(n) })), cls: 'wrap' },
+  }),
+  /** Context size from which the Dispatcher is compacted (T-0919, shared/context.ts). */
+  dispatcherCompactAt: setting<number>({
+    default: DISPATCHER_COMPACT_DEFAULT, clean: cleanDispatcherCompact,
+    row: { control: 'seg', id: 'set-dctx', section: 'workers.run', label: 'set.dispatcherContext', options: choices(DISPATCHER_COMPACT_SIZES, (n) => ({ text: kTokens(n) })), cls: 'wrap' },
   }),
   /** Minutes between rounds of reading usage (shared/usage USAGE_INTERVALS); 0 = only by hand. */
   usageRefreshMins: setting<number>({ default: USAGE_INTERVAL_DEFAULT, clean: clampUsageMins }),
