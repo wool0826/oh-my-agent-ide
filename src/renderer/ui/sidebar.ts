@@ -897,6 +897,10 @@ function holdStrip(views: HTMLElement, dx: number) {
   stripHold = window.setTimeout(() => { views.style.marginRight = ''; viewTips(); }, d);
 }
 
+/** The resource chip takes what room the steps leave, in the same frame (resources.ts fitChip). */
+let stripFitted = () => {};
+export function onStripFit(fn: () => void) { stripFitted = fn; }
+
 let stripStep = 0;
 /**
  * The top strip folds in steps when its row is short (T-0470, shared/stripFit): the chips' words, the rings after the
@@ -904,7 +908,8 @@ let stripStep = 0;
  * place after the sidebar. Each step is
  * measured with nothing shrunk and the resource chip left out (it gives way first, resources.ts), in one frame, so a
  * step never paints clipped. Checked again whenever the strip, anything on it or the left sidebar changes size, every
- * frame of the sidebar's fold too.
+ * frame of the sidebar's fold too, and when the room held after the tabs is given back (holdStrip), which changes no size.
+ * The chip is fitted by this check and has none of its own (T-0900): a check that left it out kept it cut with room there.
  */
 export function viewTips() {
   const views = document.getElementById('views');
@@ -927,6 +932,7 @@ export function viewTips() {
     fitQueued = false;
     stripStep = stripLevel(stripStep, stripOver(bar, views));
     showStep(bar, views, stripStep);
+    stripFitted();
     const icons = views.classList.contains('icons') || window.matchMedia('(max-width: 900px)').matches;
     [...views.querySelectorAll<HTMLElement>(':scope > button')].forEach((b, i) => {
       if (icons) setTip(b, b.getAttribute('aria-label') ?? '', isMac ? `⌘${i + 1}` : `Ctrl+${i + 1}`);

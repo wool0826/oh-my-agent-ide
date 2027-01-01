@@ -137,13 +137,13 @@ flow('on a Mac\'s strip the chip shows whole, leaves a short strip with no blank
   assert.equal(await app.evaluate("return document.getElementById('views').classList.contains('icons');"), false, 'the tabs keep their names');
   // The left sidebar folded with no transition (reduced motion): the tabs move left, and the chip is back whole in a
   // few frames, not at the next reading.
-  await app.evaluate("const s = document.createElement('style'); s.id = 'e2e-no-motion'; s.textContent = '*, *::before, *::after { transition: none !important; }'; document.head.append(s); return 1;");
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await app.click('#side-toggle');
   await app.until("document.getElementById('win').classList.contains('side-min')", 'the left sidebar folded');
   assert.equal(await app.evaluate(`for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r)); return ${WHOLE_CHIP};`), true, 'the whole chip within 3 frames of the fold');
   await app.click('#side-toggle');
   await app.until(`${OUT_NO_BLANK} && !document.getElementById('win').classList.contains('side-min')`, 'the chip out again with the left sidebar open');
-  await app.evaluate("document.getElementById('e2e-no-motion').remove(); return 1;");
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   // Room again: whole.
   await app.size(1440, 900);
   await app.until(`return ${WHOLE_CHIP}`, 'the whole chip with room again');
@@ -157,6 +157,25 @@ flow('on a Mac\'s strip the chip shows whole, leaves a short strip with no blank
   const larger = await app.evaluate(basis);
   await app.evaluate("await window.ide.call('settings:save', { fontSize: 16 }); return 1;");
   await app.until(`return document.getElementById('res-btn').style.flexBasis !== ${JSON.stringify(larger)} && ${WHOLE_CHIP}`, 'the whole chip in the 16px text size setting');
+});
+
+// The tabs slide to their new place while the strip holds the room they leave (T-0470). That room given back changes no
+// size, and the chip stayed cut until the next reading when the sidebar's column had come to rest before it (T-0900).
+// Here the column moves in one step, so it always has; the window is at rest first (.rz-still: no slide, so no room held).
+flow('the chip is back once the room held for the sliding tabs is given back, with no size changing then (T-0900)', {}, async (app) => {
+  await app.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await app.size(1440, 900);
+  await app.until(`return ${WHOLE_CHIP}`, 'the whole chip');
+  const free = await app.evaluate("const g = parseFloat(getComputedStyle(document.querySelector('.toolbar')).columnGap); return document.getElementById('cmdk-btn').getBoundingClientRect().left - document.getElementById('views').getBoundingClientRect().right - g;");
+  await app.size(Math.floor(1440 - free - 30), 900);
+  await app.evaluate("const s = document.createElement('style'); s.textContent = '.win { transition: none !important; }'; document.head.append(s); return 1;");
+  await app.until(`return ${OUT} && document.getElementById('res-btn').classList.contains('cut') && !document.getElementById('win').classList.contains('rz-still')`, 'the chip out of a strip 30px short, the window at rest');
+  await app.evaluate("document.getElementById('side-toggle').click(); return 1;");
+  const held = "document.getElementById('views').style.marginRight";
+  // In the page, as the room is held for 300 ms only: whether it was, and the chip 3 frames after it was given back.
+  const [was, whole] = await app.evaluate(`const was = ${held}; while (${held}) await new Promise((r) => requestAnimationFrame(r)); for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r)); return [was, ${WHOLE_CHIP}];`);
+  assert.match(was, /^\d+(\.\d+)?px$/, 'room held while the tabs slide');
+  assert.equal(whole, true, 'the whole chip within 3 frames of the room given back');
 });
 
 // Seven Workers that have each done a task, so the fake readings have nine groups (T-0649).

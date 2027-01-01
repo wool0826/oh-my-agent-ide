@@ -5,7 +5,7 @@
 import { viewHead } from './viewParts';
 import { segHtml } from '../../shared/segments';
 import { $, S, esc, ic, ide, patchInto, sym, t, ui, worker, workerTask } from './core';
-import { workerIcon } from './sidebar';
+import { onStripFit, viewTips, workerIcon } from './sidebar';
 import { workerState } from '../../shared/workerState';
 import { anchoredPop, ubtn } from './popup';
 import { loadUsage, onUsageDraw, usageBody, usagePeriodSeg, usageStale } from './usageTab';
@@ -184,7 +184,7 @@ const groupsKey = (s: ResSample | undefined) => (s ? s.groups.map((g) => `${g.id
 
 // ---------- the chip ----------
 
-/** Checks the chip's room when the strip, anything on it or the chip's figures change size (initResources). */
+/** Checks the chip's room when the chip or its figures change size (initResources). */
 let chipWatch: ResizeObserver | null = null;
 
 function drawChip() {
@@ -418,25 +418,20 @@ function take(p: ResPush) {
 /** Starts listening, then takes what main kept so far. */
 export function initResources() {
   onUsageDraw(() => renderMonitor(true));
-  // Its width follows the strip, not what it shows: its room is checked whenever the strip or anything on it changes
-  // size (a cut chip has no size of its own to watch), and its figures' width when the text changes size.
+  // Its width follows the strip, not what it shows: its room is checked with the strip's own fit (sidebar.ts viewTips),
+  // which knows all that gives or takes room, so a cut chip comes back with any of it (T-0900).
+  onStripFit(fitChip);
   const chip = document.getElementById('res-btn');
-  const bar = chip?.parentElement;
-  if (chip && bar && typeof ResizeObserver !== 'undefined') {
-    // In the next frame, as the view tabs' fit (sidebar.ts viewTips): taking the chip out of the strip inside the
-    // observer's call would resize what it watches again in the same round.
-    let queued = false;
-    const soon = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; fitChip(); }); };
-    // Not painted clipped for that one frame: hidden in place (no size changes) until fitChip decides.
+  if (chip && typeof ResizeObserver !== 'undefined') {
+    // The fit is in the next frame: taking the chip out of the strip inside the observer's call would resize what it
+    // watches again in the same round. Not painted clipped for that one frame: hidden in place (no size changes) until
+    // fitChip decides. Its figures change size with the text.
     chipWatch = new ResizeObserver(() => {
       const inner = chip.querySelector<HTMLElement>('.rin');
       if (inner && !chip.hidden && !chip.classList.contains('cut') && chipCut(chip.clientWidth, inner.scrollWidth)) chip.style.visibility = 'hidden';
-      soon();
+      viewTips();
     });
-    // And the left sidebar, whose column the view tabs start after: folding it into its rail or resizing it moves the
-    // tabs without changing any size on the strip (with or without its transition, which reduced motion turns off).
-    const side = document.querySelector('#win > .sidebar');
-    for (const el of [bar, ...bar.children, ...(side ? [side] : [])]) chipWatch.observe(el);
+    chipWatch.observe(chip);
   }
   // A font that loads later changes how wide the values are.
   void document.fonts?.ready.then(() => fitChip(true));
