@@ -334,7 +334,7 @@ All states below are shown in `design-system.html` (forced with `.is-hover` / `.
 
 ### Composer — `.composer`
 - Floating capsule, radius 24, padding 6/6/6/16, `--surface-composer` + `--blur-overlay` + `--rim-strong` + `--shadow-3`.
-- Textarea 13/1.5, placeholder `--text-tertiary`; context button (ring + "42K / 200K", 11, ghost); send 32 circle.
+- Textarea 13/1.5, placeholder `--text-tertiary`; context button (ring + "42K / 250K", 11, ghost); send 32 circle.
 - States: focus = 2px `--focus-ring` ring; drop = `--accent-soft` wash + 2px `--accent` ring; busy = send becomes stop (`--surface-selected`), ring turns `--meter-warn` near the compaction point; disabled 60%.
 - File chips: 24 tall, radius full, remove button 20 with a 24 target.
 
