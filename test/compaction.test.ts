@@ -718,8 +718,25 @@ test('a task message that waited for a compaction a limit stopped goes on anothe
 test('T-0392: a Worker runs with a 1-hour prompt cache and without the bundled skills; the Dispatcher keeps its own', () => {
   workers.closeAll();
   const { w } = worker();
+  // With all processors nothing is said of them (T-0961).
+  updateSettings({ cpuCores: os.cpus().length });
   assert.deepEqual((workers.ensureSession(w) as AgentSession).cfg.env, { CLAUDE_CODE_PROMPT_CACHE_TTL: '1h', CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: '1', GH_HOST: process.env.GH_HOST });
   assert.equal((dispatcher as unknown as { open(): AgentSession }).open().cfg.env, undefined);
+  workers.closeAll();
+});
+
+test('T-0961: a Worker keeps to the processors of the setting, read as its process starts; the Dispatcher does not', { skip: os.cpus().length < 3 }, () => {
+  workers.closeAll();
+  const { w } = worker();
+  const { cfg } = workers.ensureSession(w) as AgentSession;
+  const before = process.env.CARGO_BUILD_JOBS;
+  delete process.env.CARGO_BUILD_JOBS;
+  try {
+    for (const n of [2, 1]) { updateSettings({ cpuCores: n }); assert.ok(Number(cfg.env!.CARGO_BUILD_JOBS) <= n, `${n}`); }
+  } finally { if (before !== undefined) process.env.CARGO_BUILD_JOBS = before; }
+  assert.equal(cfg.limited, true);
+  const own = (dispatcher as unknown as { open(): AgentSession }).open().cfg;
+  assert.deepEqual([own.limited, own.env], [undefined, undefined]);
   workers.closeAll();
 });
 
