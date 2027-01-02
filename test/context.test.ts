@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { CLAUDE_COMPACT_RESERVE, COMPACT_AT, COMPACT_MIN_GROWTH, CONTEXT_WINDOW, DISPATCHER_COMPACT_SIZES, WORKER_COMPACT_DEFAULT, WORKER_COMPACT_SIZES, WORKER_TASK_COMPACT, cleanDispatcherCompact, cleanWorkerCompact, dispatcherCompactAt, dispatcherIdleAt, dispatcherWindow, kTokens, modelWindow, workerCompactAt, workerWindow } from '../src/shared/context';
 import { cleanSettings, defaultSettings, typedValue } from '../src/shared/settingsTable';
 
-const pc = { platform: 'win32', home: 'D:/oma' };
+const pc = { platform: 'win32', cores: 16, home: 'D:/oma' };
 
 test('context: the sizes on offer hold 256K exactly, the default, and end at what a 1M window allows', () => {
   assert.deepEqual(WORKER_COMPACT_SIZES.map(kTokens), ['150K', '175K', '256K', '400K', '600K', '967K']);
@@ -26,7 +26,7 @@ test('context: the setting is cleaned with the others, and a picked segment is r
   const s = defaultSettings(pc);
   assert.equal(s.workerCompactAt, WORKER_COMPACT_DEFAULT);
   assert.equal(cleanSettings({ ...s, workerCompactAt: 9e9 }, pc).workerCompactAt, 967_000);
-  assert.equal(typedValue('workerCompactAt', '256000', s, 'win32'), 256_000);
+  assert.equal(typedValue('workerCompactAt', '256000', s, { platform: 'win32', cores: 16 }), 256_000);
 });
 
 test('context: a Claude Worker is compacted at the picked size, or at what its model allows when that is less', () => {
@@ -69,7 +69,7 @@ test('T-0919: the Dispatcher starts with the size and the window it always had',
 test('T-0919: the Dispatcher sizes are the Worker ones around its own default, and a stored one is cleaned the same way', () => {
   assert.deepEqual(DISPATCHER_COMPACT_SIZES.map(kTokens), ['150K', '200K', '256K', '400K', '600K', '967K']);
   assert.deepEqual([1, '256000', 5_000_000, undefined, 'big', 0, -5].map(cleanDispatcherCompact), [150_000, 256_000, 967_000, 200_000, 200_000, 200_000, 200_000]);
-  assert.equal(typedValue('dispatcherCompactAt', '400000', defaultSettings(pc), 'win32'), 400_000);
+  assert.equal(typedValue('dispatcherCompactAt', '400000', defaultSettings(pc), { platform: 'win32', cores: 16 }), 400_000);
 });
 
 test('T-0919: neither compaction of the Dispatcher comes before the picked size, and the window stays one a model has', () => {

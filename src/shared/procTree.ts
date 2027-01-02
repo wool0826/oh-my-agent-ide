@@ -76,11 +76,12 @@ const GUI_MS = 2000;
  * What is remembered of a process. `owner`: the group it counts under, null for one that is not the app's. `root`: the
  * app said whose it is; `told`: and the table has not shown it yet, so `start` is when the app said so. `usedMs`: CPU
  * time not asked for yet. `row`: its last row. `app`: the app's own process. `top`: of what that started, the one it
- * all came from; `opened`: which is a program the app opened for the user.
+ * all came from; `opened`: which is a program the app opened for the user. `limited`: it keeps to the processors of the
+ * setting (T-0961), and so does all it starts.
  */
 interface Known {
   pid: number; start: number; end?: number; owner: string | null; group?: number; root?: boolean; told?: boolean;
-  cpuMs: number; usedMs: number; row?: ProcRow; app?: boolean; top?: Known; opened?: boolean;
+  cpuMs: number; usedMs: number; row?: ProcRow; app?: boolean; top?: Known; opened?: boolean; limited?: boolean;
 }
 
 /** It ran at that moment: a later program with its pid is not it. */
@@ -97,8 +98,8 @@ export class ProcTree {
    * The app started this process for `owner` just now; null: a program of the user's, which is not counted. `app`: it is
    * the app's own, and a program with a window that it starts itself is one opened for the user (a link's browser).
    */
-  track(pid: number, owner: string | null, at: number, app = false) {
-    this.add({ pid, start: at, owner, root: true, told: true, cpuMs: 0, usedMs: 0, app });
+  track(pid: number, owner: string | null, at: number, app = false, limited = false) {
+    this.add({ pid, start: at, owner, root: true, told: true, cpuMs: 0, usedMs: 0, app, limited });
   }
 
   /** A process the app started has ended. What it left running stays its owner's. */
@@ -150,6 +151,11 @@ export class ProcTree {
     return out;
   }
 
+  /** The running processes that keep to the processors of the setting, as the last table had them. */
+  limited(): ProcRow[] {
+    return [...this.known.values()].flat().flatMap((k) => (k.limited && k.row && k.end === undefined ? [k.row] : []));
+  }
+
   private add(k: Known) {
     this.known.set(k.pid, [...(this.known.get(k.pid) ?? []), k].sort((a, b) => a.start - b.start));
   }
@@ -172,7 +178,7 @@ export class ProcTree {
       before([...fresh.values()].flat().filter((p) => p.pid === r.group || p.group === r.group));
       from = this.groupOf(r);
     }
-    const k: Known = { pid: r.pid, start: r.start, owner: from?.owner ?? null, cpuMs: 0, usedMs: 0 };
+    const k: Known = { pid: r.pid, start: r.start, owner: from?.owner ?? null, cpuMs: 0, usedMs: 0, limited: from?.limited };
     // The app's own other processes have its name.
     k.top = from?.app && r.name !== from.row?.name ? k : from?.top;
     this.add(k);

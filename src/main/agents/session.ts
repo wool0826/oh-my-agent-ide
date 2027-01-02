@@ -71,6 +71,8 @@ export interface SessionConfig {
   contextWindow?: () => number;
   /** Extra environment for this session's Claude Code process, over the account's. */
   env?: NodeJS.ProcessEnv;
+  /** It and all it starts keep to the processors of the setting (T-0961): a Worker's. */
+  limited?: boolean;
   /**
    * claude.ai connectors and the Artifact tool (connectors.ts): true keeps them on and reconnects connectors that
    * failed; false keeps them out. Unset leaves Claude Code's defaults.
@@ -449,7 +451,7 @@ export class AgentSession {
       resume: this.sessionId ?? undefined,
       pathToClaudeCodeExecutable: claudeExecutable(),
       // Started here so the resource monitor knows whose process it is (T-0390); its error output goes to the log.
-      spawnClaudeCodeProcess: spawnTracked(this.cfg.label, (d) => { if (d.trim()) log.warn(`[${this.cfg.label}]`, scrubSecrets(d.trim(), this.hidden).slice(0, 500)); }),
+      spawnClaudeCodeProcess: spawnTracked(this.cfg.label, (d) => { if (d.trim()) log.warn(`[${this.cfg.label}]`, scrubSecrets(d.trim(), this.hidden).slice(0, 500)); }, undefined, this.cfg.limited),
     };
   }
 

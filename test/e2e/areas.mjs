@@ -14,6 +14,7 @@ export const AREAS = {
   bots: /bot|(^|\/)(ime|sender)\.ts$/i,
   chat: /(^|\/)(chat|thread|reply|replies|suggested|suggestedReplies|handouts|cardHold|requests|requestTurn|requestCards|requestRow|handScope|workerRefs?|titledList|htmlText|chatAnswer|chatEvents|drafts|directTurn|noopReply|followUp|paste|mentions|dispatcher|sender).ts$|agents\/dispatcher\/|ipc\/chat\.ts$|i18n\/chat\.ts$/i,
   crash: /crash/i,
+  cpuLimit: /(^|\/)(cpuLimit|procTable|procTree|resources|cmdLine|mergeTests|spawnTracked)\.ts$/i,
   decisions: /decision|permission|boardAsks|changeCard|askWhy|agents\/dispatcher\/cards\.ts$|(^|\/)(brief|grants|plan|plans|questions|sure|ime)\.ts$|i18n\/chat\.ts$/i,
   events: /(^|\/)(chatEvents|thread)\.ts$/i,
   files: /(^|\/)(files|insRail|railPress|fileList|fileView|filePreview|previewFeed|secretFiles|fileExt|docChunks|codeView|lane|smallPicture|highlight|openWith|previews|attachments|attachPaths)\.ts$|i18n\/inspector\.ts$/i,

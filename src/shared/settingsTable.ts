@@ -5,6 +5,7 @@
 import { EFFORTS, type Effort, type Lang, type SoundName } from './types';
 import { AWAY_HOURS_DEFAULT, cleanAwayHours, cleanAwayRules } from './awayMode';
 import { BUDGET_MAX, clampBudget } from './budget';
+import { clampCores, defaultCores } from './cpuLimit';
 import { DISPATCHER_COMPACT_DEFAULT, DISPATCHER_COMPACT_SIZES, WORKER_COMPACT_DEFAULT, WORKER_COMPACT_SIZES, cleanDispatcherCompact, cleanWorkerCompact, kTokens } from './context';
 import { cleanCustomThemes, type CustomTheme } from './customThemes';
 import { FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize, normalizeFontFamily } from './font';
@@ -13,7 +14,7 @@ import { MASCOT_SIZES, cleanMascotSettings } from './mascot';
 import { cleanTime, typedTime } from './notifyRules';
 import { EDITOR_DEFAULT, cleanEditor, cleanEditorCmd, cleanTerminal, terminalsFor, type EditorId, type TerminalId } from './openWith';
 import { QUICK_KEY_DEFAULT, normalizeQuickKey } from './quickKey';
-import { hostOnly, choices, type Section, type SettingRow } from './settingsRow';
+import { hostOnly, choices, stepMax, type Section, type SettingRow } from './settingsRow';
 import { RELAY_WHEN, RELAY_WHEN_DEFAULT, cleanRelayWhen, type RelayWhen } from './shellRelay';
 import { MAX_WORKERS_DEFAULT, MAX_WORKERS_MAX, MAX_WORKERS_MIN, WAIT_SLOT_DEFAULT, WAIT_SLOT_MAX, clampMaxWorkers, clampWaitSlot } from './slots';
 import { DECISION_SOUNDS, DONE_SOUNDS, DONE_SOUND_DEFAULT, cleanDoneSound } from './sounds';
@@ -26,8 +27,8 @@ import { HOLD_DEFAULT, HOLD_LEVELS, clampHoldAt } from './usageHold';
 import { VOICE_MODE_DEFAULT, cleanVoiceBy, cleanVoiceLang, cleanVoiceMode, type VoiceBy, type VoiceLang, type VoiceMode } from './voice';
 import { cleanTerms } from './voiceTerms';
 
-/** The computer the settings are for: its OS (process.platform) and the IDE home a new install gets. */
-export interface Computer { platform: string; home: string }
+/** The computer the settings are for: its OS (process.platform), its logical processors, and the IDE home a new install gets. */
+export interface Computer { platform: string; cores: number; home: string }
 
 /** All the settings as they were stored or sent, before any clean-up. */
 type Given = Readonly<Record<string, unknown>>;
@@ -152,6 +153,11 @@ export const SETTINGS = {
   maxWorkers: setting<number>({
     default: MAX_WORKERS_DEFAULT, clean: clampMaxWorkers,
     row: { control: 'step', id: 'set-maxw', section: 'workers.run', label: 'set.maxWorkers', min: MAX_WORKERS_MIN, max: MAX_WORKERS_MAX },
+  }),
+  /** Logical processors for all Workers and the merge queue's checks together (T-0961, shared/cpuLimit.ts). */
+  cpuCores: setting<number>({
+    default: (pc) => defaultCores(pc.cores), clean: (v, _given, pc) => clampCores(v, pc.cores),
+    row: { control: 'step', id: 'set-cpu', section: 'workers.run', label: 'set.cpuCores', min: 1, max: 'cores' },
   }),
   /** Minutes a Worker waiting for an answer keeps its slot; 0 = for as long as it waits. */
   waitSlotMinutes: setting<number>({
@@ -420,11 +426,11 @@ export const rowsOf = (section: Section): ShownSetting[] => SHOWN.filter((s) => 
  * The value a setting's field asks for. `typed` is a switch's state or the field's text, trimmed; `saved` the settings
  * in use. A number with no clean-up of its own is kept between the ends of its control.
  */
-export function typedValue(key: SettingKey, typed: string | boolean, saved: SettingsView, platform: string): unknown {
+export function typedValue(key: SettingKey, typed: string | boolean, saved: SettingsView, pc: Pick<Computer, 'platform' | 'cores'>): unknown {
   const { row, clean } = SETTINGS[key] as Setting<unknown>;
   if (row?.read) return row.read(String(typed), saved[key]);
-  if (clean) return clean(typed, { ...saved }, { platform, home: saved.home });
-  if (row?.control === 'step') return between(typed, row.min, row.max);
+  if (clean) return clean(typed, { ...saved }, { ...pc, home: saved.home });
+  if (row?.control === 'step') return between(typed, row.min, stepMax(row.max, pc.cores));
   return row?.control === 'slider' ? between(typed, 0, 100) : typed;
 }
 function between(v: unknown, min: number, max: number): number {

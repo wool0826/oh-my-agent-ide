@@ -2,6 +2,7 @@
 // setting has its line here, so a new one is not open to the Dispatcher before somebody has said how.
 import { normalizeQuickKey } from './quickKey';
 import { SETTINGS, type Setting, type SettingKey, type SettingsView } from './settingsTable';
+import { stepMax } from './settingsRow';
 import { shownValue } from './changeCard';
 import { REMOTE_EVENTS, type RemoteEvent } from './remoteNotice';
 
@@ -17,7 +18,7 @@ export const ACCESS: Record<SettingKey, Access> = {
   notifications: 'now', notifyDone: 'now', quietFrom: 'now', quietTo: 'now', sound: 'now', customSound: 'window', doneSound: 'now', soundVolume: 'now',
   archiveDays: 'now', memoryRemote: 'window',
   dispatcherModel: 'now', workerModel: 'now', designModel: 'now', dispatcherEffort: 'now', workerEffort: 'now', effortPerTask: 'now',
-  selfReview: 'card', maxWorkers: 'now', waitSlotMinutes: 'now', pauseFreesSlot: 'now', workerCompactAt: 'now', dispatcherCompactAt: 'now',
+  selfReview: 'card', maxWorkers: 'now', cpuCores: 'now', waitSlotMinutes: 'now', pauseFreesSlot: 'now', workerCompactAt: 'now', dispatcherCompactAt: 'now',
   usageRefreshMins: 'now', usageWarnAt: 'now', usageForecast: 'now', usageNotify: 'now', usageSwitch: 'now', usageHold: 'now', usageHoldAt: 'now',
   taskBudgetUsd: 'card', dayBudgetUsd: 'card',
   askOff: 'window', askUnsure: 'window', awayRules: 'window', awayHours: 'window',
@@ -44,9 +45,9 @@ const TEXTS = new Set<SettingKey>(['fontFamily', 'quietFrom', 'quietTo']);
  * The value a setting takes for what was sent, or why it takes none: a wrong one is refused here, where the settings'
  * own clean-up would put the default in its place. `models`: the ids of the accounts' models.
  */
-export function settingValue(key: SettingKey, sent: unknown, saved: SettingsView, o: { platform: string; models: readonly string[] }): { value: unknown } | { error: string } {
+export function settingValue(key: SettingKey, sent: unknown, saved: SettingsView, o: { platform: string; cores: number; models: readonly string[] }): { value: unknown } | { error: string } {
   const { row, clean, default: d } = SETTINGS[key] as Setting<unknown>;
-  const pc = { platform: o.platform, home: saved.home };
+  const pc = { platform: o.platform, cores: o.cores, home: saved.home };
   const base = typeof d === 'function' ? (d as (p: typeof pc) => unknown)(pc) : d;
   const bad = (what: string) => ({ error: `${key} takes ${what}, not ${shownValue(sent)}.` });
   if (typeof base === 'boolean') return typeof sent === 'boolean' ? { value: sent } : bad('true or false');
@@ -55,7 +56,7 @@ export function settingValue(key: SettingKey, sent: unknown, saved: SettingsView
   if (row?.control === 'seg') return row.options.some((x) => x.value === String(sent)) ? { value: sent } : bad(`one of ${row.options.map((x) => x.value).join(', ')}`);
   if (row?.control === 'model') return o.models.includes(String(sent)) ? { value: sent } : bad(`a model id from list_accounts (${o.models.join(', ') || 'none known now'})`);
   if (typeof sent === 'number') {
-    const [min, max] = row?.control === 'step' ? [row.min, row.max] : row?.control === 'slider' ? [0, 100] : [-Infinity, Infinity];
+    const [min, max] = row?.control === 'step' ? [row.min, stepMax(row.max, o.cores)] : row?.control === 'slider' ? [0, 100] : [-Infinity, Infinity];
     if (sent < min || sent > max || (clean ? clean(sent, { ...saved }, pc) !== sent : !Number.isInteger(sent))) return bad(Number.isFinite(min) ? `a number from ${min} to ${max}` : 'one of the choices Settings shows');
     return { value: sent };
   }
@@ -75,7 +76,7 @@ export interface SettingChange { key: string; from: unknown; to: unknown }
  * The changes `sent` asks for, those to make now and those for a card; or why nothing of it is done. What is already
  * so is left out. `now` is the value in use.
  */
-export function settingChanges(sent: Readonly<Record<string, unknown>>, now: (key: string) => unknown, saved: SettingsView, o: { platform: string; models: readonly string[] }): { now: SettingChange[]; card: SettingChange[] } | { errors: string[] } {
+export function settingChanges(sent: Readonly<Record<string, unknown>>, now: (key: string) => unknown, saved: SettingsView, o: { platform: string; cores: number; models: readonly string[] }): { now: SettingChange[]; card: SettingChange[] } | { errors: string[] } {
   const errors: string[] = [];
   const out = { now: [] as SettingChange[], card: [] as SettingChange[] };
   for (const [key, raw] of Object.entries(sent)) {

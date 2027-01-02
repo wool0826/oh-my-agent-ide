@@ -1,3 +1,4 @@
+import os from 'node:os';
 import { loadSettings, settingsView } from './settings';
 import { store } from './store';
 import { accounts } from './accounts';
@@ -37,6 +38,7 @@ export function snapshot(): AppState {
   const ran = lastPreflight();
   return {
     ready: true,
+    cores: os.cpus().length,
     // Fake agents need no account; an end-to-end test of the first run asks for the account screen (OMA_E2E_NO_ACCOUNT).
     setupNeeded: (!fakeMode() || process.env.OMA_E2E_NO_ACCOUNT === '1') && accounts.list().length === 0,
     settings: settingsView(),

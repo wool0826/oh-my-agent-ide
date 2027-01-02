@@ -4,6 +4,7 @@ import { accounts } from './accounts';
 import { workers } from './agents/workers';
 import { syncMemory } from './memory';
 import { paths } from './paths';
+import { resources } from './resources';
 import { syncQuickKey } from './quick';
 import { loadSettings, updateSettings } from './settings';
 import { checkUpdate, followSource, followUpdateSetting, sourceInUse } from './update';
@@ -68,6 +69,7 @@ export function saveSettingsPatch(given: Partial<SettingsView>): { restart: bool
   if (patch.updateCheck !== undefined) followUpdateSetting();
   if (sourceChanged) followSource();
   else if (checkOn) void checkUpdate();
+  if (patch.cpuCores !== undefined && patch.cpuCores !== before.cpuCores) resources.cpuChanged();
   // The next round counts from now at the new interval (or there is none when it is only by hand).
   if (usageEvery) accounts.arm();
   // The hold near the usage limit switched off, or its level moved: held tasks are looked at again (T-0579).

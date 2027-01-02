@@ -4,6 +4,9 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import { paths } from './paths';
 import { loadSettings } from './settings';
+import { checkMs, limitEnv } from './cpuLimit';
+import { resources } from './resources';
+import { IDE } from '../shared/resources';
 import { store } from './store';
 import { nowIso, run, runOk, slug, ensureDir, uid } from './util';
 import { toolCommand } from './toolpath';
@@ -371,7 +374,7 @@ export async function ensureWorktree(repo: Repo, workerId: string): Promise<stri
   if (!repo.local) await run('git', ['fetch', '-q', 'origin'], { cwd: repo.path, env: gitEnv(), timeoutMs: 5 * 60_000 });
   await runOk('git', ['worktree', 'add', '--detach', dir, baseRef(repo)], { cwd: repo.path });
   if (repo.setup?.trim()) {
-    const r = await runSetup(repo.setup, dir, repo.path, SETUP_MS, ghEnv(repo));
+    const r = await runSetup(repo.setup, dir, repo.path, checkMs(SETUP_MS), ghEnv(repo));
     if (r.code !== 0) store.event(t('ev.setupFailed', { repo: repo.name, msg: r.tail || String(r.code) }), { k: 'setupFailed', title: repo.name }, { kind: 'error' });
   }
   return dir;
@@ -382,16 +385,17 @@ const SETUP_MS = 20 * 60_000;
 
 /**
  * Run a repository's setup command in a new worktree through the platform shell.
- * ROOT_PATH is the main checkout, so `cp "$ROOT_PATH/.env" .` works.
+ * ROOT_PATH is the main checkout, so `cp "$ROOT_PATH/.env" .` works. It keeps to the Workers' processors (T-0961).
  */
 export function runSetup(cmd: string, cwd: string, root: string, limitMs = SETUP_MS, env = ghEnv()): Promise<{ code: number; tail: string }> {
   return new Promise((resolve) => {
     const win = process.platform === 'win32';
     const p = spawn(win ? 'powershell.exe' : (process.env.SHELL || '/bin/sh'), win ? ['-NoProfile', '-NonInteractive', '-Command', cmd] : ['-lc', cmd], {
-      cwd, env: { ...env, ROOT_PATH: root, OMA_ROOT_PATH: root }, windowsHide: true,
+      cwd, env: { ...env, ...limitEnv(cwd), ROOT_PATH: root, OMA_ROOT_PATH: root }, windowsHide: true,
       // Its own process group, so the time limit also ends what it started.
       detached: !win,
     });
+    resources.track(p.pid, IDE, true);
     let out = '';
     const keep = (d: Buffer) => { out = (out + d.toString()).slice(-4000); };
     p.stdout.on('data', keep);
@@ -399,6 +403,7 @@ export function runSetup(cmd: string, cwd: string, root: string, limitMs = SETUP
     const timer = setTimeout(() => kill(p, 'SIGKILL'), limitMs);
     whenEnded(p, (c, error) => {
       clearTimeout(timer);
+      resources.untrack(p.pid);
       const code = c ?? 1;
       if (error) out += error;
       log[code === 0 ? 'info' : 'warn'](`setup in ${cwd} exited ${code}`, out.slice(-800));

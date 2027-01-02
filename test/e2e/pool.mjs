@@ -16,10 +16,14 @@ export const defaultJobs = (threads) => Math.max(1, Math.min(MAX_JOBS, Math.floo
  */
 export const BUSY = 0.9;
 export const hasRoom = ({ held, total, busy, asked }) => asked || held < Math.ceil(total / 4) || (busy !== null && busy < BUSY);
-/** The share of the processors in use between two looks at os.cpus(). */
-export function busyShare(before, after) {
+/**
+ * The share of the processors in use between two looks at os.cpus(): of the `mine` this run may use, which are the last
+ * ones when the app keeps a Worker's or the queue's work to some of them (src/shared/cpuLimit.ts, T-0961). Without that they
+ * would never look full.
+ */
+export function busyShare(before, after, mine = before.length) {
   const sum = (cpus) => cpus.reduce((n, { times: t }) => ({ idle: n.idle + t.idle, all: n.all + t.user + t.nice + t.sys + t.idle + t.irq }), { idle: 0, all: 0 });
-  const a = sum(before), b = sum(after);
+  const a = sum(before.slice(-mine)), b = sum(after.slice(-mine));
   return b.all > a.all ? 1 - (b.idle - a.idle) / (b.all - a.all) : null;
 }
 /** The screen comparison runs on its own (`npm run e2e:visual`): one window size, one machine's fonts. */

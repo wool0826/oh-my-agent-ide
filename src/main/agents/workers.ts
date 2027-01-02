@@ -14,6 +14,7 @@ import { store } from '../store';
 import { userRulesSection } from '../claudeContext';
 import { outputRoot, paths } from '../paths';
 import { loadSettings } from '../settings';
+import { limitEnv } from '../cpuLimit';
 import { cachedModels, claudeHelperModel } from '../models';
 import { modelLabel as labelFor } from '../../shared/models';
 import { ensureWorktree, ghEnv } from '../repos';
@@ -277,7 +278,7 @@ export class WorkerManager {
       sandbox: 'workspace-write',
       writableRoots: outside,
       // Every Codex session runs in one process, so a host of its own goes to its commands. gh reads '' as not set.
-      shellEnv: { GH_HOST: ghHost ?? '' },
+      get shellEnv() { return { ...limitEnv(w.cwd), GH_HOST: ghHost ?? '' }; },
       approvalPolicy: 'on-request',
       approve: permissions.codexApproval(this, w),
     }, codexEvents, codexClient()) : new AgentSession({
@@ -291,7 +292,9 @@ export class WorkerManager {
       settings: { ...(loadSettings().claudeMemory ? { autoMemoryDirectory: memDir } : { autoMemoryEnabled: false }), bashOutputMaxChars: SHELL_OUTPUT_CHARS },
       mcpServers: { oma: workerTools(loadSettings().claudeMemory ? memDir : null, (kind, text) => this.fromWorker(w, kind, text), (op) => this.steps(w, op), () => this.currentTask(w), (text, reason) => this.suggest(w, text, reason), this.botTools(w), () => requestMerge(w, this.currentTask(w)), readFiles) },
       disallowedTools: workerDisallowedTools(process.platform, gitBashFound()),
-      env: { ...WORKER_ENV, GH_HOST: ghHost },
+      // Read as each process starts: the setting may have changed since.
+      get env() { return { ...WORKER_ENV, ...limitEnv(w.cwd), GH_HOST: ghHost }; },
+      limited: true,
       connectors: loadSettings().claudeConnectors,
       // The Artifact tools only for a task that asks for them; a question between tasks goes by the latest one (T-0531).
       artifacts: () => { const task = currentTask(w, (id) => store.task(id)); return task ? needsArtifacts(task) : null; },

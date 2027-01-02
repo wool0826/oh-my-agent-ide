@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { ACCESS, phoneEvent, settingChanges, settingsText } from '../src/shared/settingsAccess';
 import { SETTINGS, type SettingKey, type SettingsView } from '../src/shared/settingsTable';
 
-const pc = { platform: 'win32', home: 'C:\\ide' };
+const pc = { platform: 'win32', cores: 16, home: 'C:\\ide' };
 const defaults = Object.fromEntries(Object.entries(SETTINGS).map(([k, s]) => {
   const d = (s as { default: unknown }).default;
   return [k, typeof d === 'function' ? d(pc) : d];
 })) as unknown as SettingsView;
 const saved: SettingsView = { ...defaults, home: pc.home };
 const now = (key: string) => (phoneEvent(key) ? true : saved[key as SettingKey]);
-const ask = (set: Record<string, unknown>) => settingChanges(set, now, saved, { platform: 'win32', models: ['claude-opus-5-5'] });
+const ask = (set: Record<string, unknown>) => settingChanges(set, now, saved, { platform: 'win32', cores: 16, models: ['claude-opus-5-5'] });
 const errors = (set: Record<string, unknown>) => { const r = ask(set); return 'errors' in r ? r.errors.join(' ') : ''; };
 
 test('settingsAccess: a harmless value changes at once, a guarded one goes to a card', () => {
@@ -58,4 +58,11 @@ test('settingsAccess: the list shows no value of the user\'s own settings', () =
   assert.doesNotMatch(text, /SECRET/);
   assert.match(text, /memoryRemote/);
   assert.match(text, /maxWorkers: \d/);
+});
+
+test('settingsAccess: the CPU cores go from 1 to all of this computer', () => {
+  assert.equal(saved.cpuCores, 8);
+  for (const n of [1, 16]) assert.deepEqual(ask({ cpuCores: n }), { now: [{ key: 'cpuCores', from: 8, to: n }], card: [] });
+  assert.match(errors({ cpuCores: 17 }), /cpuCores takes a number from 1 to 16/);
+  assert.match(errors({ cpuCores: 0 }), /from 1 to 16/);
 });

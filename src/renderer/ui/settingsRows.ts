@@ -1,7 +1,7 @@
 // The rows of the Settings screen (T-0639): their markup, the controls, and the rows that come from the settings table
 // (shared/settingsTable.ts), drawn from it here and read back by it. The panes and what is special are in settings.ts.
 import type { SettingsView } from '../../shared/types';
-import type { Words, Section, SettingRow } from '../../shared/settingsRow';
+import { stepMax, type Words, type Section, type SettingRow } from '../../shared/settingsRow';
 import { SETTINGS, SHOWN, rowsOf, typedValue, type SettingKey } from '../../shared/settingsTable';
 import { stepField, stepNum } from './controls';
 import { ddTrigger, esc, ide, iconButton, modelLabel, S, switchHtml, sym, t } from './core';
@@ -43,7 +43,7 @@ function control(r: SettingRow<unknown>, value: unknown): string {
   switch (r.control) {
     case 'switch': return switchHtml(value === true, ` id="${r.id}"`);
     case 'seg': return segc(r.id, String(value), r.options.map((o) => ({ value: o.value, label: words(o.label) })), name, r.change ? `data-change="${r.change}"` : '');
-    case 'step': return stepField(r.id, Number(value), r.min, r.max, name, { unit: r.unit, zero: r.zero });
+    case 'step': return stepField(r.id, Number(value), r.min, stepMax(r.max, S!.cores), name, { unit: r.unit, zero: r.zero });
     case 'slider': return slider(r.id, Number(value), name);
     case 'model': return modelPicker(r.id, String(value), name);
     case 'text': return `<input class="inp w" id="${r.id}" value="${esc(String(value))}"${r.placeholder ? ` placeholder="${esc(words(r.placeholder))}"` : ''}${r.code ? ' spellcheck="false" autocomplete="off"' : ''}>`;
@@ -92,6 +92,6 @@ export function readRows(): Partial<SettingsView> {
     if (!el) return [];
     // A stepper that can read "Never" says 0 with it.
     const typed = r.control === 'switch' ? el.checked : r.control === 'step' && r.unit ? String(stepNum(el)) : el.value.trim();
-    return [[key, typedValue(key, typed, saved, ide.platform)]];
+    return [[key, typedValue(key, typed, saved, { platform: ide.platform, cores: S!.cores })]];
   }));
 }

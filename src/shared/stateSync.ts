@@ -186,6 +186,8 @@ const ALL: readonly Panel[] = ['frame', 'usage', 'dispatcher', 'memSync', 'cance
  */
 export const PART_PANELS: Record<Part, readonly Panel[]> = {
   ready: ALL,
+  // Read by Settings when it opens; it never changes while the app runs.
+  cores: [],
   setupNeeded: ALL,
   settings: ALL,
   repos: ALL,

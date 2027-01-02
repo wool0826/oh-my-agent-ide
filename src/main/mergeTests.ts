@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { passOnce } from './checkReuse';
-import { runLine } from './cmdLine';
+import { checkMs, runCheck } from './cpuLimit';
 import { log } from './log';
 import { run } from './util';
 import { failedTests } from '../shared/ciBaseline';
@@ -65,7 +65,7 @@ export const stopMergeChecks = () => quit.abort();
 /** Longest one command may take. */
 const COMMAND_MS = 20 * 60_000;
 /** A command's time limit; a test sets a short one for all of them. */
-const limitMs = (ms: number) => Number(process.env.OMA_CHECK_LIMIT_MS) || ms;
+const limitMs = (ms: number) => Number(process.env.OMA_CHECK_LIMIT_MS) || checkMs(ms);
 
 /** A run whose command did not end by itself. */
 function unfinished(cmd: string, r: { timedOut: boolean; out: string }, ms: number): { detail: string; unfinished: UnfinishedCheck } {
@@ -201,8 +201,9 @@ async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: st
     if (signal.aborted) return { state: 'error', detail: 'stopped' };
     let all = '';
     const out = (s: string) => { all = `${all}${s}`.slice(-KEPT_OUT); };
+    const ms = limitMs(cmd === E2E_COMMAND ? E2E_MS : COMMAND_MS);
     if (cmd === E2E_COMMAND) {
-      const r = await runLine(cmd, dir, limitMs(E2E_MS), { out, env: { CI: '1', OMA_E2E_BASE: e2e.base, ...(e2e.carry === undefined ? {} : { OMA_E2E_CARRY: e2e.carry }) }, signal, atQuit: quitSignal });
+      const r = await runCheck(cmd, dir, ms, { out, env: { CI: '1', OMA_E2E_BASE: e2e.base, ...(e2e.carry === undefined ? {} : { OMA_E2E_CARRY: e2e.carry }) }, signal, atQuit: quitSignal });
       const end = e2eEnd(r);
       if (end === 'pass') continue;
       const error = e2e.hold ? 'e2eError' : 'error';
@@ -210,12 +211,12 @@ async function runChecks(repo: Repo, dir: string, mode: RunMode, e2e: { base: st
         const f = failed(repo, dir, cmd, r.out, all, e2e.lines);
         return f.state === 'fail' ? f : { ...f, state: error };
       }
-      if (r.timedOut || outsideExit(r.code)) return { state: error, ...unfinished(cmd, r, limitMs(E2E_MS)) };
+      if (r.timedOut || outsideExit(r.code)) return { state: error, ...unfinished(cmd, r, ms) };
       const detail = `${cmd} could not run its files (exit ${r.code}): ${outputTail(r.out).split('\n').filter((l) => l.trim()).pop()?.slice(0, 160) ?? ''}`;
       return { state: error, detail };
     }
-    const r = await runLine(cmd, dir, limitMs(COMMAND_MS), { out, signal, atQuit: quitSignal });
-    if (r.timedOut || outsideExit(r.code)) return { state: 'error', ...unfinished(cmd, r, limitMs(COMMAND_MS)) };
+    const r = await runCheck(cmd, dir, ms, { out, signal, atQuit: quitSignal });
+    if (r.timedOut || outsideExit(r.code)) return { state: 'error', ...unfinished(cmd, r, ms) };
     if (r.code !== 0) return failed(repo, dir, cmd, r.out, all, e2e.lines);
   }
   return { state: 'pass' };

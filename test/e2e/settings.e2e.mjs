@@ -997,7 +997,7 @@ flow('Settings lists thirteen panes under four headings, every setting sits in o
     accounts: ['acc-label', 'set-uwarn', 'set-unoti', 'set-uhold', 'set-uholdat'],
     ollama: ['acc-ollama-label', 'acc-ollama-url', 'acc-ollama-key'],
     models: ['set-mlist', 'set-dm', 'set-de', 'set-wm', 'set-fm', 'set-we', 'set-ept'],
-    workers: ['set-maxw', 'set-wslot', 'set-wctx', 'set-dctx', 'set-awake', 'set-srev'],
+    workers: ['set-maxw', 'set-cpu', 'set-wslot', 'set-wctx', 'set-dctx', 'set-awake', 'set-srev'],
     permissions: ['ask-ask.forcePush', 'ask-ask.unread', 'ask-unsure'],
     workspace: ['set-home', 'set-arch', 'set-editor', 'set-term', 'set-shprof', 'set-shrelay'],
     general: ['set-lang', 'set-bg', 'set-login', 'set-qkey'],

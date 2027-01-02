@@ -78,7 +78,8 @@ export class CodexClient extends EventEmitter implements CodexLink {
     const child = spawn(toolCommand(command), ['app-server'], { stdio: ['pipe', 'pipe', 'pipe'], shell: process.platform === 'win32', windowsHide: true });
     this.child = child;
     // The shared server's tree is one group in the resource monitor (T-0390): its threads are not told apart.
-    resources.track(child.pid, CODEX);
+    // So are the processors (T-0961): the Workers' commands run under it, and the Dispatcher's with them.
+    resources.track(child.pid, CODEX, true);
     const rpc = new JsonRpc((line) => { try { child.stdin?.write(line); } catch { /* exiting */ } }, {
       onNotify: (method, params) => this.onNotify(method, params),
       onRequest: (method, params) => this.onRequest(method, params),
